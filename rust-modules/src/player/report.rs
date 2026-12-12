@@ -392,10 +392,20 @@ fn error_context(ps: &crate::route::PlaybackSession) -> PlaybackErrorContext {
         media_rate: RateClass::from_kbps(super::SHARED.dg_abr_media_kbps.load(Relaxed)),
         raster: RasterClass::from_height(super::SHARED.video_raster().1),
         pipeline: PipelineClass::from_stage(super::SHARED.dg_stage.load(Relaxed)),
-        http: HttpClass::from_status(super::SHARED.dg_http_status.load(Relaxed)),
+        http: HttpClass::from_status(http_status(ps)),
         buffer: BufferClass::from_ms(super::SHARED.dg_abr_buffer_ms.load(Relaxed)),
         started: SAW_START.load(Relaxed),
         refusal: refusal_context(ps),
+    }
+}
+
+/// The status the report's `http` class is read from. A resolve the server did not answer has no
+/// engine, so the stream's status (`dg_http_status`) belongs to an earlier playback, if any; the
+/// PlaybackInfo reply's own status stands instead, and 0 (`none`) when there was no reply at all.
+fn http_status(ps: &crate::route::PlaybackSession) -> i32 {
+    match crate::route::play_resolution_failure(ps) {
+        Some(crate::route::ResolveFailure::Server(why)) => why.status().unwrap_or(0),
+        _ => super::SHARED.dg_http_status.load(Relaxed),
     }
 }
 
