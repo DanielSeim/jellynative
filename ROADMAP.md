@@ -27,6 +27,6 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 
 ## Status
 
-Phase 0.1 is in progress. The fork has distinct installation, service, DB8 and runtime identifiers in source. The build pipeline defines a stable-feature ARM candidate with package checks, hashes and corresponding source. A published CI result and installation on an LG OLED B4 are required to close the gate.
+Phase 0.1 is in progress. The verified ARM candidate installed alongside Native Jelly and Jellyfin on an LG OLED B4 and started on that device. The device test used the existing root connection. A hosted CI result and rootless installation evidence are still pending. The [foundation pull request](https://github.com/DanielSeim/jellynative/pull/2) records the artifact and test details.
 
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.

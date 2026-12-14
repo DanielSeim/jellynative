@@ -16,7 +16,11 @@ Text-level on purpose (no YAML library on a stock runner): the files are ours an
 """
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -64,9 +68,9 @@ GATES = {
 }
 
 
-def job_blocks():
-    jobs_at = CI.index("\njobs:\n")
-    text = CI[jobs_at:]
+def job_blocks(workflow=CI):
+    jobs_at = workflow.index("\njobs:\n")
+    text = workflow[jobs_at:]
     parts = re.split(r"^  ([a-z][a-z0-9-]*):\n", text, flags=re.M)
     return dict(zip(parts[1::2], parts[2::2]))
 
@@ -134,6 +138,54 @@ class CiRunsEveryTarget(unittest.TestCase):
     def test_one_job_name_per_job(self):
         names = re.findall(r"^    name: (.*)$", CI, flags=re.M)
         self.assertEqual(len(names), len(set(names)), names)
+
+
+class PublicationIsOptIn(unittest.TestCase):
+    def workflow(self, name):
+        return (ROOT / ".github/workflows" / name).read_text()
+
+    def test_release_writes_require_opt_in_and_manual_dispatch(self):
+        jobs = job_blocks(self.workflow("release.yml"))
+        for job in ("prepare", "build", "publish"):
+            condition = re.search(r"^    if: (.+)$", jobs[job], flags=re.M).group(1)
+            self.assertIn("vars.JELLYNATIVE_PUBLISH_RELEASES == 'true'", condition)
+            self.assertIn("github.event_name == 'workflow_dispatch'", condition)
+
+    def test_nightly_dry_policy(self):
+        workflow = self.workflow("nightly.yml")
+        self.assertRegex(workflow, r"(?s)dry_run:.*?type: boolean\n        default: true")
+        plan = job_blocks(workflow)["plan"]
+        self.assertIn("github.event_name != 'schedule' || vars.JELLYNATIVE_PUBLISH_NIGHTLIES == 'true'", plan)
+        step = plan.split("      - id: dry\n", 1)[1].split("\n      - ", 1)[0]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        for event, dry_run, enabled, want in (
+            ("pull_request", "", "true", True),
+            ("workflow_dispatch", "false", "", True),
+            ("workflow_dispatch", "true", "true", True),
+            ("workflow_dispatch", "false", "true", False),
+            ("schedule", "", "true", False),
+        ):
+            with self.subTest(event=event, dry_run=dry_run, enabled=enabled):
+                with tempfile.TemporaryDirectory() as tmp:
+                    output = Path(tmp) / "outputs"
+                    env = dict(os.environ, GITHUB_OUTPUT=str(output), EVENT_NAME=event,
+                               DRY_RUN=dry_run, PUBLISH_NIGHTLIES=enabled)
+                    subprocess.run(["bash", "-e", "-c", script], env=env, check=True)
+                    self.assertEqual(output.read_text().strip(), f"dry={str(want).lower()}")
+
+    def test_pages_and_public_metric_writes_require_separate_opt_ins(self):
+        pages = job_blocks(self.workflow("pages.yml"))
+        self.assertIn("if: vars.JELLYNATIVE_PUBLISH_PAGES == 'true'", pages["deploy"])
+        metrics = job_blocks(self.workflow("ci-metrics.yml"))["record"]
+        self.assertIn("if: vars.JELLYNATIVE_PUBLISH_CI_METRICS == 'true' &&", metrics)
+
+    def test_package_workflow_uses_empty_telemetry_credentials(self):
+        workflow = self.workflow("build-package.yml")
+        for name in ("NJ_SENTRY_DSN", "NJ_POSTHOG_KEY", "NJ_SENTRY_DSN_DEV", "NJ_POSTHOG_KEY_DEV"):
+            self.assertIn(f"{name}: ''", workflow)
+        self.assertNotIn("sentry/cli", workflow)
+        self.assertNotIn("SENTRY_AUTH_TOKEN", workflow)
+
 
 
 if __name__ == "__main__":
