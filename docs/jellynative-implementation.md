@@ -15,6 +15,21 @@ The [roadmap](../ROADMAP.md) defines the order of the release gates. Each work p
 | 0.9 | Run performance, privacy, compatibility and source distribution audits on the beta commit. | Device measurements with media and firmware recorded, an observed outbound-traffic audit, artifact inventory and an isolated rebuild of the source archive. |
 | 1.0 | Prepare a stable release and rollback instructions after device acceptance. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, and a published list of any hardware limitations. |
 
+## GitHub Actions and publishing
+
+The host, simulator and ARM candidate workflows can run without repository publishing variables or telemetry credentials. Candidate builds attach their IPK, source archive and checksums to the workflow run.
+
+The inherited publishing workflows use separate repository opt-ins. Unset variables leave publication disabled.
+
+| Repository variable | Effect when set to `true` |
+|---|---|
+| `JELLYNATIVE_PUBLISH_RELEASES` | Permit a manually dispatched stable release after release checks pass. Tag pushes only check tag and version agreement. |
+| `JELLYNATIVE_PUBLISH_NIGHTLIES` | Permit scheduled nightly publishing and manual nightly publishing with dry run explicitly cleared. |
+| `JELLYNATIVE_PUBLISH_PAGES` | Permit publishing the site once its fork content and URLs are ready. |
+| `JELLYNATIVE_PUBLISH_CI_METRICS` | Permit updates to the public `ci-metrics` data branch. |
+
+Keep the publishing variables unset during foundation verification. Follow the [hardware checklist](#foundation-hardware-checklist) and document acceptance in the pull request before enabling distribution.
+
 ## Native playback and music
 
 The existing video engine feeds demuxed access units to Starfish and binds the video plane through ACB. Its compatibility audio paths can encode unsupported audio to AC-3. The music path must enforce its own lossless policy before a request reaches those video fallback paths. Verify sample format and channel layout at the selected audio output, and surface an error if no supported lossless route is available.

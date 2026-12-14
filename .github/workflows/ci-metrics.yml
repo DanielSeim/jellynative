@@ -34,7 +34,7 @@ concurrency:
 jobs:
   record:
     name: Record run timings
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: vars.JELLYNATIVE_PUBLISH_CI_METRICS == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     # One listing pass plus 8 parallel job fetches: about a minute for the whole history, seconds
     # incrementally. 10 bounds a hung API call (unset = 360).

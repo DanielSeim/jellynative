@@ -36,6 +36,7 @@ concurrency:
 
 jobs:
   build:
+    if: vars.JELLYNATIVE_PUBLISH_PAGES == 'true'
     runs-on: ubuntu-latest
     # Measured max 0.5 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
     timeout-minutes: 10
@@ -246,6 +247,7 @@ jobs:
           include-hidden-files: true
 
   deploy:
+    if: vars.JELLYNATIVE_PUBLISH_PAGES == 'true'
     needs: build
     runs-on: ubuntu-latest
     # Measured max 0.8 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
