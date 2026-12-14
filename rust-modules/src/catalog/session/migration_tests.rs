@@ -656,11 +656,18 @@ struct Db8 {
 impl nj_platform::storage::keymanager::Rpc for Db8 {
     fn call(&mut self, uri: &str, payload: &Value) -> Result<Value, ErrorCode> {
         match uri {
+            "luna://com.palm.db/putKind" => {
+                assert_eq!(payload["id"], "io.github.danielseim.jellynative.storage:1");
+                assert_eq!(payload["owner"], "io.github.danielseim.jellynative.storage");
+                assert_eq!(payload["private"], true);
+                Ok(serde_json::json!({"returnValue":true}))
+            }
             "luna://com.palm.db/get" => {
                 self.gets += 1;
-                Ok(
-                    serde_json::json!({"returnValue":true,"results":self.record.iter().cloned().collect::<Vec<_>>()}),
-                )
+                let results: Vec<_> = self.record.iter()
+                    .filter(|record| record["_id"] == payload["ids"][0])
+                    .collect();
+                Ok(serde_json::json!({"returnValue":true,"results":results}))
             }
             "luna://com.palm.db/put" => {
                 let mut next = payload["objects"][0].clone();
@@ -1198,6 +1205,7 @@ mod published_06 {
         .unwrap();
         let mut backend = helper(Some(record.clone()));
         backend.setup().unwrap();
+        assert!(backend.load().unwrap().is_none());
         assert_eq!(backend.rpc.record.as_ref(), Some(&record));
         assert_eq!(backend.rpc.puts, 0);
     }

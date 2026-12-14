@@ -1248,10 +1248,12 @@ mod tests {
 #[cfg(test)]
 mod upgrade_tests {
     use super::*;
+    use nj_platform::storage::state::Flavor;
     use nj_platform::storage::wire::{ErrorCode, Request};
     use serde_json::Value;
     use std::os::unix::fs::PermissionsExt;
 
+    const SERVICE: &str = "io.github.danielseim.jellynative.storage";
     const DB8_066: &str =
         include_str!("../../../tests/fixtures/persistence/generated/v0.6.6-db8-record.json");
     const JSON_STORE_066: &str =
@@ -1305,18 +1307,7 @@ mod upgrade_tests {
                     let rev = self.record.as_ref().and_then(|r| r["_rev"].as_u64()).unwrap_or(0) + 1;
                     next["_rev"] = serde_json::json!(rev);
                     self.record = Some(next);
-                    Ok(serde_json::json!({"returnValue":true,"results":[{"id":"njstate.stable","rev":rev}]}))
-                }
-                // The helper's one-time legacy-id move (issue #39): `find` over our own kind, and a
-                // purge that only removes the record if it still carries the id asked for.
-                "luna://com.palm.db/find" => Ok(
-                    serde_json::json!({"returnValue":true,"results":self.record.iter().cloned().collect::<Vec<_>>()}),
-                ),
-                "luna://com.palm.db/del" => {
-                    if self.record.as_ref().is_some_and(|r| payload["ids"][0] == r["_id"]) {
-                        self.record = None;
-                    }
-                    Ok(serde_json::json!({"returnValue":true}))
+                    Ok(serde_json::json!({"returnValue":true,"results":[{"id":Flavor::Stable.object_id(),"rev":rev}]}))
                 }
                 other => panic!("unexpected DB8/Keymanager call {other}"),
             }
@@ -1329,19 +1320,21 @@ mod upgrade_tests {
                 record,
                 ..Default::default()
             },
-            nj_platform::storage::state::Flavor::Stable,
-            "io.github.danielseim.jellynative.storage".into(),
+            Flavor::Stable,
+            SERVICE.into(),
         )
     }
 
-    /// A helper over the record a 0.6.6 TV stored under the legacy id, after the helper's one-time
-    /// move to the current id (issue #39). The move's own put is not counted as the test's write.
+    /// Exercise the published 0.6.6 payload inside a record owned by JellyNative.
     fn backend_066() -> nj_platform::storage::backend::Backend<Db8> {
-        let mut b = backend(Some(serde_json::from_str(DB8_066).unwrap()));
-        b.migrate_legacy().unwrap();
-        assert_eq!(b.rpc.record.as_ref().unwrap()["_id"], "njstate.stable");
-        b.rpc.puts = 0;
-        b
+        let mut record: Value = serde_json::from_str(DB8_066).unwrap();
+        let mut state: Value = serde_json::from_str(record["state"].as_str().unwrap()).unwrap();
+        let id = Flavor::Stable.object_id();
+        state["_id"] = id.into();
+        record["_id"] = id.into();
+        record["_kind"] = format!("{SERVICE}:1").into();
+        record["state"] = serde_json::to_string(&state).unwrap().into();
+        backend(Some(record))
     }
 
     fn helper_load(b: &mut nj_platform::storage::backend::Backend<Db8>, legacy: &[PathBuf]) -> Consent {
