@@ -123,17 +123,25 @@ class Handler(BaseHTTPRequestHandler):
             if types:
                 rows = [r for r in rows if r["Type"] in types.split(",")]
             return self._send(200, json_bytes({"Items": rows, "TotalRecordCount": len(rows)}))
+        if path == "/Items/Latest":
+            query = parse_qs(urlparse(self.path).query)
+            parent_id = query.get("ParentId", [None])[0]
+            rows = CATALOG[1:] if parent_id is None else CONTENTS.get(parent_id, [])
+            try:
+                limit = int(query.get("Limit", ["20"])[0])
+            except ValueError:
+                return self._send(400, json_bytes({}))
+            return self._send(200, json_bytes(rows[:max(0, limit)]))
+        if path == "/Items/Filters2":
+            return self._send(200, json_bytes({"Genres": []}))
         if path.startswith("/Items/") and path.endswith("/SpecialFeatures"):
             return self._send(200, json_bytes([]))
         if path.startswith("/Items/") and "/Images/" not in path:
             iid = path.split("/")[2]
             found = next((x for x in CATALOG if x["Id"] == iid), CATALOG[1])
             return self._send(200, json_bytes(found))
-        if path in ("/UserItems/Resume", "/Shows/NextUp", "/Items/Latest"):
-            return self._send(200, json_bytes({"Items": [CATALOG[1]], "TotalRecordCount": 1}
-                                             if path != "/Items/Latest" else json_bytes([CATALOG[1]])))
-        if path == "/Items/Filters2":
-            return self._send(200, json_bytes({"Genres": []}))
+        if path in ("/UserItems/Resume", "/Shows/NextUp"):
+            return self._send(200, json_bytes({"Items": [CATALOG[1]], "TotalRecordCount": 1}))
         if path == "/QuickConnect/Enabled":
             return self._send(200, b"true")
         if path == "/QuickConnect/Connect":

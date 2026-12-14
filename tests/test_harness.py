@@ -2696,6 +2696,43 @@ class AutoNetworkProfile(unittest.TestCase):
                 run._probe_fixture = saved
 
 
+class JellyfinHomeFixture(unittest.TestCase):
+    def setUp(self):
+        from http.server import ThreadingHTTPServer
+        from mock_jf import Handler
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
+        worker.start()
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        self.connection = http.client.HTTPConnection(*server.server_address, timeout=5)
+        self.addCleanup(self.connection.close)
+
+    def get_json(self, path):
+        self.connection.request("GET", path)
+        response = self.connection.getresponse()
+        self.assertEqual(response.status, 200)
+        return json.loads(response.read())
+
+    def test_latest_returns_an_array_for_each_library(self):
+        from mock_jf import HOME_VIDEOS_ID, LIBRARY_ID, MIXED_ID, MOVIE_ID, USER_ID, VIDEO_ID
+
+        latest = f"/Items/Latest?userId={USER_ID}&Limit=1"
+        for library, item in [(LIBRARY_ID, MOVIE_ID), (HOME_VIDEOS_ID, VIDEO_ID)]:
+            with self.subTest(library=library):
+                rows = self.get_json(f"{latest}&ParentId={library}")
+                self.assertIsInstance(rows, list)
+                self.assertEqual([row["Id"] for row in rows], [item])
+        self.assertEqual(len(self.get_json(f"{latest}&ParentId={MIXED_ID}")), 1)
+        unknown_library = '0' * 31 + '1'
+        self.assertEqual(self.get_json(f"{latest}&ParentId={unknown_library}"), [])
+
+    def test_filters_route_is_not_an_item_detail(self):
+        self.assertEqual(self.get_json("/Items/Filters2"), {"Genres": []})
+
+
 class FixtureKeepAlive(unittest.TestCase):
     """Sequential media GETs against serve_fixtures.py must reuse one TCP connection.
 
