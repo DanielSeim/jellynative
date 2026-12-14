@@ -87,7 +87,6 @@ pub struct Backend<R> {
     // Set once this process has proven no record remains under the flavor's legacy id.
     legacy_settled: bool,
     legacy_object_id: Option<&'static str>,
-    legacy_object_id: Option<&'static str>,
 }
 struct RetiredKey {
     operation: Generation,
@@ -131,7 +130,6 @@ impl<R: Rpc> Backend<R> {
             pending_cleanup: Vec::new(),
             keymanager_error: None,
             legacy_settled: false,
-            legacy_object_id: flavor.legacy_object_id(),
             legacy_object_id: flavor.legacy_object_id(),
         }
     }
@@ -1839,7 +1837,7 @@ mod tests {
         let rev = 9_007_199_254_740_993u64;
         let mut b = backend(vec![
             Ok(record(rev)),
-            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.old","rev":rev+1}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":rev+1}]})),
             Ok(Value::Null),
         ]);
         let response = b.dispatch(commit(Expectation::Present {
@@ -1926,7 +1924,7 @@ mod tests {
     fn confirmed_clear_removes_old_key_after_db8_readback() {
         let mut b = backend(vec![
             Ok(protected_record()),
-            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.old","rev":10}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]})),
             Ok(Value::Null),
             Err(ErrorCode::Unavailable),
         ]);
@@ -2008,7 +2006,7 @@ mod tests {
                         Err(ErrorCode::Unavailable)
                     } else {
                         Ok(
-                            json!({"returnValue":true,"results":[{"id":"jlynat.old","rev":10}]}),
+                            json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]}),
                         )
                     }
                 }
@@ -3521,7 +3519,7 @@ mod tests {
         stored["results"][0]["migrations"]["session"]["progress"] = json!("Complete");
         b.rpc.replies = vec![
             Ok(stored),
-            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.old","rev":10}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]})),
             Ok(Value::Null),
         ]
         .into();
