@@ -1,0 +1,30 @@
+# JellyNative roadmap
+
+An unofficial native LG webOS client based on Native Jelly and PlxNative, with the familiar Jellyfin TV navigation and a lossless music path. The following gates are sequential; do not mark a gate complete without evidence.
+
+| Milestone | Scope | Exit criteria |
+|---|---|---|
+| 0.1 | Independent foundation | Unique app, service, DB8 and runtime identities; no upstream telemetry or automatic publishing; clean ARM build; IPK verified and installed on B4 |
+| 0.2 | Classic navigation and design | Dark theme, blue focus, horizontal library tabs, sidebar, remote and pointer; no header overlap |
+| 0.3 | Home | Per-user libraries, continue watching, recently added, stable focus and paging |
+| 0.4 | Video libraries | Movies, shows, seasons, episodes, sorting, filters, search and details |
+| 0.5 | Native video HUD | Resume, seek, track selection, subtitles, HDR and Dolby Vision; existing native playback preserved |
+| 0.6 | Music catalog | Albums, artists, album artists, tracks, playlists, genres, artwork and pagination |
+| 0.7 | Music playback | Audio-only queue, verified lossless FLAC/PCM, shuffle, repeat, fullscreen on session start, background playback and Back navigation |
+| 0.8 | Settings and localization | German and English, account settings, accessible focus and recovery |
+| 0.9 | Beta | Performance, privacy, compatibility and source distribution audit |
+| 1.0 | Stable release | Device acceptance evidence, reproducible source/build instructions and rollback |
+
+## Execution rules
+
+- Keep upstream credits and GPL-3.0-or-later notices; supply corresponding source for redistributed binaries, including bundled components as required.
+- Use small pull requests and test existing playback before changing it. Keep main working.
+- No server patches, Chromium dependency, mandatory root, or private credentials in the repository.
+- No silent lossy conversion of music. Report actual playback mode.
+- Reuse the native engine, not the existing menu design. Use our independently authored UI and branding; do not imply official affiliation.
+- Benchmark on real hardware. Targets (not measured claims): 60 FPS where feasible, input response below 50 ms, cold start below 5 s.
+- Preserve the existing patched web client as a separate fallback during development.
+
+## Status
+
+Initial source inventory completed. Independent identity, CI build and hardware verification are not yet complete. See [foundation audit](docs/jellynative-foundation.md).
