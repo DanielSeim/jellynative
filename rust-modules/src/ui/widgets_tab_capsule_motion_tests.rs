@@ -4,6 +4,17 @@ use super::*;
 #[allow(unused_imports)]
 use super::test_support::*;
 
+#[test]
+fn navigation_focus_uses_legible_blue_on_both_track_materials() {
+    for glass in [false, true] {
+        let blue = TabGround::Tracked { glass }.focus_fill();
+        assert_eq!(blue, theme::TAB_TRACK_FOCUS);
+        assert!(blue[2] > blue[1] && blue[1] > blue[0]);
+        assert!(contrast(blue, theme::INK_ON_ACCENT) >= 4.5);
+    }
+    assert_eq!(TabGround::Plated { pop: 1.0 }.focus_fill(), theme::ACCENT);
+}
+
 // ---- the travelling capsules --------------------------------------------------------------
 #[test]
 fn tab_strip_canonical_motion_covers_both_capsules_and_each_spring() {

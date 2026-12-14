@@ -44,6 +44,9 @@ const COOL_400: [f32; 4] = rgb8(0x94, 0x99, 0xa3);
 const COOL_850: [f32; 4] = rgb8(0x1f, 0x21, 0x29);
 const COOL_900: [f32; 4] = rgb8(0x14, 0x17, 0x1c);
 
+// Blue — primary navigation.
+const BLUE_500: [f32; 4] = rgb8(0x00, 0xa4, 0xdc);
+
 // Neutral — achromatic: the shelf, panels, control plates, inks.
 const NEUTRAL_600: [f32; 4] = rgb8(0x25, 0x25, 0x27);
 const NEUTRAL_650: [f32; 4] = rgb8(0x22, 0x22, 0x24);
@@ -1028,6 +1031,8 @@ pub const OVERLAY_FOCUS_PILL: [f32; 4] = with_a(WHITE, 0.14);
 pub const TAB_TRACK_TOP: [f32; 4] = scrim_black(TAB_TRACK_A_TOP);
 /// The track's bottom stop — see [`TAB_TRACK_TOP`].
 pub const TAB_TRACK_BOT: [f32; 4] = scrim_black(TAB_TRACK_A_BOT);
+/// The primary navigation focus capsule. Its label uses [`INK_ON_ACCENT`].
+pub const TAB_TRACK_FOCUS: [f32; 4] = BLUE_500;
 /// The tab track's stops when it is drawn as GLASS — the same near-black ink at roughly half the
 /// weight, since a real backdrop behind it is doing the work the flat material had to do alone.
 /// Paired with `Painter::backdrop_blur`: without one they are a translucent hole onto the page.
