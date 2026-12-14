@@ -1,0 +1,29 @@
+# Foundation audit
+
+Baseline: upstream commit `ffe15d59306b717be3a093b0721fe00d2dab1344`. This is a source inventory, not a build or device test.
+
+## Architecture and reuse
+
+- `rust-modules/base`, `machine`, `platform`, `gfx`, `net`: preserve native infrastructure and module boundaries.
+- `rust-modules/src/player` and `app/playback.rs`: preserve video pipeline and session reporting; evaluate a separate audio-only path before implementing music.
+- `app/chrome.rs`, `ui/theme.rs`, `ui/widgets.rs`, `screens`: primary UI adaptation seams. Chrome currently groups library destinations by movie/show/other; music requires catalog and route changes, not just another label.
+- Existing host tests, simulator CI and synthetic device tests are valuable; do not replace them with screenshots alone.
+
+## Ordered foundation tasks
+
+1. Inventory identity references across package manifests, Makefile, service registration, generated Rust identity tables, DB8 object IDs, secure storage, runtime paths, ports, companion packages and scripts. Use a unique namespace such as `io.github.danielseim.jellynative` and distinct short DB8 IDs (maximum 15 bytes). Do not migrate upstream state.
+2. Audit network endpoints, update links, optional root companion and telemetry. Disable external publishing, upstream update downloads and telemetry until reviewed. Do not copy upstream credentials.
+3. Adapt packaging and tests together, including localized appinfo files and version handling. Verify that installing the fork cannot overwrite Native Jelly or the official Jellyfin app.
+4. Use the existing ARM64 build pipeline and host tests. Upstream documentation requires macOS or ARM64 Linux for its NDK; GitHub workflow uses ubuntu-24.04-arm. The reusable build currently requires production/development telemetry and a Sentry secret, so it needs adaptation rather than invoking it blindly.
+5. Produce a non-publishing candidate artifact with hashes, package checks and corresponding source. Run the existing simulator and host checks. Verify on real hardware before any release.
+6. Only then change the UI. Prefer native components and semantic theme tokens. Do not alter the decoder for a layout change.
+
+## Privacy and release boundary
+
+Inherited upstream README, release workflows and privacy documentation describe upstream, not this fork. No release, nightly publication, Homebrew submission or telemetry setup is authorized by this audit. Preserve upstream license and credits; review fork-specific privacy and third-party notices before distribution. Never commit device addresses, tokens, private logs or local configuration.
+
+## Hardware acceptance (pending)
+
+LG OLED B4: install/launch, sign in, browse, remote focus, Back, search, direct video playback, seek, resume, subtitles, track selection, HDR/Dolby Vision when test media supports them. Compare startup and navigation with existing Native Jelly. Test coexistence and independent data. Record failures and skips explicitly.
+
+Music is a later milestone: verify decoded PCM fidelity, metadata/cover handling, queue, background playback, fullscreen and no lossy fallback. Existing native video support is not proof of lossless music.
