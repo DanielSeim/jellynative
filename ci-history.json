@@ -1,5 +1,6 @@
-{"updated":"2026-12-14T21:02:20Z",
+{"updated":"2026-12-14T21:43:13Z",
 "ci":[
-{"id":49391030054,"at":"2026-12-14T20:57:35Z","sha":"fb17a02c2","title":"Document the JellyNative roadmap and foundation audit","pr":null,"jobs":{"host unit tests (default features)":269,"host python/shell/C gates":248,"host unit tests (hostsim)":219,"cross-build (armv7) + artifact assertions":246,"host lint + type-checks":169,"host checks (NOT a device gate)":3}}
+{"id":49391030054,"at":"2026-12-14T20:57:35Z","sha":"fb17a02c2","title":"Document the JellyNative roadmap and foundation audit","pr":null,"jobs":{"host unit tests (default features)":269,"host python/shell/C gates":248,"host unit tests (hostsim)":219,"cross-build (armv7) + artifact assertions":246,"host lint + type-checks":169,"host checks (NOT a device gate)":3}},
+{"id":49398793738,"at":"2026-12-14T21:35:57Z","sha":"feb4c285d","title":"Give JellyNative its own identities and an ARM candidate pipeline","pr":null,"jobs":{"host lint + type-checks":135,"host unit tests (hostsim)":245,"ARMv7 candidate, package and corresponding source":420,"host unit tests (default features)":262,"host python/shell/C gates":303,"host checks (NOT a device gate)":3}}
 ],
 "sim":[]}
