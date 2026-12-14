@@ -1,4 +1,14 @@
-# Native Jelly
+# JellyNative
+
+JellyNative is an independent, unofficial Jellyfin client for LG webOS. It reuses Native Jelly's Rust application, GPU-rendered interface and hardware video pipeline. The project's [roadmap](ROADMAP.md) covers familiar Jellyfin navigation, a full music library, lossless playback and English and German localization.
+
+The current milestone is the independent foundation. See the [foundation audit](docs/jellynative-foundation.md) and [implementation plan](docs/jellynative-implementation.md) for the candidate build and pending device tests.
+
+JellyNative builds on [Native Jelly](https://github.com/sostk/native-jelly) by sostk and [PlxNative](https://github.com/GLinnik21/plx-native) by Gleb Linnik. See the [complete credits](docs/credits.md), [GPL-3.0-or-later license](LICENSE), and [third-party notices](THIRD-PARTY-NOTICES.md).
+
+## Native Jelly upstream reference
+
+The original Native Jelly README below describes upstream releases, compatibility and support. JellyNative's candidate and its verification status are tracked in the foundation audit.
 
 A fast, unofficial **Jellyfin client for LG webOS TVs**. Its interface is drawn natively on the TV's
 GPU, not in a web page, and video goes straight to the TV's own hardware decoder.

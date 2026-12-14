@@ -27,3 +27,10 @@ Inherited upstream README, release workflows and privacy documentation describe 
 LG OLED B4: install/launch, sign in, browse, remote focus, Back, search, direct video playback, seek, resume, subtitles, track selection, HDR/Dolby Vision when test media supports them. Compare startup and navigation with existing Native Jelly. Test coexistence and independent data. Record failures and skips explicitly.
 
 Music is a later milestone: verify decoded PCM fidelity, metadata/cover handling, queue, background playback, fullscreen and no lossy fallback. Existing native video support is not proof of lossless music.
+
+## Foundation candidate
+
+- Stable app ID `io.github.danielseim.jellynative`. Debug and nightly append their channel name. The package builder generates each matching LS2 service ID by appending `.storage`; that service owns its private DB8 kind and key operations.
+- DB8 objects are `jlynat.stable`, `jlynat.debug`, and `jlynat.night`. No upstream DB8 ID is configured for migration. Account fallback paths, the event log, and remote input use the fork install's paths. The three capture ports are 8930–8932.
+- The application has no configured Sentry or analytics destinations. The inherited HBR download from upstream is disabled. Local diagnostic and optional development tooling remain in the source tree. Public-facing privacy controls and upstream publishing workflows still require review before the foundation gate can close.
+- The candidate CI job targets ARMv7 using `ubuntu-24.04-arm`. It uses `FLAVOR=stable RELEASE=1`, verifies ELF and package structure, checks the firmware symbol inventory, and uploads an IPK with checksums and corresponding source. A CI artifact is a build candidate. Hardware acceptance remains a separate gate.

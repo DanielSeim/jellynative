@@ -1,131 +1,15 @@
-//! **The sender** — the one place in this app that talks to somebody who is not Plex.
-//!
-//! Ties the three pure halves together: [`queue`](super::queue) holds records, [`sentry`] and
-//! [`posthog`] frame them, `net::post_ca` puts them on the wire. Everything interesting about it is
-//! about *not* sending — when there is no consent, no configuration, no network, or a server that
-//! has asked us to stop.
-//!
-//! # Configuration is compile-time and OPTIONAL, which is what makes "cannot send" checkable
-//!
-//! The DSN and the PostHog project key arrive through `option_env!`, set by the Makefile out of the
-//! gitignored `pkg/telemetry.local.json`. A checkout without that file compiles to `None` and
-//! [`configured`] is `false` at COMPILE time — there is no endpoint in the binary to reach, so a fork,
-//! a CI runner and anyone building from source get an app that provably cannot report, without
-//! having to trust a runtime flag.
-//!
-//! Both values are **write-only ingest credentials and publishable by design** — every client that
-//! sends anything must carry one. The Sentry *auth token*, which can read and delete the project's
-//! data, is a different thing entirely and is never compiled in: it lives on the dev Mac and is used
-//! by `sentry-cli` to upload debug files.
-//!
-//! # The three ways this refuses, in order
-//!
-//! 1. **No consent.** Checked per record against its own category, not once for the batch — the two
-//!    switches are independent, and a spool written before a withdrawal can still contain records
-//!    of a category that is now off.
-//! 2. **No configuration.** See above.
-//! 3. **A server that said stop.** A `429` holds the whole spool rather than dropping records —
-//!    being rate limited is not being rejected, and treating it as rejection loses exactly the
-//!    reports that arrive in a burst, which is what a bad release looks like.
-//!    **The INTERVAL a server asks for is not yet honoured**: `net::Resp` carries no headers, so
-//!    [`retry_after_secs`] is written and tested but cannot be fed, and a hold is a flat
-//!    [`DEFAULT_HOLD_S`]. Said here rather than left to be discovered, because "honours
-//!    Retry-After" is the kind of claim that reads as true from the presence of a parser.
-//!
-//! # What is pure here, and why that is most of it
-//!
-//! [`classify`] and [`retry_after_secs`] decide everything: whether a record is done, should be
-//! kept for later, or is hopeless. They take a status and headers and return a verdict, so every
-//! rule below is a host test rather than a claim — which matters because the alternative is
-//! discovering the rule from a dashboard that stayed empty.
+//! Inherited diagnostics transport. JellyNative supplies no external destinations.
+//! The payload and backoff logic are kept for upstream compatibility and test coverage.
 
 use super::queue::{Category, Dest, Record};
 use super::{consent, posthog, sentry};
 
-/// **An EMPTY environment variable is not a configuration.**
-///
-/// `option_env!` answers `Some("")` for a variable that is set but blank, and a blank one does
-/// arrive: the Makefile reads the dev pair out of a JSON file that a checkout may not have (the
-/// empty string, though it passes cargo only the non-empty ones), and CI hands the release
-/// workflow's variables over blank for a build that is not that kind. Without this the unconfigured
-/// case would report itself as configured, `route` would build a URL from nothing, and every
-/// record would spool and fail forever against an endpoint that does not exist. `const fn` so the whole thing still collapses
-/// at compile time, which is what makes "this build cannot send" a property of the artifact.
-const fn non_empty(v: Option<&'static str>) -> Option<&'static str> {
-    match v {
-        Some(s) if !s.is_empty() => Some(s),
-        _ => None,
-    }
-}
+// This is a build policy, independent of local environment variables or account settings.
+pub(crate) const ENVIRONMENT: &str = "development";
+const SENTRY_DSN: Option<&str> = None;
+const POSTHOG_KEY: Option<&str> = None;
 
-// ---- the credential PAIRS, and the environment they decide ------------------------------------
-
-/// The production pair. Supplied only by the release workflow, out of GitHub repository variables —
-/// deliberately never read from the working copy, so a developer's machine cannot hold them.
-const SENTRY_DSN_PROD: Option<&str> = non_empty(option_env!("NJ_SENTRY_DSN"));
-const POSTHOG_KEY_PROD: Option<&str> = non_empty(option_env!("NJ_POSTHOG_KEY"));
-
-/// The development pair, from `pkg/telemetry.local.json` via `make telemetry-local`.
-const SENTRY_DSN_DEV: Option<&str> = non_empty(option_env!("NJ_SENTRY_DSN_DEV"));
-const POSTHOG_KEY_DEV: Option<&str> = non_empty(option_env!("NJ_POSTHOG_KEY_DEV"));
-
-const HAS_PROD: bool = SENTRY_DSN_PROD.is_some() || POSTHOG_KEY_PROD.is_some();
-const HAS_DEV: bool = SENTRY_DSN_DEV.is_some() || POSTHOG_KEY_DEV.is_some();
-
-/// **The two configurations that are refused at COMPILE time.**
-///
-/// A `const` block, so these are build errors rather than something to discover from a dashboard.
-/// Both describe a binary whose label would not match its behaviour, which is the one failure this
-/// whole arrangement exists to prevent.
-const _: () = {
-    if HAS_PROD && HAS_DEV {
-        panic!(
-            "telemetry: both the production and the development credentials were supplied. \
-             The environment is derived from WHICH pair a build was given, so a binary holding \
-             both has no answer. The production pair belongs only to the release workflow."
-        );
-    }
-    if HAS_PROD && cfg!(feature = "devtriggers") {
-        panic!(
-            "telemetry: production credentials in a build that still has the dev-trigger surface. \
-             A binary that reports as production must be the one users get — pass RELEASE=1, or \
-             use the development credentials (`make telemetry-local`)."
-        );
-    }
-};
-
-/// **Which side of the world this build is on, derived from its credentials rather than its
-/// features.**
-///
-/// The first design read this off `cfg!(feature = "devtriggers")`, and an ordinary command breaks
-/// that: `make RELEASE=1 FLAVOR=debug deploy` drops the feature, so the build would call itself
-/// `production` while its key — still from the local file — sent everything to the dev project.
-/// Label and destination diverging silently is the worst outcome for a field whose only job is to
-/// say which side data is on. Deriving both from the same value makes disagreement impossible.
-///
-/// An unconfigured build reads `development`. Nothing can be sent from one, so the value is
-/// unobservable; `development` is simply the honest reading of "not the shipped configuration".
-pub(crate) const ENVIRONMENT: &str = if HAS_PROD {
-    "production"
-} else {
-    "development"
-};
-
-/// The DSN this build actually uses — the production one, or the development one, never both.
-const SENTRY_DSN: Option<&str> = if HAS_PROD {
-    SENTRY_DSN_PROD
-} else {
-    SENTRY_DSN_DEV
-};
-/// The PostHog key this build actually uses.
-const POSTHOG_KEY: Option<&str> = if HAS_PROD {
-    POSTHOG_KEY_PROD
-} else {
-    POSTHOG_KEY_DEV
-};
-/// PostHog's EU ingest host. A constant rather than configuration: the region is a claim
-/// `PRIVACY.md` and the LG Data Safety declaration both make, so it should not be movable by an
-/// environment variable nobody reads.
+/// The inherited PostHog endpoint. `route` requires a project key before resolving it.
 const POSTHOG_HOST: &str = "https://eu.i.posthog.com";
 
 /// Deadlines for a background flush. Deliberately shorter than [`net::API`](nj_net::net::API), which
@@ -139,8 +23,7 @@ const TIMEOUTS: nj_net::net::Timeouts = nj_net::net::Timeouts {
     low_speed_s: 0,
 };
 
-/// Could this build send anything at all? False at compile time in any checkout without the
-/// configuration file — see the module doc.
+/// Whether any external reporting route is configured.
 pub(crate) fn configured() -> bool {
     has_sentry() || has_posthog()
 }
@@ -576,70 +459,13 @@ mod tests {
         assert!(!allowed(&rec(Category::Errors, Dest::Sentry), &refused));
     }
 
-    /// **An unconfigured build cannot send, and says so as a compile-time fact.** This assertion
-    /// reads whichever way the checkout is configured, which is deliberate: the property is that
-    /// `configured()` agrees with the constants, so a build with no `pkg/telemetry.local.json`
-    /// carries no endpoint at all.
     #[test]
-    fn an_unconfigured_build_has_no_endpoint_to_reach() {
-        assert_eq!(configured(), SENTRY_DSN.is_some() || POSTHOG_KEY.is_some());
-        if !configured() {
-            assert!(route(&rec(Category::Errors, Dest::Sentry)).is_none());
-            assert!(route(&rec(Category::Usage, Dest::PostHog)).is_none());
-        }
-    }
-
-    /// **A blank variable is not a configuration.** The Makefile exports both unconditionally,
-    /// reading them from a JSON file a checkout may not have — so the unconfigured case arrives
-    /// here as `Some("")`, and without this it would report as configured and spool every record
-    /// forever against a URL built from nothing.
-    #[test]
-    fn an_empty_environment_variable_is_not_a_configuration() {
-        assert_eq!(non_empty(Some("")), None);
-        assert_eq!(non_empty(None), None);
-        assert_eq!(
-            non_empty(Some("https://k@o1.ingest.de.sentry.io/2")),
-            Some("https://k@o1.ingest.de.sentry.io/2")
-        );
-    }
-
-    /// **The environment agrees with the credentials, whatever this checkout happens to have.**
-    ///
-    /// Written as a relation rather than an expected value, because the answer depends on how the
-    /// build was configured — which is the whole design. What must never happen is the two
-    /// disagreeing, and that is checkable in every configuration.
-    #[test]
-    fn the_environment_matches_the_credential_pair_that_was_supplied() {
-        assert_eq!(
-            ENVIRONMENT,
-            if HAS_PROD {
-                "production"
-            } else {
-                "development"
-            }
-        );
-        // The active credentials come from the same side as the label.
-        if HAS_PROD {
-            assert_eq!(SENTRY_DSN, SENTRY_DSN_PROD);
-            assert_eq!(POSTHOG_KEY, POSTHOG_KEY_PROD);
-        } else {
-            assert_eq!(SENTRY_DSN, SENTRY_DSN_DEV);
-            assert_eq!(POSTHOG_KEY, POSTHOG_KEY_DEV);
-        }
-        // And the two sides are never both live — the `const` block above refuses to compile such
-        // a build, so this asserts the invariant holds rather than re-deriving it.
-        assert!(!(HAS_PROD && HAS_DEV));
-    }
-
-    /// A dev-featured build is never production. The counter-example that killed the first design
-    /// was the other direction (`RELEASE=1 FLAVOR=debug` labelling itself production while sending
-    /// to dev); this is the invariant that replaced it, and the `const` block makes the violating
-    /// build fail to compile at all.
-    #[test]
-    fn a_build_with_dev_triggers_is_never_production() {
-        if cfg!(feature = "devtriggers") {
-            assert_eq!(ENVIRONMENT, "development");
-        }
+    fn jellynative_cannot_route_external_diagnostics() {
+        assert!(!configured());
+        assert!(sentry_dsn().is_none());
+        assert!(route(&rec(Category::Errors, Dest::Sentry)).is_none());
+        assert!(route(&rec(Category::Usage, Dest::PostHog)).is_none());
+        assert!(route(&rec(Category::OneOff, Dest::Sentry)).is_none());
     }
 
     /// The environment reaches the wire, on the channel that carries product data.
@@ -654,36 +480,6 @@ mod tests {
         );
         let v: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(v["properties"]["environment"], "development");
-    }
-
-    /// A configured DSN produces the envelope endpoint and the auth header the protocol wants —
-    /// skipped where the build has none, like the DSN test in `sentry`.
-    #[test]
-    fn a_configured_sentry_build_routes_to_the_envelope_endpoint() {
-        let Some(_) = SENTRY_DSN else { return };
-        let (url, headers) = route(&rec(Category::Errors, Dest::Sentry)).expect("routes");
-        assert!(url.ends_with("/envelope/"), "{url}");
-        assert!(headers
-            .iter()
-            .any(|h| h.starts_with("Content-Type: application/x-sentry-envelope")));
-        assert!(headers.iter().any(|h| h.starts_with("X-Sentry-Auth:")));
-    }
-
-    /// PostHog goes to the single-event endpoint, **with its trailing slash** — the form the vendor
-    /// documents, and the one whose `distinct_id` placement `posthog` is written against.
-    #[test]
-    fn a_configured_posthog_build_routes_to_the_single_event_endpoint() {
-        let Some(_) = POSTHOG_KEY else { return };
-        let (url, _) = route(&rec(Category::Usage, Dest::PostHog)).expect("routes");
-        assert_eq!(url, "https://eu.i.posthog.com/i/v0/e/");
-    }
-
-    /// The region is a constant, not configuration. `PRIVACY.md` and the LG Data Safety declaration
-    /// both claim EU storage, and a claim two published documents make should not be movable by an
-    /// environment variable nobody reads.
-    #[test]
-    fn the_posthog_region_is_not_configurable() {
-        assert!(POSTHOG_HOST.starts_with("https://eu."));
     }
 
     /// A background flush must not hold a worker as long as a call somebody is waiting on.

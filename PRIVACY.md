@@ -1,4 +1,12 @@
-# Native Jelly Privacy Policy
+# JellyNative privacy notice
+
+JellyNative uses the Jellyfin server address you provide for sign-in, library requests, artwork, playback and watch history. The server operator handles those requests. Your Jellyfin access token and preferences are stored under the JellyNative installation on the TV. Sign-in passwords are used for authentication and are never saved. Use HTTPS for servers reached over the internet.
+
+The JellyNative build has no destination configured for external crash reports or analytics. Diagnostics can be kept locally for troubleshooting. The project issue tracker is public. Remove tokens, server addresses and account information from any logs you choose to attach. [JellyNative issue tracker](https://github.com/DanielSeim/jellynative/issues)
+
+## Native Jelly upstream policy reference
+
+The inherited policy below documents the upstream transport and its event schemas. The JellyNative build excludes the upstream ingest configuration.
 
 Applies to Native Jelly 0.7.0. Last updated 4 October 2026.
 

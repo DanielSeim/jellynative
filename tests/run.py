@@ -34,8 +34,8 @@ For each case in manifest.json this driver:
      --no-early to turn it off);
   6. records PASS/FAIL with the failing evidence line.
 
-Two builds can sit on one television -- com.sostk.nativejelly, the app users install, and
-com.sostk.nativejelly.debug beside it -- each with its own app directory, its own SAM id and its own
+Two builds can sit on one television -- io.github.danielseim.jellynative, the app users install, and
+io.github.danielseim.jellynative.debug beside it -- each with its own app directory, its own SAM id and its own
 runtime root (/tmp for stable, /tmp/<app id> for a flavoured install). Every run here drives
 exactly ONE of them: the flavour comes from --flavor, else the overlay's `flavour` key, else the
 Makefile's own default, and every path that follows is ASKED FOR rather than restated
@@ -122,7 +122,7 @@ FIXTURES_ROOT = serve_fixtures_default_root()
 # (The Makefile spells the variable FLAVOR; this repo's prose, the Rust half and the overlay key
 # spell the word flavour. Both spellings are deliberate, so neither side is being quoted wrong.)
 FLAVOUR = None          # "stable" | "debug"
-APPID = None            # com.sostk.nativejelly[.<flavour>]
+APPID = None            # io.github.danielseim.jellynative[.<flavour>]
 RUNDIR = None           # the runtime root: /tmp for stable, /tmp/<app id> for a flavoured install
 EVENTLOG = None         # <RUNDIR>/nativejelly-events.log
 RUN_STREAM_MARK = None  # the remote command text — see _run_stream_pids()
@@ -1232,11 +1232,7 @@ def apply_triggers(tv, files, extra=None):
     uncap vsync and false-PASS an FPS scene, a stale nativejelly-press/-login would derail a home
     scene. ALL_TRIGGERS above is now just a human reference of the known triggers.
 
-    The glob is scoped to RUNDIR, which is what keeps the two installs out of each other's way: the
-    stable root is /tmp itself, and `/tmp/nativejelly-*` cannot match the flavoured root beside it
-    (`/tmp/com.sostk.nativejelly.debug` — the separator is a DOT for exactly this reason, since a
-    directory called `nativejelly-debug` would read as an armed trigger to `dev::any_trigger_present`
-    and silently suppress the other install's who's-watching picker).
+    The glob is scoped to RUNDIR. Each install, including stable, owns /tmp/<app id>.
 
     `extra` is a raw shell command — or a list of them — appended to the same round-trip, for a
     trigger whose VALUE must not reach stdout (a PMS token) and so cannot go through the printed
@@ -1248,7 +1244,7 @@ def apply_triggers(tv, files, extra=None):
     # Whoever creates the directory sets its mode — and umask masks mkdir's, hence the explicit
     # chmod — so an owner-only mode locks the other one out. A root-owned event log the app cannot
     # write stays 0 bytes, which every assertion in this file reports as "no line found", i.e.
-    # exactly like a total regression. A no-op for the stable flavour, whose root is /tmp (1777).
+    # exactly like a total regression.
     parts = [f"mkdir -p {RUNDIR} && chmod 1777 {RUNDIR}"]
     # wipe every trigger, keeping only the append-only logs (events/stderr/crash)
     parts.append(f'for f in {RUNDIR}/nativejelly-*; do case "$f" in *.log) ;; *) rm -f "$f";; esac; done')

@@ -84,11 +84,6 @@ pub(crate) fn available() -> bool {
     firmware_measured(nj_platform::tv::device::info().major) && !UNAVAILABLE.load(Ordering::Acquire)
 }
 
-/// Is this the firmware the carrier (and the HBR module, built for its kernel) was measured on?
-pub(crate) fn carrier_firmware() -> bool {
-    firmware_measured(nj_platform::tv::device::info().major)
-}
-
 fn firmware_measured(major: u32) -> bool {
     major == MEASURED_MAJOR
 }

@@ -1,0 +1,28 @@
+# JellyNative implementation plan
+
+The [roadmap](../ROADMAP.md) defines the order of the release gates. Each work package should have a focused branch, a pull request, and evidence linked to the commit that was tested.
+
+| Phase | Work packages | Acceptance evidence |
+|---|---|---|
+| 0.1 | Generate the app and service identities, isolate DB8 and runtime files, review outbound endpoints, prepare fork-specific privacy and install documentation, and build a candidate with corresponding source. | Host checks, ELF and package checks, candidate checksum, installation and account isolation on the B4 alongside Native Jelly and the Jellyfin web app. |
+| 0.2 | Design dark chrome, focused library tabs, a sidebar and pointer behavior using the shared theme and focus engine. Define Back and focus restoration before wiring destinations. | Layout captures at 1080p and with long labels, deterministic remote and pointer tests, and an on-device check for focus and overlap. |
+| 0.3 | Adapt the Jellyfin views, resume and latest item queries to the Home store. Bind pagination and in-flight work to the selected server and user. | Synthetic server tests for empty libraries, user switches and paging. Capture and exercise Home with multiple library types on the B4. |
+| 0.4 | Complete library routes, movie and show detail navigation, seasons, episodes, filters, sorting and search. Preserve selection when returning from detail or playback. | REST contract tests with pagination, stable focus at list boundaries, and end-to-end trials with an unmodified Jellyfin server. |
+| 0.5 | Adapt the native HUD and remote shortcuts. Keep the existing playback setup, decoding and session-reporting interfaces. | A known video baseline and device tests for resume, seek, track selection, subtitles, HDR and Dolby Vision where fixtures and output support them. |
+| 0.6 | Add music views and typed Jellyfin queries for albums, artists, album artists, tracks, playlists and genres. Share artwork, pagination and loading behavior with the rest of the catalog. | API fixture tests for page boundaries, empty and missing metadata, album artist grouping and mixed search results. |
+| 0.7 | Establish an audio-only output path first. Then add queue operations, shuffle, repeat, fullscreen on session start and background playback with Back navigation. | PCM reference comparison for FLAC, explicit playback mode in the UI, source-format coverage, and hardware checks for remote controls, interruption and queue transitions. |
+| 0.8 | Complete the German locale and English coverage. Review account, playback and accessibility settings and their recovery flows. | Locale key and interpolation checks, screenshots of both languages and a remote-only pass through sign-in, errors and settings. |
+| 0.9 | Run performance, privacy, compatibility and source distribution audits on the beta commit. | Device measurements with media and firmware recorded, an observed outbound-traffic audit, artifact inventory and an isolated rebuild of the source archive. |
+| 1.0 | Prepare a stable release and rollback instructions after device acceptance. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, and a published list of any hardware limitations. |
+
+## Native playback and music
+
+The existing video engine feeds demuxed access units to Starfish and binds the video plane through ACB. Its compatibility audio paths can encode unsupported audio to AC-3. The music path must enforce its own lossless policy before a request reaches those video fallback paths. Verify sample format and channel layout at the selected audio output, and surface an error if no supported lossless route is available.
+
+## Foundation hardware checklist
+
+1. Install the exact CI candidate via Developer Mode on an unrooted B4. Record the firmware, candidate checksum and app ID.
+2. Verify that the existing Native Jelly and Jellyfin installations still launch and retain their settings. JellyNative should display its own sign-in on first launch.
+3. Use a disposable Jellyfin account and test server. Sign in, browse, search, use the remote and pointer, and reopen the app to verify that its own credentials persist.
+4. Verify direct playback, seek, resume, subtitles, track selection and Back. Test HDR and Dolby Vision with suitable media and record every skipped case.
+5. Record an uninstall and reinstall result, an observed outbound-traffic trace, and baseline startup and navigation measurements. Add the build and firmware evidence to the pull request.

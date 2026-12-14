@@ -156,7 +156,7 @@ def write_plist(contents: Path, ver: str):
         "CFBundleName": "PlxNative",
         "CFBundleDisplayName": "PlxNative",
         "CFBundleExecutable": "PlxNative",
-        "CFBundleIdentifier": "com.sostk.nativejelly",
+        "CFBundleIdentifier": "io.github.danielseim.jellynative",
         "CFBundleIconFile": "AppIcon",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundlePackageType": "APPL",

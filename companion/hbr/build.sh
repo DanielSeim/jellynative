@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh: package the Native Jelly HBR companion app as dist/com.sostk.nativejelly.hbr_<version>_all.ipk.
+# build.sh: package the Native Jelly HBR companion app as dist/io.github.danielseim.jellynative.hbr_<version>_all.ipk.
 # Needs ares-package (the webOS CLI). The module is the prebuilt earc_route/out/earc_route-4.4.ko,
 # accepted only with the SHA-256 recorded beside it; earc_route/README.md says how to rebuild it.
 set -eu

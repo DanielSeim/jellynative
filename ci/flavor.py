@@ -2,9 +2,9 @@
 """Which install a package is for — a transform from the tracked descriptors to a flavour's.
 
 Three builds of this app live on one television: `stable` is what users install
-(`com.sostk.nativejelly` — the id in every release, every manifest and the webosbrew channel listing),
-`debug` is the day-to-day developer build beside it (`com.sostk.nativejelly.debug`), with its own
-launcher tile, its own sign-in and its own `/tmp` root, and `nightly` (`com.sostk.nativejelly.nightly`)
+(`io.github.danielseim.jellynative` — the id in every release, every manifest and the webosbrew channel listing),
+`debug` is the day-to-day developer build beside it (`io.github.danielseim.jellynative.debug`), with its own
+launcher tile, its own sign-in and its own `/tmp` root, and `nightly` (`io.github.danielseim.jellynative.nightly`)
 is a third install beside both — always a `RELEASE=1` build (no dev triggers, ever), with its own
 tile ("Native Jelly Nightly"), its own sign-in and its own `/tmp` root, that additionally carries a
 PACKAGE version ahead of the tracked one (see `appinfo_for`'s nightly arm) and a dated REPORTED
@@ -63,7 +63,7 @@ def _release_line_content() -> "str | None":
 
 
 def app_id(flavor: str) -> str:
-    """`com.sostk.nativejelly` for stable, `com.sostk.nativejelly.<flavour>` otherwise."""
+    """`io.github.danielseim.jellynative` for stable, `io.github.danielseim.jellynative.<flavour>` otherwise."""
     if flavor not in FLAVORS:
         raise SystemExit(f"unknown flavour {flavor!r} — one of: {', '.join(FLAVORS)}")
     return next(identity["app_id"] for identity in INSTALL_IDENTITIES
@@ -137,6 +137,17 @@ def _selftest() -> int:
         print(f"  {'ok  ' if cond else 'FAIL'} — {msg}")
         if not cond:
             fails.append(msg)
+
+    check(STABLE_ID == "io.github.danielseim.jellynative",
+          "JellyNative owns a distinct app and service namespace")
+    reserved_ids = {"njstate.stable", "njstate.debug", "njstate.night",
+                    "plxstate.stable", "plxstate.debug", "plxstate.night"}
+    object_ids = {entry["object_id"] for entry in INSTALL_IDENTITIES}
+    check(len(object_ids) == len(FLAVORS) and not object_ids & reserved_ids
+          and all(1 <= len(value.encode("ascii")) <= 15 for value in object_ids),
+          "DB8 object IDs are distinct from Native Jelly and PlxNative")
+    check(all(entry.get("legacy_object_id") is None for entry in INSTALL_IDENTITIES),
+          "no upstream DB8 ID is configured for migration")
 
     tracked_appinfo = json.loads((ROOT / "pkg/appinfo.json").read_text())
     tracked_control = (ROOT / "ipkroot/ctl/control").read_text()
@@ -231,23 +242,11 @@ def _selftest() -> int:
     check(goal_name == "all",
           f"a bare `make` builds the binary (default goal is {goal_name!r}, want 'all')")
 
-    # THE RUNTIME ROOT, the last flavour rule spelled in two languages with nothing comparing them.
-    # `Makefile`'s RUNDIR and `paths::resolve_runtime_dir` must agree that stable is bare /tmp and a
-    # flavour is /tmp/<app id>. On a divergence the APP writes its triggers, its FIFO and its three
-    # logs into one root while `tests/run.py`, `tv-session.sh`, `crash-report.sh` and
-    # `stream-screen.py` read the other — both sides silent, and every assertion downstream reports
-    # "no line found", which this repository documents as indistinguishable from a total
-    # regression. It cannot be caught on the television either: the harness's `install:` check can
-    # only fire once it has found the log it is looking for.
-    mk_rundir = re.search(
-        r"(?m)^RUNDIR\s*=\s*\$\(if \$\(filter stable,\$\(FLAVOR\)\),(\S+),(\S+)\)", mk)
-    check(mk_rundir is not None
-          and mk_rundir.group(1) == "/tmp"
-          and mk_rundir.group(2) == "/tmp/$(APPID)",
-          "Makefile RUNDIR: stable is bare /tmp, a flavour is /tmp/<app id>")
+    # Keep the application and the device tools pointed at the same per-install root.
+    check(re.search(r"(?m)^RUNDIR\s*=\s*/tmp/\$\(APPID\)$", mk) is not None,
+          "Makefile RUNDIR uses /tmp/<app id> for every flavor")
     check('const DEFAULT_RUNTIME_DIR: &str = "/tmp"' in rust
-          and "if app_id == STABLE_APP_ID {" in rust
-          and "return PathBuf::from(DEFAULT_RUNTIME_DIR);" in rust
+          and "return PathBuf::from(DEFAULT_RUNTIME_DIR);" not in rust
           and "Path::new(DEFAULT_RUNTIME_DIR).join(app_id)" in rust,
           "paths::resolve_runtime_dir spells the same rule as the Makefile's RUNDIR")
 

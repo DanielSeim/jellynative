@@ -1,32 +1,11 @@
-//! HBR support on rooted webOS 6 TVs, installed from Settings only when the owner asks for it.
-//!
-//! Native Jelly ships no kernel module. When the owner turns on *DTS to receiver* or *Dolby TrueHD to receiver* and then
-//! explicitly chooses *Download and install* under the HBR row (whose description says what that
-//! installs and that it runs in the TV's kernel), this:
-//!
-//! 1. downloads `earc_route-4.4.ko` and its loader from this repository at the pinned commit
-//!    [`SOURCE_COMMIT`] (`companion/hbr/earc_route/`, GPL-2.0-only, complete source beside it);
-//! 2. refuses either file unless its SHA-256 is the one compiled in here ([`FILES`]);
-//! 3. writes them, with the installer compiled into this binary (`companion/hbr/nativejelly-hbr.sh`,
-//!    the same script the companion app runs), to a directory under the runtime root;
-//! 4. runs `nativejelly-hbr.sh install DIR KO_SHA LOADER_SHA` as root through Homebrew Channel
-//!    (`nj_platform::tv::root_exec`). The installer copies the files into its own root-owned
-//!    directory and checks the copies against the same hashes before loading anything, so nothing
-//!    that changes the download directory afterwards can reach the kernel.
-//!
-//! The module's loader checks the kernel it was built for and refuses any other; the module refuses
-//! to arm on instructions it does not expect. Once installed, the module's lease node in this app's
-//! sandbox is what [`super::es_carrier::hbr_available`] sees. *Remove* runs the installer's
-//! `remove`, which deletes everything it installed and switches the module off.
+//! Status boundary for the optional rooted HBR companion.
+//! JellyNative does not download the upstream installer or kernel module.
 
 use std::path::{Path, PathBuf};
 
-/// The commit the module is downloaded from: `companion/hbr` as it landed (`4efd65aa`).
-pub(crate) const SOURCE_COMMIT: &str = "4efd65aab44e34c4a8cfc54c14eb065639f60561";
-const RAW_BASE: &str = "https://raw.githubusercontent.com/sostk/native-jelly";
-
 /// (file name in the installer's layout, path in the repository, SHA-256)
-pub(crate) const FILES: [(&str, &str, &str); 2] = [
+#[cfg(test)]
+const FILES: [(&str, &str, &str); 2] = [
     ("earc_route-4.4.ko", "companion/hbr/earc_route/out/earc_route-4.4.ko",
         "f0795a347d5a504bf999b01e6df00a31f3c1d7a66f5cfcb3bab8379bc3ee064d"),
     ("earc-route-load.sh", "companion/hbr/earc_route/earc-route-load.sh",
@@ -48,21 +27,17 @@ pub(crate) enum HbrError {
     Refused(String),
 }
 
-/// May this TV show the HBR row at all? The module is built for webOS 6 (kernel 4.4) only.
+/// The embedded downloader is unavailable in JellyNative.
 pub(crate) fn offered() -> bool {
-    super::es_carrier::carrier_firmware()
+    false
 }
 
-/// Download, verify and install. Blocking (a download and a root command): a worker thread's job.
+/// Refuse inherited install commands without staging any files or making a request.
 pub(crate) fn install() -> Result<(), HbrError> {
-    let dir = stage_dir();
-    let result = stage(&dir, fetch).and_then(|()| run(&install_command(&dir)));
-    let _ = std::fs::remove_dir_all(&dir);
-    nj_base::eventlog::log(&format!("hbr: install: {result:?}"));
-    result
+    Err(HbrError::Download)
 }
 
-/// Remove what [`install`] (or the companion app) installed.
+/// Remove the manually installed companion.
 pub(crate) fn remove() -> Result<(), HbrError> {
     let dir = stage_dir();
     let result = write_installer(&dir).map_err(|_| HbrError::Refused("could not write the installer".into()))
@@ -72,26 +47,19 @@ pub(crate) fn remove() -> Result<(), HbrError> {
     result
 }
 
-/// Under the runtime root, which the root shell outside the sandbox sees at the same path. Not
-/// `nativejelly-*`: on the stable install the runtime root is `/tmp` itself, where that prefix
-/// marks an automated boot.
+/// The application and the companion's root shell use the same per-install runtime directory.
 fn stage_dir() -> PathBuf {
     nj_base::paths::runtime_dir().join("nj-hbr")
 }
 
+#[cfg(test)]
 fn hex(digest: &[u8; 32]) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The download of one repository file at [`SOURCE_COMMIT`].
-fn fetch(repo_path: &str) -> Option<Vec<u8>> {
-    let url = format!("{RAW_BASE}/{SOURCE_COMMIT}/{repo_path}");
-    let resp = nj_net::net::https_get_public(&url)?;
-    resp.ok().then_some(resp.body)
-}
-
 /// Write the pinned files (each only if its bytes hash to the pinned SHA-256) and the installer
 /// into `dir/hbr/`, the layout `nativejelly-hbr.sh install DIR` reads.
+#[cfg(test)]
 fn stage(dir: &Path, get: impl Fn(&str) -> Option<Vec<u8>>) -> Result<(), HbrError> {
     let _ = std::fs::remove_dir_all(dir);
     write_installer(dir).map_err(|_| HbrError::Download)?;
@@ -111,6 +79,7 @@ fn write_installer(dir: &Path) -> std::io::Result<()> {
     std::fs::write(dir.join("hbr").join(INSTALLER_NAME), INSTALLER)
 }
 
+#[cfg(test)]
 fn install_command(dir: &Path) -> String {
     let d = dir.display();
     format!("sh '{d}/hbr/{INSTALLER_NAME}' install '{d}' {} {}", FILES[0].2, FILES[1].2)
@@ -138,9 +107,7 @@ fn outcome(out: &str) -> Result<(), HbrError> {
 mod tests {
     use super::*;
 
-    /// The hashes compiled in are those of the files in this tree, which are the ones at
-    /// SOURCE_COMMIT (`companion/hbr/earc_route` has not changed them since): a rebuilt module has
-    /// to update both, or every install refuses.
+    /// These hashes cover the retained upstream companion sources.
     #[test]
     fn the_pinned_hashes_are_the_repository_files() {
         let ko = include_bytes!("../../../companion/hbr/earc_route/out/earc_route-4.4.ko");
@@ -149,6 +116,12 @@ mod tests {
         assert_eq!(hex(&nj_base::sha256::sha256(loader)), FILES[1].2);
         let recorded = include_str!("../../../companion/hbr/earc_route/out/earc_route-4.4.json");
         assert!(recorded.contains(FILES[0].2), "earc_route-4.4.json records another module");
+    }
+
+    #[test]
+    fn the_upstream_downloader_is_disabled() {
+        assert!(!offered());
+        assert_eq!(install(), Err(HbrError::Download));
     }
 
     fn scratch(name: &str) -> PathBuf {

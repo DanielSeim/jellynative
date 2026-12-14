@@ -1330,7 +1330,7 @@ mod upgrade_tests {
                 ..Default::default()
             },
             nj_platform::storage::state::Flavor::Stable,
-            "com.sostk.nativejelly.storage".into(),
+            "io.github.danielseim.jellynative.storage".into(),
         )
     }
 

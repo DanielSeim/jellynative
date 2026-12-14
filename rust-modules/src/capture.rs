@@ -9,7 +9,7 @@
 //! single-slot mailbox, and the wire protocol.
 //!
 //! Enabled by the `nativejelly-capture` trigger (content: optional port, else [`default_port`] —
-//! 8910 for the app users install, one higher for a developer build beside it), read
+//! 8930 for the app users install, one higher for a developer build beside it), read
 //! once at boot like every dev trigger — and excluded from `automated_boot`'s DIAG
 //! list (dev.rs) so attaching a live view to an interactive session doesn't suppress
 //! the who's-watching picker. With no client connected, `tick()` is one relaxed
@@ -57,11 +57,11 @@ use nj_base::eventlog::log;
 
 /// The listener's port for the app users install. A flavoured install steps off it — see
 /// [`default_port`].
-const STABLE_PORT: u16 = 8910;
+const STABLE_PORT: u16 = 8930;
 
 /// Which port this INSTALL listens on when the trigger names none.
 ///
-/// The shipped id keeps 8910, so every existing recipe, skill and `stream-screen.py --source app`
+/// The shipped id keeps 8930, so every existing recipe, skill and `stream-screen.py --source app`
 /// invocation is unchanged. A second install has to move, because the failure of sharing is silent
 /// on both sides: the second `bind` fails with one line in a log nobody is tailing
 /// (`capture: bind/listen … failed`), and the operator then watches ONE install's picture while
