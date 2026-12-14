@@ -5273,6 +5273,15 @@ pub(crate) enum TabGround {
     Plated { pop: f32 },
 }
 
+impl TabGround {
+    fn focus_fill(self) -> [f32; 4] {
+        match self {
+            Self::Tracked { .. } => theme::TAB_TRACK_FOCUS,
+            Self::Plated { .. } => theme::ACCENT,
+        }
+    }
+}
+
 impl TabStrip {
     pub(crate) const SHAPE: &'static str = "TabStrip{sel:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32},foc:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32}}";
 
@@ -5388,28 +5397,14 @@ impl TabStrip {
             // under your thumb, and only the thing focus is actually on lifts off the page.
             false,
         );
-        // The FOCUS capsule keeps its near-white fill: it is the one thing on this row that must not
-        // read as a material, because the material is what everything else here is and focus has to
-        // be the exception. On a TRACKED strip it wore two stops of shadow for a while — near-white
-        // on a near-white LIGHT track has no separation and had to be lifted instead — and that
-        // went with the light track it was drawn for: the capsule TRAVELLING under a row that
-        // encloses it is already the whole focus mark, so `cast: false` below.
-        //
-        // On the PLATED strip it is additionally a control FACE, which the design system states in
-        // one sentence (`components/chrome/TabStrip.jsx`): a season pill "sits bare on artwork and
-        // provides its own ground, and because nothing encloses it its focused pill wears the
-        // control face: edge-sheen, top hairline, the `--focus-scale-control` pop, and a Button's
-        // press — dip on the way down, ring on release." **Owner correction, 2026-09-06: that list
-        // was missing the fifth thing a control face wears, the CAST** — `Button::plate`'s own
-        // `control_cast` before the fill, which is what turns a flat coloured shape sitting flush
-        // against the artwork into something that reads as a pressable control lifted off it. This
-        // pill sits bare on artwork exactly the way `linked_heading::Entry` sits bare on the page,
-        // and it had the identical defect for the identical reason, so `cast: true` below.
+        // Tracked focus travels inside the navigation bar. A plated pill sits on artwork
+        // and wears the control face's lift, sheen and press motion.
+        let fill = ground.focus_fill();
         match ground {
             TabGround::Plated { pop } => {
-                cap(&self.foc, crate::ui::ACCENT, Some(theme::CARD_SHEEN), pop, true)
+                cap(&self.foc, fill, Some(theme::CARD_SHEEN), pop, true)
             }
-            TabGround::Tracked { .. } => cap(&self.foc, crate::ui::ACCENT, None, 1.0, false),
+            TabGround::Tracked { .. } => cap(&self.foc, fill, None, 1.0, false),
         }
     }
     /// The `(focus, selected)` mixes pill `pill` (content-space `(x, w)`) should ink itself with —
