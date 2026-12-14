@@ -1,0 +1,5 @@
+{"updated":"2026-12-14T21:02:20Z",
+"ci":[
+{"id":49391030054,"at":"2026-12-14T20:57:35Z","sha":"fb17a02c2","title":"Document the JellyNative roadmap and foundation audit","pr":null,"jobs":{"host unit tests (default features)":269,"host python/shell/C gates":248,"host unit tests (hostsim)":219,"cross-build (armv7) + artifact assertions":246,"host lint + type-checks":169,"host checks (NOT a device gate)":3}}
+],
+"sim":[]}
