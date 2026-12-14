@@ -86,6 +86,7 @@ pub struct Backend<R> {
     keymanager_error: Option<(KeymanagerFailure, AuthPreservation)>,
     // Set once this process has proven no record remains under the flavor's legacy id.
     legacy_settled: bool,
+    legacy_object_id: Option<&'static str>,
 }
 struct RetiredKey {
     operation: Generation,
@@ -129,6 +130,7 @@ impl<R: Rpc> Backend<R> {
             pending_cleanup: Vec::new(),
             keymanager_error: None,
             legacy_settled: false,
+            legacy_object_id: flavor.legacy_object_id(),
         }
     }
     pub fn setup(&mut self) -> Result<(), ErrorCode> {
@@ -160,7 +162,7 @@ impl<R: Rpc> Backend<R> {
         if self.legacy_settled {
             return Ok(());
         }
-        let Some(legacy) = self.flavor.legacy_object_id() else {
+        let Some(legacy) = self.legacy_object_id else {
             self.legacy_settled = true;
             return Ok(());
         };
@@ -1397,14 +1399,14 @@ mod tests {
                 calls: vec![],
             },
             Flavor::Stable,
-            "com.sostk.nativejelly.storage".into(),
+            "io.github.danielseim.jellynative.storage".into(),
         )
     }
     fn record(rev: u64) -> Value {
         let state = CanonicalState::new(Flavor::Stable, Generation([1; 16]));
         let mut value = serde_json::to_value(state).unwrap();
         value["_rev"] = json!(rev);
-        value["_kind"] = json!("com.sostk.nativejelly.storage:1");
+        value["_kind"] = json!("io.github.danielseim.jellynative.storage:1");
         json!({"returnValue":true,"results":[value]})
     }
     fn commit(expected: Expectation) -> Request {
@@ -1435,7 +1437,7 @@ mod tests {
         .unwrap();
         let current = initial.apply(&operation).unwrap().0;
         let mut object = serde_json::to_value(&current).unwrap();
-        object["_kind"] = json!("com.sostk.nativejelly.storage:1");
+        object["_kind"] = json!("io.github.danielseim.jellynative.storage:1");
         object["_rev"] = json!(9);
         object["operations"][0]["_id"] = json!("B3K8aZ");
         (json!({"returnValue":true,"results":[object]}), current)
@@ -1443,7 +1445,7 @@ mod tests {
     fn wrapped_record(state: &CanonicalState, rev: u64) -> Value {
         json!({"returnValue":true,"results":[{
             "_id":state.id,
-            "_kind":"com.sostk.nativejelly.storage:1",
+            "_kind":"io.github.danielseim.jellynative.storage:1",
             "_rev":rev,
             "state":String::from_utf8(state.encode().unwrap()).unwrap()
         }]})
@@ -1622,7 +1624,7 @@ mod tests {
             b.rpc.calls[0],
             (
                 "luna://com.palm.db/get".into(),
-                json!({"ids":["njstate.stable"]})
+                json!({"ids":["jlynat.stable"]})
             )
         );
     }
@@ -1639,23 +1641,29 @@ mod tests {
             (
                 "luna://com.palm.db/putKind".into(),
                 json!({
-                    "id":"com.sostk.nativejelly.storage:1",
-                    "owner":"com.sostk.nativejelly.storage",
+                    "id":"io.github.danielseim.jellynative.storage:1",
+                    "owner":"io.github.danielseim.jellynative.storage",
                     "private":true,
                     "indexes":[]
                 })
             )
         );
     }
-    // Issue #39: the record an earlier release stored under `plxstate.stable`, in OUR kind.
+    fn backend_with_legacy(replies: Vec<Result<Value, ErrorCode>>) -> Backend<Mock> {
+        let mut b = backend(replies);
+        b.legacy_object_id = Some("jlynat.old");
+        b
+    }
+
+    // A hypothetical earlier record in this application's private kind.
     fn legacy_object(state: &CanonicalState, rev: u64) -> Value {
         let mut legacy = state.clone();
-        legacy.id = "plxstate.stable".into();
+        legacy.id = "jlynat.old".into();
         // Serialized directly: `encode` would (rightly) refuse an id that is not the flavor's.
         let bytes: Value = serde_json::to_value(&legacy).unwrap();
         json!({
-            "_id":"plxstate.stable",
-            "_kind":"com.sostk.nativejelly.storage:1",
+            "_id":"jlynat.old",
+            "_kind":"io.github.danielseim.jellynative.storage:1",
             "_rev":rev,
             "state":serde_json::to_string(&bytes).unwrap()
         })
@@ -1669,17 +1677,17 @@ mod tests {
     fn find_call() -> (String, Value) {
         (
             "luna://com.palm.db/find".into(),
-            json!({"query":{"from":"com.sostk.nativejelly.storage:1","limit":4}}),
+            json!({"query":{"from":"io.github.danielseim.jellynative.storage:1","limit":4}}),
         )
     }
 
     #[test]
     fn legacy_record_in_our_kind_moves_to_the_current_id_then_is_purged() {
         let (_, current) = device_record();
-        let mut b = backend(vec![
+        let mut b = backend_with_legacy(vec![
             ok(),
             found(vec![legacy_object(&current, 9)]),
-            Ok(json!({"returnValue":true,"results":[{"id":"njstate.stable","rev":1}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":1}]})),
             Ok(Value::Null),
             ok(),
             ok(),
@@ -1688,20 +1696,20 @@ mod tests {
         assert_eq!(b.rpc.calls[1], find_call());
         // The legacy id is never addressed by `get`: that is the call PlxNative's ACL refuses.
         assert!(b.rpc.calls.iter().all(|(uri, payload)| uri != "luna://com.palm.db/get"
-            || payload["ids"] == json!(["njstate.stable"])));
+            || payload["ids"] == json!(["jlynat.stable"])));
         let put = &b.rpc.calls[2].1["objects"][0];
-        assert_eq!(put["_id"], "njstate.stable");
+        assert_eq!(put["_id"], "jlynat.stable");
         assert!(put.get("_rev").is_none(), "create, never overwrite");
         let moved = CanonicalState::decode(put["state"].as_str().unwrap().as_bytes(), Flavor::Stable)
             .unwrap();
         let mut expected = current.clone();
-        expected.id = "njstate.stable".into();
+        expected.id = "jlynat.stable".into();
         assert_eq!(moved, expected, "only the id changes");
         assert_eq!(
             b.rpc.calls[4],
             (
                 "luna://com.palm.db/del".into(),
-                json!({"ids":["plxstate.stable"],"purge":true})
+                json!({"ids":["jlynat.old"],"purge":true})
             )
         );
         // Settled for the rest of this process: a later request's setup only repeats putKind.
@@ -1710,24 +1718,22 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_id_owned_by_upstream_plxnative_is_never_read_or_deleted() {
-        // PlxNative's record lives in ITS private kind, so a find over ours returns nothing.
-        let mut b = backend(vec![ok(), found(vec![]), ok()]);
+    fn a_fresh_fork_does_not_query_legacy_records() {
+        let mut b = backend(vec![ok(), ok()]);
         b.setup().unwrap();
         b.setup().unwrap();
-        assert_eq!(b.rpc.calls.len(), 3, "one find per process, no get, put or del");
-        assert_eq!(b.rpc.calls[1], find_call());
-        assert_eq!(b.rpc.calls[2].0, "luna://com.palm.db/putKind");
+        assert_eq!(b.rpc.calls.len(), 2);
+        assert!(b.rpc.calls.iter().all(|(uri, _)| uri == "luna://com.palm.db/putKind"));
     }
 
     #[test]
     fn an_interrupted_move_only_purges_when_the_current_record_exists() {
         let (_, current) = device_record();
         let mut moved = current.clone();
-        moved.id = "njstate.stable".into();
+        moved.id = "jlynat.stable".into();
         let mut existing = wrapped_record(&moved, 3)["results"][0].clone();
-        existing["_id"] = json!("njstate.stable");
-        let mut b = backend(vec![
+        existing["_id"] = json!("jlynat.stable");
+        let mut b = backend_with_legacy(vec![
             ok(),
             found(vec![existing, legacy_object(&current, 9)]),
             ok(),
@@ -1742,7 +1748,7 @@ mod tests {
         let (_, current) = device_record();
         let legacy = legacy_object(&current, 9);
         // find refused, then a put whose readback finds nothing: setup fails, nothing purged.
-        let mut b = backend(vec![
+        let mut b = backend_with_legacy(vec![
             ok(),
             Ok(json!({"returnValue":false,"errorCode":-3963})),
             ok(),
@@ -1770,10 +1776,10 @@ mod tests {
         let (_, current) = device_record();
         let mut corrupt = legacy_object(&current, 9);
         corrupt["_kind"] = json!("com.beb.plxnative.storage:1");
-        let mut b = backend(vec![ok(), found(vec![corrupt])]);
+        let mut b = backend_with_legacy(vec![ok(), found(vec![corrupt])]);
         assert_eq!(b.setup(), Err(ErrorCode::Corrupt));
         assert_eq!(b.rpc.calls.len(), 2);
-        let mut b = backend(vec![
+        let mut b = backend_with_legacy(vec![
             ok(),
             Ok(json!({"returnValue":true,"results":[],"next":"page"})),
         ]);
@@ -1821,7 +1827,7 @@ mod tests {
         ));
         assert_eq!(b.rpc.calls.len(), 3);
         assert_eq!(b.rpc.calls[1].0, "luna://com.palm.db/put");
-        assert_eq!(b.rpc.calls[1].1["objects"][0]["_id"], "njstate.stable");
+        assert_eq!(b.rpc.calls[1].1["objects"][0]["_id"], "jlynat.stable");
         assert!(b.rpc.calls[1].1["objects"][0].get("_rev").is_none());
         assert!(b.rpc.calls[1].1.get("force").is_none());
         assert_eq!(b.rpc.calls[2].0, "luna://com.palm.db/get");
@@ -1831,7 +1837,7 @@ mod tests {
         let rev = 9_007_199_254_740_993u64;
         let mut b = backend(vec![
             Ok(record(rev)),
-            Ok(json!({"returnValue":true,"results":[{"id":"plxstate.stable","rev":rev+1}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":rev+1}]})),
             Ok(Value::Null),
         ]);
         let response = b.dispatch(commit(Expectation::Present {
@@ -1918,7 +1924,7 @@ mod tests {
     fn confirmed_clear_removes_old_key_after_db8_readback() {
         let mut b = backend(vec![
             Ok(protected_record()),
-            Ok(json!({"returnValue":true,"results":[{"id":"plxstate.stable","rev":10}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]})),
             Ok(Value::Null),
             Err(ErrorCode::Unavailable),
         ]);
@@ -2000,7 +2006,7 @@ mod tests {
                         Err(ErrorCode::Unavailable)
                     } else {
                         Ok(
-                            json!({"returnValue":true,"results":[{"id":"plxstate.stable","rev":10}]}),
+                            json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]}),
                         )
                     }
                 }
@@ -2024,7 +2030,7 @@ mod tests {
                 removed: vec![],
             },
             Flavor::Stable,
-            "com.sostk.nativejelly.storage".into(),
+            "io.github.danielseim.jellynative.storage".into(),
         )
     }
     fn changing_request(mutation: WireMutation) -> Request {
@@ -2185,7 +2191,7 @@ mod tests {
                 repair_failure: None,
             },
             Flavor::Stable,
-            "com.sostk.nativejelly.storage".into(),
+            "io.github.danielseim.jellynative.storage".into(),
         )
     }
     fn protected_auth(public: state::PublicPayload) -> WireMutation {
@@ -3513,7 +3519,7 @@ mod tests {
         stored["results"][0]["migrations"]["session"]["progress"] = json!("Complete");
         b.rpc.replies = vec![
             Ok(stored),
-            Ok(json!({"returnValue":true,"results":[{"id":"plxstate.stable","rev":10}]})),
+            Ok(json!({"returnValue":true,"results":[{"id":"jlynat.stable","rev":10}]})),
             Ok(Value::Null),
         ]
         .into();
@@ -3575,7 +3581,7 @@ mod tests {
         let wrapped = wrapped_record(&current, 20);
         let mut object = serde_json::to_value(current).unwrap();
         object["_rev"] = json!(20);
-        object["_kind"] = json!("com.sostk.nativejelly.storage:1");
+        object["_kind"] = json!("io.github.danielseim.jellynative.storage:1");
         add_db8_array_ids(&mut object);
         let record = json!({"returnValue":true,"results":[object]});
         let reconcile = Request::Reconcile {
@@ -3624,7 +3630,7 @@ mod tests {
         }
         let mut object = serde_json::to_value(current).unwrap();
         object["_rev"] = json!(20);
-        object["_kind"] = json!("com.sostk.nativejelly.storage:1");
+        object["_kind"] = json!("io.github.danielseim.jellynative.storage:1");
         let record = json!({"returnValue":true,"results":[object]});
         let mut b = backend(vec![Ok(record.clone()), Ok(record)]);
         assert!(matches!(

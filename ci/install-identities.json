@@ -1,20 +1,20 @@
 [
   {
     "name": "stable",
-    "app_id": "com.sostk.nativejelly",
-    "object_id": "njstate.stable",
-    "legacy_object_id": "plxstate.stable"
+    "app_id": "io.github.danielseim.jellynative",
+    "object_id": "jlynat.stable",
+    "legacy_object_id": null
   },
   {
     "name": "debug",
-    "app_id": "com.sostk.nativejelly.debug",
-    "object_id": "njstate.debug",
-    "legacy_object_id": "plxstate.debug"
+    "app_id": "io.github.danielseim.jellynative.debug",
+    "object_id": "jlynat.debug",
+    "legacy_object_id": null
   },
   {
     "name": "nightly",
-    "app_id": "com.sostk.nativejelly.nightly",
-    "object_id": "njstate.night",
-    "legacy_object_id": "plxstate.night"
+    "app_id": "io.github.danielseim.jellynative.nightly",
+    "object_id": "jlynat.night",
+    "legacy_object_id": null
   }
 ]

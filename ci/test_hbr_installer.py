@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().parent.parent / 'companion' / 'hbr' / 'nativejelly-hbr.sh'
-APP = 'com.sostk.nativejelly'
+APP = 'io.github.danielseim.jellynative'
 
 
 class Tv:
@@ -28,7 +28,7 @@ class Tv:
         mknod.chmod(0o755)
         (self.root / 'var/run').mkdir(parents=True)
         (self.root / f'var/palm/jail/{APP}/dev').mkdir(parents=True)
-        self.state = self.root / 'var/lib/webosbrew/nativejelly-hbr'
+        self.state = self.root / 'var/lib/webosbrew/jellynative-hbr'
         self.state.mkdir(parents=True)
         (self.state / 'nativejelly-hbr.sh').write_text(SCRIPT.read_text())
         # The loader stands in for insmod: it creates the module with the parameters of

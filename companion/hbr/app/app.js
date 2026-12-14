@@ -13,7 +13,7 @@
   var EXEC = "luna://org.webosbrew.hbchannel.service/exec";
   var APPDIR = decodeURIComponent(window.location.pathname).replace(/\/[^\/]*$/, "");
   var SCRIPT = "sh '" + APPDIR + "/hbr/nativejelly-hbr.sh'";
-  var APPS = ["com.sostk.nativejelly", "com.sostk.nativejelly.debug"];
+  var APPS = ["io.github.danielseim.jellynative", "io.github.danielseim.jellynative.debug"];
   var TESTED_KERNEL = /^4\.4\.84-/;
   var SEEN = "nj-hbr-seen"; // steps 4 and 5 are settings the owner makes; remember they read them
   var bridges = []; // a PalmServiceBridge that is garbage-collected never calls back
@@ -321,11 +321,11 @@
 
   function preview(args) {
     var states = {
-      fresh: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=0\nours=0\nenabled=0\napp.com.sostk.nativejelly=no-node",
-      on: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=1\nloaded=1\nours=1\nenabled=1\napp.com.sostk.nativejelly=node",
-      notopened: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=0\nours=0\nenabled=0\napp.com.sostk.nativejelly=not-opened",
+      fresh: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=0\nours=0\nenabled=0\napp.io.github.danielseim.jellynative=no-node",
+      on: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=1\nloaded=1\nours=1\nenabled=1\napp.io.github.danielseim.jellynative=node",
+      notopened: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=0\nours=0\nenabled=0\napp.io.github.danielseim.jellynative=not-opened",
       noroot: "root=0\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=0\nours=0\nenabled=0",
-      conflict: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=1\nours=0\nenabled=1\napp.com.sostk.nativejelly=no-node"
+      conflict: "root=1\nkernel=4.4.84-229.kcl4tv.6\ninstalled=0\nloaded=1\nours=0\nenabled=1\napp.io.github.danielseim.jellynative=no-node"
     };
     var name = window.location.hash.slice(1) || "fresh";
     if (/^install/.test(args)) { window.location.hash = "on"; return Promise.resolve("hbr: active"); }

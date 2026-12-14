@@ -2,7 +2,7 @@
 # nativejelly-hbr.sh: HBR audio support for Native Jelly on a rooted LG TV (earc_route/).
 #
 #   install APPDIR [KO_SHA256 LOADER_SHA256]
-#                    copy the module, its loader and this script to /var/lib/webosbrew/nativejelly-hbr,
+#                    copy the module, its loader and this script to /var/lib/webosbrew/jellynative-hbr,
 #                    hook this script into Homebrew Channel's boot scripts, then run `boot`. With the
 #                    two hashes (Native Jelly's download passes them), the root-owned copies must match
 #                    them, or nothing is installed
@@ -23,12 +23,12 @@
 # remove end with one result line: `hbr: active`, `hbr: removed` or `hbr: REFUSED: <why>`.
 # A root prefix for the tests (ci/test_hbr_installer.py); empty on a television.
 R=${NJ_HBR_ROOT:-}
-D=$R/var/lib/webosbrew/nativejelly-hbr
-HOOK=$R/var/lib/webosbrew/init.d/nativejelly-hbr
+D=$R/var/lib/webosbrew/jellynative-hbr
+HOOK=$R/var/lib/webosbrew/init.d/jellynative-hbr
 P=$R/sys/module/earc_route/parameters
-APPS="com.sostk.nativejelly com.sostk.nativejelly.debug"
+APPS="io.github.danielseim.jellynative io.github.danielseim.jellynative.debug"
 # Present while the loaded module is the one this script loaded (cleared by a reboot: /var/run).
-MINE=$R/var/run/nativejelly-hbr.loaded
+MINE=$R/var/run/jellynative-hbr.loaded
 # The HBR parameters another package's module had before `boot` set them: "es_out es_ch es_rate".
 SAVED=$D/foreign-hbr-params
 

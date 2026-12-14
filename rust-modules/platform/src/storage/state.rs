@@ -15,11 +15,8 @@ pub const LEDGER_CAPACITY: usize = 16;
 
 // Install identities come from the packaging manifest via `build_support/install_identities.rs`,
 // called from each package's build.rs (the platform crate and the storage helper).
-// Compatibility: DB8 `_id`s are global across every kind on the TV. Through v0.10.0 the installs
-// used plxstate.{stable,debug,night}, the same ids upstream PlxNative writes into its own private
-// kinds, so whichever app was installed second could not read its state (-3963, issue #39). They
-// now use njstate.{stable,debug,night}; each flavor's `legacy_object_id` is its old id, which the
-// helper moves once (`Backend::migrate_legacy`) and then deletes so upstream can use it again.
+// DB8 `_id`s are global across kinds. JellyNative uses `jlynat.*` with no legacy object IDs so
+// Native Jelly's `njstate.*` and PlxNative's `plxstate.*` stay with their respective installs.
 // On webOS 4.10.2 a 16-byte ID failed get with -995 (generated base64 ID), and an 18-byte ID
 // failed put with -3968 ("Invalid _id length"); custom IDs stay within 1..=15 bytes.
 // Flavor is serialized as snake_case. An old binary rejects the unknown "nightly" variant
@@ -1022,15 +1019,15 @@ mod tests {
 
     #[test]
     fn exact_ids_and_key_names() {
-        assert_eq!(Flavor::Stable.object_id().as_bytes(), b"njstate.stable");
-        assert_eq!(Flavor::Debug.object_id().as_bytes(), b"njstate.debug");
-        assert_eq!(Flavor::Nightly.object_id().as_bytes(), b"njstate.night");
-        assert_eq!(Flavor::Stable.legacy_object_id(), Some("plxstate.stable"));
-        assert_eq!(Flavor::Debug.legacy_object_id(), Some("plxstate.debug"));
-        assert_eq!(Flavor::Nightly.legacy_object_id(), Some("plxstate.night"));
-        assert_eq!(Flavor::Stable.object_id().len(), 14);
-        assert_eq!(Flavor::Debug.object_id().len(), 13);
-        assert_eq!(Flavor::Nightly.object_id().len(), 13);
+        assert_eq!(Flavor::Stable.object_id().as_bytes(), b"jlynat.stable");
+        assert_eq!(Flavor::Debug.object_id().as_bytes(), b"jlynat.debug");
+        assert_eq!(Flavor::Nightly.object_id().as_bytes(), b"jlynat.night");
+        assert_eq!(Flavor::Stable.legacy_object_id(), None);
+        assert_eq!(Flavor::Debug.legacy_object_id(), None);
+        assert_eq!(Flavor::Nightly.legacy_object_id(), None);
+        assert_eq!(Flavor::Stable.object_id().len(), 13);
+        assert_eq!(Flavor::Debug.object_id().len(), 12);
+        assert_eq!(Flavor::Nightly.object_id().len(), 12);
         assert_eq!(Generation([0; 16]).key_name(), "a.AAAAAAAAAAAAAAAAAAAAAA");
         assert_eq!(Generation([255; 16]).key_name(), "a._____________________w");
     }
@@ -1820,7 +1817,7 @@ mod install_identity_tests {
 
     #[test]
     fn unknown_flavors_are_invalid_and_cross_flavor_reads_are_rejected() {
-        assert_eq!(Flavor::from_app_id("com.sostk.nativejelly.typo"), None);
+        assert_eq!(Flavor::from_app_id("io.github.danielseim.jellynative.typo"), None);
         let state = CanonicalState::new(Flavor::Nightly, Generation([1; 16]));
         let bytes = state.encode().unwrap();
         assert_eq!(

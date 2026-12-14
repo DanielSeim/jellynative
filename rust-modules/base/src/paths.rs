@@ -57,14 +57,14 @@ pub const ENV_STEERABLE: bool = cfg!(feature = "hostsim");
 ///
 /// It is a FALLBACK and a comparison value — never the answer on its own. See [`app_id`]: which
 /// app this process is depends on where it was installed, not on what it was compiled with.
-pub const STABLE_APP_ID: &str = "com.sostk.nativejelly";
+pub const STABLE_APP_ID: &str = "io.github.danielseim.jellynative";
 
 /// The Developer Mode install dir. Only a last-resort fallback now — it is what the app used to
 /// hardcode, so it keeps the historical behaviour if `/proc` is somehow unreadable.
-const LEGACY_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/com.sostk.nativejelly";
+const LEGACY_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative";
 
-/// **Which install this process is** — `com.sostk.nativejelly` for the app users get, or
-/// `com.sostk.nativejelly.<flavour>` for a developer build sitting beside it on the same television.
+/// **Which install this process is** — `io.github.danielseim.jellynative` for the app users get, or
+/// `io.github.danielseim.jellynative.<flavour>` for a developer build sitting beside it on the same television.
 ///
 /// Read from the INSTALL DIRECTORY, not compiled in, and that is the whole design.
 ///
@@ -124,7 +124,7 @@ fn installed_app_id(exe: &Path) -> Option<String> {
 }
 
 /// The flavour suffix of [`app_id`] — `None` for the app users get, `Some("debug")` for
-/// `com.sostk.nativejelly.debug`.
+/// `io.github.danielseim.jellynative.debug`.
 ///
 /// One definition, so no caller has to know how a flavour is spelled. Everything that must differ
 /// between two installs on one television — the runtime root, the session file, the plex.tv device
@@ -228,7 +228,7 @@ pub fn in_app_dir(name: &str) -> PathBuf {
 /// `None` — the one platform where the app's payload is not the executable's own directory.
 ///
 /// Structural, not name-based: it asks whether the two directories above the binary are literally
-/// `Contents/MacOS`, which is what makes something a bundle. A `PlxNative.app` renamed by the
+/// `Contents/MacOS`, which is what makes something a bundle. A `JellyNative.app` renamed by the
 /// person it was sent to still answers yes; a loose `nativejelly-sim` in `target-sim/debug` still
 /// answers no, so the dev loop is untouched.
 ///
@@ -272,7 +272,7 @@ fn macos_app_support() -> Option<PathBuf> {
     if home.is_empty() {
         return None;
     }
-    Some(PathBuf::from(home).join("Library/Application Support/PlxNative"))
+    Some(PathBuf::from(home).join("Library/Application Support/JellyNative"))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -303,7 +303,7 @@ fn macos_app_support() -> Option<PathBuf> {
 /// verbatim inside it.
 ///
 /// The override is gated on [`ENV_STEERABLE`], so a television build of any feature set resolves
-/// to the literal `/tmp` at compile time and cannot be steered by the environment.
+/// to `/tmp/<app id>` and cannot be steered by the environment.
 ///
 /// **This function must never log, and nothing it calls may log.** `crate::eventlog::log` resolves the event
 /// log's path through this very `OnceLock`, so a `log()` inside the initializer re-enters
@@ -311,8 +311,6 @@ fn macos_app_support() -> Option<PathBuf> {
 /// line of output exists to explain why. That is not hypothetical: it is what the first version of
 /// this function did, and the simulator hung silently at startup with an empty log and no stderr.
 ///
-/// There is nothing to announce anyway. On a television the answer is always `/tmp`, and the one
-/// configuration that overrides it is the one that passed the value in.
 pub fn runtime_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
@@ -326,7 +324,7 @@ pub fn runtime_dir() -> &'static Path {
     })
 }
 
-/// Create the runtime root if it is not `/tmp` itself, and make it world-writable + sticky.
+/// Create the television runtime root and make it world-writable and sticky.
 ///
 /// **1777, deliberately, and it must be a separate `chmod`.** Two different uids write into this
 /// directory and neither can be made to go second: the app runs jailed under its own uid and
@@ -343,11 +341,11 @@ pub fn runtime_dir() -> &'static Path {
 /// where logging deadlocks (see that function's doc). A failure here surfaces as the log the app
 /// could not open, which is the same signal by a slower route.
 fn ensure_runtime_dir(d: &Path) {
-    // Television builds only, and only for a flavoured root. A host build's root is created by
+    // Television builds only. A host build's root is created by
     // `make sim` and written by exactly one uid, so there is nothing here to solve — and
     // `NJ_RUNTIME_DIR` can point anywhere, including inside somebody's home directory,
     // which is not a thing to silently chmod 1777.
-    if ENV_STEERABLE || d == Path::new(DEFAULT_RUNTIME_DIR) {
+    if ENV_STEERABLE {
         return;
     }
     let _ = std::fs::create_dir_all(d);
@@ -358,7 +356,7 @@ fn ensure_runtime_dir(d: &Path) {
     }
 }
 
-/// The television's runtime root, and the only one a television build can ever have.
+/// The parent of the per-install runtime directories.
 const DEFAULT_RUNTIME_DIR: &str = "/tmp";
 
 /// The decision behind [`runtime_dir`], as a pure function of the environment.
@@ -374,10 +372,10 @@ const DEFAULT_RUNTIME_DIR: &str = "/tmp";
 /// reason: it reads `current_exe` and `HOME`, neither of which a test can pin. `app_id` is a
 /// parameter for the same reason.
 ///
-/// **A flavoured install gets its own root, and the app users get keeps `/tmp` byte for byte.**
+/// Every install gets a dedicated root, including stable.
 /// Two installs on one television otherwise share one event log (the launching one TRUNCATES it),
 /// one append-only crash log with nothing in it saying which binary faulted, one `nativejelly-remote`
-/// FIFO, one `:8910` capture listener and one trigger namespace — a set of collisions whose
+/// FIFO, one capture listener and one trigger namespace — a set of collisions whose
 /// symptom is never an error, only evidence about the wrong process. Because every one of those
 /// surfaces already composes on [`in_runtime_dir`], moving the ROOT separates all of them at once,
 /// and leaves the ~40 trigger names, the `dev::DIAG` list and every existing recipe spelled
@@ -410,9 +408,6 @@ fn resolve_runtime_dir(
         if let Some(p) = bundled {
             return p;
         }
-    }
-    if app_id == STABLE_APP_ID {
-        return PathBuf::from(DEFAULT_RUNTIME_DIR);
     }
     Path::new(DEFAULT_RUNTIME_DIR).join(app_id)
 }
@@ -759,21 +754,21 @@ mod tests {
     #[test]
     fn the_app_id_is_the_install_directory_and_only_a_real_one() {
         use std::path::Path;
-        let dev = "/media/developer/apps/usr/palm/applications/com.sostk.nativejelly.debug/nativejelly";
-        let hbc = "/media/cryptofs/apps/usr/palm/applications/com.sostk.nativejelly/nativejelly";
+        let dev = "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.debug/nativejelly";
+        let hbc = "/media/cryptofs/apps/usr/palm/applications/io.github.danielseim.jellynative/nativejelly";
         let nightly =
-            "/media/developer/apps/usr/palm/applications/com.sostk.nativejelly.nightly/nativejelly";
+            "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.nightly/nativejelly";
         assert_eq!(
             super::installed_app_id(Path::new(dev)).as_deref(),
-            Some("com.sostk.nativejelly.debug")
+            Some("io.github.danielseim.jellynative.debug")
         );
         assert_eq!(
             super::installed_app_id(Path::new(hbc)).as_deref(),
-            Some("com.sostk.nativejelly")
+            Some("io.github.danielseim.jellynative")
         );
         assert_eq!(
             super::installed_app_id(Path::new(nightly)).as_deref(),
-            Some("com.sostk.nativejelly.nightly")
+            Some("io.github.danielseim.jellynative.nightly")
         );
         // A host build: the parent is `debug`, whose parent is `target-sim` — not `applications`.
         // Without this arm the simulator would mint an app called `debug`, take `/tmp/debug` as its
@@ -804,13 +799,13 @@ mod tests {
             None
         );
         assert_eq!(
-            "com.sostk.nativejelly.debug"
+            "io.github.danielseim.jellynative.debug"
                 .strip_prefix(super::STABLE_APP_ID)
                 .and_then(|r| r.strip_prefix('.')),
             Some("debug")
         );
         assert_eq!(
-            "com.sostk.nativejelly.nightly"
+            "io.github.danielseim.jellynative.nightly"
                 .strip_prefix(super::STABLE_APP_ID)
                 .and_then(|r| r.strip_prefix('.')),
             Some("nightly")
@@ -830,16 +825,13 @@ mod tests {
     /// an armed trigger from the OTHER install and silently suppress its boot picker. (Asserted on
     /// the prefix rather than on a literal, for the catalog-grep reason `resolve_runtime_dir` gives.)
     #[test]
-    fn a_flavoured_install_gets_its_own_runtime_root() {
-        if super::ENV_STEERABLE {
-            return; // a host build answers from the environment first; this is the television rule
-        }
+    fn every_install_gets_its_own_runtime_root() {
         let stable = super::resolve_runtime_dir(None, None, super::STABLE_APP_ID);
-        let debug = super::resolve_runtime_dir(None, None, "com.sostk.nativejelly.debug");
-        let nightly = super::resolve_runtime_dir(None, None, "com.sostk.nativejelly.nightly");
-        assert_eq!(stable, std::path::Path::new("/tmp"));
-        assert_eq!(debug, std::path::Path::new("/tmp/com.sostk.nativejelly.debug"));
-        assert_eq!(nightly, std::path::Path::new("/tmp/com.sostk.nativejelly.nightly"));
+        let debug = super::resolve_runtime_dir(None, None, "io.github.danielseim.jellynative.debug");
+        let nightly = super::resolve_runtime_dir(None, None, "io.github.danielseim.jellynative.nightly");
+        assert_eq!(stable, std::path::Path::new("/tmp/io.github.danielseim.jellynative"));
+        assert_eq!(debug, std::path::Path::new("/tmp/io.github.danielseim.jellynative.debug"));
+        assert_eq!(nightly, std::path::Path::new("/tmp/io.github.danielseim.jellynative.nightly"));
         assert_ne!(
             stable.join("nativejelly-events.log"),
             debug.join("nativejelly-events.log")
@@ -848,8 +840,8 @@ mod tests {
             debug.join("nativejelly-events.log"),
             nightly.join("nativejelly-events.log")
         );
-        for flavoured in [&debug, &nightly] {
-            let name = flavoured.file_name().unwrap().to_string_lossy().into_owned();
+        for root in [&stable, &debug, &nightly] {
+            let name = root.file_name().unwrap().to_string_lossy().into_owned();
             assert!(
                 !name.starts_with("nativejelly-"),
                 "{name} would read as an armed trigger to another install"
@@ -857,7 +849,7 @@ mod tests {
         }
     }
 
-    /// An absent or empty `NJ_RUNTIME_DIR` must resolve to the television's `/tmp`. Empty
+    /// An absent or empty `NJ_RUNTIME_DIR` resolves to the per-install television path. Empty
     /// matters on its own: `FOO= cmd` sets the variable to an empty string rather than unsetting
     /// it, and joining a name onto an empty root yields a RELATIVE path — trigger reads would then
     /// silently follow the process's working directory.
@@ -865,11 +857,11 @@ mod tests {
     fn absent_or_empty_runtime_root_is_the_television() {
         assert_eq!(
             super::resolve_runtime_dir(None, None, super::STABLE_APP_ID),
-            std::path::Path::new("/tmp")
+            std::path::Path::new("/tmp/io.github.danielseim.jellynative")
         );
         assert_eq!(
             super::resolve_runtime_dir(Some("".into()), None, super::STABLE_APP_ID),
-            std::path::Path::new("/tmp")
+            std::path::Path::new("/tmp/io.github.danielseim.jellynative")
         );
     }
 
@@ -882,7 +874,7 @@ mod tests {
         if !super::ENV_STEERABLE {
             return; // a television build has neither concept
         }
-        let sup = std::path::PathBuf::from("/Users/x/Library/Application Support/PlxNative");
+        let sup = std::path::PathBuf::from("/Users/x/Library/Application Support/JellyNative");
         assert_eq!(
             super::resolve_runtime_dir(None, Some(sup.clone()), super::STABLE_APP_ID),
             sup
@@ -947,7 +939,7 @@ mod tests {
                 Some("/also/anywhere".into()),
                 super::STABLE_APP_ID
             ),
-            std::path::Path::new("/tmp")
+            std::path::Path::new("/tmp/io.github.danielseim.jellynative")
         );
     }
 
@@ -967,7 +959,7 @@ mod tests {
             ]
         };
         let a = named(super::STABLE_APP_ID);
-        let b = named("com.sostk.nativejelly.debug");
+        let b = named("io.github.danielseim.jellynative.debug");
         assert!(
             a.iter().all(|p| !b.contains(p)),
             "{a:?} and {b:?} share a session file"

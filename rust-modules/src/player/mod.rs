@@ -2845,7 +2845,7 @@ mod tests {
         assert_eq!(
             line,
             format!(
-                "Native Jelly {} · webOS 4.10.2 · 43LM6300PVB · m3r · tv_pipeline",
+                "JellyNative {} · webOS 4.10.2 · 43LM6300PVB · m3r · tv_pipeline",
                 crate::catalog::identity::VERSION
             )
         );
