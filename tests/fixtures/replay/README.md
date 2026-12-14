@@ -338,3 +338,10 @@ The subtitle picker now records its language navigation, active media source and
 progress. Its capture fingerprint is `8056876293957506481`. All three anchors were re-recorded
 against the seed-1 mock server in the Linux simulator. The Home, Settings and Filmography
 flows contain 40, 83 and 183 frames respectively.
+
+The Live TV routes and Others library tab moved the product state shape after the
+subtitle picker recordings. The old anchors were rejected before the first frame
+on macOS and Linux. All three anchors were recorded again against the seed-1
+loopback mock in the Linux simulator with `tests/focusfp.sh --rec --only 1,6,12`
+and imported with `tools/nativejelly-rec rerecord`. Their new fingerprint is
+`5200941760072369630`. The synthetic input and the anchor flags are preserved.
