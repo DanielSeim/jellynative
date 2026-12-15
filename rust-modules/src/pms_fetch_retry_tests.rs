@@ -190,36 +190,61 @@ fn a_same_slot_repoint_drops_the_old_flight_and_rearms_home() {
 #[test]
 fn a_recredentialed_jellyfin_slot_retires_its_shelves_and_old_request() {
     let _guard = nj_base::testlock::serial();
-    crate::catalog::reset_servers_for_test();
-    let sid = crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "old", "cid");
-    let client = crate::catalog::client_for(sid).unwrap();
-    let origin = client.origin().clone();
-    crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
-        user_id: "old-viewer".into(), ..Default::default()
-    });
-    let mut owner = Owner::default();
-    let mut source = Src::new(sid, String::new());
-    source.last = Some(build_test(2));
-    let late = source.begin_request(client, owner.state.hub_gen, || 23).unwrap()
-        .complete(Some(build_test(9)));
-    seed(&mut owner.state, vec![source]);
-    assert_eq!(hub_len(&owner.state, 0), 2);
+    for retry in [false, true] {
+        crate::catalog::reset_servers_for_test();
+        let sid = crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "old", "cid");
+        let client = crate::catalog::client_for(sid).unwrap();
+        let origin = client.origin().clone();
+        crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
+            user_id: "old-viewer".into(), ..Default::default()
+        });
+        let mut owner = Owner::default();
+        let mut source = Src::new(sid, String::new());
+        source.last = Some(build_test(2));
+        let late = source.begin_request(client, owner.state.hub_gen, || 23).unwrap()
+            .complete(Some(build_test(9)));
+        seed(&mut owner.state, vec![source]);
+        assert_eq!(hub_len(&owner.state, 0), 2);
 
-    crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
-        user_id: "new-viewer".into(), ..Default::default()
-    });
-    assert_eq!(crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "new", "cid"), sid);
-    sync_roster(&mut owner.state);
-    assert_eq!(hub_count(&owner.state), 0, "the former viewer's shelves must disappear immediately");
-    assert!(owner.state.srcs[0].last.is_none());
-    assert!(!owner.state.srcs[0].fetching);
-    assert_eq!(hub_state(&owner.state), HubState::Loading);
+        crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
+            user_id: "new-viewer".into(), ..Default::default()
+        });
+        assert_eq!(crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "new", "cid"), sid);
+        let mut next = None;
+        if retry {
+            let outcome = controlled_work(
+                &mut owner.state,
+                &owner.adapter,
+                Some(crate::stores::hubs::HubsCmd::Retry),
+                0.0,
+                &mut |request| {
+                    next = Some(request);
+                    true
+                },
+            );
+            assert!(outcome.changed);
+            assert!(outcome.endpoints.iter().next().is_none());
+            assert!(next.is_some(), "retry must start the new viewer's request");
+        } else {
+            sync_roster(&mut owner.state);
+        }
+        assert_eq!(hub_count(&owner.state), 0, "the former viewer's shelves must disappear immediately");
+        assert!(owner.state.srcs[0].last.is_none());
+        assert_eq!(owner.state.srcs[0].fetching, retry);
+        assert_eq!(hub_state(&owner.state), HubState::Loading);
 
-    let endpoints = apply_landing(&mut owner.state, &owner.adapter, &late);
-    assert!(endpoints.iter().next().is_none());
-    assert_eq!(hub_count(&owner.state), 0, "the retired request cannot restore the shelves");
-    crate::jf::seat::forget(&origin);
-    crate::catalog::reset_servers_for_test();
+        let endpoints = apply_landing(&mut owner.state, &owner.adapter, &late);
+        assert!(endpoints.iter().next().is_none());
+        assert_eq!(hub_count(&owner.state), 0, "the retired request cannot restore the shelves");
+        if let Some(request) = next {
+            let current = request.complete(Some(build_test(3)));
+            let endpoints = apply_landing(&mut owner.state, &owner.adapter, &current);
+            assert!(endpoints.iter().next().is_none());
+            assert_eq!(hub_len(&owner.state, 0), 3);
+        }
+        crate::jf::seat::forget(&origin);
+        crate::catalog::reset_servers_for_test();
+    }
 }
 
 /// The bug the fetch state machine exists for: a failed fetch used to commit an EMPTY catalog,
