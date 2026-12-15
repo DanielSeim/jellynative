@@ -41,6 +41,7 @@ pub(crate) enum Codec {
     Mp3,
     Aac,
     Vorbis,
+    Opus,
 }
 
 impl Codec {
@@ -52,6 +53,7 @@ impl Codec {
             b"mp3" => Self::Mp3,
             b"aac" => Self::Aac,
             b"vorbis" => Self::Vorbis,
+            b"opus" => Self::Opus,
             _ => return None,
         })
     }
@@ -64,6 +66,7 @@ impl Codec {
             Self::Mp3 => "MP3",
             Self::Aac => "AAC",
             Self::Vorbis => "Vorbis",
+            Self::Opus => "Opus",
         }
     }
 
