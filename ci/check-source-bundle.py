@@ -11,12 +11,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
     parser.add_argument('--expect-snapshot', required=True)
+    parser.add_argument('--expect-commit')
     parser.add_argument('--private-values', type=Path)
     parser.add_argument('--release-manifest', type=Path)
     parser.add_argument('--binary', action='append', default=[], metavar='NAME=PATH')
     args = parser.parse_args()
     values = [v.encode() for v in json.loads(args.private_values.read_text())] if args.private_values else []
     manifest = validate(args.archive, args.expect_snapshot, values)
+    if args.expect_commit is not None and manifest['git_commit'] != args.expect_commit:
+        fail('source archive commit does not match the release commit')
     if args.release_manifest:
         release = json.loads(args.release_manifest.read_text())
         if release['source_archive_sha256'] != digest(args.archive.read_bytes()):

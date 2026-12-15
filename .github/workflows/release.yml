@@ -48,6 +48,14 @@ on:
       rebuild_tag:
         description: 'Re-publish an EXISTING tag (skips the version bump entirely)'
         required: false
+      candidate_run_id:
+        description: 'Successful same-repository CI run containing the accepted IPK (requires rebuild_tag)'
+        type: string
+        required: false
+      candidate_ipk_sha256:
+        description: 'SHA-256 of the IPK accepted on hardware (requires candidate_run_id)'
+        type: string
+        required: false
       line:
         # Empty means main (the trunk cut this workflow has always done). A value must name an
         # EXISTING maintenance branch of the shape `release/vX.Y` — validated below, in the same
@@ -73,7 +81,7 @@ jobs:
     # Measured max 0.2 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
     timeout-minutes: 10
     # Skipped for a tag push (the tag already exists) and for an explicit rebuild.
-    if: vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && !inputs.rebuild_tag
+    if: vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && !inputs.rebuild_tag && !inputs.candidate_run_id && !inputs.candidate_ipk_sha256
     permissions:
       contents: write
     outputs:
@@ -205,10 +213,21 @@ jobs:
     steps:
       - name: Resolve the tag
         id: ref
+        env:
+          REQUESTED_TAG: ${{ needs.prepare.outputs.tag || inputs.rebuild_tag || github.ref_name }}
+          REBUILD_TAG: ${{ inputs.rebuild_tag }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+          CANDIDATE_IPK_SHA256: ${{ inputs.candidate_ipk_sha256 }}
         run: |
           set -euo pipefail
-          tag='${{ needs.prepare.outputs.tag || inputs.rebuild_tag || github.ref_name }}'
-          [ -n "$tag" ] || { echo "::error::no tag resolved"; exit 1; }
+          tag="$REQUESTED_TAG"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid release tag"; exit 1; }
+          if [[ -n "$CANDIDATE_RUN_ID$CANDIDATE_IPK_SHA256" ]]; then
+            [[ -n "$REBUILD_TAG" && "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ && "$CANDIDATE_IPK_SHA256" =~ ^[a-f0-9]{64}$ ]] || {
+              echo "::error::candidate promotion requires an existing release tag, a CI run ID and the accepted IPK SHA-256"
+              exit 1
+            }
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
           line='${{ needs.prepare.outputs.line }}'
@@ -311,7 +330,7 @@ jobs:
     name: build + verify
     needs: [legal-gate, guard]
     # See legal-gate: explicit, or the tag-push path skips this silently.
-    if: always() && vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && needs.guard.result == 'success' && needs['legal-gate'].result == 'success'
+    if: always() && vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && needs.guard.result == 'success' && needs['legal-gate'].result == 'success' && !inputs.candidate_run_id
     # The ARM build+verify pipeline itself lives in build-package.yml — shared with nightly.yml so
     # the two stop being hand-kept copies of one job. This job only carries the release-specific
     # decisions: which ref, which flavour and which optional steps.
@@ -344,9 +363,10 @@ jobs:
     # — `needs` exposes only DIRECT dependencies, and `build` already refuses to run without it.
     needs: [build, guard, legal-gate]
     # See legal-gate: explicit, or the tag-push path skips this silently.
-    if: always() && vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && needs.guard.result == 'success' && needs.build.result == 'success'
+    if: always() && vars.JELLYNATIVE_PUBLISH_RELEASES == 'true' && github.event_name == 'workflow_dispatch' && needs.guard.result == 'success' && needs['legal-gate'].result == 'success' && (needs.build.result == 'success' || (needs.build.result == 'skipped' && inputs.candidate_run_id))
     permissions:
       contents: write
+      actions: read
     steps:
       # Checkout BEFORE download-artifact, not after: `actions/checkout` cleans the workspace by
       # default and would delete `dist/`. This job had no checkout at all until now, which made its
@@ -360,9 +380,62 @@ jobs:
           # branch) in its last step. Same reason `prepare` fetches everything.
           fetch-depth: 0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: inputs.candidate_run_id == ''
         with:
           name: release-assets
           path: dist
+      - name: Identify the accepted build artifact
+        id: candidate
+        if: inputs.candidate_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.candidate_run_id }}
+          RELEASE_TAG: ${{ needs.guard.outputs.tag }}
+        run: |
+          set -euo pipefail
+          verdict=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)
+          [ "$verdict" = success ] || { echo "::error::candidate CI run must have succeeded"; exit 1; }
+          source_commit=$(git rev-parse HEAD)
+          echo "artifact=jellynative-${RELEASE_TAG#v}-candidate-${source_commit:0:12}" >> "$GITHUB_OUTPUT"
+      - name: Download the accepted build artifact
+        if: inputs.candidate_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ steps.candidate.outputs.artifact }}
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+          path: dist
+      - name: Verify the accepted package and source match the release tag
+        if: inputs.candidate_run_id != ''
+        env:
+          RELEASE_TAG: ${{ needs.guard.outputs.tag }}
+          IPK_SHA256: ${{ inputs.candidate_ipk_sha256 }}
+        run: |
+          set -euo pipefail
+          version=${RELEASE_TAG#v}
+          ipk="io.github.danielseim.jellynative_${version}_arm.ipk"
+          source="dist/nativejelly-source-$version.tar.gz"
+          source_manifest="$source.release.json"
+          source_commit=$(git rev-parse HEAD)
+          printf '%s  %s\n' "$IPK_SHA256" "dist/$ipk" | sha256sum -c -
+          (cd dist && sha256sum -c ipk.sha256)
+          snapshot=$(python3 - "$source_manifest" "$IPK_SHA256" <<'PY2'
+          import json, sys
+          from pathlib import Path
+
+          manifest = json.loads(Path(sys.argv[1]).read_text())
+          rebuild = json.loads(Path("dist/source-rebuild.json").read_text())
+          snapshot = manifest["source_snapshot_sha256"]
+          if rebuild["rebuild_status"] != "PASS" or rebuild["source_snapshot_sha256"] != snapshot:
+              sys.exit("candidate archive has no matching successful offline rebuild")
+          homebrew = json.loads(Path("dist/io.github.danielseim.jellynative.manifest.json").read_text())
+          if homebrew["ipkHash"]["sha256"] != sys.argv[2]:
+              sys.exit("candidate Homebrew manifest does not describe the accepted IPK")
+          print(snapshot)
+          PY2
+          )
+          python3 ci/check-source-bundle.py "$source" --expect-snapshot "$snapshot" \
+            --expect-commit "$source_commit" --release-manifest "$source_manifest" --binary "$ipk=dist/$ipk"
       # The BODY is the committed note, not GitHub's auto-generated PR list. `check-package.py`
       # already refuses to build without `docs/release-notes/vX.Y.Z.md`, and its comment has said
       # "CI publishes the release body from this file" since it was written — this is the step that
@@ -389,6 +462,7 @@ jobs:
           ipk=$(ls dist/*.ipk)
           sha=$(sha256sum "$ipk" | cut -d' ' -f1)
           commit=$(git rev-parse HEAD)
+          echo "source_commit=$commit" >> "$GITHUB_OUTPUT"
           run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           # The two SIZES are sentinels for the same reason the hash is: they are measurable by the
           # reader, they move with every build (the bundled FFmpeg's size depends on the build), and
@@ -438,6 +512,9 @@ jobs:
       # cannot be produced from the artifact means something about the artifact is not what the
       # release is about to claim.
       - name: Generate the release audit from the built artifact
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ steps.render.outputs.source_commit }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
         run: |
           set -euo pipefail
           tag='${{ needs.guard.outputs.tag }}'
@@ -449,11 +526,15 @@ jobs:
             echo "| \`tag / version agreement\` | ${{ needs.guard.result }} |"
             echo "| \`redistributable assets\` (LICENSE, notices, font family) | ${{ needs['legal-gate'].result }} |"
             echo "| \`build + verify\` | ${{ needs.build.result }} |"
+            if [[ -n "$CANDIDATE_RUN_ID" ]]; then
+              echo "| accepted IPK SHA-256 and source commit | pass |"
+              echo "| candidate build run | ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/$CANDIDATE_RUN_ID |"
+            fi
             cat dist/gates.md 2>/dev/null || true
           } > dist/all-gates.md
           python3 ci/gen-release-audit.py \
             --tag "$tag" --dist dist \
-            --commit "$(git rev-parse HEAD)" \
+            --commit "$RELEASE_SOURCE_COMMIT" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --uploader 'github-actions[bot]' \
             --build-config "$(cat dist/build-config.txt 2>/dev/null || echo unknown)" \
@@ -517,6 +598,8 @@ jobs:
       # runs a full cross-build on every push.
       - name: Commit the completed audit to its line
         if: always() && steps.publish.conclusion == 'success'
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ steps.render.outputs.source_commit }}
         run: |
           set -euo pipefail
           tag='${{ needs.guard.outputs.tag }}'
@@ -531,7 +614,7 @@ jobs:
           fi
           python3 ci/gen-release-audit.py \
             --tag "$tag" --dist dist \
-            --commit "${{ github.sha }}" \
+            --commit "$RELEASE_SOURCE_COMMIT" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --uploader 'github-actions[bot]' \
             --build-config "$(cat dist/build-config.txt 2>/dev/null || echo unknown)" \
