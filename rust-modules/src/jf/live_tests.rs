@@ -16,6 +16,7 @@ const CLIENT_ID: &str = "nativejelly-jf-live-test";
 
 pub(crate) struct Live {
     pub(crate) client: Client,
+    stored: super::store::Stored,
 }
 
 pub(crate) fn live() -> Option<Live> {
@@ -25,7 +26,7 @@ pub(crate) fn live() -> Option<Live> {
     let origin = Origin::parse(&url)?;
     let s = auth::sign_in_with_password(&origin, CLIENT_ID, &user, &pass).expect("sign-in");
     seat::register_with(&origin, s.seat());
-    Some(Live { client: crate::catalog::unregistered_client(origin, &s.token, CLIENT_ID) })
+    Some(Live { stored: super::store::Stored::new(&origin, &s), client: crate::catalog::unregistered_client(origin, &s.token, CLIENT_ID) })
 }
 
 macro_rules! need_live {
@@ -156,6 +157,7 @@ fn live_home_detail_and_search() {
 #[test]
 #[ignore]
 fn live_playback_decisions_reports_and_watched_state() {
+    let _guard = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
     let Some(movies) = first_section(c, "movie") else { return };
@@ -214,6 +216,67 @@ fn live_playback_decisions_reports_and_watched_state() {
     assert!(c.metadata(&rk).unwrap().view_count > 0);
     assert!(c.unscrobble(&rk));
     assert_eq!(c.metadata(&rk).unwrap().view_count, 0);
-    assert!(c.remove_from_continue_watching(&rk));
     let _ = ids::guid_of_key(&rk).expect("interned");
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() == Ok("1") {
+        // Hide is local. Only the isolated stock fixture supplies a disposable data root.
+        super::store::remember(l.stored.clone());
+        assert!(c.remove_from_continue_watching(&rk));
+        assert_eq!(super::store::deck_hidden(&l.stored.server, &l.stored.user_id).len(), 1);
+        super::store::forget_user(&l.stored.server, &l.stored.user_id);
+    }
+}
+
+#[test]
+#[ignore]
+fn live_stock_fixture_music_and_series() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
+        return;
+    }
+    use super::music::{self, Category, Listing};
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let shows = first_section(c, "show").expect("series library");
+    let j = c.jf().expect("signed-in Jellyfin client");
+    let page = j.section_page(&SectionQuery {
+        section_key: shows, sort: "titleSort", filters: &[], start: 0, size: 5, include_meta: false,
+    }).expect("series page");
+    assert_eq!(page.total, 1);
+    let details = c.metadata(&ids::rating_key(&page.items[0].id)).expect("series details");
+    let seasons = c.children(&details.rating_key).expect("series seasons");
+    assert_eq!(seasons.metadata.len(), 1);
+    let episodes = c.children(&seasons.metadata[0].rating_key).expect("season episodes");
+    assert_eq!(episodes.metadata.len(), 1);
+    assert_eq!(episodes.metadata[0].kind, "episode");
+    assert_eq!(c.all_leaves(&details.rating_key).expect("series episodes").metadata.len(), 1);
+
+    let server = crate::catalog::register_pinned_with_client_id(
+        "", c.origin(), &j.token(), None, CLIENT_ID, Default::default(),
+    );
+    assert!(crate::catalog::set_current(server));
+
+    super::store::remember(l.stored.clone());
+    let binding = music::binding(server).expect("installed music binding");
+    let session = music::Session::capture(server, binding).expect("installed music session");
+    let libraries = session.read(Listing::Libraries, 0).expect("music libraries");
+    assert_eq!(libraries.rows.len(), 1);
+    let library = libraries.rows[0].id;
+    for (category, count) in [(Category::Albums, 1), (Category::Artists, 1),
+        (Category::AlbumArtists, 1), (Category::Tracks, 3), (Category::Genres, 1)] {
+        let rows = session.read(Listing::Category { library, category }, 0)
+            .unwrap_or_else(|| panic!("read {category:?} from the official server")).rows;
+        assert_eq!(rows.len(), count, "{category:?}");
+    }
+    let albums = session.read(Listing::Category { library, category: Category::Albums }, 0).unwrap();
+    let listing = Listing::AlbumTracks(albums.rows[0].id);
+    let tracks = session.read(listing, 0).expect("album tracks").rows;
+    assert_eq!(tracks.len(), 3);
+    assert_eq!(tracks.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(1), Some(2), Some(3)]);
+    assert_eq!(session.queue(listing, &tracks[1], || false).unwrap().1, 1);
+    let source = music::original_audio(server, binding, tracks[0].id).expect("original music stream");
+    let bytes = crate::http::request_bulk(c.origin(), &source.path, crate::http::Method::Get,
+        &["Range: bytes=0-1023"], None).expect("read original FLAC bytes");
+    assert!(matches!(bytes.status, 200 | 206));
+    assert!(bytes.body.starts_with(b"fLaC"));
+    eprintln!("Verified native series and music catalog, queue order and original FLAC delivery.");
 }

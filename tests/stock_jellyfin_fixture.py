@@ -1,0 +1,121 @@
+import json
+import os
+import secrets
+import subprocess
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+root = Path(os.environ["RUNNER_TEMP"]) / "stock-jellyfin"
+media = root / "media"
+music = media / "music" / "Fixture Artist" / "Fixture Album"
+show = media / "shows" / "Fixture Show" / "Season 01"
+movies = media / "movies"
+for path in [root / "config", root / "cache", music, show, movies]:
+    path.mkdir(parents=True, exist_ok=True)
+
+def ff(*args):
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *map(str, args)], check=True)
+
+feature = movies / "Fixture Aurora (2026)"
+feature.mkdir()
+video = feature / "Fixture Aurora (2026).mp4"
+ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=42", "-f", "lavfi", "-i",
+   "sine=frequency=440:sample_rate=48000:duration=42", "-c:v", "libx264", "-threads", "2",
+   "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", video)
+ff("-f", "lavfi", "-i", "testsrc2=s=300x450", "-frames:v", "1", feature / "poster.jpg")
+(feature / "movie.nfo").write_text("<movie><title>Fixture Aurora</title><genre>Drama</genre><year>2026</year></movie>\n")
+second = movies / "Fixture Rapids (2026)"
+second.mkdir()
+os.link(video, second / "Fixture Rapids (2026).mp4")
+os.link(feature / "poster.jpg", second / "poster.jpg")
+(second / "movie.nfo").write_text("<movie><title>Fixture Rapids</title><genre>Adventure</genre><year>2026</year></movie>\n")
+os.link(video, show / "Fixture Show S01E01.mp4")
+(show.parent / "tvshow.nfo").write_text("<tvshow><title>Fixture Show</title></tvshow>\n")
+
+for i in range(1, 4):
+    ff("-f", "lavfi", "-i", f"sine=frequency={330+i*110}:sample_rate=44100:duration={3 if i == 2 else 16}",
+       "-metadata", f"title=Fixture Song {i:02}", "-metadata", "album=Fixture Album", "-metadata", "artist=Fixture Artist",
+       "-metadata", "album_artist=Fixture Artist", "-metadata", f"track={i}", "-metadata", "genre=Instrumental",
+       "-c:a", "flac", music / f"{i:02} Fixture Song.flac")
+os.link(feature / "poster.jpg", music / "cover.jpg")
+
+port = 18197
+url = f"http://127.0.0.1:{port}"
+user = "FixtureViewer"
+password = secrets.token_urlsafe(24)
+print(f"::add-mask::{password}")
+auth = 'MediaBrowser Client="JellyNative Contract", Device="Hosted Fixture", DeviceId="jellynative-stock-fixture", Version="1.0"'
+container = "jellynative-stock-server"
+subprocess.run(["docker", "run", "--rm", "-d", "--name", container, "-p", f"127.0.0.1:{port}:8096",
+                "-v", f"{root / 'config'}:/config", "-v", f"{root / 'cache'}:/cache",
+                "-v", f"{media}:/media:ro", "ghcr.io/jellyfin/jellyfin:10.11.11@sha256:45f648c382a0c8b552582fcea40e95cb17c5d475473a891cba0eb7523fb92112"], check=True)
+
+def request(path, method="GET", body=None, token=None):
+    headers = {"Accept": "application/json", "Authorization": auth}
+    if token:
+        headers["Authorization"] += f', Token="{token}"'
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    endpoint = urllib.request.Request(url + path, data=json.dumps(body).encode() if body is not None else None,
+                                      headers=headers, method=method)
+    with urllib.request.urlopen(endpoint, timeout=10) as result:
+        if result.status == 204:
+            return None
+        return json.load(result)
+
+def wait_for(check, reason, timeout=100):
+    expires = time.monotonic() + timeout
+    while time.monotonic() < expires:
+        try:
+            result = check()
+            if result:
+                return result
+        except (OSError, json.JSONDecodeError):
+            pass
+        time.sleep(2)
+    raise RuntimeError(reason)
+
+def field(obj, name):
+    return next((value for key, value in obj.items() if key.casefold() == name.casefold()), None)
+
+def system_ready():
+    reply = request("/System/Info/Public")
+    if "Version" not in reply:
+        print(f"Waiting for official Jellyfin system info; response keys: {sorted(reply)}", flush=True)
+    return reply if field(reply, "Version") else None
+
+initial = wait_for(system_ready, "Jellyfin did not return public version information")
+assert field(initial, "Version") == "10.11.11"
+wait_for(lambda: request("/Startup/Configuration"), "Jellyfin did not finish starting the startup wizard")
+request("/Startup/Configuration", "POST", {"ServerName": "Fixture Server", "UICulture": "en-US",
+        "MetadataCountryCode": "US", "PreferredMetadataLanguage": "en"})
+request("/Startup/User")
+request("/Startup/User", "POST", {"Name": user, "Password": password})
+request("/Startup/Complete", "POST")
+info = request("/System/Info/Public")
+assert field(info, "StartupWizardCompleted")
+signed = request("/Users/AuthenticateByName", "POST", {"Username": user, "Pw": password})
+token = field(signed, "AccessToken")
+for name, kind, path in [("Fixture Movies", "movies", "/media/movies"), ("Fixture Series", "tvshows", "/media/shows"),
+                          ("Fixture Music", "music", "/media/music")]:
+    query = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": path})
+    request("/Library/VirtualFolders?" + query, "POST", {"LibraryOptions": {
+        "EnableRealtimeMonitor": False, "MetadataFetchers": [], "ImageFetchers": [],
+        "SaveLocalMetadata": False}}, token=token)
+request("/Library/Refresh", "POST", token=token)
+
+def counts():
+    kinds = [("Movie", 2), ("Series", 1), ("Episode", 1), ("Audio", 3)]
+    return all(field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1",
+                       token=token), "TotalRecordCount") == total for kind, total in kinds)
+
+wait_for(counts, "the official server did not index every fixture")
+print("Official Jellyfin 10.11.11 indexed two movies, one show, one episode and three audio tracks.")
+env_path = Path(os.environ["GITHUB_ENV"])
+with env_path.open("a") as out:
+    for key, value in {"JF_URL": url, "JF_USER": user, "JF_PASS": password, "NJ_STOCK_FIXTURE": "1"}.items():
+        out.write(f"{key}={value}\n")
+    out.write(f"NJ_RUNTIME_DIR={root / 'runtime'}\n")
+(root / 'runtime').mkdir()

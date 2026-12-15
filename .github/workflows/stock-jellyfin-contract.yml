@@ -1,0 +1,44 @@
+name: Official Jellyfin contract
+on:
+  push:
+    branches: [main]
+    paths: &contract_paths
+      - '.github/workflows/stock-jellyfin-contract.yml'
+      - 'tests/stock_jellyfin_fixture.py'
+      - 'rust-modules/src/jf/**'
+      - 'rust-modules/src/catalog/**'
+      - 'rust-modules/src/http.rs'
+      - 'rust-modules/net/**'
+      - 'rust-modules/Cargo.lock'
+      - 'rust-modules/Cargo.toml'
+  pull_request:
+    paths: *contract_paths
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: stock-jellyfin-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      RUST_NIGHTLY: nightly
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: ./.github/actions/host-rust
+        with:
+          sdl: "true"
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg
+      - name: Start official Jellyfin and index local fixtures
+        run: python3 tests/stock_jellyfin_fixture.py
+      - name: Run JellyNative's real-server contract tests
+        working-directory: rust-modules
+        run: cargo +nightly test --features hostsim --lib jf::live_tests -- --ignored --test-threads=1 --nocapture
+      - name: Remove the disposable server
+        if: always()
+        run: docker stop jellynative-stock-server 2>/dev/null || true
