@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from ipk_archive import compare_ipks
 from mkipk import write_ar
-from source_bundle import (PRIVATE_KEY_PATTERN, SENTRY_DSN_PATTERN, canonical, digest, read_regular,
+from source_bundle import (PRIVATE_KEY_PATTERN, SENTRY_DSN_PATTERN, SOURCE_REVISION, canonical, digest, read_regular,
                            snapshot, validate, write_archive)
 
 
@@ -98,6 +98,12 @@ class BundleTests(unittest.TestCase):
             'new': {'change': 'added', 'rebuilt_sha256': digest(b'new')},
             'old': {'change': 'removed', 'reference_sha256': digest(b'old')},
         })
+
+    def test_rejects_a_bundled_revision_for_a_different_commit(self):
+        self.contents[SOURCE_REVISION] = b'bbbbbbb\n', 0o644
+        self.refresh()
+        with self.assertRaisesRegex(ValueError, 'bundled source revision does not match'):
+            self.check()
 
     def test_missing_gpl(self):
         del self.contents['LICENSE']
@@ -399,7 +405,12 @@ class BundleTests(unittest.TestCase):
         result = subprocess.run(command, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         first = self.path.read_bytes()
-        before = validate(self.path)['snapshot_sha256']
+        manifest = validate(self.path)
+        before = manifest['snapshot_sha256']
+        revision = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', '--short', 'HEAD'])
+        with tarfile.open(self.path, 'r:*') as archive:
+            self.assertEqual(archive.extractfile(SOURCE_REVISION).read(), revision)
+        self.assertTrue(manifest['git_commit'].startswith(revision.decode().strip()))
         result = subprocess.run(command, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(first, self.path.read_bytes())

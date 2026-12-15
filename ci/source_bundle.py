@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path, PurePosixPath
 
 SCHEMA = 1
+SOURCE_REVISION = "rust-modules/SOURCE_REVISION"
 # SPDX GPL-3.0-or-later plain text, retained verbatim as the project LICENSE.
 GPL_SHA256 = "fb981668c18a279e285fc4d83fba1e836cc84dd4daa73c9697d3cfd2d8aca6e0"
 ROOT_FILES = {'Makefile', 'LICENSE', 'LICENSING.md', 'THIRD-PARTY-NOTICES.md',
@@ -325,4 +326,11 @@ def validate(path, expected_snapshot=None, private_values=()):
             fail('outside source allowlist: ' + name)
     if not manifest.get('build_environment') or not manifest.get('git_commit'):
         fail('missing build/snapshot identity')
+    if SOURCE_REVISION in contents:
+        revision = contents[SOURCE_REVISION]
+        commit = manifest['git_commit']
+        if (not re.fullmatch(rb'[0-9a-f]{4,64}\n', revision) or not isinstance(commit, str)
+                or not re.fullmatch(r'[0-9a-f]{40}(?:[0-9a-f]{24})?', commit)
+                or not commit.startswith(revision[:-1].decode('ascii'))):
+            fail('bundled source revision does not match the manifest commit')
     return manifest
