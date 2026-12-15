@@ -422,3 +422,24 @@ impl LogicalState for MusicScreen {
         c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_categories_fit_the_native_table_in_every_shipped_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let page = Page::Categories { library: 1, name: "Library".into() };
+            let mut screen = MusicScreen::new(EntryId(1), InstanceId(1), ServerId::UNSET, page, None);
+            screen.changed = false;
+            let rows = screen.rows();
+            screen.form.set_or_open(rows, None);
+            assert_eq!(screen.form.focusable_len(), Category::ALL.len());
+            let width = screen.layout().sectioned_table().w;
+            assert!(screen.form.table.app_fit_failures(width, language.tag()).is_empty());
+        }
+    }
+}
