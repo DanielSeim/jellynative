@@ -2392,7 +2392,9 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x6c023cc81806fc82.
 // The Live TV tab records each channel's favourite mark and whether it shows only favourites.
 // Previous pin: 0x39e01c6cdad27075.
-const SCREEN_SHAPES_PIN: u64 = 0x77aadebf0b63b761;
+// Recently Added adds the library and episode mode to the shared grid identity.
+// Previous pin: 0x77aadebf0b63b761.
+const SCREEN_SHAPES_PIN: u64 = 0x3025dea50a020944;
 
 #[cfg(test)]
 mod arg_tests {

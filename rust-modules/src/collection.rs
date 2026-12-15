@@ -263,7 +263,15 @@ impl CollectionState {
                 if start != c.offset { return false; }
                 c.offset = start + got;
                 c.total = total.max(c.offset);
-                c.items.extend(items);
+                if matches!(&c.id, GridSource::RecentlyAdded(_)) {
+                    // A library update can move an already displayed title into the next page.
+                    // Keep the original focus key and advance the offset by the server's row count.
+                    let mut seen: std::collections::HashSet<String> = c.items.iter()
+                        .map(|item| item.rk.clone()).collect();
+                    c.items.extend(items.into_iter().filter(|item| seen.insert(item.rk.clone())));
+                } else {
+                    c.items.extend(items);
+                }
                 // A page of zero rows ends the listing whatever `totalSize` claimed, or a server
                 // that over-reports would be asked for the same empty offset forever.
                 c.more = got > 0 && c.offset < c.total;
@@ -567,10 +575,11 @@ mod tests {
         const GUID: &str = "11223344556677889900112233445566";
         fn answer(path: &str) -> String {
             let page_start = if path.contains("StartIndex=0") { 0 } else { PAGE_SIZE };
-            let items: Vec<_> = (page_start..(page_start + PAGE_SIZE).min(PAGE_SIZE + 1))
-                .map(|index| serde_json::json!({"Id": format!("{:032x}", index + 1),
-                    "Name": format!("Episode {index}"), "Type": "Episode"})).collect();
-            serde_json::json!({"Items": items, "TotalRecordCount": PAGE_SIZE + 1, "StartIndex": page_start}).to_string()
+            // A title from the first page appears again after the library changes.
+            let rows = if page_start == 0 { 0..PAGE_SIZE } else { PAGE_SIZE - 1..PAGE_SIZE + 1 };
+            let items: Vec<_> = rows.map(|index| serde_json::json!({"Id": format!("{:032x}", index + 1),
+                "Name": format!("Episode {index}"), "Type": "Episode"})).collect();
+            serde_json::json!({"Items": items, "TotalRecordCount": PAGE_SIZE + 2, "StartIndex": page_start}).to_string()
         }
 
         let _guard = nj_base::testlock::serial();
