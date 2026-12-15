@@ -2361,6 +2361,7 @@ fn only_a_promoted_collection_shelf_gets_a_linked_heading() {
     assert_eq!(s.rows.len(), 3);
     assert!(s.linked(0).is_none() && s.linked(2).is_none());
     let linked = s.linked(1).expect("the custom.collection row links to its collection");
+    let ContentArg::Collection(linked) = linked else { panic!("expected a collection heading") };
     assert_eq!((linked.sec, linked.rk.as_str()), (1, "50001"));
     assert_eq!(s.locate(heading_elem(s.rows[0].group)), None,
         "an unlinked shelf has no heading stop to land on");

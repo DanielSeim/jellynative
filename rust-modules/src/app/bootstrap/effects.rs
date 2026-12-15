@@ -251,7 +251,12 @@ fn store(command: &crate::stores::StoreCmd) -> Result<Value, &'static str> {
         StoreCmd::Collection(cmd) => {
             use crate::stores::collection::CollectionCmd;
             json!({"collection":match cmd {
-                CollectionCmd::Open { target } => json!({"open":[target.id.sid.raw(),target.id.rk,target.id.sec,target.id.tag,target.id.name,target.want]}),
+                CollectionCmd::Open { target } => match &target.id {
+                    crate::collection::GridSource::Collection(id) =>
+                        json!({"open":[id.sid.raw(),id.rk,id.sec,id.tag,id.name,target.want]}),
+                    crate::collection::GridSource::RecentlyAdded(id) =>
+                        json!({"open_recently_added":[id.sid.raw(),id.section,id.episodes,id.name,target.want]}),
+                },
                 CollectionCmd::Close => json!("close"),
                 CollectionCmd::Reset => json!("reset"),
                 CollectionCmd::SetWatchedLocal { .. } => return Err("unsupported controlled collection command"),
