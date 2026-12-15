@@ -48,6 +48,14 @@ Check opening, moving, dismissing and choosing with both remote input and the po
 1080p captures cover the expanded profile chip, the widest translated labels, and the
 scrolling tab track. A separate device pass covers television input and the rendered panel.
 
+## Continue Watching and Next Up
+
+Jellyfin Home puts resumed videos in Continue Watching and the next episodes in their own
+Next Up shelf, after live TV and before Recently Added. It uses separate requests to
+`/UserItems/Resume` and `/Shows/NextUp`. The latter excludes resumable episodes and respects
+local removals from Home. A successful empty reply removes the shelf. An unanswered request
+keeps that server and user's last shelf while Home retries.
+
 ## Recently Added pagination
 
 Home uses Jellyfin’s grouped [Recently Added query](https://github.com/jellyfin/jellyfin/blob/master/Jellyfin.Api/Controllers/UserLibraryController.cs)

@@ -2020,6 +2020,10 @@
     },
     "description": "Upper-case mark drawn on a season poster inside a collection"
   },
+  "browse.home.hub.next_up": {
+    "value": "Next Up",
+    "description": "Jellyfin Home shelf heading for the next episodes of series"
+  },
   "browse.home.hub.on_deck": {
     "value": "On Deck",
     "description": "Home shelf heading, client-localized override for PMS hubIdentifier home.ondeck"
