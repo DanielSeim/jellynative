@@ -168,6 +168,11 @@ def run_contract(root, env_path):
                            token=token), "TotalRecordCount") == total for kind, total in kinds)
 
     wait_for(counts, "the official server did not index every fixture")
+    user_id = field(field(signed, "User"), "Id")
+    for kind in ("Movie", "Series"):
+        rows = field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1", token=token), "Items")
+        item_id = field(rows[0], "Id")
+        request(f"/UserFavoriteItems/{item_id}?userId={user_id}", "POST", token=token)
     songs = field(request("/Items?recursive=true&includeItemTypes=Audio&sortBy=SortName", token=token), "Items")
     song_ids = [field(song, "Id") for song in songs]
     assert len(song_ids) == 63 and all(song_ids)

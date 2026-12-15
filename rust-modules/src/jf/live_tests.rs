@@ -131,6 +131,14 @@ fn live_home_detail_and_search() {
     assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("movies")));
     if std::env::var_os("NJ_STOCK_FIXTURE").is_some() {
         assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("playlists")));
+        let binding = super::favorites::binding(c.id()).expect("stock Jellyfin seat");
+        let favorites = super::favorites::fetch(c.id(), binding).expect("stock favorites");
+        let nonempty: Vec<_> = favorites.iter().filter(|(_, rows)| !rows.is_empty())
+            .map(|(kind, rows)| {
+                assert!(rows.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));
+                (*kind, rows.len())
+            }).collect();
+        assert_eq!(nonempty, [(super::favorites::Group::Movies, 1), (super::favorites::Group::Series, 1)]);
     }
     let any = shelves.iter().filter(|s| s.identifier != super::MY_MEDIA_SHELF)
         .flat_map(|s| s.items.iter()).find(|it| matches!(it.kind.as_str(), "Movie" | "Series"))

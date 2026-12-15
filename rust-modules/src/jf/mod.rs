@@ -29,6 +29,7 @@ pub(crate) mod music;
 pub(crate) mod playback;
 pub mod plaintext;
 pub(crate) mod playlists;
+pub(crate) mod favorites;
 pub(crate) mod preferences;
 pub mod seat;
 mod signed_in;

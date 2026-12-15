@@ -445,6 +445,7 @@ pub(crate) struct HubsSnapshot {
     data: Arc<HomeCatalog>,
     generation: u32,
     state: HubState,
+    favorites: bool,
 }
 
 pub(crate) fn hubs_snapshot(state: &PmsState) -> HubsSnapshot {
@@ -452,18 +453,42 @@ pub(crate) fn hubs_snapshot(state: &PmsState) -> HubsSnapshot {
         data: Arc::clone(published_home(state)),
         generation: state.catalog_gen,
         state: hub_state(state),
+        favorites: false,
     }
 }
 
 impl HubsSnapshot {
+    /// Project the favorite shelf response through the ordinary Home cards.
+    pub(crate) fn favorites(sid: ServerId, generation: u32, state: HubState, shelves: crate::jf::favorites::Shelves) -> Self {
+        use crate::jf::favorites::Group;
+        use nj_platform::i18n::msg;
+        let mut catalog = HomeCatalog::default();
+        for (group, rows) in shelves {
+            let start = catalog.items.len();
+            catalog.items.extend(rows.iter().map(|item| jf_row::row(item, sid, 0))
+                .filter(|item| !item.title.is_empty() && !item.rk.is_empty()));
+            let len = catalog.items.len() - start;
+            if len == 0 { continue; }
+            let title = match group {
+                Group::Movies => msg::browse_kind_movies(), Group::Series => msg::browse_kind_tv_shows(),
+                Group::Seasons => msg::browse_kind_seasons(), Group::Episodes => msg::browse_kind_episodes(),
+                Group::Videos => msg::browse_favorites_videos(), Group::MusicVideos => msg::browse_favorites_music_videos(),
+                Group::Collections => msg::browse_kind_collections(),
+            };
+            catalog.hubs.push(HubRow { title: title.into(), hub_id: group.shelf().into(),
+                key: String::new(), source: String::new(), total: len, start, len });
+        }
+        Self { data: Arc::new(catalog), generation, state, favorites: true }
+    }
+
     /// An explicit empty retained publication; fixture construction must not capture globals.
     #[cfg(test)]
     pub(crate) fn empty_for_test() -> Self {
-        Self { data: Arc::new(HomeCatalog::default()), generation: 0, state: HubState::Loading }
+        Self { data: Arc::new(HomeCatalog::default()), generation: 0, state: HubState::Loading, favorites: false }
     }
 
     pub(crate) fn view(&self) -> HubsView<'_> {
-        HubsView { data: &self.data, generation: self.generation, state: self.state }
+        HubsView { data: &self.data, generation: self.generation, state: self.state, favorites: self.favorites }
     }
 }
 
@@ -474,6 +499,7 @@ pub(crate) struct HubsView<'a> {
     data: &'a HomeCatalog,
     pub(crate) generation: u32,
     pub(crate) state: HubState,
+    pub(crate) favorites: bool,
 }
 
 #[derive(Clone, Copy)]

@@ -139,6 +139,8 @@ enum ShelfLayout {
     Library,
     Resume,
     NextUp,
+    FavoritePoster,
+    FavoriteLandscape,
 }
 
 impl ShelfLayout {
@@ -147,6 +149,9 @@ impl ShelfLayout {
             Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }) => Self::Library,
             Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
+            Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
+                Self::FavoriteLandscape,
+            Some(HubIdentity::Identifier { id, .. }) if id.starts_with("favorite.") => Self::FavoritePoster,
             _ => Self::Poster,
         }
     }
@@ -155,7 +160,7 @@ impl ShelfLayout {
         match self {
             Self::Poster => None,
             Self::Library => Some(card_row::TileLabel::height(false)),
-            Self::Resume | Self::NextUp => Some(card_row::TileLabel::height(true)),
+            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
         }
     }
 }
@@ -167,9 +172,9 @@ impl HubProjection {
 
     fn style(&self) -> &'static RowStyle {
         match self.layout {
-            ShelfLayout::Poster => &RowStyle::HOME,
+            ShelfLayout::Poster | ShelfLayout::FavoritePoster => &RowStyle::HOME,
             ShelfLayout::Library => &RowStyle::MY_MEDIA,
-            ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
+            ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape => &RowStyle::EPISODE,
         }
     }
 
@@ -711,6 +716,12 @@ impl HomeScreen {
     fn sync_catalog<H: HomeLike>(&mut self, cx: &Cx<'_, H>) {
         let view = H::hubs(cx);
         if self.projected_generation == Some(view.generation) { return; }
+        let was_favorites = self.rows.first().is_some_and(|row|
+            matches!(row.layout, ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape));
+        if !self.rows.is_empty() && was_favorites != view.favorites {
+            self.grid.scroll_target = 0.0;
+            self.grid.scroll_y.jump(0.0);
+        }
         let mut seats = RowSeats::new(std::mem::take(&mut self.rows), view.hub_count());
         let mut rows = Vec::with_capacity(view.hub_count());
         let mut identities = HashSet::new();
@@ -800,7 +811,7 @@ impl HomeScreen {
         self.projected_generation = Some(view.generation);
         self.projection_stale = false;
         self.prune_keys(&was, view.generation, cx.focus.current.map(|key| key.elem));
-        if self.library_home() {
+        if self.flat_shelves() {
             self.snap_target = 1.0;
             self.snap.jump(1.0);
             self.visible_activation = None;
@@ -812,16 +823,17 @@ impl HomeScreen {
         }
     }
 
-    fn library_home(&self) -> bool {
-        self.rows.first().is_some_and(HubProjection::is_library)
+    fn flat_shelves(&self) -> bool {
+        self.rows.first().is_some_and(|row| matches!(row.layout,
+            ShelfLayout::Library | ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape))
     }
 
     fn initial_group(&self) -> GroupId {
-        if self.library_home() { self.rows[0].group } else { HERO_GROUP }
+        if self.flat_shelves() { self.rows[0].group } else { HERO_GROUP }
     }
 
     fn has_initial_group(&self, view: HubsView<'_>) -> bool {
-        self.library_home() || hero_group_len(view) > 0
+        self.flat_shelves() || hero_group_len(view) > 0
     }
 
     fn volatile(key: &HomeItemKey) -> bool {
@@ -1141,7 +1153,7 @@ impl HomeScreen {
         let view = H::hubs(cx);
         let cta_available = self.has_initial_group(view);
         let current = cx.focus.current;
-        let obsolete_hero = self.library_home()
+        let obsolete_hero = self.flat_shelves()
             && matches!(self.focused_loc(current), Some(Located::Hero(_)));
         if obsolete_hero || (cta_available && !self.cta_available && !self.strip_chosen
             && current.is_none_or(|key| key.elem >= crate::ui::dispatch::STRIP_BASE))
@@ -1435,6 +1447,10 @@ impl HomeScreen {
             return;
         }
         if status_read(view).is_some() && elem == HERO_PLAY_ELEM {
+            if view.favorites {
+                fx.push(Fx::App(AppFx::Home(HomeReq::RetryFavorites)));
+                return;
+            }
             fx.push(Fx::App(AppFx::Store(
                 StoreId::Hubs,
                 StoreCmd::Hubs(HubsCmd::Retry),
@@ -1527,7 +1543,7 @@ impl HomeScreen {
         let focus = self.focused_loc(visible_focus);
         let grid_focus = self.focused_grid(visible_focus);
         let p = f.painter.alpha(f.page_alpha);
-        if !self.library_home() {
+        if !self.flat_shelves() && !view.favorites {
             let slide = self.slide_offsets();
             // Re-bind the art to the heroes `slide` is about: an event delivered after this frame's
             // `Tick` (a manual flip) has changed them since `update` ran (`Backdrop::bind`).
@@ -2477,7 +2493,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 self.free = true;
                 let max = self.max_shelf_scroll();
                 let to = self.grid.scroll_target - dy * card_row::ROW_PITCH_FIXED;
-                if self.library_home() {
+                if self.flat_shelves() {
                     self.grid.scroll_target = to.clamp(0.0, max);
                 } else if *dy > 0.0 {
                     if self.snap_target >= 0.5 && self.grid.scroll_target > 0.0 {
@@ -2644,13 +2660,16 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     },
                 ..
             }) => {
-                if self.library_home() {
+                let favorites = H::hubs(cx).favorites;
+                if self.flat_shelves() || favorites {
                     if self.focused_loc(cx.focus.current).is_some_and(Located::on_grid) {
                         self.strip_chosen = true;
                         self.reseat(FocusTarget::Elem(FocusKey {
                             entry: self.entry,
-                            elem: HomeTab::Home.strip_elem(),
+                            elem: if favorites { HomeTab::Favorites } else { HomeTab::Home }.strip_elem(),
                         }), cx, fx);
+                    } else if favorites {
+                        fx.push(Fx::App(AppFx::Home(HomeReq::Tab(HomeTab::Home))));
                     } else {
                         fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));
                     }
@@ -2698,11 +2717,11 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
         RenderStrategy::Page
     }
     fn strip_reachable(&self) -> bool {
-        self.library_home() || self.snap.pos < 0.5
+        self.flat_shelves() || self.snap.pos < 0.5
     }
     fn links(&self, out: &mut Vec<Link>) {
         let strip = crate::ui::containers::tabs::STRIP;
-        let above_first = if self.library_home() {
+        let above_first = if self.flat_shelves() {
             strip
         } else {
             out.push(Link { from: strip, dir: Dir::Down, to: HERO_GROUP });
@@ -2815,7 +2834,7 @@ fn status_read(
     StatusKind,
     Option<&'static std::ffi::CStr>,
 )> {
-    if view.hub_count() > 0 {
+    if view.hub_count() > 0 || (view.favorites && view.state == crate::catalog_fetch::HubState::Ready) {
         return None;
     }
     Some(match view.state {
@@ -2868,6 +2887,9 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
 
 
 fn hero_group_len(view: HubsView<'_>) -> usize {
+    if view.favorites {
+        return usize::from(status_read(view).is_some_and(|(_, _, action)| action.is_some()));
+    }
     if view.hub(0).is_some_and(|hub| matches!(hub.identity,
         Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }))) {
         return 0;
@@ -2887,7 +2909,7 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
-        ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::Poster | ShelfLayout::FavoritePoster => return Art::Poster(Some(tile_facts::of(item))),
         ShelfLayout::Library => {
             use crate::catalog_fetch::{KIND_HOME_VIDEO_LIBRARY, KIND_MOVIE_LIBRARY, KIND_MUSIC_LIBRARY,
                 KIND_MUSIC_VIDEO_LIBRARY, KIND_PLAYLIST_LIBRARY, KIND_SERIES_LIBRARY};
@@ -2905,7 +2927,7 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
             return Art::Library { sid: item.sid.raw(), key: &item.thumb,
                 res: (style.w as i32, style.h as i32), title: &item.title, icon };
         }
-        ShelfLayout::Resume | ShelfLayout::NextUp => [&item.still, &item.art, &item.thumb]
+        ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape => [&item.still, &item.art, &item.thumb]
             .into_iter().find(|key| !key.is_empty()).map_or("", String::as_str),
     };
     let style = row.style();
@@ -2913,14 +2935,15 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
 }
 
 fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
-    if matches!(layout, ShelfLayout::Resume | ShelfLayout::NextUp) && !item.show_title.is_empty() {
+    if matches!(layout, ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape
+        | ShelfLayout::FavoritePoster) && !item.show_title.is_empty() {
         let caption = if item.ep_index > 0 {
             Cow::Owned(format!("S{}:E{} {}", item.season_index, item.ep_index, item.title))
         } else {
             Cow::Borrowed(item.title.as_str())
         };
         (&item.show_title, caption)
-    } else if layout == ShelfLayout::Resume && item.year > 0 {
+    } else if matches!(layout, ShelfLayout::Resume | ShelfLayout::FavoritePoster) && item.year > 0 {
         (&item.title, Cow::Owned(item.year.to_string()))
     } else {
         (&item.title, Cow::Borrowed(""))

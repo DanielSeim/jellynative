@@ -86,6 +86,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == "/Items" and q.get("Filters") == ["IsFavorite"]:
+                favorites = [item for item in mock_jf.CATALOG[1:3] if [item["Type"]] == q.get("IncludeItemTypes")]
+                return self._send(200, mock_jf.json_bytes({"Items": favorites, "TotalRecordCount": len(favorites)}))
             if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["Audio"]:
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
@@ -213,7 +216,28 @@ def exercise(binary, out):
         send("back")
         expect(route="home", hf=-2)
 
-        for tab in range(-3, -7, -1):
+        send("right")
+        expect(route="home", hf=-3)
+        send("ok")
+        expect(route="home", favorites=1, favorite_rows=2)
+        send("down")
+        expect(route="home", favorites=1, row=0, col=0)
+        send("down")
+        expect(route="home", favorites=1, row=1, col=0)
+        send("up")
+        expect(route="home", favorites=1, row=0, col=0)
+        send("ok")
+        expect(route="detail")
+        send("back")
+        expect(route="home", favorites=1, row=0, col=0)
+        send("back")
+        expect(route="home", hf=-3, favorites=1)
+        send("left")
+        expect(route="home", hf=-2, favorites=1)
+        send("ok")
+        wait_for("normal Home publication", lambda: "favorites" not in focus())
+
+        for tab in range(-3, -8, -1):
             send("right")
             expect(route="home", hf=tab)
         send("ok")
