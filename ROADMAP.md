@@ -21,7 +21,7 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 - Use small pull requests and test existing playback before changing it. Keep main working.
 - No server patches, Chromium dependency, mandatory root, or private credentials in the repository.
 - No silent lossy conversion of music. Report actual playback mode.
-- Reuse the native engine, not the existing menu design. Use our independently authored UI and branding; do not imply official affiliation.
+- Match the official Jellyfin Web TV layout, styling and remote flows with native components. Use the JellyNative mark and app identity.
 - Benchmark on real hardware. Targets (not measured claims): 60 FPS where feasible, input response below 50 ms, cold start below 5 s.
 - Preserve the existing patched web client as a separate fallback during development.
 

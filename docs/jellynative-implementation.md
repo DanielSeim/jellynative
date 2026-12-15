@@ -15,6 +15,27 @@ The [roadmap](../ROADMAP.md) defines the order of the release gates. Each work p
 | 0.9 | Run performance, privacy, compatibility and source distribution audits on the beta commit. | Device measurements with media and firmware recorded, an observed outbound-traffic audit, artifact inventory and an isolated rebuild of the source archive. |
 | 1.0 | Prepare a stable release and rollback instructions after device acceptance. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, and a published list of any hardware limitations. |
 
+## Official Jellyfin TV reference
+
+The [official webOS client](https://github.com/jellyfin/jellyfin-webos#jellyfin-for-webos)
+loads the web interface supplied by the server. Use the default TV layout and dark theme of
+[Jellyfin Web 10.11.11](https://github.com/jellyfin/jellyfin-web/tree/v10.11.11) as the
+comparison baseline for the JellyNative 1.0 pass. Compare both clients with the same server
+fixture, locale, viewport and focused item. The launcher, splash and app identity use JellyNative's
+own mark.
+
+| Surface | Compare |
+|---|---|
+| Sign-in and Home | Layout, typography, section order, card size, focus and scroll position |
+| Navigation and libraries | Header, sidebar, tab order, grids, filters, search and focus restoration |
+| Item details and playback | Artwork, actions, metadata, video controls and audio track and subtitle menus |
+| Music and settings | Music navigation, full-screen player, queue, language and account flows |
+
+The first palette change matches the official [dark theme's flat background](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/themes/dark/theme.scss)
+in the shared native page surface and GPU clear. Compare renderer output at 1920 × 1080
+and check focus separately for remote navigation and pointer interaction. Finish TV input,
+text and video composition verification on hardware.
+
 ## Sidebar and focus restoration
 
 The sidebar uses the same destination identities, order, and availability as the horizontal
