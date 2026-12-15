@@ -86,8 +86,8 @@ pub struct PmsMovie {
     pub(crate) dur_ns: i64,
     pub(crate) part: String,
     pub(crate) thumb: String,
-    /// The item's OWN thumb where [`PmsMovie::thumb`] holds a substitute — i.e. an episode's 16:9
-    /// still, empty on everything else. A landscape tile draws this; a portrait card draws `thumb`.
+    /// Artwork for a landscape tile. Usually the episode still. Jellyfin Home's playback rows
+    /// store the preferred playback thumbnail here. Portrait cards use `thumb`.
     pub(crate) still: String,
     pub(crate) art: String,
     pub(crate) summary: String,
@@ -914,8 +914,8 @@ fn home_shelf(id: &str, key: &str, title: &str, library: &str, identifier_is_uni
 
 /// [`project`] for a Jellyfin source: its Home shelves and the separate Continue Watching
 /// deck (`/UserItems/Resume`), rows built straight from the
-/// `BaseItemDto`s. Same rules — listable types only, a row needs a title and a poster, an empty
-/// shelf is dropped, a heading names its library when two shelves share an identifier.
+/// `BaseItemDto`s. Playback rows keep titled items with missing artwork. An empty shelf is
+/// dropped, and a heading names its library when two shelves share an identifier.
 fn project_jf(
     shelves: &[crate::jf::JfHomeShelf],
     cw: &[crate::jf::models::BaseItemDto],
@@ -927,9 +927,15 @@ fn project_jf(
         // A channel's name is its card when its tuner gave it no logo.
         (!m.title.is_empty() && (!m.thumb.is_empty() || m.kind == KIND_CHANNEL)).then_some(m)
     };
+    let playback = |it: &crate::jf::models::BaseItemDto, sec| {
+        if !jf_row::listable(it) { return None; }
+        let mut item = jf_row::row(it, sid, sec);
+        item.still = crate::jf::images::home_playback_image(it);
+        (!item.title.is_empty() && !item.rk.is_empty()).then_some(item)
+    };
     let mut out = SourceBuild::default();
     out.cw = cw.iter()
-        .filter_map(|it| keep(it, 0).map(|m| CwItem { last_viewed_at: jf_row::last_played(it), m }))
+        .filter_map(|it| playback(it, 0).map(|m| CwItem { last_viewed_at: jf_row::last_played(it), m }))
         .collect();
     for shelf in shelves {
         use crate::jf::JfHomeShelf;
@@ -942,6 +948,8 @@ fn project_jf(
         };
         let items: Vec<PmsMovie> = if shelf.identifier == crate::jf::MY_MEDIA_SHELF {
             shelf.items.iter().filter_map(|it| jf_row::library(it, sid)).collect()
+        } else if shelf.identifier == crate::jf::NEXT_UP_SHELF {
+            shelf.items.iter().filter_map(|it| playback(it, shelf.section)).collect()
         } else {
             shelf.items.iter().filter_map(|it| keep(it, shelf.section)).collect()
         };

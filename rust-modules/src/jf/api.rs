@@ -38,7 +38,7 @@ pub struct JfShelf {
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
 pub const MY_MEDIA_SHELF: &str = "home.mymedia";
-const NEXT_UP_SHELF: &str = "home.nextup";
+pub const NEXT_UP_SHELF: &str = "home.nextup";
 const NEXT_UP_PATH: &str = "/Shows/NextUp";
 
 /// The On Now shelf for `channels`, or none when the server has no channel for this user (Live TV

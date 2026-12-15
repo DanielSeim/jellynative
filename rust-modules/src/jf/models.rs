@@ -292,6 +292,7 @@ pub struct BaseItemDto {
     pub image_blur_hashes: HashMap<String, HashMap<String, String>>,
     pub primary_image_aspect_ratio: Option<f64>,
     pub series_primary_image_tag: Option<String>,
+    pub series_thumb_image_tag: Option<String>,
     pub parent_backdrop_item_id: Option<String>,
     pub parent_backdrop_image_tags: Vec<String>,
     pub parent_logo_item_id: Option<String>,

@@ -14,6 +14,8 @@ import mock_jf
 from sim_player_pointer import start_server, stop_simulator
 
 MUSIC_ID = "7" * 32
+EPISODE_ID = "3" * 32
+NO_ART_EPISODE_ID = "2" * 32
 TRACK_COUNT = 75
 # Focus row IDs as emitted by screens/music.rs.
 FOCUS_BAND = 1 << 30
@@ -33,7 +35,15 @@ def make_flac(out, frequency, duration):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections):
+def make_backdrop(out, color):
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+        f"color=c={color}:s=420x236", "-frames:v", "1", "-threads", "1", str(out),
+    ], check=True, timeout=15)
+    return out.read_bytes()
+
+
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music")]
     tracks = [mock_jf.item(track_id(i), "Audio", f"Fixture Song {i + 1:02}",
@@ -42,6 +52,15 @@ def music_handler(regular, short, requested, offsets, opened_sections):
                            ParentIndexNumber=1, RunTimeTicks=25_000_000 if i == 1 else 800_000_000)
               for i in range(TRACK_COUNT)]
     track_ids = {track["Id"] for track in tracks}
+    resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
+                  BackdropImageTags=["resume-backdrop"])
+    next_up = [
+        mock_jf.item(EPISODE_ID, "Episode", "s15151515", SeriesName="s44444444",
+                     SeriesId=mock_jf.SHOW_ID, SeriesThumbImageTag="series-thumb",
+                     IndexNumber=2, ParentIndexNumber=1),
+        mock_jf.item(NO_ART_EPISODE_ID, "Episode", "s16161616", SeriesName="s55555555",
+                     ImageTags={}, IndexNumber=1, ParentIndexNumber=2),
+    ]
 
     class MusicJellyfin(mock_jf.Handler):
         def log_message(self, fmt, *args):
@@ -50,6 +69,13 @@ def music_handler(regular, short, requested, offsets, opened_sections):
         def do_GET(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
+            if url.path == "/UserItems/Resume":
+                return self._send(200, mock_jf.json_bytes({"Items": [resume], "TotalRecordCount": 1}))
+            if url.path == "/Shows/NextUp":
+                return self._send(200, mock_jf.json_bytes({"Items": next_up, "TotalRecordCount": len(next_up)}))
+            if url.path in artwork:
+                images.add(url.path)
+                return self._send(200, artwork[url.path], "image/jpeg")
             if url.path.startswith("/Audio/") and url.path.endswith("/stream"):
                 item = url.path.split("/")[2]
                 if q.get("static") != ["true"] or q.get("ApiKey") != [mock_jf.TOKEN]:
@@ -80,8 +106,13 @@ def exercise(binary, out):
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
     requested, offsets, opened_sections = [], [], []
+    artwork = {
+        f"/Items/{mock_jf.MOVIE_ID}/Images/Backdrop": make_backdrop(out / "resume.jpg", "teal"),
+        f"/Items/{mock_jf.SHOW_ID}/Images/Thumb": make_backdrop(out / "next.jpg", "navy"),
+    }
+    images = set()
     with ExitStack() as stack:
-        handler = music_handler(regular, short, requested, offsets, opened_sections)
+        handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -136,6 +167,19 @@ def exercise(binary, out):
             # Space distinct remote presses as in the original device-style replay.
             time.sleep(0.65)
 
+        expect(route="home", row=0, col=0)
+        send("down")
+        expect(route="home", row=1, col=0)
+        send("down")
+        expect(route="home", row=2, col=0)
+        wait_for("resume backdrop and inherited series thumb", lambda: artwork.keys() <= images)
+        send("right")
+        expect(route="home", row=2, col=1)
+        send("left")
+        expect(route="home", row=2, col=0)
+        send("up")
+        expect(route="home", row=1, col=0)
+        send("up")
         expect(route="home", row=0, col=0)
         send("up")
         expect(route="home", hf=-1)

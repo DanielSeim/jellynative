@@ -61,7 +61,10 @@ library's categories. Back returns to the Home card that opened the page.
 Jellyfin Home puts resumed videos in Continue Watching and the next episodes in their own
 Next Up shelf, after live TV and before Recently Added. It uses separate requests to
 `/UserItems/Resume` and `/Shows/NextUp`. The latter excludes resumable episodes and respects
-local removals from Home. A successful empty reply removes the shelf. An unanswered request
+local removals from Home. Both rows use landscape thumbnails and always show a title. Episodes
+show the series and episode name, and a resumed film shows its year when supplied. Images follow
+the default Jellyfin TV thumbnail preference. Each titled item remains visible when the server
+supplies no artwork. A successful empty reply removes the shelf. An unanswered request
 keeps that server and user's last shelf while Home retries.
 
 ## Recently Added pagination

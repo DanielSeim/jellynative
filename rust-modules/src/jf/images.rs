@@ -90,6 +90,45 @@ pub fn backdrop(it: &BaseItemDto) -> String {
     }
 }
 
+/// Thumbnail selection for the TV Home playback rows, with inherited episode images enabled.
+pub fn home_playback_image(it: &BaseItemDto) -> String {
+    let picks = [
+        (Some(it.id.as_str()), "thumbLand", it.image_tags.get("Thumb").map(String::as_str)),
+        (it.series_id.as_deref(), "thumbLand", it.series_thumb_image_tag.as_deref()),
+        (it.parent_thumb_item_id.as_deref(), "thumbLand", it.parent_thumb_image_tag.as_deref()),
+        (Some(it.id.as_str()), "art", it.backdrop_image_tags.first().map(String::as_str)),
+        (it.parent_backdrop_item_id.as_deref().filter(|_| it.kind == "Episode"), "art",
+            it.parent_backdrop_image_tags.first().map(String::as_str)),
+        (Some(it.id.as_str()), "thumb", it.image_tags.get("Primary").map(String::as_str)),
+        (it.series_id.as_deref(), "thumb", it.series_primary_image_tag.as_deref()),
+    ];
+    picks.into_iter().find_map(|(id, slot, tag)| {
+        let tag = tag.filter(|tag| !tag.is_empty())?;
+        let key = art_path(id?, slot, Some(tag));
+        (!key.is_empty()).then_some(key)
+    }).unwrap_or_default()
+}
+
+#[cfg(test)]
+#[test]
+fn playback_thumbnail_keeps_the_jellyfin_owner_and_image_type() {
+    let mut item: BaseItemDto = serde_json::from_str(r#"{
+        "Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Type":"Episode",
+        "SeriesId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "SeriesThumbImageTag":"series-tag",
+        "ParentBackdropItemId":"cccccccccccccccccccccccccccccccc",
+        "ParentBackdropImageTags":["parent"], "ImageTags":{"Primary":"still"}
+    }"#).unwrap();
+    let request = |item: &BaseItemDto| jf_image_path(&home_playback_image(item), 420, 236, false).unwrap();
+    assert!(request(&item).starts_with("/Items/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/Images/Thumb?"));
+    item.image_tags.insert("Thumb".into(), "own-tag".into());
+    assert!(request(&item).starts_with("/Items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Images/Thumb?"));
+    item.image_tags.remove("Thumb");
+    item.series_thumb_image_tag = None;
+    assert!(request(&item).starts_with("/Items/cccccccccccccccccccccccccccccccc/Images/Backdrop?"));
+    item.parent_backdrop_item_id = None;
+    assert!(request(&item).starts_with("/Items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Images/Primary?"));
+}
+
 /// A person's portrait as a search hit carries it: keyed by the person's interned id alone.
 pub fn person_thumb(p: &BaseItemDto) -> String {
     p.image_tags.get("Primary").map(|t| format!("/library/metadata/{}/thumb/{t}", ids::intern(&p.id)))
