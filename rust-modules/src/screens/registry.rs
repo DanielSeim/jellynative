@@ -991,7 +991,7 @@ pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
     MusicShow,
-    MusicPause,
+    MusicPause(Option<bool>),
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
     MusicNext,

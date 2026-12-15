@@ -8,6 +8,7 @@ use crate::catalog::ServerId;
 use crate::jf::music::{self, AlbumFilter, Category, Listing};
 use crate::player::music::{Error as AudioError, Phase as AudioPhase, Repeat, Snapshot};
 use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, PlayerLike, BAND};
+use crate::ui::consts;
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
 use crate::ui::route_screen::{RouteGround, RouteLayout};
@@ -411,6 +412,25 @@ impl MusicScreen {
         self.rebuild(prefer, move_focus, fx);
     }
 
+    fn transport(&self, key: consts::Key) -> Option<ContentReq> {
+        use consts::Key;
+        match (&self.page, key) {
+            (Page::Track { row, .. }, Key::Play | Key::PlayPause) =>
+                Some(ContentReq::MusicPlay(row.clone())),
+            (Page::Playing(_), Key::Stop) => Some(ContentReq::MusicStop),
+            (Page::Playing(_), Key::Pause) => Some(ContentReq::MusicPause(Some(true))),
+            (Page::Playing(row), Key::Play | Key::PlayPause) => {
+                if self.playing.is_some_and(|state| matches!(state.phase, AudioPhase::Ended | AudioPhase::Failed(_))) {
+                    Some(ContentReq::MusicPlay(row.clone()))
+                } else {
+                    let paused = if key == Key::Play { Some(false) } else { None };
+                    Some(ContentReq::MusicPause(paused))
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         let request = if self.root() && elem >= crate::ui::dispatch::STRIP_BASE {
             match HomeTab::from_strip_elem(elem) {
@@ -436,7 +456,7 @@ impl MusicScreen {
                     let (Page::Track { row, .. } | Page::Playing(row)) = &self.page else { return; };
                     ContentReq::MusicPlay(row.clone())
                 }
-                Some(Action::Pause) => ContentReq::MusicPause,
+                Some(Action::Pause) => ContentReq::MusicPause(None),
                 Some(Action::Stop) => ContentReq::MusicStop,
                 Some(Action::OpenPlayer) => ContentReq::MusicShow,
                 Some(Action::Append) => {
@@ -489,6 +509,15 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) =>
                 fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
+            ScreenEvent::Input(input) => {
+                let InputKind::Key { key, sym, wcode, edge: Edge::Down, .. } = &input.kind else {
+                    return Handled::No;
+                };
+                let Some(request) = self.transport(consts::classify_input(*key, *sym, *wcode)) else {
+                    return Handled::No;
+                };
+                fx.push(Fx::App(AppFx::Content(request)));
+            }
             _ => return Handled::No,
         }
         Handled::Yes
@@ -606,6 +635,20 @@ fn playback_status(phase: AudioPhase) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fullscreen_music_maps_transport_buttons_without_moving_focus() {
+        let row = Box::new(music::Row {
+            id: 1, name: "Song".into(), artwork: String::new(), artist: String::new(),
+            album: String::new(), duration_ms: 1000, disc: None, track: None, position: 0,
+        });
+        let screen = MusicScreen::new(EntryId(1), InstanceId(1), ServerId::UNSET, Page::Playing(row), None);
+        assert!(matches!(screen.transport(consts::Key::Pause), Some(ContentReq::MusicPause(Some(true)))));
+        assert!(matches!(screen.transport(consts::Key::Play), Some(ContentReq::MusicPause(Some(false)))));
+        assert!(matches!(screen.transport(consts::Key::PlayPause), Some(ContentReq::MusicPause(None))));
+        assert!(matches!(screen.transport(consts::Key::Stop), Some(ContentReq::MusicStop)));
+        assert!(screen.transport(consts::Key::Up).is_none());
+    }
 
     #[test]
     fn music_categories_fit_the_native_table_in_every_shipped_language() {

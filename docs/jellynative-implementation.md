@@ -87,7 +87,7 @@ Opus support on this path would require an additional decoder dependency in the
 [bundled FFmpeg configuration](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/configure).
 
 Music opens its fullscreen controls when Play is selected. Back returns to the library while the
-music worker remains active, and Music's Now playing row reopens the controls. Stop, account changes
+music worker remains active, and Music's Now playing row reopens the controls. The dedicated Play, Pause, Play/Pause and Stop buttons control the fullscreen session. Stop, account changes
 and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. GitHub's reference decoder checks compare 16-bit FLAC
 at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples. They also decode ALAC,
 integer PCM, MP3, AAC and Vorbis fixtures at the original 48 kHz stereo layout.
