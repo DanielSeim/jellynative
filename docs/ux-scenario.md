@@ -710,38 +710,16 @@ which is the way out without BACK.
 
 ## 7. Sound — the answer to checklist #42
 
-**The application produces no audio of its own.** Not reduced, not muted by default, not switched
-off in a setting — none exists. This was checked five independent ways across the whole tree:
+The interface has no navigation clicks, focus ticks or alert tones. It does not ship sound assets
+for UI feedback. Television volume, mute and output settings remain available through the
+television's own controls.
 
-- the app initialises SDL with **`SDL_INIT_VIDEO` alone** — it is the only flag and the only
-  `SDL_Init` call in the program (`rust-modules/src/app.rs`). SDL's audio subsystem is never
-  started, so there is no path by which the app could emit a sound;
-- **no SDL audio call exists anywhere** — no `SDL_OpenAudio`, `SDL_OpenAudioDevice`, `SDL_QueueAudio`,
-  `SDL_LoadWAV` or `SDL_MixAudio`. The vendored `SDL_audio.h` header is never included;
-- **`SDL_mixer` is not present at all** — no `Mix_*` symbol, no header, and it is not linked. The
-  link line is SDL2, SDL2_ttf, GLESv2, luna-service2, glib, wayland-client and LG's two media
-  libraries, and nothing else (`Makefile`, `LIBS_REAL`);
-- **there are no audio assets** — no `.wav`, `.mp3`, `.ogg`, `.aac` or `.m4a` anywhere in the
-  shipped tree. `assets/` holds a logo, a splash and the UI's SVG icon set, and nothing that decodes
-  as audio;
-- **no webOS sound service is called** — no `playSound`, no `com.webos.service.audio`, no key-tone
-  or feedback Luna request.
+Video audio uses the television's native media pipeline and the track menu in §6.7. JellyNative
+also has an audio-only path for music selected by the viewer. This path opens SDL2's native PCM
+output after a track starts and closes it when the session ends. Its format policy and pending
+device checks are recorded in the [JellyNative implementation plan](jellynative-implementation.md#native-playback-and-music).
 
-So there is no background music, no navigation click, no focus tick and no alert tone, and no build
-configuration in which one could appear.
-
-**The only audio the television produces while this app is running is the audio track of the video
-being played**, decoded by the TV's own media pipeline and mixed by the TV.
-
-Consequently:
-
-- there is **no in-app sound on/off control**, because there is nothing for it to switch;
-- volume, mute and every audio output setting are the **television's**, reached with the remote's
-  own volume keys, and the app neither intercepts nor overrides them;
-- **item #42 is N/A on its own precondition.** It asks about the app's sound; the app has none.
-
-Audio *of the video* is in scope and works: the app selects the audio track, declares its codec to
-the television's decoder, and offers the track menu in §6.7.
+Checklist item #42 concerns interface sound effects. Those remain out of scope.
 
 ---
 

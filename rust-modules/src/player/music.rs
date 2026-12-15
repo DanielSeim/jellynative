@@ -111,7 +111,7 @@ impl Session {
         let mut tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
         let output_tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
         let worker = Arc::clone(&shared);
-        let handle = nj_base::task::spawn_small_keeping("music-playback", move || {
+        let handle = nj_base::task::spawn("music-playback", move || {
             if !tenure.valid() {
                 worker.phase(Phase::Failed(Error::Account));
                 return;

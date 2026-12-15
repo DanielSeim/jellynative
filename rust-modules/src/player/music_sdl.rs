@@ -4,11 +4,16 @@
 //! format. Report every negotiable change instead, then refuse anything that
 //! would change the rate, channel count, or integer sample representation.
 
-use super::music::{Error, Shared};
+use super::{Error, Shared};
 use crate::ff::lossless_pcm::{Spec, Width};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+
+// SDL subsystem ownership is process-wide. Closing an outgoing device and
+// opening the next one may happen on different workers, so serialize the
+// subsystem calls. Queue and Pause operate only on the already owned device.
+static AUDIO_SUBSYSTEM: Mutex<()> = Mutex::new(());
 
 const SDL_INIT_AUDIO: u32 = 0x10;
 const SDL_AUDIO_ALLOW_RATE_FORMAT_CHANNELS: c_int = 0x07;
@@ -69,12 +74,14 @@ impl Output {
     pub(super) fn open(spec: Spec, shared: Arc<Shared>) -> Result<Self, Error> {
         let want = AudioSpec::for_pcm(spec);
         let mut got = want;
+        let subsystem = AUDIO_SUBSYSTEM.lock().unwrap_or_else(|error| error.into_inner());
         if unsafe { SDL_InitSubSystem(SDL_INIT_AUDIO) } != 0 { return Err(Error::OutputUnavailable); }
         let device = unsafe { SDL_OpenAudioDevice(ptr::null(), 0, &want, &mut got, SDL_AUDIO_ALLOW_RATE_FORMAT_CHANNELS) };
         if device == 0 {
             unsafe { SDL_QuitSubSystem(SDL_INIT_AUDIO); }
             return Err(Error::OutputUnavailable);
         }
+        drop(subsystem);
         let output = Self { device, shared };
         if !want.matches(got) { return Err(Error::OutputFormat); }
         Ok(output)
@@ -108,6 +115,7 @@ impl Drop for Output {
             let mut state = self.shared.lock();
             if state.device == Some(self.device) { state.device = None; }
         }
+        let _subsystem = AUDIO_SUBSYSTEM.lock().unwrap_or_else(|error| error.into_inner());
         unsafe {
             SDL_CloseAudioDevice(self.device);
             SDL_QuitSubSystem(SDL_INIT_AUDIO);
