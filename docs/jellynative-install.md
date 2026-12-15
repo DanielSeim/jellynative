@@ -28,6 +28,10 @@ another candidate version does not document the installed package. The 1.0 accep
 run checks the downloaded package and source together, reconstructs the source in
 isolation, and rehearses promotion without publishing. Its artifact is scheduled to
 expire on 15 March 2027. Preserve the verified bundle while acceptance is in progress.
+The [checksum job](https://github.com/DanielSeim/jellynative/actions/runs/49558607547#summary)
+records the source archive SHA-256 `f2c9c41fe288305177e2caf9d618abe5f14eb7c18c743f6c878e52a40eda9f59`.
+The offline rebuild produced an IPK with a different digest. Use the original IPK from
+the acceptance run for device testing and promotion.
 
 ## Standard Developer Mode
 
