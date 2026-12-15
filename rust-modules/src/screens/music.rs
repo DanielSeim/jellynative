@@ -542,7 +542,9 @@ impl LogicalState for MusicScreen {
                 AudioPhase::Ended => "ended",
                 AudioPhase::Failed(_) => "failed",
             };
-            let _ = write!(out, " audio={mode} audio_ms={}", state.position_ms);
+            let queue = state.queue;
+            let _ = write!(out, " audio={mode} audio_ms={} queue={}/{} shuffle={} repeat={:?}",
+                state.position_ms / 250 * 250, queue.index, queue.len, queue.shuffle, queue.repeat);
         }
     }
 
