@@ -5,7 +5,7 @@
 //! transport, resolve pin and plaintext-credential authority as everything after it. A password
 //! is sent only in the JSON body of `POST /Users/AuthenticateByName` — never in a URL — and
 //! [`SignedIn::token`] is the one secret the caller has to keep.
-use super::api::Jf;
+use super::api::{Jf, ACCEPT_JELLYFIN_JSON};
 use super::models::*;
 use super::seat;
 use crate::http::Method;
@@ -68,7 +68,7 @@ impl SignedIn {
 pub fn probe(origin: &Origin, client_id: &str) -> Result<PublicSystemInfo, AuthError> {
     let c = crate::catalog::unregistered_client(origin.clone(), "", client_id);
     let r = c
-        .jf_send("/System/Info/Public", Method::Get, &[crate::http::ACCEPT_JSON], None)
+        .jf_send("/System/Info/Public", Method::Get, &[ACCEPT_JELLYFIN_JSON], None)
         .ok_or(AuthError::Unreachable)?;
     if !r.ok() {
         return Err(AuthError::NotJellyfin);
@@ -117,7 +117,7 @@ pub fn sign_in_with_password(origin: &Origin, client_id: &str, username: &str, p
     let auth = j.auth_header();
     let r = c
         .jf_send("/Users/AuthenticateByName", Method::Post,
-            &[crate::http::ACCEPT_JSON, auth.as_str(), "Content-Type: application/json"], Some(&body))
+            &[ACCEPT_JELLYFIN_JSON, auth.as_str(), "Content-Type: application/json"], Some(&body))
         .ok_or(AuthError::Unreachable)?;
     if !r.ok() {
         return Err(status_error(r.status));
@@ -141,7 +141,7 @@ pub fn quick_connect_start(origin: &Origin, client_id: &str) -> Result<QuickConn
     let c = crate::catalog::unregistered_client(origin.clone(), "", client_id);
     let j = Jf::for_sign_in(&c, "");
     let auth = j.auth_header();
-    let headers = [crate::http::ACCEPT_JSON, auth.as_str()];
+    let headers = [ACCEPT_JELLYFIN_JSON, auth.as_str()];
     let enabled = c.jf_send("/QuickConnect/Enabled", Method::Get, &headers, None).ok_or(AuthError::Unreachable)?;
     if !enabled.ok() || enabled.body.trim_ascii() != b"true" {
         return Err(AuthError::QuickConnectDisabled);
@@ -164,7 +164,7 @@ pub fn quick_connect_poll(origin: &Origin, client_id: &str, qc: &QuickConnect) -
     let j = Jf::for_sign_in(&c, "");
     let auth = j.auth_header();
     let path = super::api::Q::new("/QuickConnect/Connect").s("secret", &qc.secret).build();
-    let r = c.jf_send(&path, Method::Get, &[crate::http::ACCEPT_JSON, auth.as_str()], None).ok_or(AuthError::Unreachable)?;
+    let r = c.jf_send(&path, Method::Get, &[ACCEPT_JELLYFIN_JSON, auth.as_str()], None).ok_or(AuthError::Unreachable)?;
     if !r.ok() {
         return Err(status_error(r.status));
     }
@@ -175,7 +175,7 @@ pub fn quick_connect_poll(origin: &Origin, client_id: &str, qc: &QuickConnect) -
     let body = serde_json::to_vec(&json!({ "Secret": qc.secret })).map_err(|_| AuthError::Malformed)?;
     let r = c
         .jf_send("/Users/AuthenticateWithQuickConnect", Method::Post,
-            &[crate::http::ACCEPT_JSON, auth.as_str(), "Content-Type: application/json"], Some(&body))
+            &[ACCEPT_JELLYFIN_JSON, auth.as_str(), "Content-Type: application/json"], Some(&body))
         .ok_or(AuthError::Unreachable)?;
     if !r.ok() {
         return Err(status_error(r.status));
@@ -204,7 +204,7 @@ pub fn public_users(origin: &Origin, client_id: &str) -> Result<Vec<PublicUser>,
     let j = Jf::for_sign_in(&c, "");
     let auth = j.auth_header();
     let r = c
-        .jf_send("/Users/Public", Method::Get, &[crate::http::ACCEPT_JSON, auth.as_str()], None)
+        .jf_send("/Users/Public", Method::Get, &[ACCEPT_JELLYFIN_JSON, auth.as_str()], None)
         .ok_or(AuthError::Unreachable)?;
     if !r.ok() {
         return Err(AuthError::Refused(r.status));
@@ -292,7 +292,7 @@ mod tests {
 
     /// A server that answers Jellyfin only under `/jellyfin` and its own web page everywhere else,
     /// as AIOStreams does (issue #52). Serves `conns` connections, then returns the request lines.
-    fn mounted_server(conns: usize) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+    fn mounted_server(conns: usize) -> (u16, std::thread::JoinHandle<Vec<(String, bool)>>) {
         use std::io::{Read, Write};
         let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = srv.local_addr().unwrap().port();
@@ -302,14 +302,23 @@ mod tests {
                 let Ok((mut s, _)) = srv.accept() else { break };
                 let mut req = [0u8; 4096];
                 let n = s.read(&mut req).unwrap_or(0);
-                let line = String::from_utf8_lossy(&req[..n]).lines().next().unwrap_or("").to_owned();
+                let request = String::from_utf8_lossy(&req[..n]);
+                let line = request.lines().next().unwrap_or("").to_owned();
+                let pascal = request.lines().any(|header| {
+                    header.to_ascii_lowercase().starts_with("accept:")
+                        && header.contains("profile=\"PascalCase\"")
+                });
                 let body = if line.starts_with("GET /jellyfin/System/Info/Public ") {
-                    r#"{"ServerName":"aio","Version":"10.10.0","ProductName":"Jellyfin Server","Id":"abc123","StartupWizardCompleted":true}"#
+                    if pascal {
+                        r#"{"ServerName":"aio","Version":"10.11.11","ProductName":"Jellyfin Server","Id":"abc123","StartupWizardCompleted":true}"#
+                    } else {
+                        r#"{"serverName":"aio","version":"10.11.11","productName":"Jellyfin Server","id":"abc123","startupWizardCompleted":true}"#
+                    }
                 } else {
                     "<!doctype html><title>AIOStreams</title>"
                 };
                 let _ = s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
-                seen.push(line);
+                seen.push((line, pascal));
             }
             seen
         });
@@ -327,7 +336,16 @@ mod tests {
         assert_eq!(info.server_name, "aio");
         assert_eq!(origin.mount(), "/jellyfin");
         assert_eq!(origin.server_url(), format!("http://127.0.0.1:{port}/jellyfin"));
-        assert_eq!(h.join().unwrap(), vec!["GET /jellyfin/System/Info/Public HTTP/1.1".to_owned()]);
+        assert_eq!(h.join().unwrap(), vec![("GET /jellyfin/System/Info/Public HTTP/1.1".to_owned(), true)]);
+    }
+
+    #[test]
+    fn a_plaintext_identity_check_requests_the_same_response_profile() {
+        let (port, server) = mounted_server(1);
+        let origin = Origin::parse(&format!("http://127.0.0.1:{port}/jellyfin")).unwrap();
+        let result = super::super::plaintext::verify(&origin, "abc123");
+        assert_eq!(server.join().unwrap(), vec![("GET /jellyfin/System/Info/Public HTTP/1.1".to_owned(), true)]);
+        assert_eq!(result, Ok(()));
     }
 
     /// The server's own list: names and whether a password is asked, entries without an id or a

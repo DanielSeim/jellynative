@@ -4,7 +4,7 @@
 //! omits several 12.0 adds, and every list endpoint omits what `Fields=` did not ask for) yields a
 //! default, never a failed page.
 //!
-//! PascalCase on the wire; `rename_all` here rather than per field.
+//! JellyNative requests Jellyfin's PascalCase profile. Startup middleware may return the public identity in camelCase.
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -12,10 +12,15 @@ use std::collections::HashMap;
 #[derive(Debug, Default, Clone, Deserialize)]
 #[serde(default, rename_all = "PascalCase")]
 pub struct PublicSystemInfo {
+    #[serde(alias = "serverName")]
     pub server_name: String,
+    #[serde(alias = "version")]
     pub version: String,
+    #[serde(alias = "productName")]
     pub product_name: String,
+    #[serde(alias = "id")]
     pub id: String,
+    #[serde(alias = "startupWizardCompleted")]
     pub startup_wizard_completed: bool,
 }
 
@@ -447,4 +452,16 @@ mod tests {
         assert!(s.contains("\"RepeatMode\":\"RepeatNone\""), "{s}");
         assert!(s.contains("\"PlaylistItemId\":\"3\""), "{s}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn startup_middleware_public_identity_can_use_camel_case() {
+    let response: PublicSystemInfo = serde_json::from_slice(br#"{
+        "serverName":"Fixture", "version":"10.11.11", "productName":"Jellyfin Server",
+        "id":"abcdef", "startupWizardCompleted":false
+    }"#).unwrap();
+    assert_eq!((response.server_name.as_str(), response.version.as_str()), ("Fixture", "10.11.11"));
+    assert_eq!((response.product_name.as_str(), response.id.as_str()), ("Jellyfin Server", "abcdef"));
+    assert!(!response.startup_wizard_completed);
 }

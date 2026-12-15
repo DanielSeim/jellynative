@@ -17,6 +17,10 @@ use crate::catalog::{
 };
 use serde::de::DeserializeOwned;
 
+/// Keep Jellyfin's wire names consistent with the typed DTOs, including through a proxy.
+pub(super) const ACCEPT_JELLYFIN_JSON: &str =
+    "Accept: application/json; profile=\"PascalCase\", application/json;q=0.8";
+
 /// One Home or Library shelf as Jellyfin answered it.
 #[derive(Debug, Default, Clone)]
 pub struct JfShelf {
@@ -251,7 +255,7 @@ impl<'a> Jf<'a> {
 
     /// A queued edit keeps the credential of the viewer who requested it, even if the TV switches profiles.
     pub(super) fn send_as(&self, auth: &str, path: &str, method: Method, body: Option<&[u8]>) -> Option<crate::http::Reply> {
-        let mut headers = vec![crate::http::ACCEPT_JSON, auth];
+        let mut headers = vec![ACCEPT_JELLYFIN_JSON, auth];
         if body.is_some() {
             headers.push("Content-Type: application/json");
         }
