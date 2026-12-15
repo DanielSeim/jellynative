@@ -52,7 +52,7 @@ The shared native focus engine handles both remote navigation and pointer select
 Lists request up to 60 entries at a time. Load more continues from Jellyfin's raw offset so
 filtered rows and repeated playlist entries do not shift page boundaries. Requests and
 mounted music pages are tied to the active server and credential generation. Track detail
-currently shows metadata. The separate audio output and queue work is phase 0.7.
+shows metadata and starts the original audio session. Audio queue work is phase 0.7.
 
 ## GitHub Actions and publishing
 
@@ -72,6 +72,24 @@ Keep the publishing variables unset during foundation verification. Follow the [
 ## Native playback and music
 
 The existing video engine feeds demuxed access units to Starfish and binds the video plane through ACB. Its compatibility audio paths can encode unsupported audio to AC-3. The music path must enforce its own lossless policy before a request reaches those video fallback paths. Verify sample format and channel layout at the selected audio output, and surface an error if no supported lossless route is available.
+
+The audio-only path reads the original file from Jellyfin's
+[static audio endpoint](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/AudioController.cs)
+through a connection owned by music playback. Bundled FFmpeg decodes FLAC as integer PCM. The native
+SDL2 output opens with the source sample rate and channel count and requests signed 16-bit or
+32-bit storage. A 24-bit sample keeps its significant bits in the 32-bit representation.
+The [SDL2 negotiation flags](https://wiki.libsdl.org/SDL2/SDL_OpenAudioDevice) make a device format
+change observable so the app can refuse it before sending PCM. An incompatible device or format
+shows a playback error.
+
+Music opens its fullscreen controls when Play is selected. Back returns to the library while the
+music worker remains active, and Music's Now playing row reopens the controls. Stop, account changes
+and starting video end the music session. GitHub's reference decoder checks compare 16-bit FLAC
+at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples.
+
+The firmware symbol inventory confirms the required SDL2 exports on webOS 4.4.2 through 11.2.0.
+Device acceptance still needs to check initialization, the negotiated output format, the TV's
+downstream audio processing, remote transport controls, and return from background playback.
 
 ## Foundation hardware checklist
 

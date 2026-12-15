@@ -989,6 +989,10 @@ pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{se
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
+    MusicPlay(Box<crate::jf::music::Row>),
+    MusicShow,
+    MusicPause,
+    MusicStop,
     MainTab(HomeTab),
     Account,
     Push(ContentArg),
@@ -1197,6 +1201,7 @@ pub(crate) trait HomeLike: AppLike<Memory = PageMemory> + Sized {
 /// on this path by construction.
 pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession;
+    fn music<'a>(_: &Cx<'a, Self>) -> Option<(&'a crate::jf::music::Row, crate::player::music::Snapshot)> { None }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {
@@ -2419,8 +2424,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// Music adds a page argument and a canonical listing state.
-const SCREEN_SHAPES_PIN: u64 = 0x51404279a76ce570;
+/// Music gains the full-screen playback page and its published native audio state.
+const SCREEN_SHAPES_PIN: u64 = 0x8af1ce285fa4897a;
 
 #[cfg(test)]
 mod arg_tests {

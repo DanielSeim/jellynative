@@ -37,4 +37,6 @@ Phase 0.4 is in progress. A failed view lookup keeps the library query retryable
 
 Phase 0.6 is in progress. The native Music tab discovers the signed-in user's music libraries. It opens albums, artists, album artists, songs, audio playlists and genres with artwork and paged lists. Song details show album, artist, duration and disc and track numbers when supplied. Music playback and device evidence are tracked in the following gates.
 
+Phase 0.7 is in progress. Original mono and stereo FLAC can open the fullscreen music player. The audio session stays active when the viewer goes Back. The client preserves integer samples and stops if the native output negotiates a different sample format, rate or channel count. Queue operations, broader audio support and device acceptance are pending.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.

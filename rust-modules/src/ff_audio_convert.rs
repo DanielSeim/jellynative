@@ -49,7 +49,7 @@ const ORDER_UNSPEC: c_int = 0;
 const ORDER_NATIVE: c_int = 1;
 
 /// `AVSampleFormat`, a plain sequential enum unchanged since FFmpeg 1.x.
-mod fmt {
+pub(super) mod fmt {
     pub const U8: i32 = 0;
     pub const S16: i32 = 1;
     pub const S32: i32 = 2;
@@ -298,12 +298,12 @@ pub(super) fn wants_conversion(declared: &str) -> bool {
 }
 
 #[inline]
-unsafe fn peek_i32(base: *const c_void, off: usize) -> i32 {
+pub(super) unsafe fn peek_i32(base: *const c_void, off: usize) -> i32 {
     *((base as *const u8).add(off) as *const i32)
 }
 
 #[inline]
-unsafe fn frame_plane(frame: *const c_void, i: usize) -> *mut u8 {
+pub(super) unsafe fn frame_plane(frame: *const c_void, i: usize) -> *mut u8 {
     *((frame as *const u8).add(OFF_FRAME_DATA + i * std::mem::size_of::<*mut u8>()) as *const *mut u8)
 }
 

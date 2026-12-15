@@ -388,6 +388,21 @@ impl OpenReservation {
     }
 }
 
+/// A media worker whose transport is independent of the video player's active
+/// registration. The owner can wake its connection, reads, and Range requests.
+pub(crate) struct PrivateTransferAbort(Arc<Abort>);
+
+impl PrivateTransferAbort {
+    pub(crate) fn cancel(&self) { self.0.signal(); }
+}
+
+pub(crate) fn reserve_private_transfer() -> Result<(OpenReservation, PrivateTransferAbort), OpenErr> {
+    if !available() { return Err(OpenErr::Unavailable); }
+    let reservation = OpenReservation::private().ok_or(OpenErr::Local)?;
+    let abort = PrivateTransferAbort(Arc::clone(reservation.abort.as_ref().ok_or(OpenErr::Local)?));
+    Ok((reservation, abort))
+}
+
 impl Drop for OpenReservation {
     fn drop(&mut self) {
         let Some(abort) = self.abort.as_ref() else {

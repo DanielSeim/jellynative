@@ -78,5 +78,61 @@
   "music.back": {
     "value": "Back",
     "description": "Leave the music list or song details"
+  },
+  "music.play": {
+    "value": "Play",
+    "description": "Original music player play"
+  },
+  "music.pause": {
+    "value": "Pause",
+    "description": "Original music player pause"
+  },
+  "music.resume": {
+    "value": "Resume",
+    "description": "Original music player resume"
+  },
+  "music.stop": {
+    "value": "Stop",
+    "description": "Original music player stop"
+  },
+  "music.now_playing": {
+    "value": "Now playing",
+    "description": "Original music player now playing"
+  },
+  "music.opening": {
+    "value": "Opening original audio…",
+    "description": "Original music player opening"
+  },
+  "music.original": {
+    "value": "Original FLAC · {bits}-bit · {rate} Hz",
+    "description": "Original music player original",
+    "args": {
+      "bits": "i64",
+      "rate": "i64"
+    }
+  },
+  "music.audio_ended": {
+    "value": "Playback finished.",
+    "description": "Original music player audio ended"
+  },
+  "music.audio_network": {
+    "value": "Could not read the original audio.",
+    "description": "Original music player audio network"
+  },
+  "music.audio_unsupported": {
+    "value": "This player currently supports original mono and stereo FLAC.",
+    "description": "Original music player audio unsupported"
+  },
+  "music.audio_decode": {
+    "value": "Could not decode the original audio.",
+    "description": "Original music player audio decode"
+  },
+  "music.audio_device": {
+    "value": "The audio output is unavailable.",
+    "description": "Original music player audio device"
+  },
+  "music.audio_format": {
+    "value": "The audio output cannot use the original sample format.",
+    "description": "Original music player audio format"
   }
 }

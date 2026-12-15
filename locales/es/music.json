@@ -18,5 +18,18 @@
   "music.disc": "Disco",
   "music.track": "Número de pista",
   "music.changed": "La cuenta activa ha cambiado. Vuelve a abrir Música.",
-  "music.back": "Atrás"
+  "music.back": "Atrás",
+  "music.play": "Reproducir",
+  "music.pause": "Pausar",
+  "music.resume": "Continuar",
+  "music.stop": "Detener",
+  "music.now_playing": "En reproducción",
+  "music.opening": "Abriendo el audio original…",
+  "music.original": "FLAC original · {bits} bits · {rate} Hz",
+  "music.audio_ended": "La reproducción ha terminado.",
+  "music.audio_network": "No se pudo leer el audio original.",
+  "music.audio_unsupported": "El reproductor admite por ahora FLAC original en mono y estéreo.",
+  "music.audio_decode": "No se pudo decodificar el audio original.",
+  "music.audio_device": "La salida de audio no está disponible.",
+  "music.audio_format": "La salida de audio no admite el formato de muestra original."
 }

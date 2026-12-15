@@ -18,5 +18,18 @@
   "music.disc": "Дыск",
   "music.track": "Нумар трэка",
   "music.changed": "Уліковы запіс змяніўся. Адкрыйце раздзел «Музыка» зноў.",
-  "music.back": "Назад"
+  "music.back": "Назад",
+  "music.play": "Прайграць",
+  "music.pause": "Паўза",
+  "music.resume": "Працягнуць",
+  "music.stop": "Спыніць",
+  "music.now_playing": "Цяпер грае",
+  "music.opening": "Адкрыццё арыгінальнага аўдыя…",
+  "music.original": "Арыгінальны FLAC · {bits} біт · {rate} Гц",
+  "music.audio_ended": "Прайграванне скончана.",
+  "music.audio_network": "Не ўдалося прачытаць арыгінальнае аўдыя.",
+  "music.audio_unsupported": "Плэер пакуль падтрымлівае арыгінальны мона- і стэрэа-FLAC.",
+  "music.audio_decode": "Не ўдалося дэкадаваць арыгінальнае аўдыя.",
+  "music.audio_device": "Аўдыявыхад недаступны.",
+  "music.audio_format": "Аўдыявыхад не падтрымлівае зыходны фармат сэмплаў."
 }

@@ -170,7 +170,8 @@ fn wire(value: &impl serde::Serialize) -> Result<Value, &'static str> {
 fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Value, &'static str> {
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
-        ContentReq::Music(_) => return Err("unsupported controlled music navigation"),
+        ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicShow
+        | ContentReq::MusicPause | ContentReq::MusicStop => return Err("unsupported controlled music navigation"),
         ContentReq::Push(arg) => json!({"push":content(arg)}),
         ContentReq::Present(arg) => json!({"present":content(arg)}),
         ContentReq::Back => json!("back"),

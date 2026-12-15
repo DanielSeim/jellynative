@@ -200,7 +200,7 @@ set -- "$@" \
   --disable-everything \
   --disable-autodetect \
   --enable-zlib \
-  --enable-demuxer=matroska,mov,mpegts,h264,hevc \
+  --enable-demuxer=matroska,mov,mpegts,h264,hevc,flac \
   --enable-parser=h264,hevc,aac,ac3,dvdsub,dvbsub,mlp,flac \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata \
   --enable-decoder=pgssub,dvdsub,dvbsub,ass,srt,subrip,text,mov_text,webvtt \
