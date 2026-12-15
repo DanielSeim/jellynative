@@ -239,6 +239,7 @@ pub enum Icon {
     LockOpen,
     /// A five-point star — a favourite Live TV channel (`screens::livetv`).
     Star,
+    Navigation,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -332,6 +333,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Plus => include_str!("../../../assets/icons/plus.svg"),
         Icon::LockOpen => include_str!("../../../assets/icons/lock-open.svg"),
         Icon::Star => include_str!("../../../assets/icons/star.svg"),
+        Icon::Navigation => include_str!("../../../assets/icons/navigation.svg"),
     }
 }
 

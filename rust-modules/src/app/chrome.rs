@@ -116,6 +116,10 @@ impl ChromeSnapshot {
         self.keys.iter().position(|key| *key == tab.strip_elem())
     }
 
+    pub(crate) fn destinations(&self) -> impl Iterator<Item = HomeTab> + '_ {
+        self.keys.iter().copied().filter_map(HomeTab::from_strip_elem)
+    }
+
     pub(crate) fn destination(&self, index: usize) -> HomeTab {
         self.keys.get(index).copied().and_then(HomeTab::from_strip_elem).unwrap_or(HomeTab::Home)
     }
@@ -154,6 +158,7 @@ impl ChromeSnapshot {
         out.clear();
         out.push(StripMember::new(STRIP_BASE + 4, widgets::CHIP_FRAME));
         widgets::tab_members(&self.widths, &self.keys, selected, self.focus(focus), scroll, out);
+        out.push(StripMember::new(HomeTab::Sidebar.strip_elem(), widgets::SIDEBAR_BUTTON_FRAME));
     }
 
     #[cfg(test)]
@@ -230,7 +235,7 @@ mod tests {
         let mut members = Vec::new();
         snapshot.members(0, None, 0.0, &mut members);
         assert_eq!(members.iter().map(|member| member.elem).collect::<Vec<_>>(),
-            vec![STRIP_BASE + 4, STRIP_BASE, STRIP_BASE + 1, STRIP_BASE + 2, STRIP_BASE + 3]);
+            vec![STRIP_BASE + 4, STRIP_BASE, STRIP_BASE + 1, STRIP_BASE + 2, STRIP_BASE + 3, HomeTab::Sidebar.strip_elem()]);
     }
 
     #[test]

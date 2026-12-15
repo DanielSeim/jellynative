@@ -2266,6 +2266,21 @@ pub(crate) fn hero_ground(
     p.hero_ground(tex, r, art_a, ramp, hero_ground_wedge(strength));
 }
 
+pub(crate) const SIDEBAR_BUTTON_FRAME: Rect = Rect::new(
+    crate::ui::consts::SCR_W - crate::ui::consts::MARGIN_X - TAB_PILL_H,
+    TOP_BAR_Y, TAB_PILL_H, TAB_PILL_H,
+);
+
+pub(crate) fn draw_sidebar_button(painter: Painter, focused: bool) {
+    let style = if focused {
+        ControlStyle::Custom { fill: theme::TAB_TRACK_FOCUS, ink: theme::INK_ON_ACCENT }
+    } else {
+        ControlStyle::Accent
+    };
+    CircleButton::new(c"".as_ptr()).icon(crate::ui::icons::Icon::Navigation)
+        .frame(SIDEBAR_BUTTON_FRAME).focused(focused).style(style).draw(&Env::inert(), painter);
+}
+
 /// The profile chip's diameter: ONE control height with the tab pills and the circle-button
 /// family, so the focused chip's capsule — the avatar plus [`TAB_TRACK_PAD`] all round — is
 /// exactly the tab-bar track's band, and the two sit concentric on the top chrome line.
@@ -5496,6 +5511,7 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
             TAB_PILL_H,
         ),
     ));
+    out.push(("navigation sidebar button", SIDEBAR_BUTTON_FRAME));
     out.push(("profile chip", CHIP_FRAME));
     out.push(("profile chip, focused capsule", CHIP_CAP_MAX));
 }

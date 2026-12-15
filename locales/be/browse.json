@@ -87,6 +87,8 @@
   "browse.login.slow": "Гэта займае больш часу, чым звычайна.",
   "browse.login.title": "Увайсці ў Jellyfin",
   "browse.login.instructions": "Адскануйце код камерай тэлефона або прывяжыце тэлевізар уручную праз паказаны тут адрас і код.",
+  "browse.chrome.search": "Пошук",
+  "browse.chrome.navigation": "Навігацыя",
   "browse.search.placeholder": "Пошук у вашай бібліятэцы",
   "browse.search.one_more": "яшчэ адзін сімвал",
   "browse.search.recents": "НЯДАЎНІЯ ЗАПЫТЫ",
