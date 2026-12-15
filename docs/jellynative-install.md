@@ -63,10 +63,10 @@ and [LG CLI guide](https://webostv.developer.lge.com/develop/tools/cli-dev-guide
 
 ## App details in webOS Dev Manager
 
-The Installed list reads the app's name, icon and version from the television. The
-[Dev Manager Installed view](https://github.com/webosbrew/dev-manager-desktop/blob/main/src/app/apps/installed/installed.component.html)
-only opens a details page when it also finds an entry for the same app ID in the
-[webOS Homebrew repository](https://github.com/webosbrew/dev-manager-desktop/blob/main/src/app/core/services/apps-repo.service.ts).
+The Installed list reads the app's name, icon and version from the television. In
+[Dev Manager 1.99.21](https://github.com/webosbrew/dev-manager-desktop/blob/v1.99.21/src/app/apps/installed/installed.component.html),
+it opens a details page when it also finds an entry for the same app ID in the
+[webOS Homebrew repository](https://github.com/webosbrew/dev-manager-desktop/blob/v1.99.21/src/app/core/services/apps-repo.service.ts).
 
 On 15 December 2026 the public catalog returned HTTP 404 for
 `io.github.danielseim.jellynative` and HTTP 200 for `com.sostk.nativejelly`.
@@ -127,6 +127,19 @@ The film's source codecs, negotiated playback mode, video output mode and playba
 remain unrecorded. The root SSH check verifies the identity of the installed executables.
 Developer Mode installation without root, rollback and the other device acceptance checks
 remain open.
+
+### Candidate with the JellyNative logo
+
+The [branded 1.0.0 artifact](https://github.com/DanielSeim/jellynative/actions/runs/49648011400/artifacts/16930074358) was built from
+`2b16c94cec085d67bd248128c06bd923a4d3caf6`. The [hosted verification](https://github.com/DanielSeim/jellynative/actions/runs/49648011400) checked
+the ARM IPK and its corresponding source, rebuilt the source offline and rehearsed release
+promotion. The original IPK has SHA-256
+`a6e34add7a0dac836edc1eb30b1dfbaa1a690416576862591dd103f9cfc3bdf9`.
+The rebuilt IPK has a different checksum. The comparison reports only the main
+JellyNative executable as changed. Use the original IPK from the artifact.
+
+The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
+for its separate device acceptance and release promotion.
 
 ### Prepare a disposable Jellyfin library
 
