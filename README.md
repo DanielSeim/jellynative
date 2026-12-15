@@ -1,98 +1,34 @@
 # JellyNative
 
-JellyNative is an independent, unofficial Jellyfin client for LG webOS. It reuses Native Jelly's Rust application, GPU-rendered interface and hardware video pipeline. The project's [roadmap](ROADMAP.md) covers familiar Jellyfin navigation, a full music library, lossless playback and English and German localization.
+JellyNative is an independent, unofficial Jellyfin client for LG webOS. It builds on Native Jelly’s
+Rust application, GPU-rendered interface and native hardware video pipeline. The [roadmap](ROADMAP.md)
+tracks the Jellyfin-style navigation, music library, lossless playback and English and German localization.
 
-The current milestone is the independent foundation. See the [foundation audit](docs/jellynative-foundation.md) and [implementation plan](docs/jellynative-implementation.md) for the candidate build and pending device tests.
+## Development candidates
 
-JellyNative builds on [Native Jelly](https://github.com/sostk/native-jelly) by sostk and [PlxNative](https://github.com/GLinnik21/plx-native) by Gleb Linnik. See the [complete credits](docs/credits.md), [GPL-3.0-or-later license](LICENSE), and [third-party notices](THIRD-PARTY-NOTICES.md).
+Open the [CI workflow for `main`](https://github.com/DanielSeim/jellynative/actions/workflows/ci.yml?query=branch%3Amain)
+and select a successful run with a green **ARMv7 candidate, package and corresponding source** job.
+Download the `jellynative-candidate-<commit>` artifact. It contains the `.ipk`, corresponding source
+archive, source manifest and `SHA256SUMS`. From the extracted directory, check the hashes before
+using the package.
 
-## Native Jelly upstream reference
+```sh
+sha256sum -c SHA256SUMS
+```
 
-The original Native Jelly README below describes upstream releases, compatibility and support. JellyNative's candidate and its verification status are tracked in the foundation audit.
+The candidate uses its own app ID, `io.github.danielseim.jellynative`. The project has observed
+startup on an LG OLED B4 alongside Native Jelly and Jellyfin through an existing root connection.
+The [foundation audit](docs/jellynative-foundation.md#observed-b4-startup) records the firmware and
+the remaining checks, including standard Developer Mode installation without root and playback.
+The [implementation plan](docs/jellynative-implementation.md) tracks acceptance work for version 1.0.
 
-A fast, unofficial **Jellyfin client for LG webOS TVs**. Its interface is drawn natively on the TV's
-GPU, not in a web page, and video goes straight to the TV's own hardware decoder.
+## Development and credits
 
-Native Jelly is built on [PlxNative](https://github.com/GLinnik21/plx-native), the native Plex client
-by Gleb Linnik ([GLinnik21](https://github.com/GLinnik21)), and adapted for Jellyfin. Its player,
-interface and architecture are his work; see [credits](docs/credits.md).
+- [Build environment and tools](docs/building.md)
+- [JellyNative roadmap](ROADMAP.md)
+- [JellyNative issues](https://github.com/DanielSeim/jellynative/issues)
+- [Credits](docs/credits.md), [GPL-3.0-or-later license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md)
 
-![Native Jelly's home screen](docs/screenshots/home.jpg)
-
-[Website](https://sostk.github.io/native-jelly/) · [Install](docs/install-and-verify.md) ·
-[Latest release](https://github.com/sostk/native-jelly/releases/latest) ·
-[Troubleshooting](docs/troubleshooting.md) · [Support on Ko-fi](https://ko-fi.com/swastikpoudel)
-
-## Features
-
-- Sign in to your Jellyfin server; several users on one TV, each with their own picture
-- Home, Continue Watching, your libraries (movies, shows, mixed and home videos) and Search
-- Plays files directly when the TV can decode them; your server converts the rest
-- Audio the TV cannot decode (TrueHD, FLAC, LPCM) converted to Dolby Digital on the TV
-- DTS and Dolby TrueHD sent unchanged to an AV receiver or soundbar —
-  [lossless audio](docs/lossless-audio.md)
-- Dolby Vision, HDR10, audio and subtitle track choice, styled subtitles, scrub previews, Up Next
-- Search your server's subtitle providers from **Audio & Subtitles** on a title or **Subtitles**
-  during playback. Search starts in your Jellyfin subtitle language, or English if you haven't set
-  one. Change the language for an individual search. Choose **Use subtitle** when the app finds
-  the downloaded track and can select it. If Jellyfin adds several tracks together, open the
-  track list to see which ones you can use. For direct playback, pick a text subtitle such as SRT.
-  Your account needs subtitle management permission and your server needs an enabled provider.
-- On a movie’s details page, choose **+ Add to playlist** to pick a custom playlist or create one.
-- Open **Playlists** in the main navigation to browse custom video playlists by cover. Select a
-  playlist to see its titles in order, then highlight a poster for the year, runtime, rating,
-  genres and synopsis supplied by Jellyfin. Press OK to open the individual title.
-- Create and edit playlists on the TV. Hold OK on a movie or episode and choose **Add to
-  playlist**. Inside a playlist, hold OK on a poster to remove that entry. Open **Edit
-  playlist** to rename the playlist or reorder its entries.
-- Type, Sort and Filter stay visible as you scroll through a library grid. Click a control
-  with the pointer, or press Left from the first column to reach Filter. Down returns to the grid.
-- English, Spanish, Belarusian and Russian
-
-## Install
-
-No root is needed. Install the `.ipk` from the
-[latest release](https://github.com/sostk/native-jelly/releases/latest) with the
-[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel) or with Developer Mode and
-[dev-manager-desktop](https://github.com/webosbrew/dev-manager-desktop). Step by step, including how
-to check the download: [docs/install-and-verify.md](docs/install-and-verify.md).
-
-**Homebrew Channel:** Native Jelly is in the official catalogue. Open Homebrew Channel, find
-**Native Jelly** in the app list and install it; updates come through the same entry.
-[Step by step](docs/install-and-verify.md#already-have-homebrew-channel).
-
-## Will it work on my TV?
-
-Native Jelly starts on **webOS 4.0 and newer**. Video playback is verified on an LG C1 (2021,
-webOS 6) and reported by users on other 2021 sets; on other models it is only known to start. If you
-try it on another TV, please [tell us what happened](https://github.com/sostk/native-jelly/issues),
-whether it worked or not. Current limits are listed in each
-[release note](https://github.com/sostk/native-jelly/releases/latest).
-
-## Documentation
-
-| | |
-|---|---|
-| [Install and verify](docs/install-and-verify.md) | Installing, updating, checking the download, Developer Mode |
-| [Troubleshooting](docs/troubleshooting.md) | Common problems, and what to include in a report |
-| [Lossless audio](docs/lossless-audio.md) | DTS and TrueHD to a receiver, and HBR on rooted TVs |
-| [Privacy](PRIVACY.md) | What the app sends, and to whom (crash reports and analytics are opt-in) |
-| [Building](docs/building.md) | Development environment, build and tests |
-| [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) | How to contribute, and how to report a vulnerability |
-| [Release notes](docs/release-notes/) | What changed in each version |
-| [Credits](docs/credits.md) | PlxNative, third-party components, licence and trademarks |
-
-## Support
-
-Native Jelly is free and open source. If it is useful to you, you can
-[support it on Ko-fi](https://ko-fi.com/swastikpoudel).
-
-## Credits and licence
-
-Native Jelly is built on [PlxNative](https://github.com/GLinnik21/plx-native) by Gleb Linnik, adapted
-for Jellyfin. It is licensed under [GPL-3.0-or-later](LICENSE); third-party notices are in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and the full credits in
-[docs/credits.md](docs/credits.md).
-
-Native Jelly is not affiliated with, endorsed by, or sponsored by Jellyfin, LG Electronics, or the
-PlxNative project.
+JellyNative builds on [Native Jelly](https://github.com/sostk/native-jelly) by sostk and
+[PlxNative](https://github.com/GLinnik21/plx-native) by Gleb Linnik. Their repositories carry their
+own release downloads, compatibility reports and support information.

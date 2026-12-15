@@ -20,7 +20,7 @@ Baseline: upstream commit `ffe15d59306b717be3a093b0721fe00d2dab1344`. This is a 
 
 ## Privacy and release boundary
 
-Inherited upstream README, release workflows and privacy documentation describe upstream, not this fork. No release, nightly publication, Homebrew submission or telemetry setup is authorized by this audit. Preserve upstream license and credits; review fork-specific privacy and third-party notices before distribution. Never commit device addresses, tokens, private logs or local configuration.
+The repository README points to JellyNative’s CI candidates. The original Native Jelly README and downloads are maintained upstream. The inherited privacy documentation needs a fork-specific review. No release, nightly publication, Homebrew submission or telemetry setup is authorized by this audit. Preserve upstream license and credits; review fork-specific privacy and third-party notices before distribution. Never commit device addresses, tokens, private logs or local configuration.
 
 ## Hardware acceptance (pending)
 
