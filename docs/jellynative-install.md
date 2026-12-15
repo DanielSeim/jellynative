@@ -103,8 +103,18 @@ Download the [verified Jellyfin test library](https://github.com/DanielSeim/jell
 and check its files using `sha256sum -c SHA256SUMS`. Add its `movies`, `shows` and `music`
 directories to movie, series and music libraries on a disposable Jellyfin instance. Limit the
 test account to those libraries. The artifact contains synthetic media and local metadata.
-To regenerate it, run [Official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/workflows/stock-jellyfin-contract.yml)
-with **Keep the synthetic files for device acceptance** enabled.
+To generate the same fixture layout locally, run the following command from the repository root
+with Python 3.11 or later, `ffmpeg` and `ffprobe` available. The destination must be a new directory.
+Run the checksum check from inside it before adding the libraries to Jellyfin.
+
+~~~sh
+python3 tests/stock_jellyfin_fixture.py --media-only ./jellynative-test-media
+cd jellynative-test-media
+sha256sum -c SHA256SUMS
+~~~
+
+The command generates files for import without starting a server. The [Official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/workflows/stock-jellyfin-contract.yml)
+can also publish the fixture files when **Keep the synthetic files for device acceptance** is enabled.
 
 - **Fixture Aurora** has two identifiable AAC tones and English and German subtitle sidecars.
   Check audio selection, both subtitle languages, pause, seek and resume in the native player.
