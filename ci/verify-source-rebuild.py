@@ -32,7 +32,7 @@ work.mkdir(parents=True)
 compiler=Path(subprocess.check_output(['rustc','+'+a.rust_toolchain,'--print','sysroot'],text=True).strip())
 isolated=work/'compiler'
 shutil.copytree(compiler,isolated,ignore=lambda directory,names:['src'] if Path(directory)==compiler/'lib/rustlib' else [])
-source=work/'source';env=dict(os.environ,RUSTUP_HOME=str(work/'rustup'),CARGO_HOME=str(work/'cargo'),CARGO_NET_OFFLINE='true',NJ_BUILD_CACHE=str(work/'cache'))
+source=work/'source';env=dict(os.environ,RUSTUP_HOME=str(work/'rustup'),CARGO_HOME=str(work/'cargo'),CARGO_NET_OFFLINE='true',NJ_BUILD_CACHE=str(work/'cache'),NJ_RUST_SYSROOT=str(isolated))
 commands=[
  [sys.executable,str(Path(__file__).with_name('restore-source-inputs.py')),str(a.archive.resolve()),'--expect-snapshot',a.expect_snapshot,'--destination',str(source),'--rust-sysroot',str(isolated)],
  ['rustup','toolchain','link','source-rebuild',str(isolated)],

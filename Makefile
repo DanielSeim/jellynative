@@ -360,9 +360,17 @@ endif
 # cannot reach them and only the explicit remap does.
 CARGO_HOME  ?= $(HOME)/.cargo
 RUSTUP_HOME ?= $(HOME)/.rustup
+# Cargo's registry and directory source use different physical paths for the same crate.
+# Match the versioned vendored layout and use one logical path for build-std's source.
+RUST_REGISTRY_SOURCES = $(wildcard $(CARGO_HOME)/registry/src/*)
+RUST_STD_SOURCES = $(if $(NJ_RUST_SYSROOT),$(NJ_RUST_SYSROOT)/lib/rustlib/src/rust,$(wildcard $(RUSTUP_HOME)/toolchains/$(RUST_NIGHTLY)*/lib/rustlib/src/rust))
 RUST_REMAP   = --remap-path-prefix=$(HOME)=/build \
                --remap-path-prefix=$(CARGO_HOME)=/cargo \
-               --remap-path-prefix=$(RUSTUP_HOME)=/rustup
+               --remap-path-prefix=$(RUSTUP_HOME)=/rustup \
+               --remap-path-prefix=$(CURDIR)=/nativejelly \
+               $(foreach dir,$(RUST_REGISTRY_SOURCES),--remap-path-prefix=$(dir)=/cargo/registry/src) \
+               --remap-path-prefix=$(CURDIR)/rust-modules/cargo-vendor=/cargo/registry/src \
+               $(foreach dir,$(RUST_STD_SOURCES),--remap-path-prefix=$(dir)=/rust-src)
 # CAPLINTS=1 relaxes rust-modules/Cargo.toml's `[workspace.lints.rust] warnings = "deny"` for ONE invocation:
 # --cap-lints puts a ceiling on every lint level, so a deny comes back out as a warning that still
 # prints. It goes through this variable rather than the caller exporting RUSTFLAGS, because that
@@ -867,6 +875,19 @@ pkg/nativejelly-storage: LICENSE $(STORAGE_INPUTS) rust-modules/Cargo.toml rust-
 	cp $(STORAGE_BIN) $@
 	chmod 755 $@
 	python3 ci/stage-link-evidence.py $(STORAGE_BIN) $@
+
+# Populate the crates.io directory before expanding the release Rust flags on a cold build.
+# Restored source archives already supply their dependencies in cargo-vendor.
+ifneq ($(RELEASE),)
+$(RUST_LIB) pkg/nativejelly-storage: | rust-release-registry
+.PHONY: rust-release-registry
+rust-release-registry:
+	@set -- "$(CARGO_HOME)"/registry/src/*/; \
+	if [ ! -d rust-modules/cargo-vendor ] && [ ! -d "$$1" ]; then \
+	  cd rust-modules && PATH="$$HOME/.cargo/bin:$$PATH" \
+	    cargo +$(RUST_NIGHTLY) fetch --locked --target $(RUST_TARGET); \
+	fi
+endif
 
 # link C objects + the Rust staticlib. gcc pulls in libgcc_s (the ARM-EHABI
 # unwinder Rust's panic_unwind std references) + libc/pthread/dl/m/rt itself.

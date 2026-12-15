@@ -91,7 +91,7 @@ def main():
         # included — while the release ARM build downloads only its own graph. The caller must
         # `cargo fetch --locked` (no --target) first; --offline then fails loudly on a gap
         # instead of this script downloading anything itself.
-        run('cargo', '+' + args.rust_toolchain, 'vendor', '--offline', '--locked',
+        run('cargo', '+' + args.rust_toolchain, 'vendor', '--offline', '--locked', '--versioned-dirs',
             '--manifest-path', str(root / 'rust-modules/Cargo.toml'), str(vendor))
         contents = {}
         pack_tree(vendor, 'cargo-vendor', contents)
