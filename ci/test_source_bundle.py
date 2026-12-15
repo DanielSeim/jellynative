@@ -94,6 +94,16 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'expected candidate'):
             self.check(expected_snapshot='0' * 64)
 
+    def test_candidate_archive_must_match_the_release_commit(self):
+        self.write()
+        check_script = Path(__file__).with_name("check-source-bundle.py")
+        command = [sys.executable, str(check_script), str(self.path), "--expect-snapshot",
+                   self.manifest["snapshot_sha256"], "--expect-commit"]
+        wrong = subprocess.run([*command, "b" * 40], capture_output=True, text=True)
+        self.assertNotEqual(wrong.returncode, 0)
+        self.assertIn("source archive commit does not match the release commit", wrong.stderr)
+        subprocess.run([*command, self.manifest["git_commit"]], check=True)
+
     def test_changed_file_and_mode(self):
         self.contents['Makefile'] = b'changed', 0o755
         with self.assertRaisesRegex(ValueError, 'set/hash/mode mismatch'):

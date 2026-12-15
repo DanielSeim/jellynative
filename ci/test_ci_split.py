@@ -151,6 +151,16 @@ class PublicationIsOptIn(unittest.TestCase):
             self.assertIn("vars.JELLYNATIVE_PUBLISH_RELEASES == 'true'", condition)
             self.assertIn("github.event_name == 'workflow_dispatch'", condition)
 
+    def test_release_audits_use_the_checked_out_source_commit(self):
+        publish = job_blocks(self.workflow("release.yml"))["publish"]
+        self.assertIn('commit=$(git rev-parse HEAD)', publish)
+        self.assertIn('echo "source_commit=$commit" >> "$GITHUB_OUTPUT"', publish)
+        for name in ("Generate the release audit from the built artifact", "Commit the completed audit to its line"):
+            with self.subTest(step=name):
+                step = publish.split(f"      - name: {name}\n", 1)[1].split("\n      - ", 1)[0]
+                self.assertIn("RELEASE_SOURCE_COMMIT: ${{ steps.render.outputs.source_commit }}", step)
+                self.assertIn('--commit "$RELEASE_SOURCE_COMMIT"', step)
+
     def test_nightly_dry_policy(self):
         workflow = self.workflow("nightly.yml")
         self.assertRegex(workflow, r"(?s)dry_run:.*?type: boolean\n        default: true")
