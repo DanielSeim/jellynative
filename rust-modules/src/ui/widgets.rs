@@ -5463,10 +5463,9 @@ pub(crate) const TOP_BAR_BOTTOM: f32 = TOP_BAR_Y + TAB_PILL_H + TAB_TRACK_PAD; /
 /// here already carry — pill edge to pill edge reads the same). Doubles as the scroll-into-view
 /// context margin, exactly as the season tabs use their advance.
 const TAB_GAP: f32 = 16.0;
-/// How wide the pill strip may grow before it starts scrolling. The row stays CENTERED, but it
-/// must never reach the profile chip (a focus stop of its own at `MARGIN_X`), so the viewport is
-/// the screen less a symmetric chip-clearing margin, less the track's own inset on both ends.
-const TAB_SIDE_CLEAR: f32 = CHIP_FRAME.x + CHIP_D + theme::space::MD;
+/// Keep the centered track outside the expanded profile chip, including its longest name.
+/// Reserve the same clear space on each side so overflow scrolls inside the centered track.
+const TAB_SIDE_CLEAR: f32 = CHIP_CAP_MAX_R + theme::space::MD;
 const TAB_VIEW_MAX: f32 = crate::ui::consts::SCR_W - 2.0 * (TAB_SIDE_CLEAR + TAB_TRACK_PAD);
 /// **The shared top bar's outermost drawn chrome, for the overscan audit**
 /// ([`crate::ui::consts::SAFE`]) — the band all top-level tabs wear, i.e. the

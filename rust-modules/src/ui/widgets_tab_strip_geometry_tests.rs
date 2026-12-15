@@ -143,6 +143,19 @@ fn the_profile_chip_is_hit_where_it_is_drawn_and_sits_left_of_the_pills() {
     }
 }
 
+#[test]
+fn the_widest_tab_track_clears_the_fully_expanded_profile_chip() {
+    let widths = widths_for(16);
+    assert!(tab_content_w(&widths) > tab_view_w(&widths));
+    let track = tab_geometry(&widths, 0.0).track;
+    let chip = chip_cap(1.0, CHIP_NAME_MAX);
+    assert!(
+        track.x >= chip.x + chip.w + theme::space::MD,
+        "the tab track at x={} needs to clear the expanded chip ending at x={}",
+        track.x, chip.x + chip.w,
+    );
+}
+
 /// The unit-10 invariant, stated the way the [`tab_count`] doc states it: EVERY pill can be
 /// drawn, because the strip scrolls to it. For any section count, and from any starting
 /// scroll, the target for pill `i` puts that whole pill inside the visible strip — so no
