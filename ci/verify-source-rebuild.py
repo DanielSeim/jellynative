@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from ipk_archive import compare_ipks
 from source_bundle import validate
 
 p=argparse.ArgumentParser(description=__doc__)
@@ -15,6 +16,7 @@ p.add_argument('archive',type=Path);p.add_argument('--expect-snapshot',required=
 p.add_argument('--work',type=Path,required=True,help='must not exist')
 p.add_argument('--rust-toolchain',default='nightly')
 p.add_argument('--private-values',required=True,type=Path)
+p.add_argument('--reference-ipk',type=Path,help='compare with the original package')
 a=p.parse_args();manifest=validate(a.archive,a.expect_snapshot,[v.encode() for v in json.loads(a.private_values.read_text())])
 # The same NDK the release was built with (prepare-source-release.py recorded its hash); the
 # rebuild's `make` inherits WEBOS_SDK from this environment, so no path is guessed here either.
@@ -45,6 +47,17 @@ with (work/'build.log').open('w') as log:
    log.flush();tail=(work/'build.log').read_text(errors='replace').splitlines()[-200:]
    print('FAIL (exit %d): %s\n--- last %d lines of %s ---\n%s'%(run.returncode,' '.join(command),len(tail),work/'build.log','\n'.join(tail)),file=sys.stderr)
    result['exit']=run.returncode;(work/'result.json').write_text(json.dumps(result,indent=2)+'\n');sys.exit(run.returncode)
-result['rebuild_status']='PASS';result['artifacts']={x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in (source/'pkg').glob('*.ipk')}
+result['artifacts'] = {ipk.name: hashlib.sha256(ipk.read_bytes()).hexdigest()
+                       for ipk in (source / 'pkg').glob('*.ipk')}
+if a.reference_ipk is not None:
+    name = a.reference_ipk.name
+    rebuilt = source / 'pkg' / name
+    if not rebuilt.is_file():
+        sys.exit(f'No rebuilt package named {name}')
+    comparison = compare_ipks(a.reference_ipk.read_bytes(), rebuilt.read_bytes())
+    result['bit_for_bit'] = ('MATCH' if comparison['reference_sha256'] == comparison['rebuilt_sha256']
+                            else 'DIFFER')
+    result['ipk_comparison'] = comparison
+result['rebuild_status'] = 'PASS'
 (work/'result.json').write_text(json.dumps(result,indent=2)+'\n')
 print(json.dumps({'rebuild_status':'PASS','source_snapshot_sha256':a.expect_snapshot,'result':str(work/'result.json')}))

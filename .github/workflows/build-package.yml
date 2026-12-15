@@ -378,8 +378,14 @@ jobs:
           python3 ci/prepare-source-release.py --inputs "$RUNNER_TEMP/gpl-source-inputs" \
             --output "$source" --rust-toolchain nightly-2026-07-02 --binary "$ipk" --private-values "$private_values"
           snapshot=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["source_snapshot_sha256"])' "$source.release.json")
+          # The offline recipe builds the stable flavour even when verifying nightly sources.
+          reference=()
+          if [[ "$FLAVOR" == stable ]]; then
+            reference=(--reference-ipk "$ipk")
+          fi
           python3 ci/verify-source-rebuild.py "$source" --expect-snapshot "$snapshot" \
-            --rust-toolchain nightly-2026-07-02 --work "$RUNNER_TEMP/gpl-source-rebuild" --private-values "$private_values"
+            --rust-toolchain nightly-2026-07-02 --work "$RUNNER_TEMP/gpl-source-rebuild" \
+            --private-values "$private_values" "${reference[@]}"
           cp "$RUNNER_TEMP/gpl-source-rebuild/result.json" pkg/source-rebuild.json
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

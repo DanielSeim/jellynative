@@ -12,6 +12,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from ipk_archive import compare_ipks
+from mkipk import write_ar
 from source_bundle import (PRIVATE_KEY_PATTERN, SENTRY_DSN_PATTERN, canonical, digest, read_regular,
                            snapshot, validate, write_archive)
 
@@ -65,6 +67,37 @@ class BundleTests(unittest.TestCase):
         first = self.path.read_bytes()
         self.write()
         self.assertEqual(first, self.path.read_bytes())
+
+    def test_ipk_comparison_identifies_payload_differences(self):
+        def pack(files, epoch=1234):
+            control = self.root / 'control.tar.gz'
+            data = self.root / 'data.tar.gz'
+            output = self.root / 'test.ipk'
+            write_archive(control, {'control': (b'Package: test\n', 0o644)}, 1234)
+            write_archive(data, files, epoch)
+            write_ar(output, [('debian-binary', b'2.0\n'), (control.name, control.read_bytes()),
+                              (data.name, data.read_bytes())])
+            return output.read_bytes()
+
+        files = {'app': (b'original', 0o755), 'old': (b'old', 0o644), 'mode': (b'same', 0o644)}
+        original = pack(files)
+        same = compare_ipks(original, original)
+        self.assertEqual(same['reference_sha256'], same['rebuilt_sha256'])
+        self.assertEqual(same['changed_members'], [])
+        self.assertEqual(same['changed_entries'], {})
+
+        rebuilt = pack({'app': (b'rebuilt', 0o755), 'new': (b'new', 0o644), 'mode': (b'same', 0o755)})
+        report = compare_ipks(original, rebuilt)
+        self.assertNotEqual(report['reference_sha256'], report['rebuilt_sha256'])
+        self.assertEqual(report['changed_members'], ['data.tar.gz'])
+        self.assertEqual(report['changed_entries']['data.tar.gz'], {
+            'app': {'change': 'modified', 'reference_sha256': digest(b'original'),
+                    'rebuilt_sha256': digest(b'rebuilt'), 'metadata_changed': False},
+            'mode': {'change': 'modified', 'reference_sha256': digest(b'same'),
+                     'rebuilt_sha256': digest(b'same'), 'metadata_changed': True},
+            'new': {'change': 'added', 'rebuilt_sha256': digest(b'new')},
+            'old': {'change': 'removed', 'reference_sha256': digest(b'old')},
+        })
 
     def test_missing_gpl(self):
         del self.contents['LICENSE']
