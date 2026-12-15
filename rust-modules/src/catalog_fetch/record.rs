@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::{Landing, LandingClient, SourceBuild};
 
-pub(crate) const SHAPE: &str = "HubsResultV1{gen:u32,seq:u32,sid:u16,client:Option<u32>,token_gen:u32,build:Option<{cw:[{last_viewed_at:i64,m:PmsMovie}],shelves:[{title:str,hub_id:str,key:str,items:[PmsMovie],total:u64}]}>};PmsMovie{sid:u16,sec:i64,title:str,year:i32,rating:str,dur_ns:i64,part:str,thumb:str,still:str,art:str,summary:str,rk:str,vcodec:str,acodec:str,blur:[[f32bits;3];4],has_blur:bool,kind:i32,resume_ms:i64,show_rk:str,season_index:i32,show_title:str,ep_index:i32,unwatched:bool,watched:bool,aired:str,child_count:i64}";
+pub(crate) const SHAPE: &str = "HubsResultV1{gen:u32,seq:u32,sid:u16,client:Option<u32>,token_gen:u32,build:Option<{cw:[{last_viewed_at:i64,m:PmsMovie}],shelves:[{title:str,hub_id:str,key:str,items:[PmsMovie],total:u64}],unanswered_recent?:[{before:u64,key:str}]}>};PmsMovie{sid:u16,sec:i64,title:str,year:i32,rating:str,dur_ns:i64,part:str,thumb:str,still:str,art:str,summary:str,rk:str,vcodec:str,acodec:str,blur:[[f32bits;3];4],has_blur:bool,kind:i32,resume_ms:i64,show_rk:str,season_index:i32,show_title:str,ep_index:i32,unwatched:bool,watched:bool,aired:str,child_count:i64}";
 
 pub(crate) fn encode(landing: &Landing) -> Value {
     let Landing { gen, seq, sid, client, token_gen, build } = landing;
@@ -98,7 +98,7 @@ pub(super) mod blur_bits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog_fetch::{CwItem, PmsMovie, Shelf};
+    use crate::catalog_fetch::{CwItem, PmsMovie, Shelf, UnansweredRecent};
 
     fn landing() -> Landing {
         // Exhaustive on purpose: adding a row field owes a codec/shape review, not an implicit
@@ -115,6 +115,7 @@ mod tests {
         };
         Landing { gen: 7, seq: 19, sid: m.sid, client: None, token_gen: 5,
             build: Some(SourceBuild { live_unanswered: false,
+                unanswered_recent: vec![UnansweredRecent { before: 1, key: "/hub/missing".into() }],
                 cw: vec![CwItem { last_viewed_at: i64::MAX, m: m.clone() }],
                 shelves: vec![Shelf { title: "Shelf".into(), hub_id: "provider.hub".into(),
                     key: "/hub/key".into(), items: vec![m], total: 0 }],
@@ -127,7 +128,10 @@ mod tests {
         let text = serde_json::to_string(&encoded).unwrap();
         let decoded = decode(serde_json::from_str(&text).unwrap(), |_| panic!("fixture has no client")).unwrap();
         assert_eq!(encode(&decoded), encoded);
-        let m = &decoded.build.as_ref().unwrap().shelves[0].items[0];
+        let build = decoded.build.as_ref().unwrap();
+        assert_eq!(build.unanswered_recent[0].before, 1);
+        assert_eq!(build.unanswered_recent[0].key, "/hub/missing");
+        let m = &build.shelves[0].items[0];
         assert_eq!(m.blur[0].map(f32::to_bits), [0x80000000, 0x7fc01234, 0x7f800000]);
         assert_eq!(m.dur_ns, i64::MAX);
     }

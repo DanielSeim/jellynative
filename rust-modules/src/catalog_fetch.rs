@@ -736,6 +736,14 @@ struct Shelf {
     total: usize,
 }
 
+/// An unanswered shelf's key and its insertion index among newly projected shelves.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UnansweredRecent {
+    before: usize,
+    key: String,
+}
+
 /// ONE source's whole contribution to Home — its Continue Watching items (merged with everyone
 /// else's into a single shelf) and its own shelves (kept whole, annotated with its owner's handle).
 ///
@@ -751,6 +759,9 @@ struct SourceBuild {
     /// one. Never persisted; a landing consumes it.
     #[serde(skip)]
     live_unanswered: bool,
+    /// Consumed by the landing, since only the UI owner holds the current cached shelves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unanswered_recent: Vec<UnansweredRecent>,
 }
 
 /// GET one source's hubs and project them. `None` = the request failed (transport, HTTP, or
@@ -884,7 +895,7 @@ fn home_shelf(id: &str, key: &str, title: &str, library: &str, identifier_is_uni
 /// `BaseItemDto`s. Same rules — listable types only, a row needs a title and a poster, an empty
 /// shelf is dropped, a heading names its library when two shelves share an identifier.
 fn project_jf(
-    shelves: &[crate::jf::JfShelf],
+    shelves: &[crate::jf::JfHomeShelf],
     cw: &[crate::jf::models::BaseItemDto],
     sid: ServerId,
 ) -> SourceBuild {
@@ -899,12 +910,20 @@ fn project_jf(
         .filter_map(|it| keep(it, 0).map(|m| CwItem { last_viewed_at: jf_row::last_played(it), m }))
         .collect();
     for shelf in shelves {
+        use crate::jf::JfHomeShelf;
+        let shelf = match shelf {
+            JfHomeShelf::Items(shelf) => shelf,
+            JfHomeShelf::Unanswered { key, .. } => {
+                out.unanswered_recent.push(UnansweredRecent { before: out.shelves.len(), key: key.clone() });
+                continue;
+            }
+        };
         let items: Vec<PmsMovie> = shelf.items.iter().filter_map(|it| keep(it, shelf.section)).collect();
         if items.is_empty() {
             continue;
         }
         let identifier_is_unique =
-            shelves.iter().filter(|s| s.identifier == shelf.identifier).count() <= 1;
+            shelves.iter().filter(|s| s.identifier() == shelf.identifier).count() <= 1;
         out.shelves.push(home_shelf(&shelf.identifier, &shelf.key, &shelf.title, &shelf.library,
             identifier_is_unique, shelf.items.len(), items));
     }
@@ -1618,9 +1637,21 @@ fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
     n as c_int
 }
 
-/// Record one source's success: it answers with this build from now on, and the backoff retires so
-/// its next failure starts at the bottom of the ladder instead of inheriting a 30 s wait.
+/// Publish the new answer, filling any unanswered library slots from this session's cache.
+/// A partial answer schedules another attempt. A complete answer retires the retry backoff.
 fn landed_ok(s: &mut Src, mut b: SourceBuild) {
+    let unanswered = std::mem::take(&mut b.unanswered_recent);
+    let partial = !unanswered.is_empty();
+    if let Some(last) = &s.last {
+        let mut kept = 0;
+        for missing in unanswered {
+            let Some(shelf) = last.shelves.iter().find(|shelf| shelf.key == missing.key) else { continue };
+            // Earlier retained shelves shift the insertion index in the new answer.
+            let before = missing.before.saturating_add(kept).min(b.shelves.len());
+            b.shelves.insert(before, shelf.clone());
+            kept += 1;
+        }
+    }
     // A failed Live TV channel request is not a server without channels: keep the On Now shelf the
     // source last answered with. Dropping it withdrew the Live TV tab for one refresh, while that
     // very tab was open, and sent focus to the account chip.
@@ -1644,8 +1675,13 @@ fn landed_ok(s: &mut Src, mut b: SourceBuild) {
     ));
     s.last = Some(b);
     s.state = HubState::Ready;
-    s.retry_n = 0;
-    s.retry_s = 0.0;
+    if partial {
+        s.retry_n = s.retry_n.saturating_add(1);
+        s.retry_s = backoff_secs(s.retry_n);
+    } else {
+        s.retry_n = 0;
+        s.retry_s = 0.0;
+    }
 }
 
 /// Record one source's failure: keep whatever it last answered with and arm ITS next attempt.
@@ -1964,12 +2000,11 @@ fn step_landings_with_scope(state: &mut PmsState, adapter: &PmsAdapter, dt: Opti
             None => { endpoints.insert(landed_fail(s)); }
         }
     }
-    // Anything but Ready with nothing in flight is a state only a fetch can leave: Failed (with a
-    // backoff owed) or a Loading whose worker landed stale and was dropped — the latter owes
-    // nothing, so it re-kicks on the spot rather than wedging that source on a spinner forever.
+    // A partial answer leaves the source usable, with another attempt due after backoff.
+    // A failed fetch also owes a backoff. A superseded flight can be replaced immediately.
     if let Some(dt) = dt {
         for s in srcs.iter_mut() {
-            if s.state != HubState::Ready && !s.fetching && retry_due(s, dt) {
+            if (s.state != HubState::Ready || s.retry_n != 0) && !s.fetching && retry_due(s, dt) {
                 if let Some(request) = kick_with(cur, adapter, s, &mut *launch) { endpoints.insert(request); }
             }
         }
@@ -2017,7 +2052,7 @@ fn step_landings_with_scope(state: &mut PmsState, adapter: &PmsAdapter, dt: Opti
 /// that cannot express the app's ordinary state quietly limits what can be tested through it.
 #[cfg(test)]
 fn build_test(n: usize) -> SourceBuild {
-    SourceBuild { live_unanswered: false,
+    SourceBuild { live_unanswered: false, unanswered_recent: Vec::new(),
         cw: Vec::new(),
         shelves: vec![Shelf {
             title: "Continue Watching".into(),
@@ -2088,7 +2123,7 @@ pub(crate) fn seed_two_library_home_for_test(
     };
     let mut source = Src::new(sid, String::new());
     source.state = HubState::Ready;
-    source.last = Some(SourceBuild { live_unanswered: false,
+    source.last = Some(SourceBuild { live_unanswered: false, unanswered_recent: Vec::new(),
         cw: Vec::new(),
         shelves: vec![Shelf {
             title: "Recent".into(),
@@ -2351,6 +2386,54 @@ mod beside_tests {
             let client = crate::catalog::client_for(server.sid).unwrap();
             assert_eq!(super::fetch_source(client, server.sid).is_some(), expected,
                 "Recently Added responses: {:?}", server.seen());
+        }
+    }
+
+    #[test]
+    fn a_partial_home_answer_preserves_only_the_unanswered_library() {
+        use std::sync::atomic::{AtomicU8, Ordering};
+
+        static PHASE: AtomicU8 = AtomicU8::new(0);
+        fn library_answer(path: &str) -> String {
+            if !path.starts_with("/Items/Latest") {
+                return answer(path);
+            }
+            let phase = PHASE.load(Ordering::Relaxed);
+            let (id, name, kind) = if path.contains(A) {
+                if phase == 0 {
+                    ("cccccccccccccccccccccccccccccccc", "First film", "Movie")
+                } else {
+                    ("dddddddddddddddddddddddddddddddd", "New film", "Movie")
+                }
+            } else {
+                match phase {
+                    0 => ("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "First show", "Series"),
+                    1 => return "{}".into(),
+                    _ => return "[]".into(),
+                }
+            };
+            format!(r#"[{{"Id":"{id}","Name":"{name}","Type":"{kind}","ImageTags":{{"Primary":"poster"}}}}]"#)
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], library_answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let mut source = super::Src::new(server.sid, String::new());
+
+        for (phase, expected) in [
+            (0, &["First film", "First show"][..]),
+            (1, &["New film", "First show"][..]),
+            (2, &["New film"][..]),
+        ] {
+            PHASE.store(phase, Ordering::Relaxed);
+            let build = super::fetch_source(client, server.sid).expect("at least one library answers");
+            super::landed_ok(&mut source, build);
+            let titles: Vec<&str> = source.last.as_ref().unwrap().shelves.iter()
+                .map(|shelf| shelf.items[0].title.as_str()).collect();
+            assert_eq!(titles, expected, "Home library titles after response phase {phase}");
+            assert_eq!(source.state, super::HubState::Ready);
+            assert_eq!(source.retry_s > 0.0, phase == 1, "only the partial response owes a retry");
         }
     }
 

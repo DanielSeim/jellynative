@@ -2368,7 +2368,9 @@ mod tests {
         // **A collection shelf's total moves it to this value.** A Home shelf and a hub row carry
         // the hub's `totalSize` (the linked heading's "· N"), in both the hubs record and the
         // hubs initial state.
-        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x30c2_e571_b86e_d7b6);
+        // Partial Home responses carry the unanswered library keys in the hubs result.
+        // The previous app census was 0x30c2_e571_b86e_d7b6.
+        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0xc3ae_9b9c_3f69_87e0);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result

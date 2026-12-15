@@ -350,3 +350,8 @@ The navigation sidebar adds a modal and a focus stop to the shared tab strip.
 Its state shape moves the replay fingerprint to `7456800538087943052`.
 All three anchors were rerecorded on the GitHub-hosted Linux simulator
 against the seed-1 loopback mock. The anchor flags are preserved.
+
+Home hub results now carry the keys of unanswered Jellyfin libraries, with their positions
+among freshly projected shelves. The product replay fingerprint moves from
+`7456800538087943052` to `4960967995982893606`. All three anchors were rerecorded on the GitHub-hosted
+Linux simulator against the seed-1 loopback mock. The anchor flags are preserved.
