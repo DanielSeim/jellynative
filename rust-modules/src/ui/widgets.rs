@@ -296,6 +296,14 @@ pub(crate) enum Art<'a> {
         key: &'a str,
         res: (c_int, c_int),
     },
+    /// A landscape shortcut whose fallback is a type icon on a title-selected color.
+    Library {
+        sid: u16,
+        key: &'a str,
+        res: (c_int, c_int),
+        title: &'a str,
+        icon: crate::ui::icons::Icon,
+    },
     /// A credit's headshot (the Cast & Crew shelf). Distinct from [`Art::Thumb`] because a
     /// missing headshot is ROUTINE here — the server has one for most actors and for few crew —
     /// and an empty circle beside named circles reads as a broken image rather than as a person
@@ -313,7 +321,8 @@ impl Art<'_> {
         let (owner, sid, key, kind) = match self {
             Self::Poster(Some(m)) => (m.owner, m.src, m.thumb, 0u8),
             Self::Still(Some(m)) => (m.owner, m.src, still_key(m), 1),
-            Self::Thumb { sid, key, .. } => (key.as_ptr() as usize, *sid, *key, 2),
+            Self::Thumb { sid, key, .. } | Self::Library { sid, key, .. } =>
+                (key.as_ptr() as usize, *sid, *key, 2),
             Self::Person { sid, key, .. } => (key.as_ptr() as usize, *sid, *key, 3),
             Self::Poster(None) | Self::Still(None) => return None,
         };
@@ -620,7 +629,7 @@ pub(crate) fn art_uv(art: &Art, tw: f32, th: f32, r: Rect) -> [f32; 4] {
 pub(crate) fn art_crop(art: &Art) -> crate::ui::Crop {
     match art {
         Art::Person { .. } => crate::ui::Crop::Headshot,
-        Art::Poster(_) | Art::Still(_) | Art::Thumb { .. } => crate::ui::Crop::Centre,
+        Art::Poster(_) | Art::Still(_) | Art::Thumb { .. } | Art::Library { .. } => crate::ui::Crop::Centre,
     }
 }
 
@@ -645,7 +654,9 @@ pub(crate) fn card_art_request<'a>(art: &Art<'a>) -> Option<(u16, &'a str, c_int
     Some(match art {
         Art::Poster(m) => { let m = (*m)?; (m.src, m.thumb, POSTER_RES.0, POSTER_RES.1) }
         Art::Still(m) => { let m = (*m)?; (m.src, still_key(&m), STILL_RES.0, STILL_RES.1) }
-        Art::Thumb { sid, key, res } | Art::Person { sid, key, res } => (*sid, *key, res.0, res.1),
+        Art::Library { key: "", .. } => return None,
+        Art::Thumb { sid, key, res } | Art::Person { sid, key, res } | Art::Library { sid, key, res, .. } =>
+            (*sid, *key, res.0, res.1),
     })
 }
 
@@ -805,6 +816,19 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
             // it too.
             let _ = m;
         }
+        Art::Library { title, icon, .. } => {
+            let (t, tw, th) = image;
+            if t != 0 {
+                p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
+            } else {
+                p.rrect(r, rad, rad, theme::LIBRARY_CARD_BACKGROUNDS[library_color_index(title)]);
+                // In the TV layout the 24-unit icon box is 40% of the card height.
+                // Round to whole raster sizes so a spring does not warm fractional masks.
+                let d = (r.h * 0.4).round();
+                crate::ui::icons::draw(p, icon,
+                    Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d), theme::LIBRARY_CARD_ICON);
+            }
+        }
         Art::Person { key, .. } => {
             let (t, tw, th) = image;
             if t != 0 {
@@ -829,6 +853,27 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
             }
         }
     }
+}
+
+/// Jellyfin Web picks one of five colors using the middle UTF-16 code unit of the name.
+fn library_color_index(title: &str) -> usize {
+    let mid = title.encode_utf16().count() / 2;
+    let mut code = title.encode_utf16().nth(mid).unwrap_or_default();
+    let mut sum = 0;
+    while code != 0 {
+        sum += code % 10;
+        code /= 10;
+    }
+    usize::from(sum % 5)
+}
+
+#[cfg(test)]
+#[test]
+fn library_colors_match_the_official_tv_reference() {
+    assert_eq!(library_color_index("Fixture Movies"), 0);
+    assert_eq!(library_color_index("Fixture Music"), 2);
+    assert_eq!(library_color_index("Fixture Series"), 0);
+    assert_eq!(library_color_index("Playlists"), 4);
 }
 
 /// Which state mark a poster wears — the pure half of [`card`]'s corner, split out for exactly the

@@ -76,6 +76,17 @@ impl RowStyle {
         circular: false,
         right_reserve: 0.0,
     };
+    /// Four library tiles fit across the reference 1920px Jellyfin TV Home.
+    pub(crate) const MY_MEDIA: RowStyle = RowStyle {
+        w: 427.0,
+        h: 240.0,
+        gap: 24.0,
+        margin_x: 63.0,
+        radius: 4.0,
+        focus_scale: 1.07,
+        ..Self::EPISODE
+    };
+
     /// **A shelf of EPISODES: landscape stills.** Same motion as HOME — the spring magnification,
     /// the scroll, the glow ring and the heading lift are all one vocabulary — and a different
     /// aspect, because an episode is not a poster.

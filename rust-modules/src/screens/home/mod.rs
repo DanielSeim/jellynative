@@ -166,7 +166,11 @@ impl HubProjection {
     }
 
     fn style(&self) -> &'static RowStyle {
-        if self.layout == ShelfLayout::Poster { &RowStyle::HOME } else { &RowStyle::EPISODE }
+        match self.layout {
+            ShelfLayout::Poster => &RowStyle::HOME,
+            ShelfLayout::Library => &RowStyle::MY_MEDIA,
+            ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
+        }
     }
 
     fn label_band(&self, shelf: &CardRow) -> f32 {
@@ -1709,7 +1713,7 @@ impl HomeScreen {
                     p.alpha(env.sp),
                     hub.title,
                     hub.source,
-                    MARGIN_X,
+                    self.rows[row].style().margin_x,
                     heading_y(row_y, self.grid.shelf(row).lift()),
                     f32::INFINITY,
                     measure,
@@ -2884,7 +2888,23 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
-        ShelfLayout::Library => item.thumb.as_str(),
+        ShelfLayout::Library => {
+            use crate::catalog_fetch::{KIND_HOME_VIDEO_LIBRARY, KIND_MOVIE_LIBRARY, KIND_MUSIC_LIBRARY,
+                KIND_MUSIC_VIDEO_LIBRARY, KIND_PLAYLIST_LIBRARY, KIND_SERIES_LIBRARY};
+            use crate::ui::icons::Icon;
+            let icon = match item.kind {
+                KIND_MOVIE_LIBRARY => Icon::LibraryMovie,
+                KIND_SERIES_LIBRARY => Icon::LibraryTv,
+                KIND_HOME_VIDEO_LIBRARY => Icon::LibraryPhoto,
+                KIND_MUSIC_VIDEO_LIBRARY => Icon::LibraryMusicVideo,
+                KIND_MUSIC_LIBRARY => Icon::LibraryMusic,
+                KIND_PLAYLIST_LIBRARY => Icon::LibraryPlaylists,
+                _ => Icon::LibraryMixed,
+            };
+            let style = row.style();
+            return Art::Library { sid: item.sid.raw(), key: &item.thumb,
+                res: (style.w as i32, style.h as i32), title: &item.title, icon };
+        }
         ShelfLayout::Resume | ShelfLayout::NextUp => [&item.still, &item.art, &item.thumb]
             .into_iter().find(|key| !key.is_empty()).map_or("", String::as_str),
     };

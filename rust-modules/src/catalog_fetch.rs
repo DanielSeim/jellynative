@@ -53,6 +53,11 @@ pub(crate) const KIND_CHANNEL: c_int = 5;
 /// Home-only cards that open a library instead of a media item.
 pub(crate) const KIND_LIBRARY: c_int = 6;
 pub(crate) const KIND_MUSIC_LIBRARY: c_int = 7;
+pub(crate) const KIND_MOVIE_LIBRARY: c_int = 8;
+pub(crate) const KIND_SERIES_LIBRARY: c_int = 9;
+pub(crate) const KIND_HOME_VIDEO_LIBRARY: c_int = 10;
+pub(crate) const KIND_MUSIC_VIDEO_LIBRARY: c_int = 11;
+pub(crate) const KIND_PLAYLIST_LIBRARY: c_int = 12;
 
 pub(crate) fn listable(type_str: &str) -> bool {
     matches!(type_str, "movie" | "show" | "season" | "episode")
@@ -131,7 +136,7 @@ pub struct PmsMovie {
 
 impl PmsMovie {
     pub(crate) fn is_library_tile(&self) -> bool {
-        matches!(self.kind, KIND_LIBRARY | KIND_MUSIC_LIBRARY)
+        matches!(self.kind, KIND_LIBRARY..=KIND_PLAYLIST_LIBRARY)
     }
 
     /// Played fraction for the amber resume bar, or None when not in progress — THE one
@@ -2532,7 +2537,7 @@ mod beside_tests {
                 .collect();
             let mut expected = vec![("home.mymedia", "Films", 3), ("home.continue", "Paused film", 1)];
             let first = hubs[0].start;
-            assert_eq!(items[first].kind, super::KIND_LIBRARY);
+            assert_eq!(items[first].kind, super::KIND_MOVIE_LIBRARY);
             assert!(items[first].thumb.is_empty(), "a library without artwork remains available");
             assert_eq!(items[first + 2].kind, super::KIND_MUSIC_LIBRARY);
             if phase < 2 { expected.push(("home.nextup", "Next episode", 1)); }

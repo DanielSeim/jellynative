@@ -129,6 +129,9 @@ fn live_home_detail_and_search() {
     assert_eq!(media.identifier, super::MY_MEDIA_SHELF);
     assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("music")));
     assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("movies")));
+    if std::env::var_os("NJ_STOCK_FIXTURE").is_some() {
+        assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("playlists")));
+    }
     let any = shelves.iter().filter(|s| s.identifier != super::MY_MEDIA_SHELF)
         .flat_map(|s| s.items.iter()).find(|it| matches!(it.kind.as_str(), "Movie" | "Series"))
         .map(|it| ids::rating_key(&it.id));
