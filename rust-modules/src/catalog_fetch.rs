@@ -2349,6 +2349,25 @@ mod beside_tests {
         r#"{"Items":[],"TotalRecordCount":0}"#.into()
     }
 
+    #[test]
+    fn home_distinguishes_unanswered_latest_requests_from_empty_libraries() {
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        fn unanswered(path: &str) -> String {
+            if path.starts_with("/Items/Latest") { "{}".into() } else { answer(path) }
+        }
+        fn partial(path: &str) -> String {
+            if path.contains(B) { unanswered(path) } else { answer(path) }
+        }
+        let cases: [(fn(&str) -> String, bool); 3] = [(unanswered, false), (partial, true), (answer, true)];
+        for (reply, expected) in cases {
+            let server = Rendezvous::start(&[], reply);
+            let client = crate::catalog::client_for(server.sid).unwrap();
+            assert_eq!(super::fetch_source(client, server.sid).is_some(), expected,
+                "Recently Added responses: {:?}", server.seen());
+        }
+    }
+
     /// Home asks Continue Watching beside the shelves, and each library's Recently Added beside the
     /// others, so a cold Home costs the slowest of them rather than the sum.
     #[test]
