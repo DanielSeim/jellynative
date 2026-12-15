@@ -842,15 +842,39 @@ impl<'a> Jf<'a> {
     /// whose name matches it.
     pub fn search_results(&self, query: &str, limit: i64) -> Option<JfSearch> {
         let limit = if limit > 0 { limit } else { 10 };
+        let combined_limit = limit.saturating_mul(SEARCH_GROUPS.len() as i64);
         let r = self.items(Q::new("/Items").s("searchTerm", query).b("Recursive", true)
-            .s("IncludeItemTypes", "Movie,Series,Episode,BoxSet").i("Limit", limit * 4)
+            .s("IncludeItemTypes", "Movie,Series,Episode,BoxSet").i("Limit", combined_limit)
             .s("Fields", LIST_FIELDS))?;
+        let count = r.items.len() as i64;
+        let partial = r.total_record_count > count || (r.total_record_count <= 0 && count >= combined_limit);
         let mut groups: Vec<(&'static str, Vec<BaseItemDto>)> =
             SEARCH_GROUPS.iter().map(|(t, _, _)| (*t, Vec::new())).collect();
         for it in r.items {
             if let Some((_, rows)) = groups.iter_mut().find(|(t, rows)| *t == it.kind && (rows.len() as i64) < limit) {
                 rows.push(it);
             }
+        }
+        if partial {
+            // A full combined page can be dominated by one media type. Refill only groups
+            // below their limit and keep the combined rows if a targeted request fails.
+            std::thread::scope(|scope| {
+                let pending: Vec<_> = groups.iter_mut().filter(|(_, rows)| (rows.len() as i64) < limit)
+                    .map(|(kind, rows)| {
+                        let kind = *kind;
+                        let fetch = nj_base::task::beside(scope, "search-item-type", move || {
+                            self.items(Q::new("/Items").s("searchTerm", query).b("Recursive", true)
+                                .s("IncludeItemTypes", kind).i("Limit", limit).s("Fields", LIST_FIELDS))
+                        });
+                        (kind, rows, fetch)
+                    }).collect();
+                for (kind, rows, fetch) in pending {
+                    if let Some(page) = fetch.finish() {
+                        *rows = page.items.into_iter().filter(|item| item.kind == kind)
+                            .take(usize::try_from(limit).unwrap_or(usize::MAX)).collect();
+                    }
+                }
+            });
         }
         let people: Option<QueryResult<BaseItemDto>> = self.get(&Q::new("/Persons").s("searchTerm", query)
             .i("Limit", limit).s("userId", &self.user_id().unwrap_or_default()).build());
@@ -1121,6 +1145,50 @@ mod tests {
         let known = server.seen();
         assert_eq!(known.len(), 3);
         assert!(known[2].starts_with("/Items?") && known[2].contains("IncludeItemTypes=Episode"));
+    }
+
+    #[test]
+    fn a_full_jellyfin_search_page_cannot_hide_a_matching_type() {
+        use crate::catalog::rendezvous_test_support::Rendezvous;
+
+        fn answer(path: &str) -> String {
+            let show = serde_json::json!({"Id":"11223344556677889900112233445566",
+                "Type":"Series", "Name":"Matching Series"});
+            if path.starts_with("/Persons?") {
+                return r#"{"Items":[],"TotalRecordCount":0}"#.into();
+            }
+            if path.contains("searchTerm=narrow") || path.contains("IncludeItemTypes=Series") {
+                return serde_json::json!({"Items":[show],"TotalRecordCount":1}).to_string();
+            }
+            if path.contains("IncludeItemTypes=Movie%2C") {
+                let movies: Vec<_> = (0..4).map(|i| serde_json::json!({"Id":format!("{:032x}",i + 1),
+                    "Type":"Movie", "Name":format!("Matching Movie {i}")})).collect();
+                return serde_json::json!({"Items":movies,"TotalRecordCount":5}).to_string();
+            }
+            r#"{"Items":[],"TotalRecordCount":0}"#.into()
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let jellyfin = client.jf().expect("Jellyfin test seat");
+        let groups = |answer: JfSearch| answer.groups.into_iter()
+            .map(|(kind, items)| (kind, items.into_iter().map(|item| item.name).collect::<Vec<_>>()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+
+        let wide = groups(jellyfin.search_results("wide", 1).expect("wide search"));
+        assert_eq!(wide["Movie"], ["Matching Movie 0"]);
+        assert_eq!(wide["Series"], ["Matching Series"]);
+        let wide_paths = server.seen();
+        assert!(wide_paths.iter().any(|path| path.contains("IncludeItemTypes=Series")));
+        assert!(!wide_paths.iter().any(|path| path.contains("IncludeItemTypes=Movie&")));
+
+        let narrow = groups(jellyfin.search_results("narrow", 1).expect("narrow search"));
+        assert_eq!(narrow["Series"], ["Matching Series"]);
+        let all_paths = server.seen();
+        assert_eq!(all_paths.len() - wide_paths.len(), 2,
+            "a complete combined page needs no additional type queries");
     }
 
     #[test]
