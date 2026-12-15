@@ -2429,8 +2429,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// The music player records queue order controls and the selected song's source listing.
-const SCREEN_SHAPES_PIN: u64 = 0xdfec7e111235b8b9;
+/// Settings records German as an explicit next-launch language preference.
+const SCREEN_SHAPES_PIN: u64 = 0xca1a76e010f4b08e;
 
 #[cfg(test)]
 mod arg_tests {

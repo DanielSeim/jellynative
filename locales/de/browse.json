@@ -464,8 +464,8 @@
   "browse.collection.order.release": "Nach Veröffentlichung",
   "browse.collection.order.title": "Alphabetisch",
   "browse.collection.order.custom": "Eigene Reihenfolge",
-  "browse.clock.notice_year": "Die Fernsehuhr scheint falsch eingestellt zu sein ({year}). Die Verbindung nutzt den gespeicherten Schlüssel.",
-  "browse.clock.notice": "Die Fernsehuhr scheint falsch eingestellt zu sein. Die Verbindung nutzt den gespeicherten Schlüssel.",
+  "browse.clock.notice_year": "TV-Uhr wohl falsch ({year}). Die Verbindung nutzt den gespeicherten Schlüssel.",
+  "browse.clock.notice": "TV-Uhr wohl falsch. Die Verbindung nutzt den gespeicherten Schlüssel.",
   "browse.clock.no_key": "Die Fernsehuhr scheint falsch eingestellt zu sein. Verbinde den Fernseher einmal mit dem Internet und versuche es erneut.",
   "browse.clock.key_changed": "Der Serverschlüssel hat sich geändert. Verbinde den Fernseher einmal mit dem Internet, damit die App ihn erneut prüfen kann."
 }
