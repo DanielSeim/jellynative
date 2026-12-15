@@ -389,6 +389,7 @@ jobs:
           ipk=$(ls dist/*.ipk)
           sha=$(sha256sum "$ipk" | cut -d' ' -f1)
           commit=$(git rev-parse HEAD)
+          echo "source_commit=$commit" >> "$GITHUB_OUTPUT"
           run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           # The two SIZES are sentinels for the same reason the hash is: they are measurable by the
           # reader, they move with every build (the bundled FFmpeg's size depends on the build), and
@@ -438,6 +439,8 @@ jobs:
       # cannot be produced from the artifact means something about the artifact is not what the
       # release is about to claim.
       - name: Generate the release audit from the built artifact
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ steps.render.outputs.source_commit }}
         run: |
           set -euo pipefail
           tag='${{ needs.guard.outputs.tag }}'
@@ -453,7 +456,7 @@ jobs:
           } > dist/all-gates.md
           python3 ci/gen-release-audit.py \
             --tag "$tag" --dist dist \
-            --commit "$(git rev-parse HEAD)" \
+            --commit "$RELEASE_SOURCE_COMMIT" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --uploader 'github-actions[bot]' \
             --build-config "$(cat dist/build-config.txt 2>/dev/null || echo unknown)" \
@@ -517,6 +520,8 @@ jobs:
       # runs a full cross-build on every push.
       - name: Commit the completed audit to its line
         if: always() && steps.publish.conclusion == 'success'
+        env:
+          RELEASE_SOURCE_COMMIT: ${{ steps.render.outputs.source_commit }}
         run: |
           set -euo pipefail
           tag='${{ needs.guard.outputs.tag }}'
@@ -531,7 +536,7 @@ jobs:
           fi
           python3 ci/gen-release-audit.py \
             --tag "$tag" --dist dist \
-            --commit "${{ github.sha }}" \
+            --commit "$RELEASE_SOURCE_COMMIT" \
             --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             --uploader 'github-actions[bot]' \
             --build-config "$(cat dist/build-config.txt 2>/dev/null || echo unknown)" \
