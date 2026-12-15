@@ -29,10 +29,11 @@
 // tree, so a token value IS an sRGB code — and a FRACTIONAL one hands `GL_DITHER` (on by default in
 // GLES2) a half-code to alternate on across a large flat fill, which banded the app ground visibly
 // before it was snapped. So write the code and let `rgb8` do the division; never a decimal guess.
-// `rgb8`, and the two stops the renderer itself paints with (`NEUTRAL_500`, the app ground, and
-// `NEUTRAL_1000`, the scrim ink behind `SCRIM_INK`), are written down in `gfx::tokens` (module-layers
-// step L5) and imported here, so a code still exists in exactly one place.
-use nj_gfx::gfx::tokens::{rgb8, NEUTRAL_500};
+// The default background and scrim ink also reach the renderer. Their values live in
+// `gfx::tokens`, alongside `rgb8`.
+use nj_gfx::gfx::tokens::{rgb8, APP_BACKGROUND};
+
+const NEUTRAL_500: [f32; 4] = rgb8(0x2c, 0x2c, 0x2e);
 
 // Cool — blue-leaning: everything that is text, and artwork that has not loaded.
 const COOL_0: [f32; 4] = rgb8(0xf7, 0xfa, 0xfc);
@@ -283,7 +284,7 @@ pub const CONTROL_IDLE_FACE_A: f32 = 0.92;
 /// shelf ground, in sRGB just like the design system's `color-mix`.
 pub const CONTROL_SPENT_FOCUS_W: f32 = 0.76;
 /// The *spent* portion of a control that is counting down ([`Button::progress`](crate::ui::widgets::Button::progress)).
-/// [`ACCENT`] mixed a quarter of the way to the shelf ([`SURFACE_APP`]), NOT a different hue: the
+/// [`ACCENT`] mixed a quarter of the way toward Neutral 500: the
 /// control stays focused-looking end to end, so the sweep reads as time passing rather than as the
 /// focus state changing. Deliberately close enough to `ACCENT` that [`ACCENT_INK`] stays legible on
 /// BOTH sides — the first version flipped the ink at the sweep line and cut the label in half
@@ -394,16 +395,13 @@ pub const CONTROL_RIM_FOCUS_UNKEYED_GLOW: [f32; 4] = [5.0, 1.0, 2.5, 0.55];
 pub const CONTROL_CAST_FOCUS: [(f32, f32, f32); 2] = [(5.0, 32.0, 0.34), (1.0, 6.0, 0.20)];
 
 // ── Surfaces / backgrounds ───────────────────────────────────────────────────
-/// Flat shelf/app base (both gradient stops) — Apple TV's shelf gray **#2C2C2E (44,44,46)**. A
-/// MEDIUM gray, deliberately not near-black: the focused-card drop-shadow only reads against a base
-/// this light (on the old near-black 25,25,29 a black shadow had almost nothing to darken).
-pub const SURFACE_APP: [f32; 4] = NEUTRAL_500;
+/// Flat shelf and page base. The renderer clears to the same Jellyfin dark theme color.
+pub const SURFACE_APP: [f32; 4] = APP_BACKGROUND;
 /// Opaque sheet drawn over the hardware video plane when a detail page scrolls the hero away.
 /// Same stop as [`SURFACE_APP`] so the rising page and the cover are one surface. Different role:
 /// this hides the plane. It is not atmosphere, so [`scrim`] is the wrong token.
 pub const PLANE_COVER: [f32; 4] = SURFACE_APP;
-// GL clear color — 3-float (`frame_clear` takes r,g,b, no alpha): [`SURFACE_APP`] itself (both are
-// the `NEUTRAL_500` stop), defined in `gfx::tokens` because `gfx` clears with it.
+// The GPU clear value uses the same palette stop as `SURFACE_APP`.
 pub use nj_gfx::gfx::tokens::CLEAR_RGB;
 /// Opaque menu panel / fade mask / badge knockout interior.
 pub const SURFACE_PANEL: [f32; 4] = NEUTRAL_650;
@@ -1024,10 +1022,6 @@ pub const OVERLAY_FOCUS_PILL: [f32; 4] = with_a(WHITE, 0.14);
 /// artwork, dark enough that tertiary ink holds over near-white art — and a GRADIENT: this top stop
 /// plus [`TAB_TRACK_BOT`].
 ///
-/// The design project flattens the pair to one opaque code (`--tab-track-fill`, Neutral 900
-/// `#0c0c0d`) because CSS cannot say "black at .72 over whatever happens to be behind it". That code
-/// IS this stop composited over [`SURFACE_APP`] (44 × 0.28 ≈ 12), which is what makes the two
-/// descriptions one material rather than two decisions.
 pub const TAB_TRACK_TOP: [f32; 4] = scrim_black(TAB_TRACK_A_TOP);
 /// The track's bottom stop — see [`TAB_TRACK_TOP`].
 pub const TAB_TRACK_BOT: [f32; 4] = scrim_black(TAB_TRACK_A_BOT);
