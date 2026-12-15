@@ -29,6 +29,15 @@ TV session 8, `(1400,870)` and `(1400,890)`, then resolves both to the real regi
 after presentation even while D-pad hover suppression remains armed. The session-8 log did not
 record HUD visibility; this is a reproduced mechanism, not proof of that historical run's cause.
 
+## Linux simulator check
+
+Simulator CI generates a H.264 and AC-3 fixture, serves it and a synthetic Jellyfin catalogue on
+loopback, then drives the same pointer edges used by the television protocol. The shared log
+grader verifies one seek per click or release, zero seeks while held, and the stationary
+playhead after each accepted pause. The workflow retains two HUD captures and the logs.
+The simulated clock sink accepts and discards video access units. Device checks still cover
+the physical pointer, video decoding, composition and performance.
+
 ## Device protocol
 
 Use `tv-lock` and `tv-session`, keeping the panel **off** and sound **off**. Run only against a
