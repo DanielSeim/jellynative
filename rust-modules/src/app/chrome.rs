@@ -252,7 +252,7 @@ mod tests {
         snapshot.refresh_tabs(&measure, directory.view(), true);
         let order = [HomeTab::Home, HomeTab::Favorites, HomeTab::Shows, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
-        assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::jellyfin_playlist_title());
+        assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::jellyfin_playlist_title());
         for (i, tab) in order.into_iter().enumerate() {
             assert_eq!(snapshot.position(tab), Some(i));
             assert_eq!(HomeTab::from_strip_elem(tab.strip_elem()), Some(tab));
@@ -271,7 +271,7 @@ mod tests {
         snapshot.refresh_tabs(&measure, directory.view(), true);
         let order = [HomeTab::Home, HomeTab::Favorites, HomeTab::Movies, HomeTab::LiveTv, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
-        assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::widgets_player_live_tv());
+        assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::widgets_player_live_tv());
         assert_eq!(HomeTab::from_strip_elem(HomeTab::LiveTv.strip_elem()), Some(HomeTab::LiveTv));
         // Not without a signed-in Jellyfin server, and not once the On Now shelf is gone.
         snapshot.refresh_tabs(&measure, directory.view(), false);
@@ -289,8 +289,8 @@ mod tests {
         snapshot.refresh_tabs(&measure, directory.view(), true);
         let order = [HomeTab::Home, HomeTab::Favorites, HomeTab::Movies, HomeTab::Shows, HomeTab::Others, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
-        assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::browse_kind_others());
-        assert_eq!(snapshot.library_selection(SecKind::Other), 3);
+        assert_eq!(snapshot.labels[4], nj_platform::i18n::msg::browse_kind_others());
+        assert_eq!(snapshot.library_selection(SecKind::Other), 4);
         for tab in order {
             assert_eq!(HomeTab::from_strip_elem(tab.strip_elem()), Some(tab));
             assert_ne!(tab.strip_elem(), STRIP_BASE + 4, "4 is the account chip's");

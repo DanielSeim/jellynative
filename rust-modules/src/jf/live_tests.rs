@@ -131,8 +131,14 @@ fn live_home_detail_and_search() {
     assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("movies")));
     if std::env::var_os("NJ_STOCK_FIXTURE").is_some() {
         assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("playlists")));
-        let binding = super::favorites::binding(c.id()).expect("stock Jellyfin seat");
-        let favorites = super::favorites::fetch(c.id(), binding).expect("stock favorites");
+        let server = crate::catalog::register_pinned_with_client_id(
+            "", c.origin(), &j.token(), None, CLIENT_ID, Default::default(),
+        );
+        assert!(crate::catalog::set_current(server));
+        super::store::remember(l.stored.clone());
+        let binding = super::favorites::binding(server).expect("stock Jellyfin seat");
+        let favorites = super::favorites::fetch(server, binding).expect("stock favorites");
+        super::store::forget_user(&l.stored.server, &l.stored.user_id);
         let nonempty: Vec<_> = favorites.iter().filter(|(_, rows)| !rows.is_empty())
             .map(|(kind, rows)| {
                 assert!(rows.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));
