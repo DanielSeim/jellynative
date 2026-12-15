@@ -19,7 +19,7 @@ class RuntimeVendor(unittest.TestCase):
             r=Path(d)/'runtime';a=Path(d)/'app';r.mkdir();a.mkdir()
             crate(r,'hashbrown-1','hashbrown','1.0.0','123')
             m.merge_runtime_vendor(r,a)
-            self.assertTrue((a/'rust-runtime-hashbrown-1/Cargo.toml').is_file())
+            self.assertTrue((a/'hashbrown-1.0.0/Cargo.toml').is_file())
     def test_identical_registry_package_is_not_duplicated(self):
         with tempfile.TemporaryDirectory() as d:
             r=Path(d)/'runtime';a=Path(d)/'app';r.mkdir();a.mkdir()
