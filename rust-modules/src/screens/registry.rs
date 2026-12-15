@@ -2429,8 +2429,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// Settings records German as an explicit next-launch language preference.
-const SCREEN_SHAPES_PIN: u64 = 0xca1a76e010f4b08e;
+/// Privacy records the local-only settings page separately from reporting consent.
+const SCREEN_SHAPES_PIN: u64 = 0x97c93f8ed67156da;
 
 #[cfg(test)]
 mod arg_tests {
