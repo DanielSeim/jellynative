@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from source_bundle import (SCHEMA, allowed, canonical, digest, fail, read_regular,
+from source_bundle import (SCHEMA, SOURCE_REVISION, allowed, canonical, digest, fail, read_regular,
                            safe_name, snapshot, tracked_sources, validate, write_archive)
 
 
@@ -57,9 +57,14 @@ def main():
             sources.append({'path': destination, 'sha256': digest(data)})
         dep['sources'] = sources
         deps.append(dep)
+    if SOURCE_REVISION in contents:
+        fail('source revision is generated when bundling')
+    commit = git(root, 'rev-parse', 'HEAD').decode().strip()
+    revision = git(root, 'rev-parse', '--short', commit).strip()
+    contents[SOURCE_REVISION] = (revision + b'\n', 0o644)
     files = {name: {'sha256': digest(data), 'mode': mode} for name, (data, mode) in contents.items()}
     manifest = {'schema': SCHEMA, 'license': 'GPL-3.0-or-later',
-                'git_commit': git(root, 'rev-parse', 'HEAD').decode().strip(),
+                'git_commit': commit,
                 'snapshot_sha256': snapshot(files), 'files': files, 'dependencies': deps,
                 'build_environment': spec['build_environment'],
                 'excluded_inputs': spec.get('excluded_inputs', []),

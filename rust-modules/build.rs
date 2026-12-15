@@ -240,24 +240,29 @@ fn triplet(pkg: &str) -> (u64, u64, u64) {
 /// name the exact source a bug report came from. `NJ_VERSION` alone cannot: every commit on trunk
 /// between two releases reports the identical `X.Y.0-dev`.
 ///
-/// Best-effort and NOT [`emit_version`]'s contract: a release source package (`docs/distribution.md`
-/// publishes one per release) has no `.git` at all and must still build, so a failed `git` falls
-/// back to `"unknown"` rather than failing the build the way an unparsable `Cargo.toml` version
-/// does. Re-run on whatever moves this WORKTREE's `HEAD` — a commit, checkout or rebase all touch
-/// its reflog — via `git rev-parse --git-path`, which resolves `logs/HEAD`/`HEAD` under the linked
-/// worktree's own `.git/worktrees/<name>/`, not the main checkout's; watching the wrong one would
-/// silently miss every commit made from here.
+/// Source bundles carry a checked revision beside Cargo.toml, including when extracted inside
+/// another repository. Checkouts use their own Git revision and watch their worktree's HEAD.
+/// Older source trees without revision information report `unknown`.
 fn emit_build_sha() {
-    let sha = git_short_sha().unwrap_or_else(|| "unknown".into());
-    println!("cargo:rustc-env=NJ_BUILD_SHA={sha}");
-    for rel in ["logs/HEAD", "HEAD"] {
-        // Only a file that exists: a MISSING rerun-if-changed path is stale on every invocation
-        // (see `release_line`), and `logs/HEAD` is absent in a repository with
-        // `core.logAllRefUpdates=false` or a deleted reflog. `HEAD` itself still moves on checkout.
-        if let Some(path) = git_path(rel).filter(|p| p.exists()) {
-            println!("cargo:rerun-if-changed={}", path.display());
+    let revision_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("SOURCE_REVISION");
+    let sha = if revision_path.is_file() {
+        println!("cargo:rerun-if-changed={}", revision_path.display());
+        std::fs::read_to_string(revision_path).ok().and_then(|value| {
+            let revision = value.trim();
+            ((4..=64).contains(&revision.len()) && revision.bytes().all(|byte| byte.is_ascii_hexdigit()))
+                .then(|| revision.to_owned())
+        })
+    } else {
+        for rel in ["logs/HEAD", "HEAD"] {
+            // A missing rerun-if-changed path is stale on every build. HEAD itself moves on
+            // checkout even when Git has no reflog for this worktree.
+            if let Some(path) = git_path(rel).filter(|p| p.exists()) {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
         }
-    }
+        git_short_sha()
+    }.unwrap_or_else(|| "unknown".into());
+    println!("cargo:rustc-env=NJ_BUILD_SHA={sha}");
 }
 
 fn git_short_sha() -> Option<String> {

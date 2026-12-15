@@ -33,7 +33,8 @@ records the source archive SHA-256 `f2c9c41fe288305177e2caf9d618abe5f14eb7c18c74
 The offline rebuild produced an IPK with a different digest. Use the original IPK from
 the acceptance run for device testing and promotion.
 The build workflow records both digests and changed package entries in `source-rebuild.json`
-when it compares a new offline rebuild with its original IPK.
+when it compares a new offline rebuild with its original IPK. New source bundles also carry
+the release commit abbreviation used in JellyNative’s About screen.
 
 ## Standard Developer Mode
 
