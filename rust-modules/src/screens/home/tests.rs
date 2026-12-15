@@ -81,10 +81,12 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     crate::catalog_fetch::seed_library_shelf_for_test(&mut state, sid);
     let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
     let view = snapshot.view();
-    let mut page = screen(view);
-    page.snap.jump(1.0);
-    page.snap_target = 1.0;
-    page.layout_grid();
+    let mut page = HomeScreen::new(EntryId(7), InstanceId(9));
+    page.sync_catalog(&cx(view, None));
+    assert_eq!(page.snap.pos, 1.0);
+    assert_eq!(page.grid.shelf(0).base_y, GRID_TOP_Y);
+    assert_eq!(hero_group_len(view), 0);
+    assert!(HomeScreen::first_hero(view).is_none());
     let first = page.rows[0].elems[0];
     let second = page.rows[0].elems[1];
     let focus = FocusKey { entry: page.entry, elem: second };

@@ -52,7 +52,7 @@ scrolling tab track. A separate device pass covers television input and the rend
 
 The [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/components/homesections/sections/libraryTiles.ts)
 places the viewer's libraries first. JellyNative projects the supported video and music views from
-`/UserViews` into a row of landscape cards. Library names stay visible even when the server
+`/UserViews` into a row of landscape cards directly below the header. The remote moves between this row and the header with Up and Down. Library names stay visible even when the server
 provides no artwork. Video cards open their exact server and section. Music cards open that
 library's categories. Back returns to the Home card that opened the page.
 

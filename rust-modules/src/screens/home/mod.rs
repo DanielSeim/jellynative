@@ -763,7 +763,28 @@ impl HomeScreen {
         self.projected_generation = Some(view.generation);
         self.projection_stale = false;
         self.prune_keys(&was, view.generation, cx.focus.current.map(|key| key.elem));
-        self.reconcile_carousel(view);
+        if self.library_home() {
+            self.snap_target = 1.0;
+            self.snap.jump(1.0);
+            self.visible_activation = None;
+            self.grid.scroll_target = self.grid.scroll_target.min(self.max_shelf_scroll());
+            self.grid.scroll_y.jump(self.grid.scroll_y.pos.min(self.max_shelf_scroll()));
+            self.layout_grid();
+        } else {
+            self.reconcile_carousel(view);
+        }
+    }
+
+    fn library_home(&self) -> bool {
+        self.rows.first().is_some_and(HubProjection::is_library)
+    }
+
+    fn initial_group(&self) -> GroupId {
+        if self.library_home() { self.rows[0].group } else { HERO_GROUP }
+    }
+
+    fn has_initial_group(&self, view: HubsView<'_>) -> bool {
+        self.library_home() || hero_group_len(view) > 0
     }
 
     fn volatile(key: &HomeItemKey) -> bool {
@@ -847,7 +868,7 @@ impl HomeScreen {
         view.hero(0).or_else(|| {
             let hub = view.hub(0)?;
             Some(HeroRef {
-                item: hub.items.first()?,
+                item: hub.items.iter().find(|item| !item.is_library_tile())?,
                 source: hub.source,
             })
         })
@@ -1079,16 +1100,14 @@ impl HomeScreen {
         let dt = t.dt();
         self.sync_catalog(cx);
         let view = H::hubs(cx);
-        let cta_available = hero_group_len(view) > 0;
-        if cta_available
-            && !self.cta_available
-            && !self.strip_chosen
-            && cx
-                .focus
-                .current
-                .is_none_or(|key| key.elem >= crate::ui::dispatch::STRIP_BASE)
+        let cta_available = self.has_initial_group(view);
+        let current = cx.focus.current;
+        let obsolete_hero = self.library_home()
+            && matches!(self.focused_loc(current), Some(Located::Hero(_)));
+        if obsolete_hero || (cta_available && !self.cta_available && !self.strip_chosen
+            && current.is_none_or(|key| key.elem >= crate::ui::dispatch::STRIP_BASE))
         {
-            self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
+            self.reseat(FocusTarget::ContainerGroup(self.initial_group()), cx, fx);
         }
         self.cta_available = cta_available;
         if self.rows.is_empty() {
@@ -1267,7 +1286,7 @@ impl HomeScreen {
         // Enter is queued behind this frame's Tick. Consume the CTA availability observed by
         // this seating request now, so that Tick cannot queue an implicit initial Hero seat
         // over the accepted target while the engine still holds its previous focus.
-        self.cta_available = hero_group_len(H::hubs(cx)) > 0;
+        self.cta_available = self.has_initial_group(H::hubs(cx));
         fx.push(Fx::Deliver(
             MachineId::Instance(self.instance),
             Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus })),
@@ -1284,7 +1303,7 @@ impl HomeScreen {
         let Some(item) = self.item_at(H::hubs(cx), row, col) else {
             return Handled::No;
         };
-        if item.rk.is_empty() {
+        if item.rk.is_empty() || item.is_library_tile() {
             return Handled::No;
         }
         fx.push(Fx::App(AppFx::Home(HomeReq::ItemMenu {
@@ -1310,7 +1329,7 @@ impl HomeScreen {
             }
             HomeCmd::Hero => {
                 self.strip_chosen = false;
-                self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
+                self.reseat(FocusTarget::ContainerGroup(self.initial_group()), cx, fx);
             }
             HomeCmd::FocusStrip(tab) => {
                 let elem = tab.strip_elem();
@@ -1469,28 +1488,30 @@ impl HomeScreen {
         let focus = self.focused_loc(visible_focus);
         let grid_focus = self.focused_grid(visible_focus);
         let p = f.painter.alpha(f.page_alpha);
-        let slide = self.slide_offsets();
-        // Re-bind the art to the heroes `slide` is about: an event delivered after this frame's
-        // `Tick` (a manual flip) has changed them since `update` ran (`Backdrop::bind`).
-        self.backdrop.bind(
-            self.selected_hero(view),
-            self.outgoing_hero(view),
-            self.carousel.as_ref(),
-            self.snap.pos,
-        );
-        crate::ui::profile::phase("hm.backdrop", || self.backdrop.draw(p, &env, slide));
-        if env.hero_a > 0.01 {
-            crate::ui::profile::phase("hm.hero", || {
-                self.draw_hero(
-                    view,
-                    &env,
-                    p.alpha(env.hero_a),
-                    f.page_alpha,
-                    focus,
-                    f.measure,
-                    f.press.scale,
-                )
-            });
+        if !self.library_home() {
+            let slide = self.slide_offsets();
+            // Re-bind the art to the heroes `slide` is about: an event delivered after this frame's
+            // `Tick` (a manual flip) has changed them since `update` ran (`Backdrop::bind`).
+            self.backdrop.bind(
+                self.selected_hero(view),
+                self.outgoing_hero(view),
+                self.carousel.as_ref(),
+                self.snap.pos,
+            );
+            crate::ui::profile::phase("hm.backdrop", || self.backdrop.draw(p, &env, slide));
+            if env.hero_a > 0.01 {
+                crate::ui::profile::phase("hm.hero", || {
+                    self.draw_hero(
+                        view,
+                        &env,
+                        p.alpha(env.hero_a),
+                        f.page_alpha,
+                        focus,
+                        f.measure,
+                        f.press.scale,
+                    )
+                });
+            }
         }
         crate::ui::profile::phase("hm.grid", || {
             // Draw the same portion of each shelf that can receive pointer input.
@@ -2359,7 +2380,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 if let Some(cmd) = cmd {
                     fx.push(Fx::App(AppFx::Session(cmd)));
                 }
-                self.reseat(FocusTarget::ContainerGroup(HERO_GROUP), cx, fx);
+                self.reseat(FocusTarget::ContainerGroup(self.initial_group()), cx, fx);
                 fx.invalidate(Provenance::Input);
                 return Handled::Yes;
             }
@@ -2415,7 +2436,9 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                 self.free = true;
                 let max = self.max_shelf_scroll();
                 let to = self.grid.scroll_target - dy * card_row::ROW_PITCH_FIXED;
-                if *dy > 0.0 {
+                if self.library_home() {
+                    self.grid.scroll_target = to.clamp(0.0, max);
+                } else if *dy > 0.0 {
                     if self.snap_target >= 0.5 && self.grid.scroll_target > 0.0 {
                         self.grid.scroll_target = to.max(0.0);
                     } else {
@@ -2436,7 +2459,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
             ScreenEvent::RestoreMemory(PageMemory::Home(memory)) => {
                 self.restore(memory);
                 self.sync_catalog(cx);
-                self.cta_available = hero_group_len(H::hubs(cx)) > 0;
+                self.cta_available = self.has_initial_group(H::hubs(cx));
                 Handled::Yes
             }
             ScreenEvent::Enter(_) => {
@@ -2580,7 +2603,17 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                     },
                 ..
             }) => {
-                if self.snap_target >= 0.5
+                if self.library_home() {
+                    if self.focused_loc(cx.focus.current).is_some_and(Located::on_grid) {
+                        self.strip_chosen = true;
+                        self.reseat(FocusTarget::Elem(FocusKey {
+                            entry: self.entry,
+                            elem: STRIP_HOME_ELEM,
+                        }), cx, fx);
+                    } else {
+                        fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));
+                    }
+                } else if self.snap_target >= 0.5
                     || self.snap.pos >= 0.5
                     || self.focused_loc(cx.focus.current).is_some_and(Located::on_grid)
                 {
@@ -2624,19 +2657,17 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
         RenderStrategy::Page
     }
     fn strip_reachable(&self) -> bool {
-        self.snap.pos < 0.5
+        self.library_home() || self.snap.pos < 0.5
     }
     fn links(&self, out: &mut Vec<Link>) {
-        out.push(Link {
-            from: crate::ui::containers::tabs::STRIP,
-            dir: Dir::Down,
-            to: HERO_GROUP,
-        });
-        out.push(Link {
-            from: HERO_GROUP,
-            dir: Dir::Up,
-            to: crate::ui::containers::tabs::STRIP,
-        });
+        let strip = crate::ui::containers::tabs::STRIP;
+        let above_first = if self.library_home() {
+            strip
+        } else {
+            out.push(Link { from: strip, dir: Dir::Down, to: HERO_GROUP });
+            out.push(Link { from: HERO_GROUP, dir: Dir::Up, to: strip });
+            HERO_GROUP
+        };
         // A collection shelf's linked heading sits between the shelf above and its own cards:
         // UP from any card reaches it, DOWN returns to the remembered card, and it is the next
         // stop DOWN from the shelf above. The engine takes the FIRST matching link, so these
@@ -2647,20 +2678,20 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
             }
             let heading = heading_group(projection.group);
             out.extend(linked_heading::links(heading, projection.group));
-            let above = row.checked_sub(1).map_or(HERO_GROUP, |r| self.rows[r].group);
+            let above = row.checked_sub(1).map_or(above_first, |r| self.rows[r].group);
             out.push(Link { from: heading, dir: Dir::Up, to: above });
             out.push(Link { from: above, dir: Dir::Down, to: heading });
         }
         if let Some(first) = self.rows.first() {
             out.push(Link {
-                from: HERO_GROUP,
+                from: above_first,
                 dir: Dir::Down,
                 to: first.group,
             });
             out.push(Link {
                 from: first.group,
                 dir: Dir::Up,
-                to: HERO_GROUP,
+                to: above_first,
             });
         }
     }
@@ -2796,6 +2827,10 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
 
 
 fn hero_group_len(view: HubsView<'_>) -> usize {
+    if view.hub(0).is_some_and(|hub| matches!(hub.identity,
+        Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }))) {
+        return 0;
+    }
     match status_read(view) {
         Some((_, _, action)) => usize::from(action.is_some()),
         None => HERO_NBTN,

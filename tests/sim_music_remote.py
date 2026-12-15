@@ -136,7 +136,9 @@ def exercise(binary, out):
             # Space distinct remote presses as in the original device-style replay.
             time.sleep(0.65)
 
-        expect(route="home", hf=0)
+        expect(route="home", row=0, col=0)
+        send("up")
+        expect(route="home", hf=-2)
         send("down")
         expect(route="home", row=0, col=0)
         send("right")
@@ -157,11 +159,9 @@ def exercise(binary, out):
         send("back")
         expect(route="home", row=0, col=3)
         send("back")
-        expect(route="home", hf=0)
+        expect(route="home", hf=-2)
 
-        send("up")
-        expect(route="home", hf=-1)
-        for tab in range(-2, -7, -1):
+        for tab in range(-3, -7, -1):
             send("right")
             expect(route="home", hf=tab)
         send("ok")
