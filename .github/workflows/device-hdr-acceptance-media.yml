@@ -1,0 +1,48 @@
+name: Build the synthetic HDR10 and Dolby Vision 8.1 acceptance media
+on:
+  push:
+    branches: [ci/device-hdr-acceptance-media]
+permissions:
+  contents: read
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg mkvtoolnix
+      - name: Install checksum-verified dovi_tool 2.3.4 in the runner temp directory
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/dovi"
+          mkdir "$tool"
+          archive="$tool/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz"
+          curl -fLSs --retry 3 --max-time 60 \
+            'https://github.com/quietvoid/dovi_tool/releases/download/2.3.4/dovi_tool-2.3.4-x86_64-unknown-linux-musl.tar.gz' \
+            -o "$archive"
+          printf '%s  %s\n' 1844258e13c26607b32224bf1fa82b595d3b35949f5467405fda560daad32b3f "$archive" | sha256sum -c -
+          tar -xf "$archive" -C "$tool"
+          binary=$(find "$tool" -name dovi_tool -type f -print)
+          test -x "$binary"
+          "$binary" --version
+          dirname "$binary" >> "$GITHUB_PATH"
+      - name: Generate and probe two synthetic HEVC clips
+        run: |
+          set -euo pipefail
+          python3 tests/fixtures/make_fixtures.py --tier pipeline --secs 42 \
+            --out "$RUNNER_TEMP/acceptance-hdr" \
+            --only pipe_hevc_eac3_4k_hdr10 --only pipe_hevc_eac3_4k_dovi_p8
+          cd "$RUNNER_TEMP/acceptance-hdr/pipeline"
+          sha256sum -- pipe_hevc_eac3_4k_hdr10.mkv pipe_hevc_eac3_4k_dovi_p8.mkv fixtures.json > SHA256SUMS
+      - name: Retain the verified clips and their probe record
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jellynative-device-acceptance-hdr10-dovi81
+          path: |
+            ${{ runner.temp }}/acceptance-hdr/pipeline/*.mkv
+            ${{ runner.temp }}/acceptance-hdr/pipeline/fixtures.json
+            ${{ runner.temp }}/acceptance-hdr/pipeline/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
