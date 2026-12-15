@@ -57,6 +57,20 @@ and [LG CLI guide](https://webostv.developer.lge.com/develop/tools/cli-dev-guide
   Use it before uninstalling if you intend to erase that data. Keep the prior IPK and check
   the target app ID before removing an installation.
 
+## Device acceptance for 1.0
+
+Record each check as pass, fail or skipped for the same IPK checksum. Use a disposable
+Jellyfin account on an unmodified server and media with known encoding properties.
+
+| Check | Evidence to record |
+|---|---|
+| Install and coexistence | Developer Mode installation without root, launch and relaunch from the TV launcher, separate JellyNative, Native Jelly and Jellyfin app IDs, and independent sign-ins and data. |
+| Navigation and settings | Finish sign-in, Home, library paging, search, details and language selection using the D-pad and Back. Repeat focus and dismissal checks with the Magic Remote pointer. Include login recovery and both languages. |
+| Native video | Play known H.264 and HEVC originals. Check seek, pause, resume, audio and subtitle switching, and Back. Record the negotiated playback mode and observed SDR, HDR10 and Dolby Vision output with compatible fixtures. |
+| Lossless music | Play original mono and stereo FLAC, including 16-bit 44.1 kHz and 24-bit 96 kHz. Record the SDL output parameters and verify the downstream format separately where measurable. Check fullscreen, queue transitions, media keys, background playback and Stop. |
+| Performance and privacy | Record cold launch, input latency and frame pacing on the TV with firmware, media and test conditions. Capture destinations during sign-in, browsing and playback, and check that they match the configured server and its media resources. |
+| Rollback | Reinstall a verified earlier JellyNative IPK using Developer Mode. Record whether uninstalling is required, what happens to local sign-in and settings, and whether the earlier build launches. |
+
 Report results on the public issue tracker using disposable accounts or synthetic media.
 Keep tokens, passwords and private server addresses out of screenshots and logs.
 [JellyNative issues](https://github.com/DanielSeim/jellynative/issues)
