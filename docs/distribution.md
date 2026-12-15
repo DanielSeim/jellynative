@@ -1370,7 +1370,15 @@ developer has no shell on the user's TV and `/tmp/nativejelly-events.log` is unr
 
 ---
 
-## 10. App icons (built 2026-08-02, verified in the launcher)
+## 10. App icons
+
+JellyNative uses the [jellyfish artwork](credits.md). The current splash master is
+1920×1080. The stable launcher tiles use the `#090810` panel color. The DEV and
+NIGHTLY variants use the same jellyfish and retain their variant badges.
+
+The measurements below are from the upstream launcher and splash work on 2 August
+2026 and describe the earlier artwork. The new JellyNative artwork has been
+checked in the generated PNGs. Its appearance on the television is still open.
 
 `tools/mkicons.py` cuts `pkg/icon.png` (80), `pkg/largeIcon.png` (130) and the channel listing's
 `icon160.png` / `icon320.png` from one square master (`assets/logo-master.png`). It measures the
