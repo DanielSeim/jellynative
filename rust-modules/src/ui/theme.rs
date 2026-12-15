@@ -397,6 +397,8 @@ pub const CONTROL_CAST_FOCUS: [(f32, f32, f32); 2] = [(5.0, 32.0, 0.34), (1.0, 6
 // ── Surfaces / backgrounds ───────────────────────────────────────────────────
 /// Flat shelf and page base. The renderer clears to the same Jellyfin dark theme color.
 pub const SURFACE_APP: [f32; 4] = APP_BACKGROUND;
+/// Neutral light used to lift dark artwork washes while retaining their hue.
+pub const ARTWORK_LIFT_LIGHT: [f32; 4] = WHITE;
 /// Opaque sheet drawn over the hardware video plane when a detail page scrolls the hero away.
 /// Same stop as [`SURFACE_APP`] so the rising page and the cover are one surface. Different role:
 /// this hides the plane. It is not atmosphere, so [`scrim`] is the wrong token.

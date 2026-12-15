@@ -3236,7 +3236,7 @@ impl AmbientWash {
         let capped = ground_capped(c);
         let luma = ground_luma(capped);
         let light = ((GROUND_LUMA_MIN - luma) / (1.0 - luma)).max(0.0);
-        let artwork = theme::mix(capped, theme::WHITE, light);
+        let artwork = theme::mix(capped, theme::ARTWORK_LIFT_LIGHT, light);
         theme::mix(theme::SURFACE_APP, artwork, w)
     }
 
