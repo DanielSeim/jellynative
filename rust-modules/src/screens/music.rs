@@ -147,9 +147,9 @@ enum Action { Category(Category), Item(usize), More, Back }
 type MusicForm = Form<Action, (), Infallible>;
 type Rows = FormSection<Action, (), Infallible>;
 
-const MORE: u32 = BAND;
-const BACK: u32 = BAND + 1;
-const ROW_BASE: u32 = BAND + 2;
+const MORE: u32 = 1;
+const BACK: u32 = 2;
+const ROW_BASE: u32 = 3;
 
 pub(crate) struct MusicScreen {
     entry: EntryId,

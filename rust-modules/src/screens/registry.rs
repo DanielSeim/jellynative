@@ -2419,7 +2419,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-const SCREEN_SHAPES_PIN: u64 = 0x3025dea50a020944;
+/// Music adds a page argument and a canonical listing state.
+const SCREEN_SHAPES_PIN: u64 = 0x51404279a76ce570;
 
 #[cfg(test)]
 mod arg_tests {
