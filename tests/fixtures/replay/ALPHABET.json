@@ -53,6 +53,11 @@
     "press phase=(idle|down|up) live=[01] active=[01] long=[01]"
   ],
   "literals": [
+    "About JellyNative",
+    "How JellyNative handles local data and your Jellyfin connection.",
+    "Privacy information and data stored on this TV.",
+    "Sign out and remove JellyNative data from this TV.",
+    "The complete JellyNative privacy policy for this build.",
     "S2 · E2 · 32 min left",
     "auto",
     "forced",

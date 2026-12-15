@@ -267,20 +267,15 @@ fn composed_owner_first_run_answers_survive_full_frames() {
 }
 
 #[test]
-fn composed_owner_settings_done_survives_then_disappears_with_reverted_draft() {
+fn composed_owner_reaches_the_local_delete_confirmation_and_returns() {
     let _g = nj_base::testlock::serial();
     let (mut d, mut rig, id) = consent_opened(SettingsPage::Privacy);
-    seat(&mut d, id, 0);
-    frame(&mut d, &mut rig, 32, vec![key(Key::Ok, tick(32))]); // draft only
-    frame(&mut d, &mut rig, 48, vec![key(Key::Left, tick(48))]);
-    assert_eq!(d.focus().unwrap().elem, registry::BAND);
-    frame(&mut d, &mut rig, 64, vec![]);
-    assert_eq!(d.focus().unwrap().elem, registry::BAND);
-    seat(&mut d, id, 0);
-    frame(&mut d, &mut rig, 80, vec![key(Key::Ok, tick(80))]); // reverse draft
-    seat(&mut d, id, registry::BAND); // a retained key for a removed control
-    frame(&mut d, &mut rig, 96, vec![]);
-    assert!(registry::band_index(d.focus().unwrap().elem).is_none());
+    seat(&mut d, id, 4); // Privacy policy
+    frame(&mut d, &mut rig, 32, vec![key(Key::Down, tick(32))]);
+    assert_eq!(d.focus().unwrap().elem, 7); // Delete all local data
+    frame(&mut d, &mut rig, 48, vec![key(Key::Ok, tick(48))]);
+    assert_eq!(d.focus().unwrap().elem, registry::ALERT);
+    frame(&mut d, &mut rig, 64, vec![key(Key::Back, tick(64))]);
     assert_eq!(d.nav.input_owner(), Some(InputOwner::Entry(id)));
 }
 
