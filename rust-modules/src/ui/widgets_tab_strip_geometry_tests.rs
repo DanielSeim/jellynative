@@ -190,7 +190,9 @@ fn every_pill_scrolls_fully_into_the_strips_viewport() {
 /// pill that is already on screen must leave the strip exactly where it is, wherever that is.
 #[test]
 fn the_strip_scrolls_only_once_it_outgrows_the_row_and_only_as_far_as_it_must() {
-    let fits = widths_for(4);
+    // Use ordinary labels here. The deliberately wide overflow vocabulary below
+    // no longer fits once the track reserves the expanded profile chip.
+    let fits = [120.0, 160.0, 190.0, 220.0];
     assert!(
         tab_content_w(&fits) <= TAB_VIEW_MAX,
         "4 pills of this size must still fit"
