@@ -130,9 +130,10 @@ def exercise(binary, out):
         def send(key):
             os.write(fifo, (key + " ").encode())
 
-        send("up")
         expect(route="home", hf=0)
-        for tab in range(-1, -7, -1):
+        send("up")
+        expect(route="home", hf=-1)
+        for tab in range(-2, -7, -1):
             send("right")
             expect(route="home", hf=tab)
         send("ok")
@@ -177,8 +178,10 @@ def exercise(binary, out):
         expect(page="song-info", selected=TRANSPORT)
         send("down")
         expect(selected=APPEND)
-        send("ok")
-        expect(press=0)
+        send("okdown")
+        expect(selected=APPEND, press=1)
+        send("okup")
+        expect(selected=APPEND, press=0)
         for page in ("songs", "categories", "libraries"):
             send("back")
             expect(page=page)
