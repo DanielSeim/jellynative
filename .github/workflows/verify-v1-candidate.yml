@@ -1,0 +1,59 @@
+name: JellyNative 1.0 candidate verification
+on:
+  push:
+    branches: [ci/verify-v1-candidate]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    uses: ./.github/workflows/build-package.yml
+    with:
+      ref: 2454b7d6673f346905b2f8c978817bb6d376870a
+      flavor: stable
+      artifact: jellynative-1.0.0-candidate-2454b7d6673f
+      homebrew-manifest: true
+      source-asset: true
+      fwcompat: true
+
+  bundle-checksums:
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jellynative-1.0.0-candidate-2454b7d6673f
+          path: candidate
+      - name: Verify the downloaded ARM candidate and corresponding archive
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import hashlib
+          import json
+          from pathlib import Path
+
+          def sha256(path):
+              with path.open("rb") as stream:
+                  return hashlib.file_digest(stream, "sha256").hexdigest()
+
+          manifest, = Path.cwd().glob("nativejelly-source-*.tar.gz.release.json")
+          source = manifest.with_suffix("").with_suffix("")
+          package, = Path.cwd().glob("io.github.danielseim.jellynative_*_arm.ipk")
+          record = json.loads(manifest.read_text())
+          rebuild = json.loads(Path("source-rebuild.json").read_text())
+          assert package.name == "io.github.danielseim.jellynative_1.0.0_arm.ipk"
+          homebrew = json.loads(Path("io.github.danielseim.jellynative.manifest.json").read_text())
+          digest = sha256(package)
+          assert homebrew["ipkHash"]["sha256"] == digest
+          archive = sha256(source)
+          assert record["binaries"][package.name]["sha256"] == digest
+          assert record["source_archive_sha256"] == archive
+          assert rebuild["source_snapshot_sha256"] == record["source_snapshot_sha256"]
+          assert rebuild["rebuild_status"] == "PASS"
+          print(f"Candidate source commit: 2454b7d6673f346905b2f8c978817bb6d376870a")
+          print(f"{digest}  {package.name}")
+          print(f"{archive}  {source.name}")
+          print(f"Rebuilt IPK SHA-256: {rebuild['artifacts'][package.name]}")
+          print("Offline source rebuild: PASS")
+          PY
