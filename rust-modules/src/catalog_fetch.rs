@@ -605,7 +605,7 @@ fn request_refetch_hubs_with_scope(state: &mut PmsState, adapter: &Arc<PmsAdapte
 
 /// A local, **optimistic** edit to what the shelves say about one item — applied before the write
 /// that justifies it has left the machine, so a press lands on the panel at once however far away
-/// the item's server is. See [`edit_item`].
+/// the item's server is. See [`edit_item_with_scope`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum LocalEdit {
     /// The item is now watched (`true`) or unwatched (`false`), everywhere it appears.
@@ -628,7 +628,12 @@ pub(crate) enum LocalEdit {
 ///
 /// This is one half of a pair and is useless alone: it is what the user SEES, and the refetch the
 /// write's landing kicks is what the server SAYS. Where they disagree the refetch wins, silently.
-fn edit_item(
+#[cfg(test)]
+fn edit_item(state: &mut PmsState, sid: ServerId, rk: &str, edit: LocalEdit) -> bool {
+    edit_item_with_scope(state, sid, rk, edit, &BrowseScope::standalone())
+}
+
+fn edit_item_with_scope(
     state: &mut PmsState,
     sid: ServerId,
     rk: &str,
@@ -654,7 +659,7 @@ fn edit_item(
     true
 }
 
-/// [`edit_item`] on ONE source's projection. Pure — no statics, no I/O — so the rule is
+/// [`edit_item_with_scope`] on ONE source's projection. Pure — no statics, no I/O — so the rule is
 /// graded on the host rather than inferred from a screenshot.
 fn apply_edit(b: &mut SourceBuild, sid: ServerId, rk: &str, edit: LocalEdit) -> bool {
     let mine = |m: &PmsMovie| crate::catalog::same_item((m.sid, &m.rk), (sid, rk));
@@ -1869,7 +1874,7 @@ fn run_with_scope(
             }
         }
         HubsCmd::EditItem { sid, rk, edit } => crate::stores::StoreOutcome::changed(
-            edit_item(state, sid, &rk, edit, scope)),
+            edit_item_with_scope(state, sid, &rk, edit, scope)),
         HubsCmd::Reset => {
             reset_with_scope(state, adapter, scope);
             crate::stores::StoreOutcome::changed(true)
