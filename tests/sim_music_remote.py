@@ -15,8 +15,9 @@ from sim_player_pointer import start_server, stop_simulator
 
 MUSIC_ID = "7" * 32
 TRACK_COUNT = 75
-TRANSPORT, STOP, PREVIOUS, NEXT, SHUFFLE, REPEAT, APPEND = range(1073741821, 1073741814, -1)
-NOW_PLAYING = 1073741823
+# Focus row IDs as emitted by screens/music.rs.
+FOCUS_BAND = 1 << 30
+NOW_PLAYING, STOP, TRANSPORT, PREVIOUS, NEXT, SHUFFLE, REPEAT, APPEND = range(FOCUS_BAND - 1, FOCUS_BAND - 9, -1)
 
 
 def track_id(index):
