@@ -4,14 +4,20 @@
 #[path = "music_sdl.rs"]
 mod sdl;
 
+#[path = "music_queue.rs"]
+mod queue;
+pub(crate) use queue::Repeat;
+use queue::{Advance, Queue};
+
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
 use crate::ff::lossless_pcm::{self, Input, Spec};
-use crate::jf::music::{self, Binding, Row};
+use crate::jf::music::{self, Binding, Listing, Row};
 use nj_base::checkpoint::{Checkpoint, Flow};
 use std::sync::{Arc, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
 use std::thread::JoinHandle;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Error {
@@ -31,11 +37,22 @@ pub(crate) enum Phase {
     Failed(Error),
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct QueueView {
+    pub(crate) index: usize,
+    pub(crate) len: usize,
+    pub(crate) shuffle: bool,
+    pub(crate) repeat: Repeat,
+    pub(crate) loading: bool,
+    pub(crate) failed: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Snapshot {
     pub(crate) phase: Phase,
     pub(crate) paused: bool,
     pub(crate) position_ms: u64,
+    pub(crate) queue: QueueView,
 }
 
 struct Live {
@@ -133,7 +150,7 @@ impl Session {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         let live = self.shared.lock();
-        Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms }
+        Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, queue: QueueView::default() }
     }
 
     pub(crate) fn toggle_pause(&self) {
@@ -145,52 +162,166 @@ impl Session {
     }
 }
 
+struct QueueLoad {
+    receipt: Receiver<Option<(Vec<Row>, usize)>>,
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for QueueLoad {
+    fn drop(&mut self) { self.cancelled.store(true, Ordering::Release); }
+}
+
 /// Main-thread owner. Screen navigation never owns the audio worker.
 #[derive(Default)]
 pub(crate) struct Owner {
-    active: Option<(Box<Row>, Result<Session, Error>)>,
+    active: Option<Result<Session, Error>>,
+    binding: Option<(ServerId, Binding)>,
+    queue: Option<Queue>,
+    pending: Option<QueueLoad>,
+    appended_while_loading: Vec<Row>,
+    queue_failed: bool,
     retiring: Vec<JoinHandle<()>>,
 }
 
 impl Owner {
     pub(crate) fn snapshot(&self) -> Option<(&Row, Snapshot)> {
-        let (row, result) = self.active.as_ref()?;
-        let snapshot = match result {
-            Ok(session) if session.is_current() => session.snapshot(),
-            Ok(_) => return None,
-            Err(error) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0 },
+        let queue = self.queue.as_ref()?;
+        let (sid, binding) = self.binding?;
+        if music::binding(sid) != Some(binding) { return None; }
+        let mut snapshot = match self.active.as_ref()? {
+            Ok(session) => session.snapshot(),
+            Err(error) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0,
+                queue: QueueView::default() },
         };
-        Some((row, snapshot))
+        snapshot.queue = QueueView { index: queue.place(), len: queue.len(), shuffle: queue.shuffle_enabled(),
+            repeat: queue.repeat(), loading: self.pending.is_some(), failed: self.queue_failed };
+        Some((queue.current(), snapshot))
     }
 
-    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Box<Row>, video_clear: bool) {
+    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: Option<Listing>, video_clear: bool) {
         self.stop();
         self.reap();
-        let session = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, row.id) }
-            else { Err(Error::OutputUnavailable) };
-        self.active = Some((row, session));
+        use std::hash::{BuildHasher, RandomState};
+        let seed = RandomState::new().hash_one((sid.raw(), row.id, row.position));
+        self.queue = Queue::new(vec![row.clone()], 0, seed);
+        self.binding = Some((sid, binding));
+        self.start_current(video_clear);
+        let Some(listing) = source.filter(|listing| listing.is_track_list()) else { return; };
+        let (reply, receipt) = mpsc::channel();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_cancelled = Arc::clone(&cancelled);
+        if nj_base::task::spawn_small("music-queue", move || {
+            let rows = music::Session::capture(sid, binding).and_then(|session| {
+                session.queue(listing, &row, || worker_cancelled.load(Ordering::Acquire))
+            });
+            let _ = reply.send(rows);
+            nj_machine::idle::invalidate();
+        }) {
+            self.pending = Some(QueueLoad { receipt, cancelled });
+        } else {
+            self.queue_failed = true;
+        }
     }
 
+    fn start_current(&mut self, video_clear: bool) {
+        self.retire_session();
+        self.reap();
+        let (Some((sid, binding)), Some(queue)) = (self.binding, self.queue.as_ref()) else { return; };
+        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id) }
+            else { Err(Error::OutputUnavailable) };
+        self.active = Some(result);
+        nj_machine::idle::invalidate();
+    }
+
+    pub(crate) fn restart(&mut self) { self.start_current(true); }
+
     pub(crate) fn pause(&self) {
-        if let Some((_, Ok(session))) = &self.active {
+        if let Some(Ok(session)) = &self.active {
             if session.is_current() { session.toggle_pause(); }
         }
     }
 
-    pub(crate) fn stop(&mut self) {
-        let Some((_, session)) = self.active.take() else { return; };
-        if let Ok(mut session) = session {
+    pub(crate) fn append(&mut self, row: Row) {
+        if self.snapshot().is_none() { return; }
+        if self.pending.is_some() { self.appended_while_loading.push(row.clone()); }
+        if let Some(queue) = &mut self.queue { queue.append(vec![row]); }
+        nj_machine::idle::invalidate();
+    }
+
+    pub(crate) fn next(&mut self) { self.advance(Advance::Manual); }
+
+    fn advance(&mut self, reason: Advance) {
+        if self.pending.is_some() { return; }
+        if self.queue.as_mut().is_some_and(|queue| queue.next(reason).is_some()) {
+            self.start_current(true);
+        }
+    }
+
+    pub(crate) fn previous(&mut self) {
+        if let Some((_, state)) = self.snapshot() {
+            if state.position_ms <= 3000 {
+                if let Some(queue) = &mut self.queue { queue.previous(); }
+            }
+            self.start_current(true);
+        }
+    }
+
+    pub(crate) fn shuffle(&mut self) {
+        if let Some(queue) = &mut self.queue { queue.toggle_shuffle(); }
+        nj_machine::idle::invalidate();
+    }
+
+    pub(crate) fn repeat(&mut self) {
+        if let Some(queue) = &mut self.queue { queue.cycle_repeat(); }
+        nj_machine::idle::invalidate();
+    }
+
+    fn retire_session(&mut self) {
+        if let Some(Ok(mut session)) = self.active.take() {
             if let Some(worker) = session.worker.take() { self.retiring.push(worker); }
             // Drop asks the worker to stop and also pauses the device immediately.
         }
+    }
+
+    pub(crate) fn stop(&mut self) {
+        if self.queue.take().is_none() { return; }
+        self.binding = None;
+        self.pending = None;
+        self.queue_failed = false;
+        self.appended_while_loading.clear();
+        self.retire_session();
         nj_machine::idle::invalidate();
     }
 
     pub(crate) fn tick(&mut self) {
-        if self.active.as_ref().is_some_and(|(_, session)| session.as_ref().is_ok_and(|session| !session.is_current())) {
+        if self.binding.is_some_and(|(sid, binding)| music::binding(sid) != Some(binding)) {
             self.stop();
         }
         self.reap();
+        self.receive_queue();
+        if self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
+            self.advance(Advance::Ended);
+        }
+    }
+
+    fn receive_queue(&mut self) {
+        let Some(pending) = &self.pending else { return; };
+        let response = match pending.receipt.try_recv() {
+            Ok(response) => response,
+            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Empty) => return,
+        };
+        self.pending = None;
+        if let Some((tracks, selected)) = response {
+            if let Some(queue) = &mut self.queue {
+                queue.replace(tracks, selected);
+                queue.append(std::mem::take(&mut self.appended_while_loading));
+            }
+        } else {
+            self.appended_while_loading.clear();
+            self.queue_failed = true;
+        }
+        nj_machine::idle::invalidate();
     }
 
     fn reap(&mut self) {

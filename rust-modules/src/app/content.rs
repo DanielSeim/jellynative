@@ -537,11 +537,14 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     if Some(binding) != crate::jf::music::binding(sid) { continue; }
                     let mounted = bridge::player(&app.pages).is_some();
                     let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
-                    let next = (!matches!(page, crate::screens::music::Page::Playing(_)))
-                        .then(|| crate::screens::music::Page::Playing(row.clone()));
-                    app.bridge.music.start(sid, binding, row, ready);
-                    if let Some(page) = next {
-                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                    match page {
+                        crate::screens::music::Page::Track { source, .. } => {
+                            let page = crate::screens::music::Page::Playing(row.clone());
+                            app.bridge.music.start(sid, binding, *row, Some(source), ready);
+                            bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                        }
+                        crate::screens::music::Page::Playing(_) if ready => app.bridge.music.restart(),
+                        _ => {}
                     }
                 }
             }
@@ -554,6 +557,17 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicPause => app.bridge.music.pause(),
+            ContentReq::MusicAppend(row) => {
+                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) {
+                        app.bridge.music.append(*row);
+                    }
+                }
+            }
+            ContentReq::MusicNext => app.bridge.music.next(),
+            ContentReq::MusicPrevious => app.bridge.music.previous(),
+            ContentReq::MusicShuffle => app.bridge.music.shuffle(),
+            ContentReq::MusicRepeat => app.bridge.music.repeat(),
             ContentReq::MusicStop => {
                 app.bridge.music.stop();
                 bridge::nav_pop_with_return(&mut app.pages, ret);
