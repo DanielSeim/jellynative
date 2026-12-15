@@ -2608,7 +2608,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         self.strip_chosen = true;
                         self.reseat(FocusTarget::Elem(FocusKey {
                             entry: self.entry,
-                            elem: STRIP_HOME_ELEM,
+                            elem: HomeTab::Home.strip_elem(),
                         }), cx, fx);
                     } else {
                         fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot)));
