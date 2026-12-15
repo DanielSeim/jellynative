@@ -151,6 +151,48 @@ class PublicationIsOptIn(unittest.TestCase):
             self.assertIn("vars.JELLYNATIVE_PUBLISH_RELEASES == 'true'", condition)
             self.assertIn("github.event_name == 'workflow_dispatch'", condition)
 
+    def test_v1_requires_the_accepted_package_on_dispatch(self):
+        guard = job_blocks(self.workflow("release.yml"))["guard"]
+        script = textwrap.dedent(guard.split("        run: |\n", 1)[1].split("\n      - ", 1)[0])
+        script = script.replace("${{ needs.prepare.outputs.line }}", "")
+        cases = (
+            ("workflow_dispatch", "v1.0.0", "v1.0.0", "", "", False),
+            ("workflow_dispatch", "v1.0.0", "v1.0.0", "123", "", False),
+            ("workflow_dispatch", "v1.0.0", "v1.0.0", "123", "a" * 64, True),
+            ("workflow_dispatch", "v1.0.0", "", "123", "a" * 64, False),
+            ("workflow_dispatch", "v1.1.0", "v1.1.0", "", "", True),
+            ("push", "v1.0.0", "", "", "", True),
+        )
+        for event, tag, rebuild, run_id, digest, allowed in cases:
+            with self.subTest(event=event, tag=tag, rebuild=rebuild, run_id=run_id, digest=digest):
+                with tempfile.TemporaryDirectory() as tmp:
+                    output = Path(tmp) / "outputs"
+                    env = dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_EVENT_NAME=event,
+                               REQUESTED_TAG=tag, REBUILD_TAG=rebuild,
+                               CANDIDATE_RUN_ID=run_id, CANDIDATE_IPK_SHA256=digest)
+                    result = subprocess.run(["bash", "-c", script], env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode == 0, allowed, result.stdout + result.stderr)
+                    if allowed:
+                        self.assertEqual(output.read_text().splitlines(), [f"tag={tag}", "line=main"])
+                    else:
+                        self.assertFalse(output.exists())
+
+    def test_v1_prepare_stops_before_writing_refs(self):
+        prepare = job_blocks(self.workflow("release.yml"))["prepare"]
+        step = prepare.split("      - name: Bump the version and tag it\n", 1)[1]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1].split("\n      - ", 1)[0])
+        # The bump reports 1.0.0 whether the maintainer picks major or types an explicit version.
+        # No real git operation runs inside this test.
+        stubs = '''python3() { if [[ $2 = --current ]]; then echo 1.0.0; fi; }
+git() { echo "unexpected git operation: $*"; exit 99; }
+'''
+        result = subprocess.run(["bash", "-c", stubs + script],
+                                env=dict(os.environ, LINE="main", VERSION_SPEC="major"),
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("requires promotion of the accepted IPK", result.stdout)
+
     def test_release_audits_use_the_checked_out_source_commit(self):
         publish = job_blocks(self.workflow("release.yml"))["publish"]
         self.assertIn('commit=$(git rev-parse HEAD)', publish)

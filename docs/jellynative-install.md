@@ -123,7 +123,8 @@ SHA-256. Tag the exact candidate source commit. Dispatch the release workflow wi
 tag as `rebuild_tag` and supply `candidate_run_id` and `candidate_ipk_sha256`. The promotion path
 copies the accepted IPK and corresponding source from the candidate run and verifies both
 before publishing. It checks the source archive commit against the tag and checks the package
-digest against the recorded hardware evidence.
+digest against the recorded hardware evidence. The workflow requires these promotion inputs for
+every publication of `v1.0.0`, including a repeat publication after a failed run.
 
 Record candidate acceptance results in the pull request that tracks the release evidence. Use
 disposable accounts or synthetic media. Keep tokens, passwords and private server addresses out of

@@ -111,13 +111,17 @@ jobs:
         id: bump
         env:
           LINE: ${{ inputs.line || 'main' }}
+          VERSION_SPEC: ${{ inputs.version || inputs.bump }}
         run: |
           set -euo pipefail
           line="$LINE"
-          spec='${{ inputs.version || inputs.bump }}'
-          python3 ci/bump-version.py "$spec"
+          python3 ci/bump-version.py "$VERSION_SPEC"
           new=$(python3 ci/bump-version.py --current)
           tag="v$new"
+          if [[ "$tag" == v1.0.0 ]]; then
+            echo "::error::$tag requires promotion of the accepted IPK; use rebuild_tag with the candidate run ID and IPK SHA-256."
+            exit 1
+          fi
 
           # A RELEASE CUT FROM TRUNK ENDS IN `.0`; a release cut from a MAINTENANCE LINE
           # (`release/vX.Y`, via the `line` dispatch input) is a PATCH of that same X.Y and
@@ -222,7 +226,8 @@ jobs:
           set -euo pipefail
           tag="$REQUESTED_TAG"
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::invalid release tag"; exit 1; }
-          if [[ -n "$CANDIDATE_RUN_ID$CANDIDATE_IPK_SHA256" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$tag" == v1.0.0 ]] ||
+             [[ -n "$CANDIDATE_RUN_ID$CANDIDATE_IPK_SHA256" ]]; then
             [[ -n "$REBUILD_TAG" && "$CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ && "$CANDIDATE_IPK_SHA256" =~ ^[a-f0-9]{64}$ ]] || {
               echo "::error::candidate promotion requires an existing release tag, a CI run ID and the accepted IPK SHA-256"
               exit 1
