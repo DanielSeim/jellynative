@@ -134,7 +134,7 @@ struct HubProjection {
 
 impl HubProjection {
     fn is_library(&self) -> bool {
-        matches!(&self.identity, HomeHubIdentity::Identifier { id, .. } if id == MY_MEDIA_SHELF)
+        matches!(&self.identity, HomeHubIdentity::Identifier { id, .. } if id.as_ref() == MY_MEDIA_SHELF)
     }
 
     fn style(&self) -> &'static RowStyle {

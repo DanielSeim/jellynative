@@ -1069,12 +1069,12 @@ mod library_publication_tests {
         rig.seed_registered_browse_for_test([a, b]);
         let tile = crate::catalog_fetch::PmsMovie { sid: b, sec: 1, rk: "1".into(),
             kind: crate::catalog_fetch::KIND_LIBRARY, ..Default::default() };
-        assert_eq!(home_library_target(&mut rig, &tile), Some(AppArg::Library));
+        assert!(matches!(home_library_target(&mut rig, &tile), Some(AppArg::Library)));
         let directory = rig.browse_directory();
         let selected = &directory.sections()[directory.current().unwrap()];
         assert_eq!((selected.sid, selected.key), (Some(b), 1));
         let missing = crate::catalog_fetch::PmsMovie { sec: 99, ..tile };
-        assert_eq!(home_library_target(&mut rig, &missing), None);
+        assert!(home_library_target(&mut rig, &missing).is_none());
     }
 
     fn seed_detail_return(
