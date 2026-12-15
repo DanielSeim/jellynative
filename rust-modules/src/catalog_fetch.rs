@@ -2452,6 +2452,52 @@ mod beside_tests {
         }
     }
 
+    #[test]
+    fn jellyfin_home_separates_next_up_and_keeps_it_across_a_partial_answer() {
+        use std::sync::atomic::{AtomicU8, Ordering};
+
+        static PHASE: AtomicU8 = AtomicU8::new(0);
+        fn home_answer(path: &str) -> String {
+            if path.starts_with("/UserItems/Resume") {
+                return r#"{"Items":[{"Id":"cccccccccccccccccccccccccccccccc","Name":"Paused film","Type":"Movie","ImageTags":{"Primary":"poster"}}],"TotalRecordCount":1}"#.into();
+            }
+            if path.starts_with("/Shows/NextUp") {
+                return match PHASE.load(Ordering::Relaxed) {
+                    0 => r#"{"Items":[{"Id":"dddddddddddddddddddddddddddddddd","Name":"Next episode","Type":"Episode","ImageTags":{"Primary":"still"}}],"TotalRecordCount":1}"#,
+                    1 => "[]",
+                    _ => r#"{"Items":[],"TotalRecordCount":0}"#,
+                }.into();
+            }
+            if path.starts_with("/Items/Latest") && path.contains(A) {
+                return r#"[{"Id":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","Name":"New film","Type":"Movie","ImageTags":{"Primary":"poster"}}]"#.into();
+            }
+            answer(path)
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], home_answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let mut source = super::Src::new(server.sid, String::new());
+
+        for phase in 0..3 {
+            PHASE.store(phase, Ordering::Relaxed);
+            let build = super::fetch_source(client, server.sid).expect("Home data answered");
+            super::landed_ok(&mut source, build);
+            let (items, hubs, _) = super::merge(std::slice::from_ref(&source));
+            let rows: Vec<_> = hubs.iter()
+                .map(|hub| (hub.hub_id.as_str(), items[hub.start].title.as_str(), hub.len))
+                .collect();
+            let mut expected = vec![("home.continue", "Paused film", 1)];
+            if phase < 2 { expected.push(("home.nextup", "Next episode", 1)); }
+            expected.push(("home.movies.recent", "New film", 1));
+            assert_eq!(rows, expected, "Home shelves in response phase {phase}");
+            assert_eq!(source.retry_s > 0.0, phase == 1);
+        }
+        assert!(server.seen().iter().any(|path|
+            path.starts_with("/Shows/NextUp") && path.contains("EnableResumable=false")));
+    }
+
     /// Home asks Continue Watching beside the shelves, and each library's Recently Added beside the
     /// others, so a cold Home costs the slowest of them rather than the sum.
     #[test]
