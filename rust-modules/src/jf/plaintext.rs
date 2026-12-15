@@ -17,6 +17,7 @@
 //! re-mints without asking the server again when it was proved on this same network generation
 //! (a user switch changes who is signed in, not which machine answers at the address).
 //! A developer build allows plaintext anyway and needs none of this ([`needs_consent`]).
+use super::api::ACCEPT_JELLYFIN_JSON;
 use super::auth::AuthError;
 use crate::catalog::origin::CredentialPolicy;
 use crate::catalog::Origin;
@@ -67,7 +68,7 @@ pub fn on_internet(origin: &Origin) -> bool {
 /// Ask `origin` who it is — anonymously, no credential — and check it is `server_id`.
 pub fn verify(origin: &Origin, server_id: &str) -> Result<(), AuthError> {
     let reply = crate::http::request_probe(origin, &origin.api("/System/Info/Public"), crate::http::Method::Get,
-        &[crate::http::ACCEPT_JSON], 64 * 1024, PROBE_TIMEOUT_S, None)
+        &[ACCEPT_JELLYFIN_JSON], 64 * 1024, PROBE_TIMEOUT_S, None)
         .map_err(|_| AuthError::Unreachable)?;
     if !reply.ok() {
         return Err(AuthError::NotJellyfin);
