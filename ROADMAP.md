@@ -41,4 +41,6 @@ Phase 0.7 is in progress. Original mono and stereo FLAC, ALAC, integer PCM, MP3,
 
 Phase 0.8 is in progress. German and English use the same complete catalog and native UI. The language can follow the television or be saved for the next launch. The hosted simulator captured the German fullscreen music player. The device pass through sign-in, errors and settings is pending.
 
+Phase 0.9 has a successful stable-flavour ARM package and offline rebuild from the corresponding source archive for commit ef0539b. The run did not compare package bytes across machines. The TV performance and compatibility measurements and the device traffic audit remain pending. [Source rebuild rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/49541552099)
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.
