@@ -1,5 +1,7 @@
 # JellyNative
 
+<img src="assets/jellynative-mark.png" width="104" alt="JellyNative jellyfish logo">
+
 JellyNative is an independent, unofficial Jellyfin client for LG webOS. It builds on Native Jelly’s
 Rust application, GPU-rendered interface and native hardware video pipeline. The [roadmap](ROADMAP.md)
 tracks the Jellyfin-style navigation, music library, lossless playback and English and German localization.

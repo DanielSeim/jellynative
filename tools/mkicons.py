@@ -329,9 +329,11 @@ def main() -> int:
 
     for name, n in targets:
         target_w = n * INK_FRACTION
-        scale = target_w / ink_w
-        if ink_h * scale > target_w:          # a tall mark is bounded by height instead
-            scale = target_w / ink_h
+        bar = max(1, round(n * BADGE_BAR)) if badge else 0
+        # A tall mark must keep the same minimum padding above and below the visible field.
+        # Allow one extra pixel per edge for centering and resampling.
+        ink_limit_h = min(target_w, n - bar - 12)
+        scale = min(target_w / ink_w, ink_limit_h / ink_h)
         # Scale the WHOLE master, then take an n x n window centred on the ink — so whatever the
         # master's background does (vignette, glow, gradient) stays continuous across the tile.
         sw, sh = max(1, round(src.size[0] * scale)), max(1, round(src.size[1] * scale))
@@ -341,7 +343,6 @@ def main() -> int:
         # A badge takes the bottom of the tile, so the wordmark is lifted by HALF the bar to stay
         # optically centred in what is left. Half, not the whole bar: the mark then sits centred in
         # the visible field above the bar, which is what the eye reads as centred.
-        bar = max(1, round(n * BADGE_BAR)) if badge else 0
         tile = Image.new("RGB", (n, n), tuple(bg))
         tile.paste(scaled, (round(-left), round(-upper) - bar // 2))
         if badge:
