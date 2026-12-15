@@ -227,7 +227,7 @@ mod tests {
             library: String::new(),
             items: vec![channel, film],
         };
-        let built = super::super::project_jf(&[shelf], &[], ServerId::from_raw(2));
+        let built = super::super::project_jf(&[crate::jf::JfHomeShelf::Items(shelf)], &[], ServerId::from_raw(2));
         let titles: Vec<&str> = built.shelves[0].items.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(titles, ["No Logo"]);
     }

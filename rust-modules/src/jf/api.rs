@@ -51,8 +51,23 @@ pub fn live_shelf(channels: Vec<BaseItemDto>) -> Option<JfShelf> {
 /// Home's shelves, and whether the Live TV channel request answered at all: a failed one is not a
 /// server without channels, so Home keeps the On Now shelf it had (`catalog_fetch::landed_ok`).
 pub struct JfHome {
-    pub shelves: Vec<JfShelf>,
+    pub shelves: Vec<JfHomeShelf>,
     pub live_answered: bool,
+}
+
+/// A populated or unanswered Home shelf in the server's view order.
+pub enum JfHomeShelf {
+    Items(JfShelf),
+    Unanswered { identifier: &'static str, key: String },
+}
+
+impl JfHomeShelf {
+    pub fn identifier(&self) -> &str {
+        match self {
+            Self::Items(shelf) => &shelf.identifier,
+            Self::Unanswered { identifier, .. } => identifier,
+        }
+    }
 }
 
 /// One page of a library listing.
@@ -734,23 +749,26 @@ impl<'a> Jf<'a> {
         // On Now leads the shelves: it is what is on now, and the libraries' newest are still there
         // below it.
         let live_answered = channels.is_some();
-        let mut out: Vec<JfShelf> = live_shelf(channels.map(|r| r.items).unwrap_or_default()).into_iter().collect();
+        let mut out: Vec<JfHomeShelf> = live_shelf(channels.map(|r| r.items).unwrap_or_default())
+            .into_iter().map(JfHomeShelf::Items).collect();
         for (sec, latest) in latest {
             let section: i64 = sec.key.parse().unwrap_or(0);
             let (identifier, type_num) = match sec.kind.as_str() {
                 "show" => ("home.television.recent", 2),
                 _ => ("home.movies.recent", 1),
             };
-            let items = latest.unwrap_or_default();
-            if !items.is_empty() {
-                out.push(JfShelf {
+            let key = format!("/hubs/home/recentlyAdded?type={type_num}&sectionID={section}");
+            match latest {
+                Some(items) if !items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {
                     identifier: identifier.into(),
                     title: format!("Recently Added in {}", sec.title),
-                    key: format!("/hubs/home/recentlyAdded?type={type_num}&sectionID={section}"),
+                    key,
                     section,
                     library: sec.title,
                     items,
-                });
+                })),
+                Some(_) => {},
+                None => out.push(JfHomeShelf::Unanswered { identifier, key }),
             }
         }
         Some(JfHome { shelves: out, live_answered })
