@@ -74,6 +74,20 @@ Jellyfin account on an unmodified server and media with known encoding propertie
 | Performance and privacy | Record cold launch, input latency and frame pacing on the TV with firmware, media and test conditions. Capture destinations during sign-in, browsing and playback, and check that they match the configured server and its media resources. |
 | Rollback | Reinstall a verified earlier JellyNative IPK using Developer Mode. Record whether uninstalling is required, what happens to local sign-in and settings, and whether the earlier build launches. |
 
+### Observed B4 results
+
+On 15 December 2026 the Dev Manager installed the
+[1.0.0 candidate](https://github.com/DanielSeim/jellynative/actions/runs/49558607547/artifacts/16890190621)
+from commit `f26996835bd988153ed8f329d7e9836e0d4a2f1a` over the existing root connection on an
+LG OLED B4. The verified IPK SHA-256 was
+`7c44659282fb3d1f9c65bceba7790042442f2eadb260322b41d5ad7dc6780d27`. The app list showed
+JellyNative 1.0.0, Native Jelly and Jellyfin as separate entries.
+
+The device owner confirmed that JellyNative opened and a film started playing. The current
+firmware, source codecs, negotiated playback mode, video output mode and playback duration
+were not recorded. Developer Mode installation without root, rollback and the other
+device acceptance checks remain open.
+
 ### Prepare a disposable Jellyfin library
 
 Run [Official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/workflows/stock-jellyfin-contract.yml)
