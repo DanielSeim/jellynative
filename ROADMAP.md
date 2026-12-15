@@ -33,7 +33,7 @@ Phase 0.2 is in progress. The primary navigation bar uses a blue focus capsule. 
 
 Phase 0.3 is in progress. Home keeps the last successful shelves for Jellyfin libraries that fail to answer a refresh and retries those partial results with backoff. When the server or credentials change, Home clears the retired session’s shelves and discards any outstanding responses from that session. Linked Recently Added headings page through the exact library and restore focus on Back. The Linux simulator exercised that route with 75 titles across two pages. On-device Home checks are pending.
 
-Phase 0.4 is in progress. A failed view lookup keeps the library query retryable. When a combined search result is capped, the client can query the underfilled media groups separately. The remaining acceptance work includes the video catalogue flows against an unmodified Jellyfin server.
+Phase 0.4 is in progress. A failed view lookup keeps the library query retryable. When a combined search result is capped, the client can query the underfilled media groups separately. A hosted test against the official Jellyfin 10.11.11 container covered movie sorting and filters, series and episodes, artwork, search, watch reports and playback decisions. Remote navigation and physical video output are still pending. [Official server contract](https://github.com/DanielSeim/jellynative/actions/runs/49546049183)
 
 Phase 0.6 is in progress. The native Music tab discovers the signed-in user's music libraries. It opens albums, artists, album artists, songs, audio playlists and genres with artwork and paged lists. Song details show album, artist, duration and disc and track numbers when supplied. Music playback and device evidence are tracked in the following gates.
 

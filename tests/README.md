@@ -971,3 +971,13 @@ secondary to the real item shapes, and still to be labelled synthetic:
   the single predicate behind both the gate and the node; `base_layer_unusable` is now specifically
   the COPY question (a remux carries no declaration), which is why `no_video_copy` still rides a
   declared P5 that ends up on the transcode branch for some other reason.
+
+## Official Jellyfin contract
+
+The stock Jellyfin workflow runs a version- and digest-pinned official server on a disposable
+Linux runner. The fixture contains two movies, a series and episode, and 63 FLAC tracks across two client pages.
+It supplies ordinary Jellyfin library configuration and a temporary account. The Rust client
+uses the native authentication, library, playback negotiation and original audio APIs. Test
+playback progress and watched-state writes only affect that temporary account.
+
+[Official container images](https://jellyfin.org/docs/general/installation/container/)
