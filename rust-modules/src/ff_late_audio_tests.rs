@@ -186,13 +186,13 @@ fn first_audio_and_video_bytes_before_it(path: &Path) -> (f64, u64) {
 /// A loopback HTTP server over one file that honours `Range: bytes=a-[b]` — what the AVIO's
 /// `seek_cb` reopens with when libavformat reads the Cues at the end of the file. One thread per
 /// connection; everything stops when the value drops.
-struct FileServer {
-    port: u16,
+pub(super) struct FileServer {
+    pub(super) port: u16,
     stop: std::sync::Arc<AtomicBool>,
 }
 
 impl FileServer {
-    fn start(path: &Path) -> FileServer {
+    pub(super) fn start(path: &Path) -> FileServer {
         let body = std::sync::Arc::new(std::fs::read(path).expect("read the fixture"));
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().unwrap().port();
