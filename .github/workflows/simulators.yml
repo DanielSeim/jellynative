@@ -33,6 +33,7 @@ on:
       - 'tests/mkv_audio_lead.py'
       - 'tests/fixtures/replay/**'
       - 'tests/replay_fixtures.py'
+      - 'tests/sim_music_remote.py'
       - 'tests/sim_player_pointer.py'
       - 'tests/player_pointer.py'
       - 'tests/serve_fixtures.py'
@@ -117,6 +118,15 @@ jobs:
             python3 tests/replay_fixtures.py \
             --sim "$GITHUB_WORKSPACE/rust-modules/target-sim-ci/release/nativejelly-sim" \
             --output "$RUNNER_TEMP/nativejelly-replay"
+      - name: Exercise music playback with the remote and a synthetic library
+        timeout-minutes: 4
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SDL_VIDEODRIVER: x11
+        run: |
+          xvfb-run -a -s '-screen 0 1920x1080x24' python3 tests/sim_music_remote.py \
+            --sim "$GITHUB_WORKSPACE/rust-modules/target-sim-ci/release/nativejelly-sim" \
+            --output "$RUNNER_TEMP/nativejelly-music-remote"
       - name: Exercise pointer seeking with a synthetic video stream
         timeout-minutes: 4
         env:
@@ -146,6 +156,8 @@ jobs:
           path: |
             ${{ runner.temp }}/nativejelly-replay/**/nativejelly-events.log
             ${{ runner.temp }}/nativejelly-replay/**/sim.out
+            ${{ runner.temp }}/nativejelly-music-remote/runtime/nativejelly-events.log
+            ${{ runner.temp }}/nativejelly-music-remote/sim.log
           if-no-files-found: ignore
           retention-days: 7
       - name: Preserve Linux capture
