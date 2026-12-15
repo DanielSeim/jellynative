@@ -187,7 +187,9 @@ impl<H: AppLike<Arg = AppArg>> Screen<H> for NavigationSidebar {
         let painter = frame.painter.alpha(frame.page_alpha);
         let rect = self.frame(frame.measure);
         crate::ui::widgets::panel_ground(painter, rect, theme::ALERT_PANEL_RAD, frame.underlay);
-        self.form.table.draw(painter, rect, frame.measure);
+        self.form
+            .table
+            .draw_with_focus(painter, rect, frame.measure, theme::TAB_TRACK_FOCUS);
         for row in 0..self.form.table.n_rows() as usize {
             let Some(RowKey(elem)) = self.form.key_at(row) else {
                 continue;
