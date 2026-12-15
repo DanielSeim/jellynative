@@ -53,16 +53,27 @@ fn make_flac(pcm: &[u8], width: Width, rate: u32, channels: u8) -> TestFile {
 fn original_flac_preserves_every_pcm_sample() {
     let _guard = nj_base::testlock::serial();
     super::super::image_subtitle_tests::bind_host_ffmpeg();
+    // The test binder validates the bundled majors without running app startup.
+    // Mirror startup's successful ABI check for the scoped media test.
+    struct RestoreAbi(bool);
+    impl Drop for RestoreAbi {
+        fn drop(&mut self) {
+            ABI_OK.store(self.0, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let _abi = RestoreAbi(ABI_OK.swap(true, std::sync::atomic::Ordering::Relaxed));
     assert!(nj_net::net::curl_ready(), "the original audio transport requires libcurl");
     for (width, rate, bits) in [(Width::S16, 44_100, 16), (Width::S32, 96_000, 24)] {
         for channels in [1, 2] {
+            let label = format!("{bits}-bit FLAC at {rate} Hz with {channels} channel(s)");
             let mut expected = reference(width, channels);
             let path = make_flac(&expected, width, rate, channels);
             let server = FileServer::start(&path.0);
             let url = format!("http://127.0.0.1:{}/Audio/1/stream?static=true", server.port);
             let mut checkpoint = NoCheckpoint;
             let (reservation, _) = crate::curlio::reserve_private_transfer().unwrap();
-            let mut stream = Input::open(&url, reservation, &mut checkpoint).unwrap();
+            let mut stream = Input::open(&url, reservation, &mut checkpoint)
+                .unwrap_or_else(|error| panic!("open {label}: {error:?}"));
             assert_eq!(stream.spec(), Spec { codec: Codec::Flac, rate, channels, bits, width });
             if cfg!(target_endian = "big") {
                 for sample in expected.chunks_exact_mut(width.bytes()) { sample.reverse(); }
@@ -72,7 +83,6 @@ fn original_flac_preserves_every_pcm_sample() {
                 decoded.extend_from_slice(block);
                 Ok(())
             }).unwrap() {}
-            let label = format!("{bits}-bit FLAC at {rate} Hz with {channels} channel(s)");
             assert_eq!(decoded.len(), expected.len(), "PCM length for {label}");
             let mismatch = decoded.iter().zip(&expected).position(|(a, b)| a != b);
             assert_eq!(mismatch, None, "first PCM byte mismatch for {label}");
