@@ -1,4 +1,6 @@
 use super::*;
+use super::super::late_audio_tests::FileServer;
+use nj_base::checkpoint::NoCheckpoint;
 use std::ffi::CString;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -9,12 +11,12 @@ impl Drop for TestFile {
     fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
 }
 
-fn reference(width: Width) -> Vec<u8> {
+fn reference(width: Width, channels: u8) -> Vec<u8> {
     let mut bytes = Vec::new();
     for i in 0..10_003i32 {
         let left = i.wrapping_mul(3_507_661) ^ i.rotate_left(17);
         let right = left.rotate_right(11).wrapping_neg();
-        for value in [left, right] {
+        for value in [left, right].into_iter().take(usize::from(channels)) {
             match width {
                 Width::S16 => bytes.extend_from_slice(&((value >> 16) as i16).to_le_bytes()),
                 Width::S32 => bytes.extend_from_slice(&(value & !255).to_le_bytes()),
@@ -24,16 +26,18 @@ fn reference(width: Width) -> Vec<u8> {
     bytes
 }
 
-fn make_flac(pcm: &[u8], width: Width, rate: u32) -> TestFile {
+fn make_flac(pcm: &[u8], width: Width, rate: u32, channels: u8) -> TestFile {
     let format = match width { Width::S16 => "s16le", Width::S32 => "s32le" };
     let bits = match width { Width::S16 => "16", Width::S32 => "24" };
     let path = TestFile(std::env::temp_dir().join(format!(
-        "jellynative-lossless-flac-{}-{bits}.flac", std::process::id()
+        "jellynative-lossless-flac-{}-{bits}-{channels}.flac", std::process::id()
     )));
     let mut encoder = Command::new("ffmpeg")
         .args(["-hide_banner", "-loglevel", "error", "-y", "-f", format, "-ar"])
         .arg(rate.to_string())
-        .args(["-ac", "2", "-i", "pipe:0", "-bits_per_raw_sample", bits, "-c:a", "flac"])
+        .arg("-ac")
+        .arg(channels.to_string())
+        .args(["-i", "pipe:0", "-bits_per_raw_sample", bits, "-c:a", "flac"])
         .arg(&path.0)
         .stdin(Stdio::piped())
         .spawn().expect("ffmpeg writes the original FLAC fixture");
@@ -42,33 +46,46 @@ fn make_flac(pcm: &[u8], width: Width, rate: u32) -> TestFile {
     path
 }
 
-/// Reuse the shipped FLAC demuxer and decoder for two sample depths and rates.
-/// The fixture input is deterministic PCM and every interleaved byte must match
-/// the decoder output, including the final partial FLAC block.
+/// Exercise curl, custom AVIO and the bundled decoder with mono and stereo
+/// originals. Compare every PCM byte, including the final partial FLAC block.
 #[test]
 #[ignore = "requires bundled host FFmpeg and the ffmpeg fixture encoder"]
 fn original_flac_preserves_every_pcm_sample() {
     let _guard = nj_base::testlock::serial();
     super::super::image_subtitle_tests::bind_host_ffmpeg();
+    // The test binder validates the bundled majors without running app startup.
+    // Mirror startup's successful ABI check for the scoped media test.
+    struct RestoreAbi(bool);
+    impl Drop for RestoreAbi {
+        fn drop(&mut self) {
+            ABI_OK.store(self.0, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let _abi = RestoreAbi(ABI_OK.swap(true, std::sync::atomic::Ordering::Relaxed));
+    assert!(nj_net::net::curl_ready(), "the original audio transport requires libcurl");
     for (width, rate, bits) in [(Width::S16, 44_100, 16), (Width::S32, 96_000, 24)] {
-        let pcm = reference(width);
-        let path = make_flac(&pcm, width, rate);
-        let name = CString::new(path.0.as_os_str().as_encoded_bytes()).unwrap();
-        let mut stream = Input::file(&name).unwrap();
-        let spec = stream.spec();
-        let mut decoded = Vec::new();
-        while stream.advance(|block| {
-            decoded.extend_from_slice(block);
-            Ok(())
-        }).unwrap() {}
-        let result = (spec, decoded);
-        assert_eq!(result.0, Spec { codec: Codec::Flac, rate, channels: 2, bits, width });
-        if cfg!(target_endian = "little") {
-            assert_eq!(result.1, pcm, "{bits}-bit FLAC at {rate} Hz");
-        } else {
-            let mut native_endian = pcm;
-            for sample in native_endian.chunks_exact_mut(width.bytes()) { sample.reverse(); }
-            assert_eq!(result.1, native_endian, "{bits}-bit FLAC at {rate} Hz");
+        for channels in [1, 2] {
+            let label = format!("{bits}-bit FLAC at {rate} Hz with {channels} channel(s)");
+            let mut expected = reference(width, channels);
+            let path = make_flac(&expected, width, rate, channels);
+            let server = FileServer::start(&path.0);
+            let url = format!("http://127.0.0.1:{}/Audio/1/stream?static=true", server.port);
+            let mut checkpoint = NoCheckpoint;
+            let (reservation, _) = crate::curlio::reserve_private_transfer().unwrap();
+            let mut stream = Input::open(&url, reservation, &mut checkpoint)
+                .unwrap_or_else(|error| panic!("open {label}: {error:?}"));
+            assert_eq!(stream.spec(), Spec { codec: Codec::Flac, rate, channels, bits, width });
+            if cfg!(target_endian = "big") {
+                for sample in expected.chunks_exact_mut(width.bytes()) { sample.reverse(); }
+            }
+            let mut decoded = Vec::new();
+            while stream.advance(|block| {
+                decoded.extend_from_slice(block);
+                Ok(())
+            }).unwrap() {}
+            assert_eq!(decoded.len(), expected.len(), "PCM length for {label}");
+            let mismatch = decoded.iter().zip(&expected).position(|(a, b)| a != b);
+            assert_eq!(mismatch, None, "first PCM byte mismatch for {label}");
         }
     }
 }

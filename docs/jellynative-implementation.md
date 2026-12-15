@@ -87,8 +87,9 @@ The [FFmpeg Opus decoder](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2
 
 Music opens its fullscreen controls when Play is selected. Back returns to the library while the
 music worker remains active, and Music's Now playing row reopens the controls. The dedicated Play, Pause, Play/Pause and Stop buttons control the fullscreen session. Stop, account changes
-and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. GitHub's reference decoder checks compare 16-bit FLAC
-at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples. They also decode ALAC,
+and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. The Linux simulator CI streams mono and stereo FLAC
+over loopback and compares every decoded PCM sample with the source at 16-bit / 44.1 kHz
+and 24-bit / 96 kHz. The decoder tests also cover ALAC,
 integer PCM, MP3, AAC, Vorbis and Opus fixtures at the original 48 kHz stereo layout.
 [Hosted FLAC, ALAC, PCM, MP3, AAC and Vorbis checks](https://github.com/DanielSeim/jellynative/actions/runs/49532607168) and [bundled Opus coverage](https://github.com/DanielSeim/jellynative/actions/runs/49545151323)
 
