@@ -6,6 +6,7 @@
 use crate::catalog::collections::{resolve_tag, CollectionOutcome, CollectionRef};
 use crate::catalog::ServerId;
 use crate::catalog_fetch::{parse_item, PmsMovie};
+use crate::stores::RecentLibraryRef;
 use std::panic::catch_unwind;
 use std::sync::Arc;
 
@@ -13,8 +14,36 @@ pub(crate) const PAGE_SIZE: usize = 60;
 const RETRY_FRAMES: u32 = 120;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum GridSource {
+    Collection(CollectionRef),
+    RecentlyAdded(RecentLibraryRef),
+}
+
+impl From<CollectionRef> for GridSource {
+    fn from(id: CollectionRef) -> Self { Self::Collection(id) }
+}
+
+impl GridSource {
+    pub(crate) fn sid(&self) -> ServerId {
+        match self { Self::Collection(id) => id.sid, Self::RecentlyAdded(id) => id.sid }
+    }
+
+    pub(crate) fn name(&self) -> &str {
+        match self { Self::Collection(id) => &id.name, Self::RecentlyAdded(id) => &id.name }
+    }
+
+    pub(crate) fn same_listing(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
+            (Self::RecentlyAdded(a), Self::RecentlyAdded(b)) => a.same_library(b),
+            _ => false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CollectionTarget {
-    pub(crate) id: CollectionRef,
+    pub(crate) id: GridSource,
     /// Number of children the visible grid currently asks the store to make available.
     pub(crate) want: usize,
 }
@@ -50,8 +79,8 @@ pub(crate) enum CollectionStatus {
 }
 
 pub(crate) struct Collection {
-    /// The identity the page was opened with; `id.rk` is filled in once a tag route resolves.
-    pub(crate) id: CollectionRef,
+    /// The page identity, including the resolved ratingKey when opened from a collection tag.
+    pub(crate) id: GridSource,
     pub(crate) title: String,
     pub(crate) summary: String,
     pub(crate) thumb: String,
@@ -75,10 +104,11 @@ pub(crate) struct Collection {
 impl Collection {
     /// A collection opened (or reopened) with nothing landed yet: its title is the link's name
     /// until the header replaces it.
-    fn loading(id: CollectionRef, want: usize, client_key: Option<(u32, u32)>) -> Self {
-        Self { title: id.name.clone(), id, summary: String::new(), thumb: String::new(),
+    fn loading(id: GridSource, want: usize, client_key: Option<(u32, u32)>) -> Self {
+        let header_ready = matches!(&id, GridSource::RecentlyAdded(_));
+        Self { title: id.name().to_owned(), id, summary: String::new(), thumb: String::new(),
             child_count: 0, order: None, items: Vec::new(), total: 0, status: CollectionStatus::Loading,
-            more: true, offset: 0, want, header_ready: false, client_key }
+            more: true, offset: 0, want, header_ready, client_key }
     }
 
     /// Whether the header (title, art, summary) has landed — before it, an empty `thumb` is not
@@ -116,7 +146,7 @@ impl CollectionState {
         use crate::stores::collection::CollectionCmd;
         match cmd {
             CollectionCmd::Open { target } => {
-                if let Some(current) = self.current.as_mut().filter(|c| c.id.same_collection(&target.id)) {
+                if let Some(current) = self.current.as_mut().filter(|c| c.id.same_listing(&target.id)) {
                     let old = current.want;
                     current.want = current.want.max(target.want);
                     let retry = current.status == CollectionStatus::Failed;
@@ -127,7 +157,7 @@ impl CollectionState {
                     return current.want != old || retry;
                 }
                 self.supersede(adapter);
-                let client_key = crate::catalog::client_for(target.id.sid).map(|c| (c.instance_gen(), c.token_gen()));
+                let client_key = crate::catalog::client_for(target.id.sid()).map(|c| (c.instance_gen(), c.token_gen()));
                 self.current = Some(Collection::loading(target.id, target.want.max(PAGE_SIZE), client_key));
                 true
             }
@@ -153,7 +183,7 @@ impl CollectionState {
 
     fn refresh_if_client_changed(&mut self, adapter: &CollectionAdapter) -> bool {
         let Some(c) = self.current.as_ref() else { return false };
-        let now = crate::catalog::client_for(c.id.sid).map(|x| (x.instance_gen(), x.token_gen()));
+        let now = crate::catalog::client_for(c.id.sid()).map(|x| (x.instance_gen(), x.token_gen()));
         if now == c.client_key { return false; }
         let (id, want) = (c.id.clone(), c.want);
         self.supersede(adapter);
@@ -177,29 +207,30 @@ impl CollectionState {
     fn job(&self) -> Option<Job> {
         let c = self.current.as_ref()?;
         if c.status == CollectionStatus::Unavailable || c.status == CollectionStatus::Empty { return None; }
-        if c.id.rk.is_empty() {
-            return (c.id.sec != 0 && c.id.tag != 0).then(|| Job::Resolve {
-                sec: c.id.sec, tag: c.id.tag, name: c.id.name.clone(),
-            });
+        let need_page = c.more && c.items.len() < c.want;
+        match &c.id {
+            GridSource::Collection(id) if id.rk.is_empty() => {
+                (id.sec != 0 && id.tag != 0).then(|| Job::Resolve {
+                    sec: id.sec, tag: id.tag, name: id.name.clone(),
+                })
+            }
+            GridSource::Collection(id) if !c.header_ready => Some(Job::Header { rk: id.rk.clone() }),
+            GridSource::Collection(id) => need_page.then(|| Job::Children { rk: id.rk.clone(), start: c.offset }),
+            GridSource::RecentlyAdded(id) => need_page.then_some(Job::RecentlyAdded { section: id.section, episodes: id.episodes, start: c.offset }),
         }
-        if !c.header_ready { return Some(Job::Header { rk: c.id.rk.clone() }); }
-        if c.more && c.items.len() < c.want {
-            return Some(Job::Children { rk: c.id.rk.clone(), start: c.offset });
-        }
-        None
     }
 
     fn maybe_spawn(&mut self, adapter: &Arc<CollectionAdapter>) {
         if adapter.fetch.busy() || self.retry_cd > 0 { return; }
         let Some(job) = self.job() else { return };
         let Some(c) = self.current.as_ref() else { return };
-        let Some(client) = crate::catalog::client_for(c.id.sid) else {
+        let Some(client) = crate::catalog::client_for(c.id.sid()) else {
             self.retry_cd = RETRY_FRAMES;
             if c.items.is_empty() { self.current.as_mut().unwrap().status = CollectionStatus::Failed; }
             return;
         };
         let generation = self.generation;
-        let sid = c.id.sid;
+        let sid = c.id.sid();
         adapter.fetch.claim();
         let worker_adapter = Arc::clone(adapter);
         let request = serde_json::json!({"store":"collection","slot":0,"gen":generation,
@@ -217,7 +248,8 @@ impl CollectionState {
             Landing::Header { rk, head } => {
                 // A tag route's resolution arrives with the row it was resolved from, which IS the
                 // header: no second GET for the same fields.
-                if let Some(rk) = rk { c.id.rk = rk; }
+                let GridSource::Collection(id) = &mut c.id else { return false };
+                if let Some(rk) = rk { id.rk = rk; }
                 if !head.title.is_empty() { c.title = head.title; }
                 c.thumb = head.thumb;
                 c.summary = head.summary;
@@ -259,7 +291,7 @@ impl CollectionState {
     #[cfg(test)]
     pub(crate) fn install_for_test(&mut self, items: Vec<PmsMovie>, status: CollectionStatus) {
         let Some(c) = self.current.as_mut() else { return };
-        c.title = if c.id.name.is_empty() { "Collection".into() } else { c.id.name.clone() };
+        c.title = if c.id.name().is_empty() { "Collection".into() } else { c.id.name().to_owned() };
         c.summary = "A collection summary long enough for screen layout tests.".into();
         c.child_count = items.len();
         c.total = items.len();
@@ -287,6 +319,7 @@ enum Job {
     Resolve { sec: i64, tag: i64, name: String },
     Header { rk: String },
     Children { rk: String, start: usize },
+    RecentlyAdded { section: i64, episodes: bool, start: usize },
 }
 
 /// A collection row's header fields, as both the tag resolution and the metadata GET read them.
@@ -333,8 +366,8 @@ pub(crate) fn member(row: &crate::catalog::Metadata, sid: ServerId) -> PmsMovie 
 }
 
 /// [`member`] for a Jellyfin BoxSet member: an episode wears its series' poster, never its still.
-fn jf_member(it: &crate::jf::models::BaseItemDto, sid: ServerId) -> PmsMovie {
-    let mut item = crate::catalog_fetch::jf_row::row(it, sid, 0);
+fn jf_member(it: &crate::jf::models::BaseItemDto, sid: ServerId, section: i64) -> PmsMovie {
+    let mut item = crate::catalog_fetch::jf_row::row(it, sid, section);
     if item.kind == 3 {
         item.thumb = crate::jf::images::series_primary(it);
     }
@@ -369,13 +402,28 @@ fn run_job(client: &'static crate::catalog::Client, sid: ServerId, job: Job) -> 
             }
             Job::Header { rk } => answered(client.collection(&rk))?.metadata.first()
                 .map_or(Landing::Missing, |row| Landing::Header { rk: None, head: Header::of(row) }),
+            Job::RecentlyAdded { section, episodes, start } => {
+                let jellyfin = client.jf().ok_or(Landing::Missing)?;
+                // /Items/Latest groups TV episodes, and exposes Limit without an offset.
+                let episode_filter = [("type".to_owned(), "4".to_owned())];
+                let page = jellyfin.section_page(&crate::catalog::SectionQuery {
+                    section_key: section, sort: "addedAt:desc",
+                    filters: if episodes { &episode_filter } else { &[] },
+                    start: start as i64, size: PAGE_SIZE as i64, include_meta: false,
+                }).ok_or(Landing::Transport)?;
+                let got = page.items.len();
+                let total = page.total.max(0) as usize;
+                let items = page.items.iter().filter(|it| crate::catalog_fetch::jf_row::listable(it))
+                    .map(|it| jf_member(it, sid, section)).collect();
+                Landing::Page { start, got, items, total }
+            }
             Job::Children { rk, start } => match client.jf() {
                 Some(j) => {
                     let page = answered(j.collection_members(&rk, start as i64, PAGE_SIZE as i64))?;
                     let got = page.items.len();
                     let total = page.total_record_count.max(got as i64).max(0) as usize;
                     let items = page.items.iter().filter(|it| crate::catalog_fetch::jf_row::listable(it))
-                        .map(|it| jf_member(it, sid)).collect();
+                        .map(|it| jf_member(it, sid, 0)).collect();
                     Landing::Page { start, got, items, total }
                 }
                 None => {
@@ -447,7 +495,7 @@ mod tests {
 
     fn set_target(rk: &str, tag: i64, name: &str) -> CollectionTarget {
         CollectionTarget { id: CollectionRef { sid: ServerId::UNSET, rk: rk.into(), sec: 1, tag,
-            name: name.into() }, want: PAGE_SIZE }
+            name: name.into() }.into(), want: PAGE_SIZE }
     }
 
     fn row(kind: &str, thumb: &str, parent: &str, grandparent: &str) -> crate::catalog::Metadata {
@@ -512,6 +560,60 @@ mod tests {
         assert!(!state.take_landing_for_test(&adapter), "a page for the wrong offset is dropped");
     }
 
+    #[test]
+    fn recently_added_pages_stay_on_the_requested_server_and_library() {
+        use crate::catalog::rendezvous_test_support::Rendezvous;
+
+        const GUID: &str = "11223344556677889900112233445566";
+        fn answer(path: &str) -> String {
+            let page_start = if path.contains("StartIndex=0") { 0 } else { PAGE_SIZE };
+            let items: Vec<_> = (page_start..(page_start + PAGE_SIZE).min(PAGE_SIZE + 1))
+                .map(|index| serde_json::json!({"Id": format!("{:032x}", index + 1),
+                    "Name": format!("Episode {index}"), "Type": "Episode"})).collect();
+            serde_json::json!({"Items": items, "TotalRecordCount": PAGE_SIZE + 1, "StartIndex": page_start}).to_string()
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let section = crate::jf::ids::intern(GUID);
+        let adapter = Arc::new(CollectionAdapter::default());
+        let mut state = CollectionState::default();
+        let id = GridSource::RecentlyAdded(RecentLibraryRef {
+            sid: server.sid, section, episodes: true, name: "Recently Added in Shows".into(),
+        });
+        state.run(&adapter, CollectionCmd::Open { target: CollectionTarget { id: id.clone(), want: PAGE_SIZE } });
+        let first = state.job().expect("queue the first page");
+        assert!(matches!(first, Job::RecentlyAdded { start: 0, .. }));
+        assert!(state.apply(run_job(client, server.sid, first)));
+        assert_eq!(state.view().current().unwrap().items.len(), PAGE_SIZE);
+        assert!(state.job().is_none(), "the grid has not requested another page");
+
+        state.run(&adapter, CollectionCmd::Open { target: CollectionTarget { id, want: PAGE_SIZE + 1 } });
+        let next = state.job().expect("queue the requested second page");
+        assert!(matches!(next, Job::RecentlyAdded { start: PAGE_SIZE, .. }));
+        assert!(state.apply(run_job(client, server.sid, next)));
+        let grid = state.view().current().unwrap();
+        assert_eq!(grid.items.len(), PAGE_SIZE + 1);
+        assert_eq!(grid.items[PAGE_SIZE].title, format!("Episode {PAGE_SIZE}"));
+        assert!(grid.items.iter().all(|item| item.sid == server.sid && item.sec == section));
+        assert!(!grid.more && state.job().is_none());
+
+        let paths = server.seen();
+        assert_eq!(paths.len(), 2);
+        for (path, start) in paths.iter().zip([0, PAGE_SIZE]) {
+            assert!(path.starts_with("/Items?"), "{path}");
+            assert!(path.contains(&format!("ParentId={GUID}")), "{path}");
+            assert!(path.contains("userId=user-rendezvous"), "{path}");
+            assert!(path.contains("IncludeItemTypes=Episode"), "{path}");
+            assert!(path.contains("SortBy=DateCreated"), "{path}");
+            assert!(path.contains("SortOrder=Descending"), "{path}");
+            assert!(path.contains(&format!("StartIndex={start}")), "{path}");
+            assert!(path.contains(&format!("Limit={PAGE_SIZE}")), "{path}");
+        }
+    }
+
     /// Regression: paging used `items.len()` as the next server offset, so a page whose rows were
     /// not all `listable` (a clip in a mixed collection) re-requested rows it had already
     /// consumed and appended them twice. The offset is the server's, not the grid's.
@@ -556,7 +658,8 @@ mod tests {
         adapter.land_resolved_for_test(state.generation(), "50007");
         assert!(state.take_landing_for_test(&adapter));
         let c = state.view().current().unwrap();
-        assert_eq!((c.id.rk.as_str(), c.title.as_str()), ("50007", "Resolved"));
+        let GridSource::Collection(id) = &c.id else { panic!("expected a collection") };
+        assert_eq!((id.rk.as_str(), c.title.as_str()), ("50007", "Resolved"));
         assert!(matches!(state.job(), Some(Job::Children { start: 0, .. })), "no second header request");
     }
 

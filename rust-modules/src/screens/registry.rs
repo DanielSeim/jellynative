@@ -1704,7 +1704,7 @@ pub(crate) enum AppArg {
     FirstRunConsent(u8),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,NavigationSidebar{tabs:[u32],selected:u32},\
@@ -1842,6 +1842,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Person { .. }) => 9,
             AppArg::Content(ContentArg::Filmography { .. }) => 14,
             AppArg::Content(ContentArg::Collection(_)) => 23,
+            AppArg::Content(ContentArg::RecentlyAdded(_)) => 39,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -2004,6 +2005,12 @@ where
             }
             AppArg::Content(ContentArg::Collection(id)) => {
                 let mut page = crate::screens::collection::CollectionScreen::new(entry, id.clone());
+                if let PageMemory::Collection(memory) = &ret.memory { page.restore(memory); }
+                Box::new(page)
+            }
+            AppArg::Content(ContentArg::RecentlyAdded(id)) => {
+                let mut page = crate::screens::collection::CollectionScreen::new(
+                    entry, crate::collection::GridSource::RecentlyAdded(id.clone()));
                 if let PageMemory::Collection(memory) = &ret.memory { page.restore(memory); }
                 Box::new(page)
             }

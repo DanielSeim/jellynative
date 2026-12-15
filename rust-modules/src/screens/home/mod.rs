@@ -122,10 +122,8 @@ struct HubProjection {
     identity: HomeHubIdentity,
     group: GroupId,
     elems: Vec<u32>,
-    /// Where the row's linked heading leads: the collection a promoted `custom.collection.*` hub
-    /// lists, classified once per publication. Every other row is unlinked and keeps its plain
-    /// heading.
-    link: Option<crate::catalog::collections::CollectionRef>,
+    /// A promoted collection or the owning library's recently added listing.
+    link: Option<ContentArg>,
     // Keys depend on ordered server/item identities, not changing title/resume metadata.
     // Empty rating keys carry the publication generation and are always rebuilt.
     basis: Vec<(crate::catalog::ServerId, String)>,
@@ -135,7 +133,7 @@ struct HubProjection {
 enum Located {
     Hero(usize),
     Item(usize, usize),
-    /// A collection shelf's linked heading, by row.
+    /// A linked shelf heading, by row.
     Heading(usize),
 }
 
@@ -676,9 +674,12 @@ impl HomeScreen {
             let link = match hub.identity {
                 Some(HubIdentity::Identifier { sid, id, key }) =>
                     crate::catalog::collections::promoted_collection_link(
-                        sid, id, key, hub.title, hub.items.first().map_or(0, |item| item.sec)),
+                        sid, id, key, hub.title, hub.items.first().map_or(0, |item| item.sec))
+                        .map(ContentArg::Collection),
                 _ => None,
-            };
+            }.or_else(|| hub.recent_section().map(|(sid, section, episodes)| ContentArg::RecentlyAdded(
+                crate::stores::RecentLibraryRef { sid, section, episodes, name: hub.title.to_owned() },
+            )));
             let cards = &hub.items[..hub.items.len().min(MAX_ITEMS)];
             if same && !duplicate && !self.projection_stale && seats.at(row).is_some_and(|old|
                 old.link == link && old.basis.len() == cards.len()
@@ -950,16 +951,17 @@ impl HomeScreen {
     }
 
     /// Where a row's linked heading leads, if it has one.
-    fn linked(&self, row: usize) -> Option<&crate::catalog::collections::CollectionRef> {
+    fn linked(&self, row: usize) -> Option<&ContentArg> {
         self.rows.get(row)?.link.as_ref()
     }
 
     /// The linked heading of `row`: title case, the hub's own title, its collection's member count
     /// and its source annotation.
     fn heading_widget<'a>(&self, view: HubsView<'a>, row: usize) -> Option<LinkedHeading<'a>> {
-        self.linked(row)?;
+        let link = self.linked(row)?;
         let hub = self.hub(view, row)?;
-        Some(LinkedHeading::heading(hub.title, hub.source).total(hub.total))
+        let total = if matches!(link, ContentArg::Collection(_)) { hub.total } else { 0 };
+        Some(LinkedHeading::heading(hub.title, hub.source).total(total))
     }
 
     /// The heading's face: its cap top rides the row exactly as an unlinked heading does.
@@ -1383,12 +1385,9 @@ impl HomeScreen {
             }
             Located::Hero(_) => return,
             Located::Heading(row) => {
-                // OK on a linked heading opens the collection it names. BACK from that page
-                // returns here: the heading is an ordinary engine key the return state restores.
+                // Back restores the linked heading through the ordinary engine return state.
                 if let Some(link) = self.linked(row) {
-                    fx.push(Fx::App(AppFx::Content(ContentReq::Push(ContentArg::Collection(
-                        link.clone(),
-                    )))));
+                    fx.push(Fx::App(AppFx::Content(ContentReq::Push(link.clone()))));
                 }
                 return;
             }
