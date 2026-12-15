@@ -52,7 +52,7 @@ The shared native focus engine handles both remote navigation and pointer select
 Lists request up to 60 entries at a time. Load more continues from Jellyfin's raw offset so
 filtered rows and repeated playlist entries do not shift page boundaries. Requests and
 mounted music pages are tied to the active server and credential generation. Track detail
-shows metadata and starts the original audio session. Audio queue work is phase 0.7.
+shows metadata and starts the original audio session with its current list as the play queue.
 
 ## GitHub Actions and publishing
 
@@ -84,7 +84,7 @@ shows a playback error.
 
 Music opens its fullscreen controls when Play is selected. Back returns to the library while the
 music worker remains active, and Music's Now playing row reopens the controls. Stop, account changes
-and starting video end the music session. GitHub's reference decoder checks compare 16-bit FLAC
+and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. GitHub's reference decoder checks compare 16-bit FLAC
 at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples.
 
 The firmware symbol inventory confirms the required SDL2 exports on webOS 4.4.2 through 11.2.0.

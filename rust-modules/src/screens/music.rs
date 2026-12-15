@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::catalog::ServerId;
 use crate::jf::music::{self, AlbumFilter, Category, Listing};
-use crate::player::music::{Error as AudioError, Phase as AudioPhase, Snapshot};
+use crate::player::music::{Error as AudioError, Phase as AudioPhase, Repeat, Snapshot};
 use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, PlayerLike, BAND};
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
@@ -22,14 +22,14 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{rate:u32,channels:u8,bits:u8}>}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track(MusicRow),Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
     Libraries,
     Categories { library: i64, name: String },
     List { library: i64, listing: Listing, name: String },
-    Track(Box<music::Row>),
+    Track { row: Box<music::Row>, source: Listing },
     Playing(Box<music::Row>),
 }
 
@@ -49,7 +49,7 @@ impl Page {
         match self {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
-            Self::Categories { .. } | Self::Track(_) | Self::Playing(_) => None,
+            Self::Categories { .. } | Self::Track { .. } | Self::Playing(_) => None,
         }
     }
 
@@ -58,7 +58,7 @@ impl Page {
             Self::Libraries => msg::music_title(),
             Self::List { listing: Listing::Category { category, .. }, .. } => category_title(*category),
             Self::Categories { name, .. } | Self::List { name, .. } => name,
-            Self::Track(row) | Self::Playing(row) => &row.name,
+            Self::Track { row, .. } | Self::Playing(row) => &row.name,
         }
     }
 
@@ -77,10 +77,10 @@ impl Page {
                 Category::AlbumArtists => album_filter(AlbumFilter::AlbumArtist(row.id)),
                 Category::Playlists => Listing::PlaylistTracks(row.id),
                 Category::Genres => album_filter(AlbumFilter::Genre(row.id)),
-                Category::Tracks => return Some(Self::Track(Box::new(row.clone()))),
+                Category::Tracks => return Some(Self::Track { row: Box::new(row.clone()), source: listing }),
             },
             Listing::Albums { .. } => Listing::AlbumTracks(row.id),
-            Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) => return Some(Self::Track(Box::new(row.clone()))),
+            Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) => return Some(Self::Track { row: Box::new(row.clone()), source: listing }),
             Listing::Libraries => return None,
         };
         Some(Self::List { library, listing, name })
@@ -93,6 +93,23 @@ fn write_row(c: &mut Canon, row: &music::Row) {
     for value in [row.disc, row.track] {
         c.bool(value.is_some());
         if let Some(value) = value { c.u64(value as u64); }
+    }
+}
+
+fn write_listing(c: &mut Canon, listing: Listing) {
+    match listing {
+        Listing::Libraries => { c.u8(0); }
+        Listing::Category { library, category } => { c.u8(1).u64(library as u64).u8(category as u8); }
+        Listing::Albums { library, filter } => {
+            let (tag, id) = match filter {
+                AlbumFilter::Artist(id) => (0, id),
+                AlbumFilter::AlbumArtist(id) => (1, id),
+                AlbumFilter::Genre(id) => (2, id),
+            };
+            c.u8(2).u64(library as u64).u8(tag).u64(id as u64);
+        }
+        Listing::AlbumTracks(id) => { c.u8(3).u64(id as u64); }
+        Listing::PlaylistTracks(id) => { c.u8(4).u64(id as u64); }
     }
 }
 
@@ -113,7 +130,7 @@ impl LogicalState for Page {
             Self::List { listing: Listing::AlbumTracks(_), .. } => "album-songs",
             Self::List { listing: Listing::PlaylistTracks(_), .. } => "playlist-songs",
             Self::List { listing: Listing::Libraries, .. } => "libraries",
-            Self::Track(_) => "song-info",
+            Self::Track { .. } => "song-info",
             Self::Playing(_) => "now-playing",
         });
     }
@@ -124,29 +141,19 @@ impl LogicalState for Page {
             Self::Categories { library, name } => { c.u8(1).u64(*library as u64).str(name); }
             Self::List { library, listing, name } => {
                 c.u8(2).u64(*library as u64).str(name);
-                match *listing {
-                    Listing::Libraries => { c.u8(0); }
-                    Listing::Category { library, category } => { c.u8(1).u64(library as u64).u8(category as u8); }
-                    Listing::Albums { library, filter } => {
-                        let (tag, id) = match filter {
-                            AlbumFilter::Artist(id) => (0, id),
-                            AlbumFilter::AlbumArtist(id) => (1, id),
-                            AlbumFilter::Genre(id) => (2, id),
-                        };
-                        c.u8(2).u64(library as u64).u8(tag).u64(id as u64);
-                    }
-                    Listing::AlbumTracks(id) => { c.u8(3).u64(id as u64); }
-                    Listing::PlaylistTracks(id) => { c.u8(4).u64(id as u64); }
-                }
+                write_listing(c, *listing);
             }
-            Self::Track(row) => { c.u8(3); write_row(c, row); }
+            Self::Track { row, source } => { c.u8(3); write_row(c, row); write_listing(c, *source); }
             Self::Playing(row) => { c.u8(4); write_row(c, row); }
         }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Action { Category(Category), Item(usize), More, Back, Play, Pause, Stop, OpenPlayer }
+enum Action {
+    Category(Category), Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
+    Previous, Next, Shuffle, Repeat, Append,
+}
 
 type MusicForm = Form<Action, (), Infallible>;
 type Rows = FormSection<Action, (), Infallible>;
@@ -157,6 +164,11 @@ const ROW_BASE: u32 = 3;
 const TRANSPORT: u32 = BAND - 3;
 const STOP: u32 = BAND - 2;
 const NOW_PLAYING: u32 = BAND - 1;
+const PREVIOUS: u32 = BAND - 4;
+const NEXT: u32 = BAND - 5;
+const SHUFFLE: u32 = BAND - 6;
+const REPEAT: u32 = BAND - 7;
+const APPEND: u32 = BAND - 8;
 
 pub(crate) struct MusicScreen {
     entry: EntryId,
@@ -170,7 +182,9 @@ pub(crate) struct MusicScreen {
     failed: bool,
     changed: bool,
     playing: Option<Snapshot>,
+    current_song: Option<music::Row>,
     player_available: bool,
+    queue_len: usize,
     player_status: String,
     form: FormTable<Action, (), Infallible>,
     ground: RouteGround,
@@ -183,7 +197,7 @@ impl MusicScreen {
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, failed: false, changed,
-            playing: None, player_available: false, player_status: String::new(), form: FormTable::new(BAND),
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
 
@@ -192,7 +206,8 @@ impl MusicScreen {
     fn artwork(&self) -> Option<&str> {
         if self.changed { return None; }
         let row = match (&self.page, self.form.selected_id()) {
-            (Page::Track(row) | Page::Playing(row), _) => row.as_ref(),
+            (Page::Track { row, .. }, _) => row.as_ref(),
+            (Page::Playing(row), _) => self.current_song.as_ref().unwrap_or(row),
             (_, Some(Action::Item(index))) => self.rows.get(*index)?,
             _ => return None,
         };
@@ -214,7 +229,7 @@ impl MusicScreen {
     }
 
     fn view(&self) -> TableScreen<'_> {
-        let title = if self.changed { msg::music_title() } else { self.page.title() };
+        let title = if self.changed { msg::music_title() } else { self.current_song.as_ref().map_or_else(|| self.page.title(), |song| song.name.as_str()) };
         TableScreen::new(Header::new(self.layout(), None, title, self.status()),
             &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
@@ -232,7 +247,7 @@ impl MusicScreen {
                             Row::new(category_title(category)).chevron(true));
                     }
                 }
-                Page::Track(row) => {
+                Page::Track { row, .. } => {
                     let mut lines = Vec::new();
                     if !row.artist.is_empty() { lines.push((msg::music_artist(), row.artist.clone())); }
                     if !row.album.is_empty() { lines.push((msg::music_album(), row.album.clone())); }
@@ -244,8 +259,13 @@ impl MusicScreen {
                     if let Some(track) = row.track { lines.push((msg::music_track(), track.to_string())); }
                     for (label, value) in lines { section = section.note(format!("{label}  {value}")); }
                     section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
+                    if self.player_available {
+                        section = button(section, Action::Append, APPEND,
+                            Row::new(msg::music_add_to_queue()).value(self.queue_len.to_string()));
+                    }
                 }
                 Page::Playing(row) => {
+                    let row = self.current_song.as_ref().unwrap_or(row);
                     if !row.artist.is_empty() { section = section.note(row.artist.clone()); }
                     if !row.album.is_empty() { section = section.note(row.album.clone()); }
                     if let Some(state) = self.playing {
@@ -253,6 +273,13 @@ impl MusicScreen {
                             let position = time(state.position_ms.min(row.duration_ms as u64));
                             let duration = time(row.duration_ms as u64);
                             section = section.note(format!("{position} / {duration}"));
+                        }
+                        if state.queue.loading {
+                            section = section.note(msg::music_queue_loading());
+                        } else if state.queue.failed {
+                            section = section.note(msg::music_queue_failed());
+                        } else if state.queue.len > 1 {
+                            section = section.note(format!("{} / {}", state.queue.index, state.queue.len));
                         }
                         match state.phase {
                             AudioPhase::Opening | AudioPhase::Active(_) => {
@@ -264,6 +291,19 @@ impl MusicScreen {
                                 section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
                             }
                         }
+                        if state.queue.len > 1 {
+                            section = button(section, Action::Previous, PREVIOUS, Row::new(msg::music_previous_song()));
+                            section = button(section, Action::Next, NEXT, Row::new(msg::music_next_song()))
+                                .disabled(state.queue.index >= state.queue.len && state.queue.repeat != Repeat::All);
+                            let shuffle = if state.queue.shuffle { msg::music_shuffle_on() } else { msg::music_shuffle_off() };
+                            section = button(section, Action::Shuffle, SHUFFLE, Row::new(shuffle));
+                        }
+                        let repeat = match state.queue.repeat {
+                            Repeat::Off => msg::music_repeat_off(),
+                            Repeat::All => msg::music_repeat_all(),
+                            Repeat::One => msg::music_repeat_one(),
+                        };
+                        section = button(section, Action::Repeat, REPEAT, Row::new(repeat));
                     } else {
                         section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
                     }
@@ -283,7 +323,7 @@ impl MusicScreen {
                 }
             }
         }
-        if self.changed || matches!(self.page, Page::Track(_) | Page::Playing(_))
+        if self.changed || matches!(self.page, Page::Track { .. } | Page::Playing(_))
             || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
         {
             section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
@@ -306,17 +346,20 @@ impl MusicScreen {
 
     fn sync_player<H: PlayerLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let view = H::music(cx);
-        let available = self.root() && view.is_some_and(|(_, state)| {
-            matches!(state.phase, AudioPhase::Opening | AudioPhase::Active(_))
-        });
-        let playing = match (&self.page, view) {
-            (Page::Playing(track), Some((row, state))) if track.id == row.id && track.position == row.position => Some(state),
-            _ => None,
+        let available = view.is_some();
+        let queue_len = view.map_or(0, |(_, state)| state.queue.len);
+        let (song, playing) = match (&self.page, view) {
+            (Page::Playing(_), Some((row, state))) => (Some(row), Some(state)),
+            _ => (None, None),
         };
-        if self.player_available == available && self.playing == playing { return; }
-        let refresh_rows = self.player_available != available
+        let song_changed = self.current_song.as_ref() != song;
+        if self.player_available == available && self.playing == playing && !song_changed
+            && self.queue_len == queue_len { return; }
+        let refresh_rows = self.player_available != available || song_changed || self.queue_len != queue_len
             || self.playing.map(player_rows) != playing.map(player_rows);
+        if song_changed { self.current_song = song.cloned(); }
         self.player_available = available;
+        self.queue_len = queue_len;
         self.playing = playing;
         self.player_status = playing.map_or_else(String::new, |view| playback_status(view.phase));
         if refresh_rows {
@@ -390,12 +433,20 @@ impl MusicScreen {
                 }
                 Some(Action::More) => { self.request(fx); return; }
                 Some(Action::Play) => {
-                    let (Page::Track(row) | Page::Playing(row)) = &self.page else { return; };
+                    let (Page::Track { row, .. } | Page::Playing(row)) = &self.page else { return; };
                     ContentReq::MusicPlay(row.clone())
                 }
                 Some(Action::Pause) => ContentReq::MusicPause,
                 Some(Action::Stop) => ContentReq::MusicStop,
                 Some(Action::OpenPlayer) => ContentReq::MusicShow,
+                Some(Action::Append) => {
+                    let Page::Track { row, .. } = &self.page else { return; };
+                    ContentReq::MusicAppend(row.clone())
+                }
+                Some(Action::Previous) => ContentReq::MusicPrevious,
+                Some(Action::Next) => ContentReq::MusicNext,
+                Some(Action::Shuffle) => ContentReq::MusicShuffle,
+                Some(Action::Repeat) => ContentReq::MusicRepeat,
                 Some(Action::Back) => ContentReq::Back,
                 None => return,
             }
@@ -491,7 +542,9 @@ impl LogicalState for MusicScreen {
                 AudioPhase::Ended => "ended",
                 AudioPhase::Failed(_) => "failed",
             };
-            let _ = write!(out, " audio={mode} audio_ms={}", state.position_ms);
+            let queue = state.queue;
+            let _ = write!(out, " audio={mode} audio_ms={} queue={}/{} shuffle={} repeat={:?}",
+                state.position_ms / 250 * 250, queue.index, queue.len, queue.shuffle, queue.repeat);
         }
     }
 
@@ -500,12 +553,17 @@ impl LogicalState for MusicScreen {
         c.bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
             .u64(self.next.map_or(u64::MAX, |next| next as u64)).seq(self.rows.len());
         for row in &self.rows { write_row(c, row); }
-        c.bool(self.player_available).bool(self.playing.is_some());
+        c.bool(self.player_available).u64(self.queue_len as u64).bool(self.current_song.is_some());
+        if let Some(row) = &self.current_song { write_row(c, row); }
+        c.bool(self.playing.is_some());
         if let Some(snapshot) = self.playing {
             c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms);
             if let AudioPhase::Active(spec) = snapshot.phase {
                 c.u32(spec.rate).u8(spec.channels).u8(spec.bits);
             }
+            let queue = snapshot.queue;
+            c.u64(queue.index as u64).u64(queue.len as u64).bool(queue.shuffle).u8(queue.repeat as u8)
+                .bool(queue.loading).bool(queue.failed);
         }
         c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
     }
@@ -516,8 +574,8 @@ fn time(ms: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn player_rows(state: Snapshot) -> (AudioPhase, bool, u64) {
-    (state.phase, state.paused, state.position_ms / 1000)
+fn player_rows(state: Snapshot) -> (AudioPhase, bool, u64, crate::player::music::QueueView) {
+    (state.phase, state.paused, state.position_ms / 1000, state.queue)
 }
 
 fn phase_number(phase: AudioPhase) -> u8 {

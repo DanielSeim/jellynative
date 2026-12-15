@@ -31,5 +31,15 @@
   "music.audio_unsupported": "Плэер пакуль падтрымлівае арыгінальны мона- і стэрэа-FLAC.",
   "music.audio_decode": "Не ўдалося дэкадаваць арыгінальнае аўдыя.",
   "music.audio_device": "Аўдыявыхад недаступны.",
-  "music.audio_format": "Аўдыявыхад не падтрымлівае зыходны фармат сэмплаў."
+  "music.audio_format": "Аўдыявыхад не падтрымлівае зыходны фармат сэмплаў.",
+  "music.next_song": "Наступная песня",
+  "music.previous_song": "Папярэдняя песня",
+  "music.shuffle_on": "Выпадковы парадак уключаны",
+  "music.shuffle_off": "Выпадковы парадак выключаны",
+  "music.repeat_off": "Паўтор выключаны",
+  "music.repeat_all": "Паўтараць усе",
+  "music.repeat_one": "Паўтараць песню",
+  "music.queue_loading": "Загрузка чаргі прайгравання…",
+  "music.queue_failed": "Не ўдалося загрузіць астатнія песні ў чарзе.",
+  "music.add_to_queue": "Дадаць у чаргу прайгравання"
 }

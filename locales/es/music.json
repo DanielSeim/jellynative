@@ -31,5 +31,15 @@
   "music.audio_unsupported": "El reproductor admite por ahora FLAC original en mono y estéreo.",
   "music.audio_decode": "No se pudo decodificar el audio original.",
   "music.audio_device": "La salida de audio no está disponible.",
-  "music.audio_format": "La salida de audio no admite el formato de muestra original."
+  "music.audio_format": "La salida de audio no admite el formato de muestra original.",
+  "music.next_song": "Canción siguiente",
+  "music.previous_song": "Canción anterior",
+  "music.shuffle_on": "Orden aleatorio activado",
+  "music.shuffle_off": "Orden aleatorio desactivado",
+  "music.repeat_off": "Repetición desactivada",
+  "music.repeat_all": "Repetir todo",
+  "music.repeat_one": "Repetir canción",
+  "music.queue_loading": "Cargando la cola de reproducción…",
+  "music.queue_failed": "No se pudo cargar el resto de la cola.",
+  "music.add_to_queue": "Añadir a la cola de reproducción"
 }

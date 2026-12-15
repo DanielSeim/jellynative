@@ -134,5 +134,45 @@
   "music.audio_format": {
     "value": "The audio output cannot use the original sample format.",
     "description": "Original music player audio format"
+  },
+  "music.next_song": {
+    "value": "Next song",
+    "description": "Music queue control or feedback"
+  },
+  "music.previous_song": {
+    "value": "Previous song",
+    "description": "Music queue control or feedback"
+  },
+  "music.shuffle_on": {
+    "value": "Shuffle on",
+    "description": "Music queue control or feedback"
+  },
+  "music.shuffle_off": {
+    "value": "Shuffle off",
+    "description": "Music queue control or feedback"
+  },
+  "music.repeat_off": {
+    "value": "Repeat off",
+    "description": "Music queue control or feedback"
+  },
+  "music.repeat_all": {
+    "value": "Repeat all",
+    "description": "Music queue control or feedback"
+  },
+  "music.repeat_one": {
+    "value": "Repeat song",
+    "description": "Music queue control or feedback"
+  },
+  "music.queue_loading": {
+    "value": "Loading the play queue…",
+    "description": "Music queue control or feedback"
+  },
+  "music.queue_failed": {
+    "value": "Could not load the rest of the play queue.",
+    "description": "Music queue control or feedback"
+  },
+  "music.add_to_queue": {
+    "value": "Add to play queue",
+    "description": "Append the song to the current music queue"
   }
 }

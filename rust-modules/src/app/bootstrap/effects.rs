@@ -171,7 +171,8 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
         ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicShow
-        | ContentReq::MusicPause | ContentReq::MusicStop => return Err("unsupported controlled music navigation"),
+        | ContentReq::MusicPause | ContentReq::MusicStop | ContentReq::MusicAppend(_) | ContentReq::MusicNext
+        | ContentReq::MusicPrevious | ContentReq::MusicShuffle | ContentReq::MusicRepeat => return Err("unsupported controlled music navigation"),
         ContentReq::Push(arg) => json!({"push":content(arg)}),
         ContentReq::Present(arg) => json!({"present":content(arg)}),
         ContentReq::Back => json!("back"),

@@ -43,6 +43,11 @@ pub(crate) enum Listing {
 }
 
 impl Listing {
+    pub(crate) fn is_track_list(self) -> bool {
+        matches!(self, Self::AlbumTracks(_) | Self::PlaylistTracks(_)
+            | Self::Category { category: Category::Tracks, .. })
+    }
+
     fn query(self) -> Option<Q> {
         match self {
             Self::Libraries => Some(Q::new("/UserViews")),
@@ -161,6 +166,24 @@ impl Session {
     pub(crate) fn capture(sid: ServerId, binding: Binding) -> Option<Self> {
         let session = SignedIn::capture(sid).ok()?;
         (session.binding() == binding).then_some(Self(session))
+    }
+
+    /// Fetch a queue from the same raw playlist or album order as browsing.
+    /// Stop at each page boundary when the caller retires the queue.
+    pub(crate) fn queue(&self, listing: Listing, wanted: &Row, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
+        if !listing.is_track_list() { return None; }
+        let mut start = 0;
+        let mut rows = Vec::new();
+        loop {
+            if cancelled() { return None; }
+            let page = self.read(listing, start)?;
+            rows.extend(page.rows);
+            let Some(next) = page.next else { break; };
+            start = next;
+        }
+        let cursor = rows.iter().position(|row| row.id == wanted.id && row.position == wanted.position)
+            .or_else(|| rows.iter().position(|row| row.id == wanted.id))?;
+        Some((rows, cursor))
     }
 
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
