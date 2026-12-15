@@ -114,6 +114,8 @@ const SOURCE_PAD: f32 = theme::space::XS;
 // widget should eventually expose these two private terms through `Button::pill_w_with`.
 const HERO_ICON_RATIO: f32 = 1.15;
 const HERO_ICON_GAP: f32 = 12.0;
+const SHELF_CLIP: Rect = Rect::new(0.0, crate::ui::widgets::TOP_BAR_BOTTOM,
+    SCR_W, SCR_H - crate::ui::widgets::TOP_BAR_BOTTOM);
 
 pub(crate) const SHAPE: &str = "HomeScreen{snap_target:f32,snap:{pos:f32,vel:f32},hero_flip_cd:f32,hero_auto:f32,covered:bool,visible_activation:Option<u32>,cta_available:bool,strip_chosen:bool,next_group:u32,next_elem:u32,groups:[HomeGroupKey{identity:HomeHubIdentity,group:u32}],items:[HomeItemKey{identity:HomeItemIdentity,elem:u32,last_row:u32,last_col:u32}],carousel:Option<(sid:u32,rk:str)>,outgoing:Option<(sid:u32,rk:str)>,hero_slide:{pos:f32,vel:f32},hero_dir:f32,hero_pop:{sp:[Spring{pos:f32,vel:f32};2],focused:Option<u32>},projected_generation:Option<u32>,grid:{scroll_y:{pos:f32,vel:f32},scroll_target:f32,rows:[{identity:HomeHubIdentity,group:u32,elems:[u32],motion:CardRow{scale:[Spring;24],overflow:Spring,scroll_x:Spring,lift:Spring,band:Spring,focus:i32,base_y:f32}}]},restored_scroll:[(group:u32,scroll:f32)],restore_reveal:bool}";
 
@@ -1458,6 +1460,8 @@ impl HomeScreen {
             });
         }
         crate::ui::profile::phase("hm.grid", || {
+            // Draw the same portion of each shelf that can receive pointer input.
+            let _clip = f.clip(p, SHELF_CLIP);
             let heading = self.focused_heading(visible_focus);
             self.draw_grid(view, &env, p, f.press.scale, grid_focus, heading, f.measure)
         });
@@ -1869,8 +1873,7 @@ impl HomeScreen {
         let view = H::hubs(f.cx);
         let env = self.env(0.0);
         let p = f.painter.alpha(f.page_alpha);
-        let cut = crate::ui::widgets::TOP_BAR_BOTTOM;
-        let _clip = f.clip(p, Rect::new(0.0, cut, SCR_W, SCR_H - cut));
+        let _clip = f.clip(p, SHELF_CLIP);
         self.draw_focused_cell(view, &env, p, f.press.scale, Some((row, col)), f.measure);
     }
 
@@ -2121,12 +2124,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 Some(Placed {
                     rect,
                     rest_rect: rect,
-                    clip: Rect::new(
-                        0.0,
-                        crate::ui::widgets::TOP_BAR_BOTTOM,
-                        SCR_W,
-                        SCR_H - crate::ui::widgets::TOP_BAR_BOTTOM,
-                    ),
+                    clip: SHELF_CLIP,
                     index: None,
                 })
             }
@@ -2169,12 +2167,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                         self.drawn_card_geometry(row, col, if focused { cx.press.scale } else { 1.0 }).0
                     } else { base.scaled(scale) },
                     rest_rect: base.scaled(RowStyle::HOME.focus_scale),
-                    clip: Rect::new(
-                        0.0,
-                        crate::ui::widgets::TOP_BAR_BOTTOM,
-                        SCR_W,
-                        SCR_H - crate::ui::widgets::TOP_BAR_BOTTOM,
-                    ),
+                    clip: SHELF_CLIP,
                     index: Some(col as u32),
                 })
             }
