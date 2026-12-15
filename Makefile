@@ -749,7 +749,7 @@ src/%.o: src/%.c $(wildcard src/*.h) Makefile $(CONFIG_LOCAL_STAMP)
 FFMPEG_PREFIX = vendor/ffmpeg-prefix
 FFMPEG_INC    = $(FFMPEG_PREFIX)/include
 # Staged into pkg/ under their SONAMEs, which is the name ff.rs dlopens by absolute path.
-FFMPEG_SONAMES = libavutil-plx.so.61 libavcodec-plx.so.63 libavformat-plx.so.63 \
+FFMPEG_SONAMES = libavutil-plx.so.61 libswresample-plx.so.7 libavcodec-plx.so.63 libavformat-plx.so.63 \
                  $(if $(RELEASE),,libswscale-plx.so.10)
 FFMPEG_STAGED = $(addprefix pkg/,$(FFMPEG_SONAMES))
 
@@ -1136,7 +1136,7 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 	# live .63/.61. Harmless (ff.rs opens by exact name) but it accumulates, and it ships nothing:
 	# the .ipk only ever contains the current set. Removal comes AFTER the copy so there is never
 	# a moment with no FFmpeg on the device.
-	$(SSH) 'cd $(APPDIR) && for f in libav*-plx.so.* libswscale-plx.so.*; do case " $(FFMPEG_SONAMES) " in *" $$f "*) ;; *) rm -f "$$f";; esac; done'
+	$(SSH) 'cd $(APPDIR) && for f in libav*-plx.so.* libswresample-plx.so.* libswscale-plx.so.*; do case " $(FFMPEG_SONAMES) " in *" $$f "*) ;; *) rm -f "$$f";; esac; done'
 
 	$(SCP) pkg/nativejelly tv:$(APPDIR)/nativejelly.new
 	@# The lab session file, under LAB=1 only. Shipped by deploy as well as by the .ipk so the
@@ -1972,7 +1972,7 @@ SIM_PRE = mkdir -p $(SIM_DIR); test -n "$(SIM_PMS)" || \
 # names. `APP_FILES` is an explicit list, so none of it can reach an .ipk or a television.
 FFMPEG_HOST_PREFIX = vendor/ffmpeg-prefix-host
 FFMPEG_HOST_INC    = $(FFMPEG_HOST_PREFIX)/include
-FFMPEG_HOST_NAMES  = libavutil-plx.61 libavcodec-plx.63 libavformat-plx.63 libswscale-plx.10
+FFMPEG_HOST_NAMES  = libavutil-plx.61 libswresample-plx.7 libavcodec-plx.63 libavformat-plx.63 libswscale-plx.10
 FFMPEG_HOST_STAGED = $(addprefix pkg/,$(addsuffix .dylib,$(FFMPEG_HOST_NAMES)))
 LIBASS_HOST_NAME = $(if $(filter Darwin,$(shell uname -s)),libass-plx.0.dylib,libass-plx-host.so.0)
 LIBASS_HOST_STAGED = pkg/$(LIBASS_HOST_NAME)
@@ -2083,7 +2083,8 @@ screenshots: screenshots-sim demo-library
 # Optimized Linux UI simulator. It runs natively on Linux; Windows/WSLg uses the same binary
 # through `tools/sim.ps1`. The host FFmpeg (demux only, the television's component list) is staged
 # into pkg/linux-host/ — its own directory, because the ARM libraries in pkg/ carry the same names.
-FFMPEG_LINUX_HOST_STAGED = pkg/linux-host/libavutil-plx.so.61 pkg/linux-host/libavcodec-plx.so.63 \
+FFMPEG_LINUX_HOST_STAGED = pkg/linux-host/libavutil-plx.so.61 pkg/linux-host/libswresample-plx.so.7 \
+                           pkg/linux-host/libavcodec-plx.so.63 \
                            pkg/linux-host/libavformat-plx.so.63 pkg/linux-host/libswscale-plx.so.10
 
 $(FFMPEG_LINUX_HOST_STAGED) &: $(FFMPEG_HOST_INC)/libavformat/avformat.h ci/stage-host-ffmpeg-linux.sh

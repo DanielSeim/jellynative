@@ -119,7 +119,7 @@ fn the_open_alert_refuses_a_stray_activate_or_presscommit_on_the_table_or_band()
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     let delete_row = page.key_of(RowId::Delete);
     page.row_commit(delete_row, &mut mk_fx(&mut out, &mut present));
     assert!(page.alert.is_open());
@@ -267,7 +267,7 @@ fn the_dismissal_fade_traps_activate_presscommit_and_keys_the_same_as_the_open_a
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     let delete_row = page.key_of(RowId::Delete);
     page.row_commit(delete_row, &mut mk_fx(&mut out, &mut present));
 

@@ -24,7 +24,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.privacy.title"
   },
   "settings.privacy.detail": {
-    "value": "Optional reports, privacy information and local data.",
+    "value": "Privacy information and data stored on this TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.privacy.detail"
   },
   "settings.legal.title": {
@@ -56,7 +56,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.trailers.detail"
   },
   "settings.about.title": {
-    "value": "About Native Jelly",
+    "value": "About JellyNative",
     "description": "Settings, account, onboarding or privacy UI: settings.about.title"
   },
   "settings.about.section": {
@@ -308,7 +308,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete"
   },
   "settings.consent.delete_scope": {
-    "value": "This signs out and removes Native Jelly data stored on this television. It does not delete data already sent to your Jellyfin server, Sentry or PostHog.",
+    "value": "You will be signed out and JellyNative data will be removed from this TV. Data on your Jellyfin server stays there.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete_scope"
   },
   "settings.consent.settings_copy": {
@@ -336,7 +336,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_usage"
   },
   "settings.consent.preview_policy": {
-    "value": "The complete Native Jelly privacy policy for this build.",
+    "value": "The complete JellyNative privacy policy for this build.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_policy"
   },
   "settings.consent.preview_errors_id": {
@@ -348,7 +348,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.consent.preview_analytics_id"
   },
   "settings.consent.delete_detail": {
-    "value": "Sign out and remove Native Jelly data from this TV.",
+    "value": "Sign out and remove JellyNative data from this TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.consent.delete_detail"
   },
   "settings.consent.errors_subtitle": {
@@ -420,7 +420,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.contact.title"
   },
   "settings.legal.privacy.subtitle": {
-    "value": "How Native Jelly handles local data and optional reports.",
+    "value": "How JellyNative handles local data and your Jellyfin connection.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.subtitle"
   },
   "settings.legal.opensource.subtitle": {
@@ -468,7 +468,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers"
   },
   "settings.legal.privacy.servers_body": {
-    "value": "Native Jelly is an independent client for Jellyfin. Apart from the optional reports described below, it has no account or online service of its own: signing in, browsing and playing media, watch progress and every other server feature go directly to the Jellyfin server whose address you enter, and are handled by that server and whoever operates it. Native Jelly’s developer does not receive any of it.",
+    "value": "JellyNative uses the Jellyfin server whose address you enter for signing in, browsing and playing media, and saving watch progress. Your server operator handles those requests. JellyNative sends no external crash reports or analytics.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.servers_body"
   },
   "settings.legal.privacy.local": {
@@ -476,7 +476,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.local"
   },
   "settings.legal.privacy.local_body": {
-    "value": "Native Jelly stores the address, name, identifier and version of the Jellyfin server you signed in to, and for each person signed in on this television (up to twelve, listed on the Who's watching? screen) their user name, user identifier and profile picture tag there, the access token that server issued to this television and the device identifier it was issued under. It never stores your password. It also keeps downloaded artwork (posters, backdrops, cast images and the profile pictures of the people signed in, cached as bounded files for reuse across restarts), each person's Home library choices and recent searches, kept apart from everyone else's, your playback quality, Direct Play and app language preferences, and local technical logs: a small rotating event log and a bounded storage status snapshot. It also stores your answers to the two optional-reporting questions, the random Crash report ID if you turned crash reports on, the random Analytics ID if you turned product analytics on, any report waiting to be sent, and a marker recording how much of the crash log has already been read. It keeps no bookmark of its own for where you stopped watching: playback position is held by your Jellyfin server. Delete all local data in Settings signs out and removes Native Jelly data from this television.",
+    "value": "JellyNative stores the server address, name, identifier and version, plus each signed-in user's name, identifier, profile picture tag, access token and associated device identifier. It never stores your password. Art is cached for reuse. Library choices, recent searches and subtitle adjustments are stored per user. Playback defaults and app language apply to this TV. The app keeps bounded local event and storage logs. Your Jellyfin server stores video playback position.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.local_body"
   },
   "settings.legal.privacy.crashes": {
@@ -508,7 +508,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.retention"
   },
   "settings.legal.privacy.retention_body": {
-    "value": "Different things here have different lifetimes, so this is stated for each. Signing out removes that one person's Jellyfin sign-in from this television (their user name and identifier there, and the access token) and asks the server to revoke the token; everyone else signed in stays. When the last person signs out, the address, name and identifier of the server signed in to last are kept, with no user or token, so the sign-in screen can offer it under Recent; signing in to another server replaces it. Each person's library choices, searches and subtitle adjustments are kept apart from everyone else's. Signing out does not currently remove anything else Native Jelly keeps, including that server, the signed-out person's library choices and searches, your answers to the two optional-reporting questions and the Crash report ID and Analytics ID if they exist: turn a category off, or use Delete all local data, to remove those. A report waiting to be sent is deleted once it is sent, and a queued report of a category you switch off is deleted at that moment; one report that the sender had already picked up at that moment may still be sent, and no further report is picked up after it. The event log rotates continuously and the storage snapshot is replaced when its bounded status changes. Delete all local data removes all of it. A report that has already been sent is held by the service that received it, under that service’s own retention schedule; ask through the contact below what those periods currently are. The app language preference belongs to this television and is kept when you sign out; Delete all local data resets it.",
+    "value": "Signing out removes that person's sign-in from this TV and asks the Jellyfin server to revoke its access token. Other signed-in users remain. Settings, recent searches and the last server address can remain on the device until you delete all local data.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.retention_body"
   },
   "settings.legal.privacy.choices": {
@@ -532,7 +532,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.uninstall"
   },
   "settings.legal.privacy.uninstall_body": {
-    "value": "Removing Native Jelly removes the application, but webOS gives an application no way to run code as it is removed, so anything kept outside the application’s own directory can survive. Your sign-in is deliberately kept there so that reinstalling does not sign you out. Your optional-reporting answers and their Crash report ID and Analytics ID are kept with that sign-in, so that a decision you have already made is not put to you again after a reinstall. Your app language preference is also kept there. Use Delete all local data BEFORE uninstalling if you want nothing of Native Jelly left on this television.",
+    "value": "webOS can keep data stored outside the app directory when the app is uninstalled. Use Delete all local data in Settings before uninstalling to remove JellyNative data from this TV.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.uninstall_body"
   },
   "settings.legal.privacy.contact": {
@@ -540,7 +540,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.contact"
   },
   "settings.legal.privacy.contact_body": {
-    "value": "Privacy questions: github.com/sostk/native-jelly/issues",
+    "value": "Privacy questions: github.com/DanielSeim/jellynative/issues",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.contact_body"
   },
   "settings.legal.ffmpeg.body": {
@@ -552,7 +552,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.trademarks.body"
   },
   "settings.legal.contact.body": {
-    "value": "Privacy questions can be asked through github.com/sostk/native-jelly/issues. Issues there are public, so do not post anything you would not want others to read.\n\nSecurity vulnerabilities may be reported privately through GitHub Security Advisories for sostk/native-jelly. Please do not include access tokens, server addresses or personal media information in a report.",
+    "value": "Privacy questions can be asked through github.com/DanielSeim/jellynative/issues. Issues there are public, so do not post anything you would not want others to read.\n\nSecurity vulnerabilities may be reported privately through GitHub Security Advisories for DanielSeim/jellynative. Please do not include access tokens, server addresses or personal media information in a report.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.contact.body"
   },
   "settings.legal.opensource.body": {
@@ -560,14 +560,14 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.opensource.body"
   },
   "settings.legal.source.body": {
-    "value": "Source for build {build}:\n\nhttps://github.com/sostk/native-jelly/tree/{build}\n\nNative Jelly is based on PlxNative, whose source is at https://github.com/GLinnik21/plx-native.\n\nLocal migration candidates may contain unpublished changes. Their matching source snapshot is provided with the candidate evidence. A published binary must be accompanied by its version-specific complete source bundle and build instructions; a moving branch is not the corresponding-source record. See LICENSING.md in the package.",
+    "value": "Source for build {build}:\n\nhttps://github.com/DanielSeim/jellynative/tree/{build}\n\nJellyNative is based on PlxNative, whose source is at https://github.com/GLinnik21/plx-native.\n\nLocal migration candidates may contain unpublished changes. Their matching source snapshot is provided with the candidate evidence. A published binary must be accompanied by its version-specific complete source bundle and build instructions; a moving branch is not the corresponding-source record. See LICENSING.md in the package.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.source.body",
     "args": {
       "build": "str"
     }
   },
   "settings.about.body": {
-    "value": "Version {version}\nBuild {build}\n\nDeveloped by sostk\n© 2026 sostk\n\nBased on PlxNative by Gleb Linnik\nPlxNative © 2026 Gleb Linnik\n\nOpen source under GPL-3.0-or-later\ngithub.com/sostk/native-jelly\n\nNative Jelly is an independent, unofficial application. It is not produced by, endorsed by, or affiliated with the Jellyfin project, LG Electronics Inc. or the PlxNative developer.",
+    "value": "Version {version}\nBuild {build}\n\nDeveloped by sostk\n© 2026 sostk\n\nBased on PlxNative by Gleb Linnik\nPlxNative © 2026 Gleb Linnik\n\nOpen source under GPL-3.0-or-later\ngithub.com/DanielSeim/jellynative\n\nJellyNative is an independent, unofficial application. It is not produced by, endorsed by, or affiliated with the Jellyfin project, LG Electronics Inc. or the PlxNative developer.",
     "description": "Settings, account, onboarding or privacy UI: settings.about.body",
     "args": {
       "build": "str",
@@ -1014,7 +1014,7 @@
   },
   "settings.legal.privacy.plaintext_body": {
     "description": "In-app privacy disclosure, aligned with PRIVACY.md.",
-    "value": "When you enter an address without http:// or https://, Native Jelly tries plain http first for an address on your home network and https first for a domain name, and falls back to the other if the first does not answer. Over http, your password, access token and everything Native Jelly exchanges with the server travel over the network without encryption. Enter the full https:// address for a server you reach over the internet. Native Jelly sends nothing that signs you in over plain http until you allow it for that server. It asks once; the answer covers that server at that address only. Each time it connects, it first checks that the same server answers there. The answers are kept when you sign out; Settings › Unencrypted connections turns each one off, and Delete all local data removes them."
+    "value": "When you enter an address without http:// or https://, JellyNative tries plain http first for an address on your home network and https first for a domain name, and falls back to the other if the first does not answer. Over http, your password, access token and everything JellyNative exchanges with the server travel over the network without encryption. Enter the full https:// address for a server you reach over the internet. JellyNative sends nothing that signs you in over plain http until you allow it for that server. It asks once; the answer covers that server at that address only. Each time it connects, it first checks that the same server answers there. The answers are kept when you sign out; Settings › Unencrypted connections turns each one off, and Delete all local data removes them."
   },
   "settings.legal.privacy.signin_body": {
     "description": "In-app privacy disclosure, aligned with PRIVACY.md.",
@@ -1206,5 +1206,9 @@
     "args": {
       "name": "str"
     }
+  },
+  "settings.privacy.local_copy": {
+    "description": "Privacy & data explanation in a build without reporting destinations.",
+    "value": "Manage data stored on this TV. JellyNative sends no external reports or analytics."
   }
 }
