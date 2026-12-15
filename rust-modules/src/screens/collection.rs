@@ -5,7 +5,9 @@
 use std::ffi::CString;
 
 use crate::collection::{Collection, CollectionOrder, CollectionStatus, CollectionTarget, PAGE_SIZE};
+#[cfg(test)]
 use crate::catalog::collections::CollectionRef;
+use crate::collection::GridSource;
 use crate::catalog_fetch::PmsMovie;
 use crate::stores::collection::CollectionCmd;
 use crate::ui::card_row::{self, TileLabel};
@@ -105,6 +107,12 @@ fn head_alpha(scroll: f32) -> f32 {
 
 /// The header's meta line — "Collection · N items", or the kind alone ([`meta_key`]).
 fn meta_line(collection: &Collection) -> CString {
+    if matches!(&collection.id, GridSource::RecentlyAdded(_)) {
+        if matches!(collection.status, CollectionStatus::Loading | CollectionStatus::Failed | CollectionStatus::Unavailable) {
+            return CString::default();
+        }
+        return CString::new(crate::ui::fmt::item_count(meta_key(collection).0)).unwrap_or_default();
+    }
     match meta_key(collection) {
         (_, true) => nj_platform::i18n::msg::browse_collection_kind_c().to_owned(),
         (count, false) => CString::new(nj_platform::i18n::msg::browse_collection_meta(&crate::ui::fmt::item_count(count)))
@@ -136,8 +144,8 @@ pub(crate) fn member_caption(item: &PmsMovie) -> TileLabel {
 
 pub(crate) struct CollectionScreen {
     entry: EntryId,
-    /// The page's argument; `id.rk` adopts the store's resolution of a tag route.
-    id: CollectionRef,
+    /// The page's argument, including a collection tag's eventual resolution.
+    id: GridSource,
     header_marked: bool,
     cards: CardKeys,
     /// `elems[i]` is the engine element of the synced collection's `items[i]`, rebuilt by
@@ -171,24 +179,37 @@ pub(crate) struct CollectionScreen {
 
 impl LogicalState for CollectionScreen {
     fn write(&self, c: &mut Canon) {
-        c.u32(self.entry.0).u32(self.id.sid.raw() as u32).str(&self.id.rk)
-            .u64(self.id.sec as u64).u64(self.id.tag as u64).str(&self.id.name)
-            .bool(self.header_marked).bool(self.return_pending)
+        c.u32(self.entry.0);
+        match &self.id {
+            GridSource::Collection(id) => {
+                c.u32(u32::from(id.sid.raw())).str(&id.rk)
+                    .u64(id.sec as u64).u64(id.tag as u64).str(&id.name);
+            }
+            GridSource::RecentlyAdded(id) => {
+                c.u32(u32::from(id.sid.raw())).u64(id.section as u64).bool(id.episodes).str(&id.name);
+            }
+        }
+        c.bool(self.header_marked).bool(self.return_pending)
             .u32(self.cards.next).seq(self.cards.len());
         for key in &self.cards.keys { c.u32(key.sid.raw() as u32).str(&key.rk).u32(key.elem); }
     }
     fn probe(&self, out: &mut String) {
-        out.push_str(&format!("collection sid={} rk={} sec={} tag={} cards={} next={} return_pending={}",
-            self.id.sid.raw(), self.id.rk, self.id.sec, self.id.tag, self.cards.len(), self.cards.next,
+        match &self.id {
+            GridSource::Collection(id) => out.push_str(&format!("collection sid={} rk={} sec={} tag={}",
+                id.sid.raw(), id.rk, id.sec, id.tag)),
+            GridSource::RecentlyAdded(id) => out.push_str(&format!("recently-added sid={} sec={}",
+                id.sid.raw(), id.section)),
+        }
+        out.push_str(&format!(" cards={} next={} return_pending={}", self.cards.len(), self.cards.next,
             self.return_pending));
     }
 }
 
 impl CollectionScreen {
-    pub(crate) const SHAPE: &'static str = "CollectionScreen{entry:u32,sid:u32,rk:String,sec:i64,tag:i64,name:String,header_marked:bool,return_pending:bool,next_elem:u32,card_keys:[{sid:u32,rk:String,elem:u32}]}";
+    pub(crate) const SHAPE: &'static str = "CollectionScreen{entry:u32,source:Collection{sid:u32,rk:String,sec:i64,tag:i64,name:String}|RecentlyAdded{sid:u32,section:i64,episodes:bool,name:String},header_marked:bool,return_pending:bool,next_elem:u32,card_keys:[{sid:u32,rk:String,elem:u32}]}";
 
-    pub(crate) fn new(entry: EntryId, id: CollectionRef) -> Self {
-        Self { entry, id, header_marked: false, cards: CardKeys::new(FIRST_CARD_ELEM),
+    pub(crate) fn new(entry: EntryId, id: impl Into<GridSource>) -> Self {
+        Self { entry, id: id.into(), header_marked: false, cards: CardKeys::new(FIRST_CARD_ELEM),
             elems: Vec::new(), labels: Vec::new(), meta: ((0, true), CString::default()), return_pending: false, teardown_closed: false,
             scroll: Spring::default(), scroll_target: 0.0, ground: PageGround::new(),
             ground_seeded: false, summary_more: false, links_c: Vec::new(), synced: None,
@@ -214,12 +235,14 @@ impl CollectionScreen {
     }
 
     fn collection<'a, H: CollectionLike>(&self, cx: &Cx<'a, H>) -> Option<&'a Collection> {
-        H::collection(cx).current().filter(|c| c.id.same_collection(&self.id))
+        H::collection(cx).current().filter(|c| c.id.same_listing(&self.id))
     }
 
     fn sync(&mut self, collection: &Collection, measure: &dyn nj_machine::machine::Measure) {
         self.synced = Some((collection.items.len(), collection.summary.len()));
-        if self.id.rk.is_empty() && !collection.id.rk.is_empty() { self.id.rk = collection.id.rk.clone(); }
+        if let (GridSource::Collection(id), GridSource::Collection(resolved)) = (&mut self.id, &collection.id) {
+            if id.rk.is_empty() { id.rk.clone_from(&resolved.rk); }
+        }
         self.elems = self.cards.intern_all(
             collection.items.iter().map(|item| (item.sid, item.rk.as_str())), "collection");
         self.labels = collection.items.iter().map(member_label).collect();
@@ -449,16 +472,21 @@ impl CollectionScreen {
         if alpha <= 0.0 { return; }
         let p = p.alpha(alpha);
         let art = self.art_rect();
-        let name = if collection.title.is_empty() { &collection.id.name } else { &collection.title };
-        if collection.header_ready() && collection.thumb.is_empty() {
+        let name = if collection.title.is_empty() { collection.id.name() } else { collection.title.as_str() };
+        if matches!(&collection.id, GridSource::RecentlyAdded(_)) {
+            if let Some(item) = collection.items.first() {
+                widgets::card_named(p, art, Art::Thumb { sid: item.sid.raw(), key: &item.thumb, res: ART_RES },
+                    None, theme::CARD_RING_RAD, false, 1.0, 0.0);
+            }
+        } else if collection.header_ready() && collection.thumb.is_empty() {
             // No artwork of its own (an empty collection has no composite either): the neutral
             // tile the Library grid draws for the same collection — its mark and its name.
             crate::ui::collection_tile::draw(p, art, art, theme::CARD_RING_RAD, name);
         } else {
             // The name is set over the baked fan only when the thumb IS the server's composite.
-            let fan_name = tile_facts::is_composite_thumb(&collection.thumb).then_some(name.as_str());
+            let fan_name = tile_facts::is_composite_thumb(&collection.thumb).then_some(name);
             widgets::card_named(p, art,
-                Art::Thumb { sid: collection.id.sid.raw(), key: &collection.thumb, res: ART_RES },
+                Art::Thumb { sid: collection.id.sid().raw(), key: &collection.thumb, res: ART_RES },
                 fan_name, theme::CARD_RING_RAD, false, 1.0, 0.0);
         }
         if collection.status == CollectionStatus::Ready {
@@ -789,7 +817,7 @@ mod tests {
     }
     fn seeded() -> (crate::stores::collection::CollectionStore, CollectionScreen) {
         let mut store = crate::stores::collection::CollectionStore::default();
-        store.run(CollectionCmd::Open { target: CollectionTarget { id: set(), want: PAGE_SIZE } });
+        store.run(CollectionCmd::Open { target: CollectionTarget { id: set().into(), want: PAGE_SIZE } });
         store.install_for_test(vec![item("a"), item("b"), item("c")], CollectionStatus::Ready);
         let mut screen = CollectionScreen::new(EntryId(9), set());
         screen.sync(store.view().current().unwrap(), &FixtureMeasure);

@@ -474,6 +474,21 @@ pub(crate) struct HubRef<'a> {
     pub(crate) items: &'a [PmsMovie],
 }
 
+impl HubRef<'_> {
+    pub(crate) fn recent_section(self) -> Option<(ServerId, i64, bool)> {
+        let HubIdentity::Identifier { sid, id, key } = self.identity? else { return None };
+        let (prefix, episodes) = match id {
+            "home.movies.recent" => ("/hubs/home/recentlyAdded?type=1&sectionID=", false),
+            "home.television.recent" => ("/hubs/home/recentlyAdded?type=2&sectionID=", true),
+            _ => return None,
+        };
+        let section = key.strip_prefix(prefix)?.parse().ok()?;
+        if section == 0 || self.items.first()?.sec != section { return None; }
+        crate::catalog::client_for(sid)?.jf()?;
+        Some((sid, section, episodes))
+    }
+}
+
 /// Provider identities are tagged: a listing key cannot collide with an identifier that
 /// happens to contain the same bytes. An identifier is scoped by both server and its
 /// provider-published listing key: PMS reuses `home.television.recent` for section-specific rows,

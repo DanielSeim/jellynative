@@ -27,6 +27,18 @@ Check opening, moving, dismissing and choosing with both remote input and the po
 1080p captures cover the expanded profile chip, the widest translated labels, and the
 scrolling tab track. A separate device pass covers television input and the rendered panel.
 
+## Recently Added pagination
+
+Home uses Jellyfin’s grouped [Recently Added query](https://github.com/jellyfin/jellyfin/blob/master/Jellyfin.Api/Controllers/UserLibraryController.cs)
+for the preview shelves. Their linked headings open a native paginated grid for the same library
+and user. The full view reads the [Items API](https://github.com/jellyfin/jellyfin/blob/master/Jellyfin.Api/Controllers/ItemsController.cs)
+in newest-first order. Series libraries list newly added episodes in the full grid.
+
+The grid keeps its existing selection and return-state mechanism. Page offsets advance by the
+number of items returned by Jellyfin. If a library update shifts an already displayed item into
+the next page, its existing card and focus identity are retained. The shortcut leaves the normal
+library’s sorting and filters alone. Back restores the heading that opened the grid.
+
 ## GitHub Actions and publishing
 
 The host, simulator and ARM candidate workflows can run without repository publishing variables or telemetry credentials. Candidate builds attach their IPK, source archive and checksums to the workflow run.

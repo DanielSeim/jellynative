@@ -539,6 +539,14 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::Account => chip_activate(&mut app.pages),
             ContentReq::Push(arg) => {
+                if let ContentArg::RecentlyAdded(id) = &arg {
+                    if app.route() != AppArg::Home { continue; }
+                    let snapshot = app.bridge.hubs_snapshot();
+                    let hubs = snapshot.view();
+                    if !(0..hubs.hub_count()).any(|row| {
+                        hubs.hub(row).and_then(|hub| hub.recent_section()) == Some((id.sid, id.section, id.episodes))
+                    }) { continue; }
+                }
                 halt_preview(app);
                 // The page's own press frame captured `ret`, so it rides the request rather than
                 // being re-read at the commit: the user can still move focus during the dip, and

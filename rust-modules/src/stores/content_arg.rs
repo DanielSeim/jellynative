@@ -3,6 +3,21 @@
 //! the page it opens (`search::CollectionHit::route`); `screens::registry` re-exports it for the
 //! screens and the app, which spell it `registry::ContentArg`.
 
+/// A Jellyfin library and the heading shown on its recently added page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RecentLibraryRef {
+    pub(crate) sid: crate::catalog::ServerId,
+    pub(crate) section: i64,
+    pub(crate) episodes: bool,
+    pub(crate) name: String,
+}
+
+impl RecentLibraryRef {
+    pub(crate) fn same_library(&self, other: &Self) -> bool {
+        self.sid == other.sid && self.section == other.section && self.episodes == other.episodes
+    }
+}
+
 /// An item's or person's identity travels with the navigation entry, never in a screen global.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ContentArg {
@@ -10,6 +25,7 @@ pub(crate) enum ContentArg {
     Person { sid: crate::catalog::ServerId, key: String, guid: String, name: String, thumb: String },
     Filmography { sid: crate::catalog::ServerId, key: String },
     Collection(crate::catalog::collections::CollectionRef),
+    RecentlyAdded(RecentLibraryRef),
 }
 
 impl nj_machine::machine::LogicalState for ContentArg {
@@ -20,6 +36,9 @@ impl nj_machine::machine::LogicalState for ContentArg {
             Self::Filmography { sid, key } => { c.u32(2).u32(u32::from(sid.raw())).str(key); }
             Self::Collection(id) => {
                 c.u32(3).u32(u32::from(id.sid.raw())).str(&id.rk).u64(id.sec as u64).u64(id.tag as u64).str(&id.name);
+            }
+            Self::RecentlyAdded(id) => {
+                c.u32(4).u32(u32::from(id.sid.raw())).u64(id.section as u64).bool(id.episodes).str(&id.name);
             }
         }
     }
@@ -37,6 +56,7 @@ impl ContentArg {
             (Self::Filmography { sid: a, key: x }, Self::Filmography { sid: b, key: y }) =>
                 a == b && x == y,
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
+            (Self::RecentlyAdded(a), Self::RecentlyAdded(b)) => a.same_library(b),
             _ => false,
         }
     }

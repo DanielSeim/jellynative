@@ -8,7 +8,7 @@ use crate::stores::collection::CollectionCmd;
 
 fn open(store: &mut crate::stores::collection::CollectionStore, rk: &str, tag: i64) {
     store.run(CollectionCmd::Open { target: CollectionTarget { id: crate::catalog::collections::CollectionRef {
-        sid: ServerId::UNSET, rk: rk.into(), sec: 8, tag, name: "Fixture Collection".into() },
+        sid: ServerId::UNSET, rk: rk.into(), sec: 8, tag, name: "Fixture Collection".into() }.into(),
         want: crate::collection::PAGE_SIZE } });
 }
 
@@ -21,13 +21,17 @@ fn stale_generation_is_dropped_and_tag_resolution_publishes_the_rating_key() {
     open(&mut store, "", 88);
     adapter.land_resolved_for_test(old, "50077");
     assert!(!store.take_landing_for_test(), "a stale landing changes no visible model");
-    assert_eq!(store.view().current().unwrap().id.tag, 88);
-    assert!(store.view().current().unwrap().id.rk.is_empty());
+    let id = &store.view().current().unwrap().id;
+    let crate::collection::GridSource::Collection(id) = id else { panic!("expected a collection") };
+    assert_eq!(id.tag, 88);
+    assert!(id.rk.is_empty());
 
     let current = store.generation_for_test();
     adapter.land_resolved_for_test(current, "50088");
     assert!(store.take_landing_for_test());
-    assert_eq!(store.view().current().unwrap().id.rk, "50088",
+    let id = &store.view().current().unwrap().id;
+    let crate::collection::GridSource::Collection(id) = id else { panic!("expected a collection") };
+    assert_eq!(id.rk, "50088",
         "the tag-only identity publishes its resolved collection ratingKey");
 }
 

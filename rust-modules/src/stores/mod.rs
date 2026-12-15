@@ -45,7 +45,7 @@ impl StoreOutcome {
 
 pub(crate) mod browse;
 mod content_arg;
-pub(crate) use content_arg::ContentArg;
+pub(crate) use content_arg::{ContentArg, RecentLibraryRef};
 pub(crate) mod hubs;
 pub(crate) mod library_poll;
 pub(crate) mod metadata;

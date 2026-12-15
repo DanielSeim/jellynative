@@ -33,7 +33,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         // The filmography sheet answers `word::PERSON` too (`FilmographyScreen::name`): the test
         // manifest intentionally records that opaque modal as `route=person`.
         AppArg::Content(ContentArg::Person { .. } | ContentArg::Filmography { .. }) => "person",
-        AppArg::Content(ContentArg::Collection(_)) => "collection",
+        AppArg::Content(ContentArg::Collection(_) | ContentArg::RecentlyAdded(_)) => "collection",
         AppArg::Search => "search",
         AppArg::Playlists { item: None, .. } => crate::screens::playlists::NAME,
         AppArg::LiveTv { .. } => crate::screens::livetv::NAME,
