@@ -38,13 +38,30 @@ fn locale_resolution_separates_language_from_formatting() {
             .language(),
         Language::Ru
     );
-    for tag in ["fr-FR", "be-Latn", "ru-Latn", "garbage\r\nheader", "C"] {
+    for tag in ["de-Cyrl", "fr-FR", "be-Latn", "ru-Latn", "garbage\r\nheader", "C"] {
         assert_eq!(
             LocaleContext::resolve(Preference::System, Some(tag), None, None, None).language(),
             Language::En
         );
     }
 }
+#[test]
+fn german_resolves_from_the_tv_or_an_explicit_preference() {
+    let tv = LocaleContext::resolve(Preference::System, Some("de_AT"), None, None, None);
+    assert_eq!(tv.language(), Language::De);
+    assert_eq!(tv.format_locale(), "de-AT");
+    let saved: Preference = serde_json::from_str("\"de\"").unwrap();
+    assert_eq!(saved, Preference::De);
+    assert_eq!(saved.native_name(), "Deutsch");
+    assert_eq!(serde_json::to_string(&saved).unwrap(), "\"de\"");
+    let explicit = LocaleContext::resolve(saved, Some("en-US"), None, None, None);
+    assert_eq!(explicit.language(), Language::De);
+    assert_eq!(explicit.format_locale(), "de-DE");
+    assert_eq!(explicit.number(12345), "12.345");
+    assert_eq!(msg::settings_libraries_count_in(&explicit, 1), "1 Favorit");
+    assert_eq!(msg::settings_libraries_count_in(&explicit, 21), "21 Favoriten");
+}
+
 #[test]
 fn plural_rules_follow_the_message_language() {
     let be = LocaleContext::resolve(Preference::Be, None, Some("en-US"), None, None);

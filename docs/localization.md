@@ -1,12 +1,12 @@
-# Help translate PlxNative
+# Help translate JellyNative
 
-PlxNative's interface is available in English, Spanish, Belarusian (official Cyrillic
+JellyNative's interface is available in English, German, Spanish, Belarusian (official Cyrillic
 orthography) and Russian. Help improve a translation or contribute another language through a pull request
-at https://github.com/GLinnik21/plx-native.
+at https://github.com/DanielSeim/jellynative.
 
 ## Translate a message
 
-Catalogs live in `locales/en`, `locales/es`, `locales/be` and `locales/ru`, split by UI area. English is the
+Catalogs live in `locales/en`, `locales/de`, `locales/es`, `locales/be` and `locales/ru`, split by UI area. English is the
 source: each scoped, stable key has a `value`, translator `description`, and optional typed
 `args`. The other languages contain the same keys with translated string or plural values.
 The compiler combines each language's files; file names organize ownership, not message identity.
@@ -39,7 +39,7 @@ Double braces (`{{` and `}}`) render literal braces. A placeholder accepts `str`
 integers are formatted with the TV's regional settings. A plural message's `count` selects a
 CLDR cardinal category for the UI language. Other arguments must appear in every form; count
 may be omitted when the form spells it out. Belarusian and Russian need `one`, `few`, `many`, and `other`;
-Spanish needs `one`, `many`, and `other`; English needs `one` and `other`.
+Spanish needs `one`, `many`, and `other`; English and German need `one` and `other`.
 
 Use readable, natural wording. Belarusian switch labels use `Укл.` and `Выкл.`. Preserve the meaning of consent and privacy disclosures exactly.
 Third-party license texts stay verbatim. Screenshots of the affected screen help reviewers assess
@@ -61,7 +61,7 @@ the Library's TYPE menu, and the
 collection page's meta line and season marks. When one of these tests fails, shorten
 the wording; do not abbreviate it past readability.
 
-Review the affected screens with the desktop simulator. `NJ_LOCALE=es`, `be`, `ru` or `en`
+Review the affected screens with the desktop simulator. `NJ_LOCALE=de`, `es`, `be`, `ru` or `en`
 selects a language for a simulator launch; `NJ_FORMAT_LOCALE=de-DE` exercises separate
 regional formatting. `NJ_LOCALE=qps-ploc` expands and accents text to reveal cramped
 layouts. These environment overrides do not operate in the shipping TV build.
@@ -81,9 +81,7 @@ scripts requiring shaping or bidirectional layout need renderer work before bein
 
 ## Runtime behavior
 
-Settings → Language defaults to the television's UI language. Explicit English, Spanish,
-Belarusian and Russian choices apply the next time the app starts. The running UI and Plex request language
-remain unchanged until then; playback is not interrupted. The contribution action displays this
+Settings → Language defaults to the television's UI language. An explicit language choice applies the next time the app starts. Playback can continue until restart. The contribution action displays this
 guide's URL and QR code for opening on another device.
 
 At boot, the native Settings Service supplies `localeInfo.locales.UI`, `locales.FMT` and `clock`.
@@ -92,16 +90,14 @@ languages use English. Missing formatting settings use the resolved UI language'
 default. Numeric Gregorian dates and numbers use the formatting locale; playback clocks remain
 durations. Locale data and catalogs are bundled, so translating the UI requires no network.
 
-Plex requests carry the resolved UI language in `X-Plex-Language`. Servers may still return their
-own stored language. This preference does not change media audio/subtitle selection or library
-sorting. Launcher metadata follows webOS's system language independently of the app override.
+Jellyfin supplies media titles and metadata using its library settings. App language does not change audio or subtitle selection, or library sorting. Launcher metadata follows webOS's system language independently of the app override.
 
 Controlled record/replay runs use the captured session's language preference; System resolves to
 English and regional formatting is pinned to en-US/24-hour in both modes. They do not read live
 TV settings or simulator language environment variables. Use ordinary simulator launches for
 language screenshots.
 
-## Verification of the initial implementation
+## Upstream verification history
 
 On 2026-09-27, the host suite, shipping-feature type check, ARM build, ELF audit and supported
 firmware loader matrix passed. Simulator captures covered English, Spanish, Belarusian and the
@@ -117,5 +113,4 @@ locale. Native captures verified Cyrillic text, abbreviated switch values, compl
 questions, disclosure scrolling and the contribution page. The QR code decoded to the guide URL.
 The device preference was restored to System default afterward.
 
-These checks cover localization and UI behavior. They do not replace decoder/playback tests,
-and a Plex server may still return metadata in its own stored language.
+The device checks above cover the upstream build. JellyNative's German device acceptance is tracked in the roadmap.
