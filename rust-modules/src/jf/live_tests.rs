@@ -125,7 +125,13 @@ fn live_home_detail_and_search() {
         let lh = j.library_shelves(sec, 10).expect("library shelves");
         eprintln!("library shelves: {:?}", lh.iter().map(|s| (s.identifier.as_str(), s.items.len())).collect::<Vec<_>>());
     }
-    let any = shelves.iter().flat_map(|s| s.items.iter()).next().map(|it| ids::rating_key(&it.id));
+    let media = shelves.first().expect("stock fixture libraries in My Media");
+    assert_eq!(media.identifier, super::MY_MEDIA_SHELF);
+    assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("music")));
+    assert!(media.items.iter().any(|item| item.collection_type.as_deref() == Some("movies")));
+    let any = shelves.iter().filter(|s| s.identifier != super::MY_MEDIA_SHELF)
+        .flat_map(|s| s.items.iter()).find(|it| matches!(it.kind.as_str(), "Movie" | "Series"))
+        .map(|it| ids::rating_key(&it.id));
     let Some(rk) = any else { return };
     let d = c.metadata(&rk).expect("detail");
     eprintln!("detail: kind {} media {} markers {} roles {}", d.kind, d.media.len(), d.marker.len(), d.role.len());

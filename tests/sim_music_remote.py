@@ -33,7 +33,7 @@ def make_flac(out, frequency, duration):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets):
+def music_handler(regular, short, requested, offsets, opened_sections):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music")]
     tracks = [mock_jf.item(track_id(i), "Audio", f"Fixture Song {i + 1:02}",
@@ -67,6 +67,8 @@ def music_handler(regular, short, requested, offsets):
                 }))
             if url.path == "/UserViews":
                 return self._send(200, mock_jf.json_bytes({"Items": views, "TotalRecordCount": len(views)}))
+            if url.path == "/Items" and q.get("ParentId") == [mock_jf.HOME_VIDEOS_ID]:
+                opened_sections.append(mock_jf.HOME_VIDEOS_ID)
             return super().do_GET()
 
     return MusicJellyfin
@@ -77,9 +79,9 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets = [], []
+    requested, offsets, opened_sections = [], [], []
     with ExitStack() as stack:
-        handler = music_handler(regular, short, requested, offsets)
+        handler = music_handler(regular, short, requested, offsets, opened_sections)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -134,10 +136,32 @@ def exercise(binary, out):
             # Space distinct remote presses as in the original device-style replay.
             time.sleep(0.65)
 
-        expect(route="home", hf=0)
+        expect(route="home", row=0, col=0)
         send("up")
         expect(route="home", hf=-1)
-        for tab in range(-2, -7, -1):
+        send("down")
+        expect(route="home", row=0, col=0)
+        send("right")
+        expect(route="home", row=0, col=1)
+        send("right")
+        expect(route="home", row=0, col=2)
+        send("ok")
+        expect(route="library")
+        wait_for("the selected home-video library", lambda: bool(opened_sections))
+        send("back")
+        if focus().get("route") == "library":
+            send("back")
+        expect(route="home", row=0, col=2)
+        send("right")
+        expect(route="home", row=0, col=3)
+        send("ok")
+        expect(route="music", page="categories", selected=3, press=0)
+        send("back")
+        expect(route="home", row=0, col=3)
+        send("back")
+        expect(route="home", hf=-2)
+
+        for tab in range(-3, -7, -1):
             send("right")
             expect(route="home", hf=tab)
         send("ok")

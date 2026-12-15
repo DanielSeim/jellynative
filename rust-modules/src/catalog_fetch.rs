@@ -50,6 +50,9 @@ pub(crate) const KIND_COLLECTION: c_int = 4;
 /// A Live TV channel: it plays when pressed (`app::input::activate_card`) from its live part
 /// (`jf::convert::live_part`), and has no page, watched state or resume point.
 pub(crate) const KIND_CHANNEL: c_int = 5;
+/// Home-only cards that open a library instead of a media item.
+pub(crate) const KIND_LIBRARY: c_int = 6;
+pub(crate) const KIND_MUSIC_LIBRARY: c_int = 7;
 
 pub(crate) fn listable(type_str: &str) -> bool {
     matches!(type_str, "movie" | "show" | "season" | "episode")
@@ -127,6 +130,10 @@ pub struct PmsMovie {
 }
 
 impl PmsMovie {
+    pub(crate) fn is_library_tile(&self) -> bool {
+        matches!(self.kind, KIND_LIBRARY | KIND_MUSIC_LIBRARY)
+    }
+
     /// Played fraction for the amber resume bar, or None when not in progress — THE one
     /// resume-bar rule, shared by the home shelves and the Library grid (it was copy-pasted
     /// into both screens before), and the definition of `PosterMark::InProgress`.
@@ -933,7 +940,11 @@ fn project_jf(
                 continue;
             }
         };
-        let items: Vec<PmsMovie> = shelf.items.iter().filter_map(|it| keep(it, shelf.section)).collect();
+        let items: Vec<PmsMovie> = if shelf.identifier == crate::jf::MY_MEDIA_SHELF {
+            shelf.items.iter().filter_map(|it| jf_row::library(it, sid)).collect()
+        } else {
+            shelf.items.iter().filter_map(|it| keep(it, shelf.section)).collect()
+        };
         if items.is_empty() {
             continue;
         }
@@ -1107,6 +1118,8 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
     // landscape `art` (the hero draws a full-bleed backdrop) and skip seasons (a bare "Season 1"
     // makes a poor billboard). Capped at HERO_MAX.
     let mut new_pool: Vec<HeroSlot> = Vec::new();
+    // Keep source/card storage stable. Only the displayed shelf order puts My Media first.
+    new_hubs.sort_by_key(|row| row.hub_id != crate::jf::MY_MEDIA_SHELF);
     for hub in &new_hubs {
         // Match on the locale-independent hubIdentifier, not the localized display title:
         // "home.continue" plus every Recently Added variant (home.movies.recent,
@@ -1453,8 +1466,9 @@ impl BrowseScope {
 /// libraries we know about, and the alternative — hiding what we cannot classify — empties Home on
 /// the frame it boots, which is the same mistake [`feeds_home`] documents one level up.
 fn item_pinned(pins: &[(ServerId, i64, bool)], m: &PmsMovie) -> bool {
-    if m.sec == 0 {
-        return true; // the server said nothing about this row's library
+    // My Media is a directory of available libraries, including unpinned views.
+    if m.sec == 0 || m.is_library_tile() {
+        return true;
     }
     match pins
         .iter()
@@ -2349,6 +2363,25 @@ impl nj_base::tile::Tile for PmsMovie {
     }
 }
 
+#[cfg(test)]
+pub(crate) fn seed_library_shelf_for_test(state: &mut PmsState, sid: ServerId) {
+    let rows = [("1", 1, "Local movies", KIND_LIBRARY), ("2", 2, "Music collection", KIND_MUSIC_LIBRARY)];
+    let mut source = Src::new(sid, String::new());
+    source.last = Some(SourceBuild {
+        shelves: vec![Shelf {
+            title: "My Media".into(), hub_id: crate::jf::MY_MEDIA_SHELF.into(),
+            key: "/UserViews".into(), total: rows.len(),
+            items: rows.into_iter().map(|(rk, sec, title, kind)| PmsMovie {
+                sid, rk: rk.into(), sec, title: title.into(), kind, ..Default::default()
+            }).collect(),
+        }],
+        ..Default::default()
+    });
+    state.srcs = vec![source];
+    let build = merge(&state.srcs);
+    commit(state, build);
+}
+
 /// Change one card of one retained source and publish through the real catalog commit.
 #[cfg(test)]
 pub(crate) fn edit_test_hub_card(state: &mut PmsState, row: usize, col: usize, rk: &str, title: &str) {
@@ -2371,7 +2404,7 @@ mod beside_tests {
     fn answer(path: &str) -> String {
         if path.starts_with("/UserViews") {
             return format!(
-                r#"{{"Items":[{{"Id":"{A}","Name":"Films","Type":"CollectionFolder","CollectionType":"movies"}},{{"Id":"{B}","Name":"Shows","Type":"CollectionFolder","CollectionType":"tvshows"}}],"TotalRecordCount":2}}"#
+                r#"{{"Items":[{{"Id":"{A}","Name":"Films","Type":"CollectionFolder","CollectionType":"movies"}},{{"Id":"{B}","Name":"Shows","Type":"CollectionFolder","CollectionType":"tvshows"}},{{"Id":"99999999999999999999999999999999","Name":"Music","Type":"CollectionFolder","CollectionType":"music"}}],"TotalRecordCount":3}}"#
             );
         }
         if path.starts_with("/Items/Latest") {
@@ -2394,7 +2427,7 @@ mod beside_tests {
             r#"{"Items":[],"TotalRecordCount":0}"#.into()
         }
         let cases: [(fn(&str) -> String, bool); 4] = [
-            (unanswered, false), (partial, true), (answer, true), (no_libraries, true),
+            (unanswered, true), (partial, true), (answer, true), (no_libraries, true),
         ];
         for (reply, expected) in cases {
             let server = Rendezvous::start(&[], reply);
@@ -2445,6 +2478,7 @@ mod beside_tests {
             let build = super::fetch_source(client, server.sid).expect("at least one library answers");
             super::landed_ok(&mut source, build);
             let titles: Vec<&str> = source.last.as_ref().unwrap().shelves.iter()
+                .filter(|shelf| shelf.hub_id != crate::jf::MY_MEDIA_SHELF)
                 .map(|shelf| shelf.items[0].title.as_str()).collect();
             assert_eq!(titles, expected, "Home library titles after response phase {phase}");
             assert_eq!(source.state, super::HubState::Ready);
@@ -2488,7 +2522,11 @@ mod beside_tests {
             let rows: Vec<_> = hubs.iter()
                 .map(|hub| (hub.hub_id.as_str(), items[hub.start].title.as_str(), hub.len))
                 .collect();
-            let mut expected = vec![("home.continue", "Paused film", 1)];
+            let mut expected = vec![("home.mymedia", "Films", 3), ("home.continue", "Paused film", 1)];
+            let first = hubs[0].start;
+            assert_eq!(items[first].kind, super::KIND_LIBRARY);
+            assert!(items[first].thumb.is_empty(), "a library without artwork remains available");
+            assert_eq!(items[first + 2].kind, super::KIND_MUSIC_LIBRARY);
             if phase < 2 { expected.push(("home.nextup", "Next episode", 1)); }
             expected.push(("home.movies.recent", "New film", 1));
             assert_eq!(rows, expected, "Home shelves in response phase {phase}");

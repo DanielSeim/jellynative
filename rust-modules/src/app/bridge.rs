@@ -56,7 +56,7 @@ use nj_machine::machine::{
 };
 use nj_machine::present::Present;
 use crate::ui::screen::{
-    At, DrawFrame, FocusSource, Focusable, ReturnState, Screen, ScreenEvent,
+    At, DrawFrame, FocusSource, Focusable, ReturnState, ScreenEvent,
 };
 
 
@@ -925,7 +925,7 @@ impl Bridge {
         let Some(entry) = d.nav.top_page() else { return false };
         let Some(home) = entry.inst.as_ref().and_then(|i| i.screen.as_any())
             .and_then(|s| s.downcast_ref::<crate::screens::home::HomeScreen>()) else { return false };
-        if <crate::screens::home::HomeScreen as Screen<AppHost>>::strip_reachable(home) { return false; }
+        if home.snap_pos() < 0.5 { return false; }
         let parts = CxParts { tick: Tick { ms: 0, dt_us: 0 }, press: Default::default(),
             focus: nj_machine::machine::FocusRead { current: Self::home_focus(d) , ..Default::default() }, owner: InputOwner::Entry(entry.id) };
         let cx = parts.cx::<AppHost>(self.views(), &self.measure);
@@ -2081,7 +2081,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         };
         let grid = home.snap_target() >= 0.5;
         let mut out = format!(" snapt={} snapp={} hf={hf} row={row} col={col}", grid as u8,
-            (!<crate::screens::home::HomeScreen as Screen<AppHost>>::strip_reachable(home)) as u8);
+            (home.snap_pos() >= 0.5) as u8);
         crate::focusprobe::push_item(&mut out, if grid { home.focused_item::<AppHost>(focus, &cx) } else { home.hero_item::<AppHost>(&cx) });
         return out;
     }

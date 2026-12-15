@@ -34,6 +34,20 @@ fn row_kind(jf_type: &str) -> c_int {
 
 /// One item → one row. `sid` is the server the answer came from (captured by the spawning thread,
 /// as for `parse_item`); `sec` the library it was listed under, 0 when the listing named none.
+pub(crate) fn library(view: &BaseItemDto, sid: ServerId) -> Option<PmsMovie> {
+    let sec = ids::intern(&view.id);
+    let title = clean(&view.name);
+    if sec == 0 || title.is_empty() { return None; }
+    let art = images::backdrop(view);
+    let thumb = if art.is_empty() { images::primary(view) } else { art };
+    let kind = if view.collection_type.as_deref() == Some("music") {
+        super::KIND_MUSIC_LIBRARY
+    } else {
+        super::KIND_LIBRARY
+    };
+    Some(PmsMovie { sid, sec, title, thumb, rk: sec.to_string(), kind, ..Default::default() })
+}
+
 pub(crate) fn row(it: &BaseItemDto, sid: ServerId, sec: i64) -> PmsMovie {
     images::note_logo(it);
     let kind = row_kind(&it.kind);

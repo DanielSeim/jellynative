@@ -681,6 +681,18 @@ pub(crate) fn draw_tile(
     }
 }
 
+/// A permanent, centred name under one library shortcut. Its width is the unscaled tile's
+/// width, so titles cannot overlap neighbouring shortcuts as a card gains focus.
+pub(crate) fn draw_tile_name(p: Painter, rect: Rect, name: &str, measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::label::{HAlign, Label};
+    let size = theme::size::LABEL;
+    let name = nj_gfx::text::elide_by(name, rect.w, false, |t| measure.width_str(t, size, false));
+    if let Ok(name) = std::ffi::CString::new(name) {
+        Label::new(name.as_ptr(), size, theme::TEXT_PRIMARY).h(HAlign::Center).draw(p,
+            Rect::new(rect.x, rect.y + rect.h + UNDER_DROP, rect.w, UNDER_LINE_H));
+    }
+}
+
 /// The metadata block under a FOCUSED tile: a centred title, optionally a second caption line
 /// ("S1 • E8", a year, a character name), optionally led by the Continue-Watching play glyph. Only
 /// the focused tile carries it, so a row builds exactly one of these per frame.
