@@ -167,7 +167,7 @@ impl<H: AppLike<Arg = AppArg>> Focusable<H> for NavigationSidebar {
 
 impl<H: AppLike<Arg = AppArg>> Screen<H> for NavigationSidebar {
     fn name(&self) -> &'static str {
-        "navigation-sidebar"
+        "sidebar"
     }
     fn state(&self) -> &dyn LogicalState {
         self
@@ -217,7 +217,7 @@ impl LogicalState for NavigationSidebar {
     }
 
     fn probe(&self, output: &mut String) {
-        output.push_str("navigation-sidebar");
+        output.push_str("sidebar");
     }
 }
 

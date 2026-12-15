@@ -1162,7 +1162,7 @@ fn sidebar_takes_focus_and_back_restores_the_menu_button() {
     // into a modal using the focused host as the return point.
     nav_tab(&mut dispatcher, &mut rig, HomeTab::Sidebar, None, None);
     frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), vec![]);
-    assert_eq!(overlay_word(&dispatcher), Some("navigation-sidebar"));
+    assert_eq!(overlay_word(&dispatcher), Some("sidebar"));
     assert_eq!(dispatcher.focus().map(|key| key.elem), Some(HomeTab::Home.strip_elem()));
 
     t += 1;
