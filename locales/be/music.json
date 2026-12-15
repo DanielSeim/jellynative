@@ -1,0 +1,82 @@
+{
+  "music.title": {
+    "value": "Музыка",
+    "description": "Music tab and landing page title"
+  },
+  "music.albums": {
+    "value": "Альбомы",
+    "description": "Music library category"
+  },
+  "music.artists": {
+    "value": "Выканаўцы",
+    "description": "Music library category"
+  },
+  "music.album_artists": {
+    "value": "Выканаўцы альбомаў",
+    "description": "Music library category"
+  },
+  "music.tracks": {
+    "value": "Песні",
+    "description": "Music library category"
+  },
+  "music.playlists": {
+    "value": "Плэйлісты",
+    "description": "Music library category"
+  },
+  "music.genres": {
+    "value": "Жанры",
+    "description": "Music library category"
+  },
+  "music.loading": {
+    "value": "Загрузка музыкі…",
+    "description": "Music list loading message"
+  },
+  "music.failed": {
+    "value": "Не ўдалося загрузіць музыку.",
+    "description": "Music read error"
+  },
+  "music.empty": {
+    "value": "У гэтым раздзеле няма элементаў.",
+    "description": "Empty music list"
+  },
+  "music.no_libraries": {
+    "value": "Для гэтага ўліковага запісу няма даступных музычных бібліятэк.",
+    "description": "Music landing page without libraries"
+  },
+  "music.load_more": {
+    "value": "Загрузіць яшчэ",
+    "description": "Fetch the next page of a music list"
+  },
+  "music.retry": {
+    "value": "Паўтарыць",
+    "description": "Retry fetching a music page"
+  },
+  "music.artist": {
+    "value": "Выканаўца",
+    "description": "Song metadata label"
+  },
+  "music.album": {
+    "value": "Альбом",
+    "description": "Song metadata label"
+  },
+  "music.duration": {
+    "value": "Працягласць",
+    "description": "Song metadata label"
+  },
+  "music.disc": {
+    "value": "Дыск",
+    "description": "Song metadata label"
+  },
+  "music.track": {
+    "value": "Нумар трэка",
+    "description": "Song metadata label"
+  },
+  "music.changed": {
+    "value": "Уліковы запіс змяніўся. Адкрыйце раздзел «Музыка» зноў.",
+    "description": "Music sign-in no longer current"
+  },
+  "music.back": {
+    "value": "Назад",
+    "description": "Leave the music list or song details"
+  }
+}
