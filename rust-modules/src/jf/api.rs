@@ -726,6 +726,11 @@ impl<'a> Jf<'a> {
             }).collect();
             (asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>(), channels.finish())
         });
+        // If every library request failed, let the Home store keep its previous shelves and retry.
+        // A successful empty reply, or a server with no eligible libraries, still counts as a result.
+        if !latest.is_empty() && latest.iter().all(|(_, items)| items.is_none()) {
+            return None;
+        }
         // On Now leads the shelves: it is what is on now, and the libraries' newest are still there
         // below it.
         let live_answered = channels.is_some();

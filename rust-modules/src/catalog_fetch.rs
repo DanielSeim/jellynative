@@ -2359,7 +2359,12 @@ mod beside_tests {
         fn partial(path: &str) -> String {
             if path.contains(B) { unanswered(path) } else { answer(path) }
         }
-        let cases: [(fn(&str) -> String, bool); 3] = [(unanswered, false), (partial, true), (answer, true)];
+        fn no_libraries(_: &str) -> String {
+            r#"{"Items":[],"TotalRecordCount":0}"#.into()
+        }
+        let cases: [(fn(&str) -> String, bool); 4] = [
+            (unanswered, false), (partial, true), (answer, true), (no_libraries, true),
+        ];
         for (reply, expected) in cases {
             let server = Rendezvous::start(&[], reply);
             let client = crate::catalog::client_for(server.sid).unwrap();
