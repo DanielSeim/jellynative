@@ -424,15 +424,12 @@ impl<'a> Jf<'a> {
         Some(MediaContainer { size: directory.len() as i64, directory, ..Default::default() })
     }
 
-    /// Which `IncludeItemTypes` a section listing names: the explicit `type=` filter, else the
-    /// section's primary type (Movie for a movie library, Series for TV).
-    fn section_type(&self, section_guid: &str, filters: &[(String, String)]) -> &'static str {
+    /// Use the explicit `type=` filter or read this user's view for its primary listing type.
+    /// An unanswered view lookup leaves the query retryable and the previous catalogue intact.
+    fn section_type(&self, section_guid: &str, filters: &[(String, String)]) -> Option<&'static str> {
         let filter = filters.iter().find(|(k, _)| k == "type").and_then(|(_, v)| v.parse().ok())
             .and_then(convert::jf_type_of_number);
-        if let Some(t) = filter {
-            return t;
-        }
-        convert::listing_item_types(None, self.view(section_guid).as_ref())
+        filter.or_else(|| convert::view_item_types(&self.view(section_guid)?))
     }
 
     /// The library view `section_guid` names, or `None` when `/UserViews` could not be read or no
@@ -446,7 +443,7 @@ impl<'a> Jf<'a> {
     /// One page of a library grid: `/Items` under the library, typed, sorted, filtered.
     pub fn section_page(&self, q: &SectionQuery) -> Option<JfPage> {
         let section_guid = ids::guid_of(q.section_key)?;
-        let jf_type = self.section_type(&section_guid, q.filters);
+        let jf_type = self.section_type(&section_guid, q.filters)?;
         let (sort, order) = sort_by(if q.sort.is_empty() {
             match jf_type { "Episode" => "showOrder", "Season" => "seasonOrder", _ => "titleSort" }
         } else {
@@ -479,7 +476,7 @@ impl<'a> Jf<'a> {
     pub fn section_directory(&self, section_key: i64, directory: &str, metadata_type: Option<i64>, filters: &[(String, String)]) -> Option<MediaContainer> {
         let section_guid = ids::guid_of(section_key)?;
         let jf_type = metadata_type.and_then(convert::jf_type_of_number)
-            .unwrap_or_else(|| self.section_type(&section_guid, &[]));
+            .or_else(|| self.section_type(&section_guid, &[]))?;
         let rows: Vec<LibrarySection> = match directory {
             "genre" => {
                 let f: QueryFilters = self.get(&Q::new("/Items/Filters2")
@@ -1092,6 +1089,38 @@ mod tests {
         assert!(!played_after("2026-11-24T12:52:46.9Z", "2026-11-24T12:52:46.1234567Z"), "same second is not newer");
         assert!(!played_after("2026-11-23T21:22:11Z", "2026-11-24T07:42:56Z"));
         assert!(played_after("2026-11-23T21:22:11Z", ""), "a removal that saw no date yields to any play");
+    }
+
+    #[test]
+    fn an_unanswered_view_does_not_replace_a_library_with_a_movie_query() {
+        use crate::catalog::rendezvous_test_support::Rendezvous;
+
+        fn answer(path: &str) -> String {
+            if path.starts_with("/UserViews") { "[]".into() }
+            else { r#"{"Items":[],"TotalRecordCount":0}"#.into() }
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let jellyfin = client.jf().expect("Jellyfin test seat");
+        let section = ids::intern("11223344556677889900112233445566");
+        let query = SectionQuery {
+            section_key: section, sort: "titleSort", filters: &[], start: 0, size: 20, include_meta: true,
+        };
+
+        assert!(jellyfin.section_page(&query).is_none());
+        assert!(jellyfin.section_directory(section, "firstCharacter", None, &[]).is_none());
+        let pending = server.seen();
+        assert_eq!(pending.len(), 2);
+        assert!(pending.iter().all(|path| path.starts_with("/UserViews?")));
+
+        let episodes = [("type".to_owned(), "4".to_owned())];
+        assert!(jellyfin.section_page(&SectionQuery { filters: &episodes, ..query }).is_some());
+        let known = server.seen();
+        assert_eq!(known.len(), 3);
+        assert!(known[2].starts_with("/Items?") && known[2].contains("IncludeItemTypes=Episode"));
     }
 
     #[test]
