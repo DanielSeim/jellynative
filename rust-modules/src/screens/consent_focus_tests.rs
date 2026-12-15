@@ -657,6 +657,7 @@ fn translated_first_run_disclosures_fit_above_one_row_of_complete_answers() {
         ("es", LocaleContext::resolve(Preference::Es, None, None, None, None)),
         ("be", LocaleContext::resolve(Preference::Be, None, None, None, None)),
         ("ru", LocaleContext::resolve(Preference::Ru, None, None, None, None)),
+        ("de", LocaleContext::resolve(Preference::De, None, None, None, None)),
         ("pseudo", LocaleContext::pseudo_for_test()),
     ] {
         let mut table = TableView::new();
