@@ -187,6 +187,40 @@ fn a_same_slot_repoint_drops_the_old_flight_and_rearms_home() {
     crate::catalog::reset_servers_for_test();
 }
 
+#[test]
+fn a_recredentialed_jellyfin_slot_retires_its_shelves_and_old_request() {
+    let _guard = nj_base::testlock::serial();
+    crate::catalog::reset_servers_for_test();
+    let sid = crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "old", "cid");
+    let client = crate::catalog::client_for(sid).unwrap();
+    let origin = client.origin().clone();
+    crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
+        user_id: "old-viewer".into(), ..Default::default()
+    });
+    let mut owner = Owner::default();
+    let mut source = Src::new(sid, String::new());
+    source.last = Some(build_test(2));
+    let late = source.begin_request(client, owner.state.hub_gen, || 23).unwrap()
+        .complete(Some(build_test(9)));
+    seed(&mut owner.state, vec![source]);
+    assert_eq!(hub_len(&owner.state, 0), 2);
+
+    crate::jf::seat::register_with(&origin, crate::jf::seat::Seat {
+        user_id: "new-viewer".into(), ..Default::default()
+    });
+    assert_eq!(crate::catalog::register_for_test("home-jellyfin", "127.0.0.1", 14096, "new", "cid"), sid);
+    sync_roster(&mut owner.state);
+    assert_eq!(hub_count(&owner.state), 0, "the former viewer's shelves must disappear immediately");
+    assert!(owner.state.srcs[0].last.is_none());
+    assert!(!owner.state.srcs[0].fetching);
+    assert_eq!(hub_state(&owner.state), HubState::Loading);
+
+    apply_landing(&mut owner.state, &owner.adapter, &late);
+    assert_eq!(hub_count(&owner.state), 0, "the retired request cannot restore the shelves");
+    crate::jf::seat::forget(&origin);
+    crate::catalog::reset_servers_for_test();
+}
+
 /// The bug the fetch state machine exists for: a failed fetch used to commit an EMPTY catalog,
 /// so one unreachable moment blanked a populated Home for good. A failure must leave every one
 /// of the three statics exactly as it found them.
