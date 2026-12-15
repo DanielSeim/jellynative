@@ -60,6 +60,23 @@ Mode app before expiry to keep testing sideloaded apps.
 [LG Developer Mode guide](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
 and [LG CLI guide](https://webostv.developer.lge.com/develop/tools/cli-dev-guide#ares-install)
 
+## App details in webOS Dev Manager
+
+The Installed list reads the app's name, icon and version from the television. The
+[Dev Manager Installed view](https://github.com/webosbrew/dev-manager-desktop/blob/main/src/app/apps/installed/installed.component.html)
+only opens a details page when it also finds an entry for the same app ID in the
+[webOS Homebrew repository](https://github.com/webosbrew/dev-manager-desktop/blob/main/src/app/core/services/apps-repo.service.ts).
+
+On 15 December 2026 the public catalog returned HTTP 404 for
+`io.github.danielseim.jellynative` and HTTP 200 for `com.sostk.nativejelly`.
+The locally installed JellyNative candidate therefore appears in the Installed
+list without the catalog detail page. Using root or Developer Mode changes how
+the app is installed. The detail page uses the same catalog lookup in either case.
+
+A stable JellyNative catalog listing requires a published release with an
+accessible IPK manifest and a submission approved by the
+[webOS Homebrew catalog maintainers](https://github.com/webosbrew/apps-repo#submit-your-application).
+
 ## Verify or return to an earlier build
 
 - Record the GitHub run, app ID, package checksum, TV model and webOS firmware when reporting a result.

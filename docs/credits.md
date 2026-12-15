@@ -1,5 +1,17 @@
 # Credits, licence and trademarks
 
+The JellyNative jellyfish is the project's own mark. The source artwork is
+[jellynative-mark.png](../assets/jellynative-mark.png). To regenerate the splash,
+website artwork and stable launcher icons from the repository root, run:
+
+```sh
+python3 tools/mkbrand.py
+python3 tools/mkicons.py assets/logo-master.png --splash=assets/splash-master.png
+```
+
+See the [distribution guide](distribution.md#103-the-badged-tile--the-second-installs-artwork-2026-08-21-not-yet-seen-on-a-panel)
+for the development and nightly badges.
+
 ## PlxNative
 
 Native Jelly is built on [PlxNative](https://github.com/GLinnik21/plx-native), the native Plex
