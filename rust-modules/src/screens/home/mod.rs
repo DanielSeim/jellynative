@@ -166,10 +166,6 @@ impl ShelfLayout {
 }
 
 impl HubProjection {
-    fn is_library(&self) -> bool {
-        self.layout == ShelfLayout::Library
-    }
-
     fn style(&self) -> &'static RowStyle {
         match self.layout {
             ShelfLayout::Poster | ShelfLayout::FavoritePoster => &RowStyle::HOME,
