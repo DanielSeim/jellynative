@@ -73,6 +73,36 @@ fn screen(view: HubsView<'_>) -> HomeScreen {
     s
 }
 
+#[test]
+fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
+    let _guard = nj_base::testlock::serial();
+    let sid = crate::catalog::ServerId::from_raw(1);
+    let mut state = crate::catalog_fetch::PmsState::default();
+    crate::catalog_fetch::seed_library_shelf_for_test(&mut state, sid);
+    let snapshot = crate::catalog_fetch::hubs_snapshot(&state);
+    let view = snapshot.view();
+    let mut page = screen(view);
+    page.snap.jump(1.0);
+    page.snap_target = 1.0;
+    page.layout_grid();
+    let first = page.rows[0].elems[0];
+    let second = page.rows[0].elems[1];
+    let focus = FocusKey { entry: page.entry, elem: second };
+    let context = cx(view, Some(focus));
+    let a = Focusable::<TestHost>::place(&page, &first, &context, At::Drawn).unwrap();
+    let b = Focusable::<TestHost>::place(&page, &second, &context, At::Drawn).unwrap();
+    assert_eq!((b.rect.w, b.rect.h), (RowStyle::EPISODE.w, RowStyle::EPISODE.h));
+    assert_eq!(b.rect.x - a.rect.x, RowStyle::EPISODE.w + RowStyle::EPISODE.gap);
+    let home_span = page.shelf_top(1, Some(0));
+    assert_eq!(home_span, page.shelf_top(1, None), "library labels do not change the row pitch on focus");
+    let mut out = Vec::new();
+    let mut present = nj_machine::present::Present::new();
+    page.activate(second, &context, &mut Effects::new(
+        &mut out, nj_machine::machine::MachineId::Instance(page.instance), &mut present));
+    assert!(out.iter().any(|entry| matches!(&entry.fx,
+        Fx::App(AppFx::Home(HomeReq::Library { sid: server, rk })) if *server == sid && rk == "2")));
+}
+
 fn step(
     s: &mut HomeScreen,
     view: HubsView<'_>,

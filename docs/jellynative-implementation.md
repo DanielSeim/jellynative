@@ -48,6 +48,14 @@ Check opening, moving, dismissing and choosing with both remote input and the po
 1080p captures cover the expanded profile chip, the widest translated labels, and the
 scrolling tab track. A separate device pass covers television input and the rendered panel.
 
+## My Media library shortcuts
+
+The [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/components/homesections/sections/libraryTiles.ts)
+places the viewer's libraries first. JellyNative projects the supported video and music views from
+`/UserViews` into a row of landscape cards. Library names stay visible even when the server
+provides no artwork. Video cards open their exact server and section. Music cards open that
+library's categories. Back returns to the Home card that opened the page.
+
 ## Continue Watching and Next Up
 
 Jellyfin Home puts resumed videos in Continue Watching and the next episodes in their own

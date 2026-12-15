@@ -312,6 +312,7 @@ pub(crate) enum HomeReq {
     Play { sid: crate::catalog::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: crate::catalog::ServerId, rk: String },
     ItemMenu { sid: crate::catalog::ServerId, rk: String },
+    Library { sid: crate::catalog::ServerId, rk: String },
     /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
     FoldToHero,
     Account,

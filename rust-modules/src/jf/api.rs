@@ -37,6 +37,7 @@ pub struct JfShelf {
 
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
+pub const MY_MEDIA_SHELF: &str = "home.mymedia";
 const NEXT_UP_SHELF: &str = "home.nextup";
 const NEXT_UP_PATH: &str = "/Shows/NextUp";
 
@@ -716,10 +717,10 @@ impl<'a> Jf<'a> {
 
     // ---- shelves ---------------------------------------------------------------------------
 
-    /// Home shelves after the resume row: live TV, Next Up and recently added per user view.
+    /// Home shelves from the signed-in user's views and activity.
     pub fn home_shelves(&self, count: i64) -> Option<JfHome> {
         let uid = self.user_id()?;
-        let (latest, channels, next) = std::thread::scope(|s| {
+        let (views, latest, channels, next) = std::thread::scope(|s| {
             let next = nj_base::task::beside(s, "home-next-up", || self.next_up_items(count));
             let views: QueryResult<BaseItemDto> = self.get(&Q::new("/UserViews").s("userId", &uid).build())?;
             // One `/Items/Latest` per library, asked together; the shelves keep the libraries' order.
@@ -742,18 +743,25 @@ impl<'a> Jf<'a> {
                         .s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb").build())
                 })))
             }).collect();
-            Some((asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>(),
-                channels.finish(), next.finish()))
+            let latest = asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>();
+            Some((views.items, latest, channels.finish(), next.finish()))
         })?;
-        // If every library request failed, let the Home store keep its previous shelves and retry.
-        // A successful empty reply, or a server with no eligible libraries, still counts as a result.
-        if !latest.is_empty() && latest.iter().all(|(_, items)| items.is_none()) {
-            return None;
-        }
         // The TV home puts live channels and Next Up before the recently added library rows.
         let live_answered = channels.is_some();
-        let mut out: Vec<JfHomeShelf> = live_shelf(channels.map(|r| r.items).unwrap_or_default())
-            .into_iter().map(JfHomeShelf::Items).collect();
+        let mut out = Vec::new();
+        let libraries: Vec<_> = views.into_iter().filter(|view| {
+            view.collection_type.as_deref() == Some("music") || convert::view_item_types(view).is_some()
+        }).collect();
+        if !libraries.is_empty() {
+            out.push(JfHomeShelf::Items(JfShelf {
+                identifier: MY_MEDIA_SHELF.into(),
+                title: "My Media".into(),
+                key: "/UserViews".into(),
+                items: libraries,
+                ..Default::default()
+            }));
+        }
+        out.extend(live_shelf(channels.map(|r| r.items).unwrap_or_default()).map(JfHomeShelf::Items));
         match next {
             Some(items) if !items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {
                 identifier: NEXT_UP_SHELF.into(),

@@ -783,6 +783,14 @@ fn home_requests(app: &mut App, now: u32) {
                     other => bridge::nav_tab(&mut app.pages, &mut app.bridge, other, None, Some(ret)),
                 }
             }
+            HomeReq::Library { sid, rk } => {
+                let snapshot = app.bridge.hubs_snapshot();
+                if let Some(item) = home_item(snapshot.view(), sid, &rk).filter(|item| item.is_library_tile()) {
+                    if let Some(arg) = home_library_target(&mut app.bridge, item) {
+                        bridge::nav_push_with_return(&mut app.pages, arg, ret);
+                    }
+                }
+            }
             HomeReq::Play { sid, rk, resume_ns } =>
                 activate_home_item(app, source, entry, sid, &rk, Some(resume_ns), ret, now),
             HomeReq::Detail { sid, rk } =>
@@ -808,6 +816,30 @@ fn home_requests(app: &mut App, now: u32) {
 fn home_item<'a>(view: crate::catalog_fetch::HubsView<'a>, sid: crate::catalog::ServerId, rk: &str) -> Option<&'a crate::catalog_fetch::PmsMovie> {
     (0..view.hub_count()).find_map(|i| view.hub(i)?.items.iter()
         .find(|item| crate::catalog::same_item((item.sid, &item.rk), (sid, rk))))
+}
+
+/// Resolve the library tile by server and section before preparing its screen.
+fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::PmsMovie) -> Option<AppArg> {
+    if item.kind == crate::catalog_fetch::KIND_MUSIC_LIBRARY {
+        let binding = crate::jf::music::binding(item.sid)?;
+        return Some(AppArg::Music { sid: item.sid,
+            page: crate::screens::music::Page::Categories { library: item.sec, name: item.title.clone() },
+            binding: Some(binding),
+        });
+    }
+    let directory = rig.browse_directory();
+    let section = directory.sections().iter().find(|section| {
+        section.sid == Some(item.sid) && section.key == item.sec
+    })?;
+    let kind = section.kind;
+    let target = crate::stores::browse::SectionAddress { epoch: directory.epoch()?, sid: item.sid, section: item.sec };
+    if !rig.browse_run(crate::stores::browse::BrowseCmd::Addressed {
+        target,
+        work: crate::stores::browse::LibraryWork::Commit { select: true, choice: true, query: None },
+    }) { return None; }
+    rig.refresh_browse_directory();
+    rig.enter_library(kind);
+    Some(AppArg::Library)
 }
 
 /// Resolve identity against the retained selected item, never against the current server.
@@ -954,8 +986,12 @@ fn library_requests(app: &mut App, now: u32) {
             }
             LibraryReq::Account => chip_activate(&mut app.pages),
             LibraryReq::BackToHome { kind } => {
-                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home,
-                    Some(HomeTab::library(kind)), Some(ret));
+                if app.pages.nav.tabs.stack.depth() > 1 {
+                    bridge::nav_pop_with_return(&mut app.pages, ret);
+                } else {
+                    bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home,
+                        Some(HomeTab::library(kind)), Some(ret));
+                }
             }
             LibraryReq::Tab(tab) => {
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, tab,
@@ -1021,6 +1057,24 @@ mod library_publication_tests {
         }, Vec::new());
         *frame_no += 1;
         pages.prune(&report.unmounted);
+    }
+
+    #[test]
+    fn home_library_selects_the_exact_server_and_section_before_mount() {
+        let _guard = nj_base::testlock::serial();
+        crate::catalog::reset_servers_for_test();
+        let a = crate::catalog::register_for_test("my-media-a", "127.0.0.1", 1, "synthetic", "fixture");
+        let b = crate::catalog::register_for_test("my-media-b", "127.0.0.1", 2, "synthetic", "fixture");
+        let mut rig = bridge::Bridge::for_test(|| 0);
+        rig.seed_registered_browse_for_test([a, b]);
+        let tile = crate::catalog_fetch::PmsMovie { sid: b, sec: 1, rk: "1".into(),
+            kind: crate::catalog_fetch::KIND_LIBRARY, ..Default::default() };
+        assert_eq!(home_library_target(&mut rig, &tile), Some(AppArg::Library));
+        let directory = rig.browse_directory();
+        let selected = &directory.sections()[directory.current().unwrap()];
+        assert_eq!((selected.sid, selected.key), (Some(b), 1));
+        let missing = crate::catalog_fetch::PmsMovie { sec: 99, ..tile };
+        assert_eq!(home_library_target(&mut rig, &missing), None);
     }
 
     fn seed_detail_return(
@@ -2008,7 +2062,8 @@ fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
 fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
     sid: crate::catalog::ServerId, rk: &str, resume_ns: Option<i64>, ret: ReturnState<u32, PageMemory>, now: u32) {
     let snapshot = app.bridge.hubs_snapshot();
-    let Some(mut item) = home_item(snapshot.view(), sid, rk).cloned() else { return };
+    let Some(mut item) = home_item(snapshot.view(), sid, rk)
+        .filter(|item| !item.is_library_tile()).cloned() else { return };
     if let Some(resume_ns) = resume_ns { item.resume_ms = resume_ns.max(0) / 1_000_000; }
     // Home is the container's ROOT and a card press is the user acting on it, so there is nothing
     // above it to spend — `Trail::reset()` stood here and was a no-op in the only case that could

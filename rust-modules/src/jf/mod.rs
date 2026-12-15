@@ -38,7 +38,7 @@ pub mod ticks;
 pub(crate) mod trickplay;
 pub(crate) mod url;
 
-pub use api::{Jf, JfHomeShelf, JfPage, JfSearch, JfShelf, LIVE_SHELF, SEARCH_GROUPS};
+pub use api::{Jf, JfHomeShelf, JfPage, JfSearch, JfShelf, LIVE_SHELF, MY_MEDIA_SHELF, SEARCH_GROUPS};
 
 #[cfg(test)]
 pub(crate) mod live_tests;

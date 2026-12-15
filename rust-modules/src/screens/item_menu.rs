@@ -175,7 +175,7 @@ pub(crate) const SHAPE: &str =
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
 /// home shelves carry. Kept as a predicate so the caller can decline to present an empty panel.
 pub(crate) fn has_actions(m: &PmsMovie) -> bool {
-    m.kind != crate::catalog_fetch::KIND_COLLECTION && !m.rk.is_empty()
+    m.kind != crate::catalog_fetch::KIND_COLLECTION && !m.is_library_tile() && !m.rk.is_empty()
 }
 
 /// A menu row's identity: which of the seven rows it is. Hand-assigned keys, never a position —
