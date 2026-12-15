@@ -351,6 +351,14 @@
     "value": "Use your phone camera to scan the code, or link this television manually with the address and code shown here.",
     "description": "browse login instructions"
   },
+  "browse.chrome.search": {
+    "value": "Search",
+    "description": "Search destination in the navigation sidebar"
+  },
+  "browse.chrome.navigation": {
+    "value": "Navigation",
+    "description": "Navigation sidebar and its opener"
+  },
   "browse.search.placeholder": {
     "value": "Search your library",
     "description": "browse search placeholder"

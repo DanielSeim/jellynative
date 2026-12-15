@@ -1141,3 +1141,36 @@ fn a_second_open_of_the_pending_detail_page_leaves_no_seed_behind() {
     assert_eq!(d.nav.tabs.stack.depth(), 2, "one detail page, not two");
     assert!(rig.mounter.seed.is_none(), "no unspent seed is left for a later mount");
 }
+
+#[test]
+fn sidebar_takes_focus_and_back_restores_the_menu_button() {
+    let _serial = nj_base::testlock::serial();
+    let mut dispatcher = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    frame(&mut dispatcher, &mut rig, AppArg::Home, tick(0), vec![]);
+    let opener = HomeTab::Sidebar.strip_elem();
+    frame(&mut dispatcher, &mut rig, AppArg::Home, tick(1), script_key(Key::Up, tick(1)));
+    let mut t = 2;
+    while dispatcher.focus().is_none_or(|key| key.elem != opener) && t < 12 {
+        frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), script_key(Key::Right, tick(t)));
+        t += 1;
+    }
+    let focus = dispatcher.focus().expect("the menu button is reachable from the tab strip");
+    assert_eq!(focus.elem, opener);
+
+    // The screens emit the same tab request for OK and a pointer activation. The app turns it
+    // into a modal using the focused host as the return point.
+    nav_tab(&mut dispatcher, &mut rig, HomeTab::Sidebar, None, None);
+    frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), vec![]);
+    assert_eq!(overlay_word(&dispatcher), Some("sidebar"));
+    use crate::ui::form::FormId as _;
+    assert_eq!(dispatcher.focus().map(|key| key.elem), Some(HomeTab::Home.key().0));
+
+    t += 1;
+    frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), script_key(Key::Back, tick(t)));
+    for next in t + 1..t + 24 {
+        frame(&mut dispatcher, &mut rig, AppArg::Home, tick(next), vec![]);
+    }
+    assert!(dispatcher.nav.modals.top().is_none());
+    assert_eq!(dispatcher.focus(), Some(focus));
+}

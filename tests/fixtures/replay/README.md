@@ -345,3 +345,8 @@ on macOS and Linux. All three anchors were recorded again against the seed-1
 loopback mock in the Linux simulator with `tests/focusfp.sh --rec --only 1,6,12`
 and imported with `tools/nativejelly-rec rerecord`. Their new fingerprint is
 `5200941760072369630`. The synthetic input and the anchor flags are preserved.
+
+The navigation sidebar adds a modal and a focus stop to the shared tab strip.
+Its state shape moves the replay fingerprint to `7456800538087943052`.
+All three anchors were rerecorded on the GitHub-hosted Linux simulator
+against the seed-1 loopback mock. The anchor flags are preserved.

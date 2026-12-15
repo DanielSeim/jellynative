@@ -2060,6 +2060,11 @@ fn loop_requests(app: &mut App) {
             crate::screens::registry::LoopReq::AccountPlaylists => {
                 super::bridge::nav_tab(&mut app.pages, &mut app.bridge, crate::screens::registry::HomeTab::Playlists, None, None);
             }
+            crate::screens::registry::LoopReq::SidebarTab(tab) => {
+                if app.bridge.sidebar_tab_available(tab) {
+                    super::bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, None, None);
+                }
+            }
             crate::screens::registry::LoopReq::AccountSettings => {
                 super::bridge::open_settings(&mut app.pages);
             }
@@ -2654,6 +2659,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::FirstRunConsent(_)
                 | AppArg::LibraryMenu(_)
                 | AppArg::AccountMenu
+                | AppArg::NavigationSidebar { .. }
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)
                 | AppArg::AltSources(_)

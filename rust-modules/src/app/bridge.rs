@@ -646,6 +646,10 @@ impl Bridge {
 
     pub(crate) fn strip_destination(&self, index: usize) -> HomeTab { self.chrome.destination(index) }
 
+    pub(crate) fn sidebar_tab_available(&self, tab: HomeTab) -> bool {
+        self.chrome.position(tab).is_some()
+    }
+
     pub(crate) fn search_tab_available(&self, tab: HomeTab) -> bool {
         match tab {
             HomeTab::Movies => self.directory.view().preferred(crate::browse::SecKind::Movie).is_some(),
@@ -1293,7 +1297,7 @@ impl Bridge {
 }
 
 impl Rig<AppHost> for Bridge {
-    fn draw_chrome(&mut self, arg: &AppArg, _parts: &CxParts<u32>,
+    fn draw_chrome(&mut self, arg: &AppArg, parts: &CxParts<u32>,
         nav: crate::ui::screen::NavPresentation,
         glass: Option<&mut crate::ui::frame::glass::GlassPlan>) {
         if !Self::draws_chrome_for(arg) { return; }
@@ -1301,6 +1305,8 @@ impl Rig<AppHost> for Bridge {
         let p = crate::ui::Painter::root().alpha(nav.chrome_alpha);
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
+        let sidebar_focused = parts.focus.current.is_some_and(|key| key.elem == HomeTab::Sidebar.strip_elem());
+        crate::ui::widgets::draw_sidebar_button(p, sidebar_focused);
         crate::ui::widgets::profile_chip_with(
             p,
             chrome.profile,
@@ -2760,6 +2766,20 @@ pub(crate) fn nav_tab(
     ret: Option<ReturnState<u32, PageMemory>>,
 ) {
     let arg = match tab {
+        HomeTab::Sidebar => {
+            if surface_up(d, |arg| matches!(arg, AppArg::NavigationSidebar { .. })) { return; }
+            let Some(current) = d.nav.top_page() else { return };
+            let selected = pill_of_arg(&current.arg, rig).map_or(HomeTab::Home, |i| rig.chrome.destination(i));
+            let tabs = rig.chrome.destinations().collect();
+            d.nav.next_style = Style::Sheet;
+            let open = NavOp::Present(AppArg::NavigationSidebar { tabs, selected });
+            if let Some(ret) = ret {
+                d.request_with_return(MachineId::Nav, open, ret);
+            } else {
+                d.request(MachineId::Nav, open);
+            }
+            return;
+        }
         HomeTab::Home => {
             // Keep the pill the user was standing on under focus. An IDENTITY, not an index: a
             // pill can appear or disappear while the dip runs, and `HomeCmd::FocusStrip` is

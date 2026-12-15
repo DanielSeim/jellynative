@@ -323,6 +323,7 @@ pub(crate) enum HomeTab {
     Others,
     /// The signed-in Jellyfin server's Live TV channels ([`crate::screens::livetv`]).
     LiveTv,
+    Sidebar,
 }
 
 impl HomeTab {
@@ -335,16 +336,35 @@ impl HomeTab {
     }
 
     pub(crate) const fn strip_elem(self) -> u32 {
-        crate::ui::dispatch::STRIP_BASE + match self {
+        crate::ui::dispatch::STRIP_BASE + self.ordinal()
+    }
+
+    pub(crate) const fn ordinal(self) -> u32 {
+        match self {
             Self::Home => 0, Self::Movies => 1, Self::Shows => 2, Self::Search => 3, Self::Playlists => 5,
             // 4 is the account chip's.
             Self::Others => 6,
             Self::LiveTv => 7,
+            Self::Sidebar => 8,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Home => msg::browse_chrome_home(),
+            Self::Movies => msg::browse_kind_movies(),
+            Self::Shows => msg::browse_kind_tv_shows(),
+            Self::Others => msg::browse_kind_others(),
+            Self::Search => msg::browse_chrome_search(),
+            Self::Playlists => msg::jellyfin_playlist_title(),
+            Self::LiveTv => msg::widgets_player_live_tv(),
+            Self::Sidebar => msg::browse_chrome_navigation(),
         }
     }
 
     pub(crate) fn from_strip_elem(elem: u32) -> Option<Self> {
-        [Self::Home, Self::Movies, Self::Shows, Self::Search, Self::Playlists, Self::Others, Self::LiveTv]
+        [Self::Home, Self::Movies, Self::Shows, Self::Search, Self::Playlists, Self::Others, Self::LiveTv, Self::Sidebar]
             .into_iter().find(|tab| tab.strip_elem() == elem)
     }
 }
@@ -1283,6 +1303,7 @@ pub(crate) enum LoopReq {
     /// the store listing.
     AccountSettings,
     AccountPlaylists,
+    SidebarTab(HomeTab),
     /// Lab builds only, and it changes no route: the tester stays where they were and the toast
     /// says what happened.
     AccountSendDiagnostics,
@@ -1609,6 +1630,7 @@ pub(crate) enum AppArg {
     /// was presented over, which the container already knows and does not replace, so there is
     /// neither a host to name nor a destination to "close back to".
     AccountMenu,
+    NavigationSidebar { tabs: Vec<HomeTab>, selected: HomeTab },
     Playlists { sid: crate::catalog::ServerId, item: Option<String> },
     /// The Live TV tab of a signed-in Jellyfin server (`screens::livetv`).
     LiveTv { sid: crate::catalog::ServerId },
@@ -1685,7 +1707,7 @@ pub(crate) enum AppArg {
 pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     Playlists{sid:u32,item:Option<str>},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
+     Playlists{sid:u32,item:Option<str>},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -1716,6 +1738,11 @@ impl LogicalState for AppArg {
             }
             Self::LiveTv { sid } => { c.u32(37).u32(u32::from(sid.raw())); }
             Self::AccountMenu => { c.u32(8); }
+            Self::NavigationSidebar { tabs, selected } => {
+                c.u32(38).seq(tabs.len());
+                for tab in tabs { c.u32(tab.strip_elem()); }
+                c.u32(selected.strip_elem());
+            }
             Self::ItemMenu(arg) => { c.u32(9); arg.write(c); }
             // The seven PAGE variants keep the canon bytes `Legacy(Route)` wrote — a `0` tag and
             // then the route's own — so a recording taken before the fold and one taken after are
@@ -1756,6 +1783,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::LibraryMenu(_)
             | AppArg::Playlists { item: Some(_), .. }
             | AppArg::AccountMenu
+            | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::PlayerOverlay(_)
             | AppArg::AltSources(_)
@@ -1790,6 +1818,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Playlists { .. } => 36,
             AppArg::LiveTv { .. } => 37,
             AppArg::AccountMenu => 19,
+            AppArg::NavigationSidebar { .. } => 38,
             // One id for all three entry points (a card, an episode still, a season tab): they are
             // three row sets of ONE screen, and `same_instance` must never let the container think
             // it is holding two of them.
@@ -1917,6 +1946,8 @@ where
             AppArg::LibraryMenu(arg) => Box::new(crate::screens::library::menu::LibraryMenu::new(entry, arg.clone())),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
             AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
+            AppArg::NavigationSidebar { tabs, selected } => Box::new(
+                crate::screens::navigation_sidebar::NavigationSidebar::new(entry, tabs, *selected)),
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
             AppArg::ItemMenu(arg) => Box::new(crate::screens::item_menu::ItemMenuScreen::new(entry, arg.clone())),
             AppArg::PlayerOverlay(arg) => Box::new(
@@ -2082,6 +2113,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         }),
         AppArg::Playlists { sid: crate::catalog::ServerId::UNSET, item: Some("1".into()) },
         AppArg::AccountMenu,
+        AppArg::NavigationSidebar { tabs: vec![HomeTab::Home], selected: HomeTab::Home },
         AppArg::ItemMenu(ItemMenuArg {
             sid: crate::catalog::ServerId::UNSET,
             rk: "1".into(),
@@ -2130,6 +2162,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             AppArg::LibraryMenu(_)
             | AppArg::Playlists { item: Some(_), .. }
             | AppArg::AccountMenu
+            | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::AltSources(_)
             | AppArg::Versions(_)
@@ -2216,6 +2249,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::jf_users::SHAPE,
     crate::screens::playlists::SHAPE,
     crate::screens::livetv::SHAPE,
+    crate::screens::navigation_sidebar::SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2351,7 +2385,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x6c023cc81806fc82.
 // The Live TV tab records each channel's favourite mark and whether it shows only favourites.
 // Previous pin: 0x39e01c6cdad27075.
-const SCREEN_SHAPES_PIN: u64 = 0x36ae7fbdafba5dfd;
+const SCREEN_SHAPES_PIN: u64 = 0x77aadebf0b63b761;
 
 #[cfg(test)]
 mod arg_tests {

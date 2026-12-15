@@ -1349,6 +1349,11 @@ impl TableView {
     }
 
     pub fn draw(&self, p: Painter, frame: Rect, measure: &dyn nj_machine::machine::Measure) {
+        self.draw_with_focus(p, frame, measure, crate::ui::ACCENT);
+    }
+
+    pub(crate) fn draw_with_focus(&self, p: Painter, frame: Rect,
+        measure: &dyn nj_machine::machine::Measure, focus_fill: [f32; 4]) {
         if self.n_rows() == 0 {
             Label::new(
                 nj_platform::i18n::msg::widgets_tracks_empty_c().as_ptr(),
@@ -1393,7 +1398,7 @@ impl TableView {
                 pill,
                 PILL_RAD,
                 PILL_RAD,
-                crate::ui::ACCENT,
+                focus_fill,
             );
         }
 
