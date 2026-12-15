@@ -39,4 +39,6 @@ Phase 0.6 is in progress. The native Music tab discovers the signed-in user's mu
 
 Phase 0.7 is in progress. Original mono and stereo FLAC, ALAC, integer PCM, MP3, AAC and Vorbis can open the fullscreen music player. The audio session stays active when the viewer goes Back. The client preserves lossless integer samples and stops if the native output negotiates a different sample format, rate or channel count. Queues follow the selected song’s album, playlist or library order, with manual navigation, appended songs, shuffle and repeat. Opus coverage and device acceptance are pending.
 
+Phase 0.8 is in progress. German and English use the same complete catalog and native UI. The language can follow the television or be saved for the next launch. The hosted simulator captured the German fullscreen music player. The device pass through sign-in, errors and settings is pending.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.

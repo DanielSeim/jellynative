@@ -139,7 +139,10 @@ impl Session {
             if worker.stopped() { return; }
             let phase = match result {
                 Ok(()) => Phase::Ended,
-                Err(error) => Phase::Failed(error),
+                Err(error) => {
+                    nj_base::eventlog::log(&format!("music playback failed: {error:?}"));
+                    Phase::Failed(error)
+                },
             };
             worker.phase(phase);
         }).ok_or(Error::OutputUnavailable)?;
@@ -367,7 +370,7 @@ fn classify(error: original_pcm::Error) -> Error {
 
 fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
     let spec = stream.spec();
-    let output = sdl::Output::open(spec, Arc::clone(&tenure.shared))?;
+    let output = sdl::Output::open(spec, tenure)?;
     let frame_bytes = spec.frame_bytes();
     let limit = (spec.rate as usize / 5).max(1) * frame_bytes;
     let bytes_per_second = frame_bytes as u64 * u64::from(spec.rate);

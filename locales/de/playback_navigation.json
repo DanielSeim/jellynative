@@ -1,0 +1,8 @@
+{
+  "settings.playback.instant_dpad_seeking": "Direkt mit Pfeiltasten springen",
+  "settings.playback.instant_dpad_seeking.copy": "Bei ausgeblendeten Bedienelementen springst du mit Links oder Rechts um die festgelegte Zeit. Ist die Option aus, öffnen die Pfeiltasten zuerst die Bedienelemente. Bei sichtbaren Bedienelementen bleibt die Bedienung gleich.",
+  "settings.playback.instant_dpad_seeking.off": "Aus",
+  "settings.playback.instant_dpad_seeking.on": "Ein",
+  "settings.playback.episode_navigation": "Tasten für vorige und nächste Folge",
+  "settings.playback.episode_navigation.copy": "Zeigt die Folgennavigation neben Untertiteln und Tonspur. Das automatische Abspielen der nächsten Folge lässt sich separat einstellen."
+}

@@ -1,0 +1,20 @@
+{
+  "settings.playback.dts_passthrough": "DTS an Receiver",
+  "settings.playback.dts_passthrough.copy": "Gibt DTS-Tonspuren unverändert an einen AV-Receiver oder eine Soundbar weiter. Über HDMI eARC oder ARC wird DTS-HD MA im Dolby-Digital-Plus-Signal des Fernsehers übertragen. DTS:X und DTS-HD MA mit hoher Datenrate benötigen zusätzlich HBR auf einem Fernseher mit Root-Zugriff. Ohne HBR und über den optischen Ausgang wird der DTS-5.1-Kern abgespielt. Aktiviere die Option nur für Geräte mit DTS-Decoder und stelle die digitale Audioausgabe auf Durchschleifen.",
+  "settings.playback.truehd_passthrough": "Dolby TrueHD an Receiver",
+  "settings.playback.truehd_passthrough.copy": "Gibt Dolby TrueHD und Atmos unverändert an einen AV-Receiver oder eine Soundbar weiter. Dafür braucht der Fernseher HBR und Root-Zugriff. Ohne HBR oder bei ausgeschalteter Option konvertiert der Fernseher TrueHD in Dolby Digital. Wähle das passende Audiogerät und stelle die digitale Audioausgabe auf Durchschleifen.",
+  "settings.playback.hbr_support": "Atmos, TrueHD und DTS:X (Root)",
+  "settings.playback.hbr_support.copy": "Erfordert einen Fernseher mit Root-Zugriff und Homebrew Channel. TrueHD und Atmos, DTS:X und DTS-HD MA mit voller Datenrate benötigen den HBR-Modus mit acht Kanälen über HDMI eARC. Die App lädt das dazu benötigte Kernelmodul bei Bedarf aus dem Native-Jelly-Repository, prüft es und installiert es für den aktuellen und jeden folgenden Start. Über „Entfernen“ lässt sich die Installation rückgängig machen.",
+  "settings.playback.hbr_support.installed": "Installiert",
+  "settings.playback.hbr_support.not_installed": "Nicht installiert",
+  "settings.playback.hbr_support.install": "Herunterladen und installieren",
+  "settings.playback.hbr_support.remove": "Entfernen",
+  "settings.playback.hbr_support.question": "HBR-Kernelmodul installieren?",
+  "settings.playback.hbr_support.body": "Native Jelly lädt das Modul earc_route (GPL-2.0, etwa 30 kB) von github.com/sostk/native-jelly, prüft es gegen die für diese Version hinterlegte Kopie und installiert es über den Homebrew Channel mit Root-Rechten. Das Modul läuft im Kernel des Fernsehers und wird bei jedem Start geladen. Es wurde auf einem LG C1 getestet und verweigert das Laden auf Fernsehern, für die es nicht gebaut wurde. Die Nutzung erfolgt auf eigenes Risiko.",
+  "settings.playback.hbr_support.confirm": "Installieren",
+  "settings.playback.hbr_support.installing": "Wird heruntergeladen und installiert …",
+  "settings.playback.hbr_support.removing": "Wird entfernt …",
+  "settings.playback.hbr_support.no_root": "Dafür sind ein Fernseher mit Root-Zugriff und der Homebrew Channel erforderlich.",
+  "settings.playback.hbr_support.download_failed": "Das Modul konnte nicht heruntergeladen werden. Prüfe die Verbindung und versuche es erneut.",
+  "settings.playback.hbr_support.refused": "Der Fernseher hat die Installation abgelehnt: {why}"
+}
