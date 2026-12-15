@@ -7,7 +7,7 @@ A directory here is one RECORDING (restructure spec §5.3): `manifest.json` (the
 `ALPHABET.json`, and `tests/test_harness.py` checks their schema and closed vocabulary on every
 `make check`. **`make check-replay` builds the macOS simulator and executes every committed
 recording in both Targets and Resolve modes.** The same driver (`tests/replay_fixtures.py`) gates
-the macOS Simulator CI job, with outbound networking denied, and retains each run's logs.
+the Linux Simulator CI job under Xvfb in an isolated network namespace and retains each run's logs.
 It requires a successful process exit, exactly one clean summary, every difference counter zero,
 and frame/grade counts matching the complete committed ledger. Missing manifests or segments,
 refused fixtures, timeouts, and incomplete replay all fail; no fixture is quarantined or skipped.
@@ -316,8 +316,8 @@ moved since (`10119451143357529556` -> `4072208413546603830`). They were observe
 (`replay: REFUSED — invalid or incompatible recording`, all three, both modes), then all three were
 re-recorded with `tools/nativejelly-rec rerecord` against shape `4072208413546603830` and replayed
 SAME in both modes (`tests/replay_fixtures.py`) with zero difference counters. These were recorded
-and replayed on the LINUX simulator (`--features hostsim`, Xvfb); the macOS Simulator CI job is the
-first macOS replay of them. The alphabet's six `PlxNative` interface literals were renamed to the
+and replayed on the Linux simulator (`--features hostsim`, Xvfb). The Linux Simulator CI job now
+runs the same replay gate. The alphabet's six `PlxNative` interface literals were renamed to the
 catalogue's current `Native Jelly` wording, and `Audio & Subtitles` and `Version`
 (`browse.detail.tracks`, `browse.detail.version`) were added, all source-backed in `locales/en`.
 
