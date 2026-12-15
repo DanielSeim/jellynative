@@ -156,11 +156,13 @@ impl Session {
         Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, queue: QueueView::default() }
     }
 
-    pub(crate) fn toggle_pause(&self) {
+    fn set_paused(&self, desired: Option<bool>) {
         let mut live = self.shared.lock();
         if !matches!(live.phase, Phase::Opening | Phase::Active(_)) { return; }
-        live.paused = !live.paused;
-        if let Some(device) = live.device { sdl::pause(device, live.paused); }
+        let paused = desired.unwrap_or(!live.paused);
+        if live.paused == paused { return; }
+        live.paused = paused;
+        if let Some(device) = live.device { sdl::pause(device, paused); }
         nj_machine::idle::invalidate();
     }
 }
@@ -238,9 +240,9 @@ impl Owner {
 
     pub(crate) fn restart(&mut self) { self.start_current(true); }
 
-    pub(crate) fn pause(&self) {
+    pub(crate) fn pause(&self, desired: Option<bool>) {
         if let Some(Ok(session)) = &self.active {
-            if session.is_current() { session.toggle_pause(); }
+            if session.is_current() { session.set_paused(desired); }
         }
     }
 

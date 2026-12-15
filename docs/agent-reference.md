@@ -472,11 +472,11 @@ its own and PINS it.** This doc used to file FFmpeg beside curl and ACB as "SONA
 55→57→58→59→60", which is the wrong mental model to carry into any FFmpeg change today.
 `ci/build-ffmpeg.sh` cross-compiles FFmpeg **9.0** with the NDK — shared, LGPL-clean (no
 `--enable-gpl`), under a `-plx` build suffix: `libavutil-plx.so.61`, `libavcodec-plx.so.63`,
-`libavformat-plx.so.63`, plus `libswscale-plx.so.10` in dev builds only. `make deploy`/`make ipk`
+`libavformat-plx.so.63` and `libswresample-plx.so.7`, plus `libswscale-plx.so.10` in dev builds only. `make deploy`/`make ipk`
 ship those `.so` files **beside the binary**, and `ff.rs::load_libraries` opens them by **absolute
 path out of `paths::app_dir()`**, in dependency order under `RTLD_GLOBAL` (they carry no rpath —
 FFmpeg's configure evals its flags and `$ORIGIN` does not survive), after which `boot()` refuses to
-demux unless the majors are exactly **63/63/61**. Both the suffix and the absolute path are
+demux unless the majors are exactly **63/63/61/7**. Both the suffix and the absolute path are
 load-bearing: webOS 11.2.0 ships FFmpeg 6 itself, so a bare SONAME could open the *television's*
 copy, and "which libavformat did we actually get" is precisely the question that cannot be answered
 over ssh. The reason to bundle was never the SONAME drift, which was survivable — it is that

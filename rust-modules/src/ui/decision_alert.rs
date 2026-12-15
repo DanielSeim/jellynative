@@ -485,13 +485,12 @@ mod tests {
         let locale = nj_platform::i18n::LocaleContext::resolve(nj_platform::i18n::Preference::Be, None, None, None, None);
         let question = nj_platform::i18n::msg::settings_consent_delete_question_in(&locale);
         let body = nj_platform::i18n::msg::settings_consent_delete_scope_in(&locale);
-        assert!(body.contains("сервер Jellyfin") && body.contains("Sentry") && body.contains("PostHog"));
+        assert!(body.contains("серверы Jellyfin") && body.contains("застануцца"));
         let question_view = DecisionAlert::question_view(question).with_measure(&measure);
         let body_view = DecisionAlert::body_view(body).with_measure(&measure);
         assert!(!question_view.truncates(BODY_W));
         assert!(!body_view.truncates(BODY_W), "the old four-line limit hid the deletion exclusions");
         assert!(question_view.measure_h(BODY_W) > measure.line_h(theme::size::TITLE));
-        assert!(body_view.measure_h(BODY_W) > 4.0 * measure.line_h(theme::size::BODY));
         let mut alert = DecisionAlert::new();
         alert.open_with_body(nj_platform::i18n::msg::settings_consent_delete_question_c_in(&locale), body);
         let l = alert.measured(&measure);

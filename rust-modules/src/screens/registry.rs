@@ -991,7 +991,7 @@ pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
     MusicShow,
-    MusicPause,
+    MusicPause(Option<bool>),
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
     MusicNext,
@@ -2279,7 +2279,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::tracks_panel::SHAPE,
     crate::screens::about_panel::SHAPE,
     crate::screens::person_bio::SHAPE,
-    "LocalizationSettingsV4{Root:{language:system|en|es|be|ru|de},Language:{selected:system|en|es|be|ru|de,focus:u32,busy:bool,failed:bool},Contribute:QrLink,LoginReportAlert:{send:bool,scroll_target_bits:u32},ConsentDisclosure:{scroll_target_bits:u32,scroll_owner:answer_band},ConsentDeleteDisclosure:{scroll_target_bits:u32},BandPart:MeasuredRowOrColumn}",
+    "LocalizationSettingsV4{Root:{language:system|en|es|be|ru|de},Language:{selected:system|en|es|be|ru|de,focus:u32,busy:bool,failed:bool},Contribute:QrLink,LoginReportAlert:{send:bool,scroll_target_bits:u32},ConsentDisclosure:{mode:settings|crash|product|local_settings,scroll_target_bits:u32,scroll_owner:answer_band},ConsentDeleteDisclosure:{scroll_target_bits:u32},BandPart:MeasuredRowOrColumn}",
     crate::screens::preferences::SHAPE,
     crate::screens::preferences::PICKER_SHAPE,
     crate::screens::jf_login::SHAPE,
@@ -2429,8 +2429,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// Settings records German as an explicit next-launch language preference.
-const SCREEN_SHAPES_PIN: u64 = 0xca1a76e010f4b08e;
+/// Privacy records the local-only settings page separately from reporting consent.
+const SCREEN_SHAPES_PIN: u64 = 0x97c93f8ed67156da;
 
 #[cfg(test)]
 mod arg_tests {

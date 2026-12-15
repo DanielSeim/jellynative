@@ -76,21 +76,20 @@ The existing video engine feeds demuxed access units to Starfish and binds the v
 The audio-only path reads the original file from Jellyfin's
 [static audio endpoint](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/AudioController.cs)
 through a connection owned by music playback. Bundled FFmpeg decodes original FLAC, ALAC and integer PCM without reducing their precision. It
-also decodes original AAC, MP3 and Vorbis to 16-bit PCM at the source rate and channel count.
+also decodes original AAC, MP3, Vorbis and Opus to 16-bit PCM at the source rate and channel count.
 The standalone music path currently accepts mono or stereo. The native
 SDL2 output opens with the source sample rate and channel count and requests signed 16-bit or
 32-bit storage. A 24-bit sample keeps its significant bits in the 32-bit representation.
 The [SDL2 negotiation flags](https://wiki.libsdl.org/SDL2/SDL_OpenAudioDevice) make a device format
 change observable so the app can refuse it before sending PCM. The player displays the source
 codec, PCM precision and sample rate. An incompatible device or format shows a playback error.
-Opus support on this path would require an additional decoder dependency in the
-[bundled FFmpeg configuration](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/configure).
+The [FFmpeg Opus decoder](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/configure) uses the bundled libswresample. The app's FLAC path still preserves integer samples directly.
 
 Music opens its fullscreen controls when Play is selected. Back returns to the library while the
-music worker remains active, and Music's Now playing row reopens the controls. Stop, account changes
+music worker remains active, and Music's Now playing row reopens the controls. The dedicated Play, Pause, Play/Pause and Stop buttons control the fullscreen session. Stop, account changes
 and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. GitHub's reference decoder checks compare 16-bit FLAC
 at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples. They also decode ALAC,
-integer PCM, MP3, AAC and Vorbis fixtures at the original 48 kHz stereo layout.
+integer PCM, MP3, AAC, Vorbis and Opus fixtures at the original 48 kHz stereo layout.
 [Hosted decoder checks](https://github.com/DanielSeim/jellynative/actions/runs/49532607168)
 
 The firmware symbol inventory confirms the required SDL2 exports on webOS 4.4.2 through 11.2.0.
