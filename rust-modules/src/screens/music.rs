@@ -6,7 +6,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::catalog::ServerId;
 use crate::jf::music::{self, AlbumFilter, Category, Listing};
-use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, BAND};
+use crate::player::music::{Error as AudioError, Phase as AudioPhase, Snapshot};
+use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, PlayerLike, BAND};
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
 use crate::ui::route_screen::{RouteGround, RouteLayout};
@@ -21,7 +22,7 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{rate:u32,channels:u8,bits:u8}>}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track(MusicRow),Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -29,6 +30,7 @@ pub(crate) enum Page {
     Categories { library: i64, name: String },
     List { library: i64, listing: Listing, name: String },
     Track(Box<music::Row>),
+    Playing(Box<music::Row>),
 }
 
 fn category_title(category: Category) -> &'static str {
@@ -47,7 +49,7 @@ impl Page {
         match self {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
-            Self::Categories { .. } | Self::Track(_) => None,
+            Self::Categories { .. } | Self::Track(_) | Self::Playing(_) => None,
         }
     }
 
@@ -56,7 +58,7 @@ impl Page {
             Self::Libraries => msg::music_title(),
             Self::List { listing: Listing::Category { category, .. }, .. } => category_title(*category),
             Self::Categories { name, .. } | Self::List { name, .. } => name,
-            Self::Track(row) => &row.name,
+            Self::Track(row) | Self::Playing(row) => &row.name,
         }
     }
 
@@ -112,6 +114,7 @@ impl LogicalState for Page {
             Self::List { listing: Listing::PlaylistTracks(_), .. } => "playlist-songs",
             Self::List { listing: Listing::Libraries, .. } => "libraries",
             Self::Track(_) => "song-info",
+            Self::Playing(_) => "now-playing",
         });
     }
 
@@ -137,12 +140,13 @@ impl LogicalState for Page {
                 }
             }
             Self::Track(row) => { c.u8(3); write_row(c, row); }
+            Self::Playing(row) => { c.u8(4); write_row(c, row); }
         }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Action { Category(Category), Item(usize), More, Back }
+enum Action { Category(Category), Item(usize), More, Back, Play, Pause, Stop, OpenPlayer }
 
 type MusicForm = Form<Action, (), Infallible>;
 type Rows = FormSection<Action, (), Infallible>;
@@ -150,6 +154,9 @@ type Rows = FormSection<Action, (), Infallible>;
 const MORE: u32 = 1;
 const BACK: u32 = 2;
 const ROW_BASE: u32 = 3;
+const TRANSPORT: u32 = BAND - 3;
+const STOP: u32 = BAND - 2;
+const NOW_PLAYING: u32 = BAND - 1;
 
 pub(crate) struct MusicScreen {
     entry: EntryId,
@@ -162,6 +169,9 @@ pub(crate) struct MusicScreen {
     next: Option<usize>,
     failed: bool,
     changed: bool,
+    playing: Option<Snapshot>,
+    player_available: bool,
+    player_status: String,
     form: FormTable<Action, (), Infallible>,
     ground: RouteGround,
     ground_ready: bool,
@@ -172,7 +182,8 @@ impl MusicScreen {
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
-            receipt: None, next, failed: false, changed, form: FormTable::new(BAND),
+            receipt: None, next, failed: false, changed,
+            playing: None, player_available: false, player_status: String::new(), form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
 
@@ -181,7 +192,7 @@ impl MusicScreen {
     fn artwork(&self) -> Option<&str> {
         if self.changed { return None; }
         let row = match (&self.page, self.form.selected_id()) {
-            (Page::Track(row), _) => row.as_ref(),
+            (Page::Track(row) | Page::Playing(row), _) => row.as_ref(),
             (_, Some(Action::Item(index))) => self.rows.get(*index)?,
             _ => return None,
         };
@@ -192,8 +203,9 @@ impl MusicScreen {
         if self.root() { RouteLayout::below_tab_bar() } else { RouteLayout::screen() }
     }
 
-    fn status(&self) -> &'static str {
+    fn status(&self) -> &str {
         if self.changed { msg::music_changed() }
+        else if matches!(self.page, Page::Playing(_)) { &self.player_status }
         else if self.receipt.is_some() { msg::music_loading() }
         else if self.failed { msg::music_failed() }
         else if self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none() {
@@ -231,8 +243,35 @@ impl MusicScreen {
                     if let Some(disc) = row.disc { lines.push((msg::music_disc(), disc.to_string())); }
                     if let Some(track) = row.track { lines.push((msg::music_track(), track.to_string())); }
                     for (label, value) in lines { section = section.note(format!("{label}  {value}")); }
+                    section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
+                }
+                Page::Playing(row) => {
+                    if !row.artist.is_empty() { section = section.note(row.artist.clone()); }
+                    if !row.album.is_empty() { section = section.note(row.album.clone()); }
+                    if let Some(state) = self.playing {
+                        if matches!(state.phase, AudioPhase::Active(_)) && row.duration_ms > 0 {
+                            let position = time(state.position_ms.min(row.duration_ms as u64));
+                            let duration = time(row.duration_ms as u64);
+                            section = section.note(format!("{position} / {duration}"));
+                        }
+                        match state.phase {
+                            AudioPhase::Opening | AudioPhase::Active(_) => {
+                                let label = if state.paused { msg::music_resume() } else { msg::music_pause() };
+                                section = button(section, Action::Pause, TRANSPORT, Row::new(label));
+                                section = button(section, Action::Stop, STOP, Row::new(msg::music_stop()));
+                            }
+                            AudioPhase::Ended | AudioPhase::Failed(_) => {
+                                section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
+                            }
+                        }
+                    } else {
+                        section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
+                    }
                 }
                 _ => {
+                    if self.root() && self.player_available {
+                        section = button(section, Action::OpenPlayer, NOW_PLAYING, Row::new(msg::music_now_playing()).chevron(true));
+                    }
                     for (index, row) in self.rows.iter().enumerate() {
                         let item = Row::new(&row.name).server_label().value(&row.artist).chevron(true);
                         section = button(section, Action::Item(index), ROW_BASE + index as u32, item);
@@ -244,7 +283,7 @@ impl MusicScreen {
                 }
             }
         }
-        if self.changed || matches!(self.page, Page::Track(_))
+        if self.changed || matches!(self.page, Page::Track(_) | Page::Playing(_))
             || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
         {
             section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
@@ -263,6 +302,29 @@ impl MusicScreen {
             }
         }
         fx.invalidate(Provenance::Input);
+    }
+
+    fn sync_player<H: PlayerLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+        let view = H::music(cx);
+        let available = self.root() && view.is_some_and(|(_, state)| {
+            matches!(state.phase, AudioPhase::Opening | AudioPhase::Active(_))
+        });
+        let playing = match (&self.page, view) {
+            (Page::Playing(track), Some((row, state))) if track.id == row.id && track.position == row.position => Some(state),
+            _ => None,
+        };
+        if self.player_available == available && self.playing == playing { return; }
+        let refresh_rows = self.player_available != available
+            || self.playing.map(player_rows) != playing.map(player_rows);
+        self.player_available = available;
+        self.playing = playing;
+        self.player_status = playing.map_or_else(String::new, |view| playback_status(view.phase));
+        if refresh_rows {
+            let selected = self.form.selected_id().copied();
+            let rows = self.rows();
+            self.form.refresh_with(rows, selected.as_ref(), Some(&Action::Play));
+            fx.invalidate(Provenance::Input);
+        }
     }
 
     fn request<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
@@ -327,6 +389,13 @@ impl MusicScreen {
                     ContentReq::Music(page)
                 }
                 Some(Action::More) => { self.request(fx); return; }
+                Some(Action::Play) => {
+                    let (Page::Track(row) | Page::Playing(row)) = &self.page else { return; };
+                    ContentReq::MusicPlay(row.clone())
+                }
+                Some(Action::Pause) => ContentReq::MusicPause,
+                Some(Action::Stop) => ContentReq::MusicStop,
+                Some(Action::OpenPlayer) => ContentReq::MusicShow,
                 Some(Action::Back) => ContentReq::Back,
                 None => return,
             }
@@ -335,12 +404,13 @@ impl MusicScreen {
     }
 }
 
-impl<H: AppLike> Machine<H> for MusicScreen {
+impl<H: PlayerLike> Machine<H> for MusicScreen {
     type Ev = ScreenEvent<H>;
 
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Mount => {
+                self.sync_player(cx, fx);
                 self.request(fx);
                 self.rebuild(None, false, fx);
             }
@@ -348,6 +418,7 @@ impl<H: AppLike> Machine<H> for MusicScreen {
                 let focus = cx.focus.current;
                 let table = focus.is_none_or(|key| key.entry == self.entry && key.elem < crate::ui::dispatch::STRIP_BASE);
                 self.poll(table, fx);
+                self.sync_player(cx, fx);
                 let height = self.layout().sectioned_table().h;
                 self.form.table.update(t.dt(), height);
             }
@@ -382,7 +453,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> { self.view().seat(group, from, cx) }
 }
 
-impl<H: AppLike> Screen<H> for MusicScreen {
+impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn name(&self) -> &'static str { NAME }
     fn strip_reachable(&self) -> bool { self.root() }
     fn state(&self) -> &dyn LogicalState { self }
@@ -412,6 +483,16 @@ impl LogicalState for MusicScreen {
         self.page.probe(out);
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+        if let Some(state) = self.playing {
+            let mode = match state.phase {
+                AudioPhase::Opening => "opening",
+                AudioPhase::Active(_) if state.paused => "paused",
+                AudioPhase::Active(_) => "playing",
+                AudioPhase::Ended => "ended",
+                AudioPhase::Failed(_) => "failed",
+            };
+            let _ = write!(out, " audio={mode} audio_ms={}", state.position_ms);
+        }
     }
 
     fn write(&self, c: &mut Canon) {
@@ -419,8 +500,49 @@ impl LogicalState for MusicScreen {
         c.bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
             .u64(self.next.map_or(u64::MAX, |next| next as u64)).seq(self.rows.len());
         for row in &self.rows { write_row(c, row); }
+        c.bool(self.player_available).bool(self.playing.is_some());
+        if let Some(snapshot) = self.playing {
+            c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms);
+            if let AudioPhase::Active(spec) = snapshot.phase {
+                c.u32(spec.rate).u8(spec.channels).u8(spec.bits);
+            }
+        }
         c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
     }
+}
+
+fn time(ms: u64) -> String {
+    let seconds = ms / 1_000;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn player_rows(state: Snapshot) -> (AudioPhase, bool, u64) {
+    (state.phase, state.paused, state.position_ms / 1000)
+}
+
+fn phase_number(phase: AudioPhase) -> u8 {
+    match phase {
+        AudioPhase::Opening => 0,
+        AudioPhase::Active(_) => 1,
+        AudioPhase::Ended => 2,
+        AudioPhase::Failed(error) => 3 + error as u8,
+    }
+}
+
+fn playback_status(phase: AudioPhase) -> String {
+    match phase {
+        AudioPhase::Opening => msg::music_opening(),
+        AudioPhase::Active(spec) => return msg::music_original(i64::from(spec.bits), i64::from(spec.rate)),
+        AudioPhase::Ended => msg::music_audio_ended(),
+        AudioPhase::Failed(error) => match error {
+            AudioError::Account => msg::music_changed(),
+            AudioError::Network => msg::music_audio_network(),
+            AudioError::Unsupported => msg::music_audio_unsupported(),
+            AudioError::Decode => msg::music_audio_decode(),
+            AudioError::OutputUnavailable => msg::music_audio_device(),
+            AudioError::OutputFormat => msg::music_audio_format(),
+        },
+    }.to_owned()
 }
 
 #[cfg(test)]

@@ -1,0 +1,74 @@
+use super::*;
+use std::ffi::CString;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+struct TestFile(std::path::PathBuf);
+
+impl Drop for TestFile {
+    fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); }
+}
+
+fn reference(width: Width) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for i in 0..10_003i32 {
+        let left = i.wrapping_mul(3_507_661) ^ i.rotate_left(17);
+        let right = left.rotate_right(11).wrapping_neg();
+        for value in [left, right] {
+            match width {
+                Width::S16 => bytes.extend_from_slice(&((value >> 16) as i16).to_le_bytes()),
+                Width::S32 => bytes.extend_from_slice(&(value & !255).to_le_bytes()),
+            }
+        }
+    }
+    bytes
+}
+
+fn make_flac(pcm: &[u8], width: Width, rate: u32) -> TestFile {
+    let format = match width { Width::S16 => "s16le", Width::S32 => "s32le" };
+    let bits = match width { Width::S16 => "16", Width::S32 => "24" };
+    let path = TestFile(std::env::temp_dir().join(format!(
+        "jellynative-lossless-flac-{}-{bits}.flac", std::process::id()
+    )));
+    let mut encoder = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-f", format, "-ar"])
+        .arg(rate.to_string())
+        .args(["-ac", "2", "-i", "pipe:0", "-bits_per_raw_sample", bits, "-c:a", "flac"])
+        .arg(&path.0)
+        .stdin(Stdio::piped())
+        .spawn().expect("ffmpeg writes the original FLAC fixture");
+    encoder.stdin.take().unwrap().write_all(pcm).unwrap();
+    assert!(encoder.wait().unwrap().success());
+    path
+}
+
+/// Reuse the shipped FLAC demuxer and decoder for two sample depths and rates.
+/// The fixture input is deterministic PCM and every interleaved byte must match
+/// the decoder output, including the final partial FLAC block.
+#[test]
+#[ignore = "requires bundled host FFmpeg and the ffmpeg fixture encoder"]
+fn original_flac_preserves_every_pcm_sample() {
+    let _guard = nj_base::testlock::serial();
+    super::super::image_subtitle_tests::bind_host_ffmpeg();
+    for (width, rate, bits) in [(Width::S16, 44_100, 16), (Width::S32, 96_000, 24)] {
+        let pcm = reference(width);
+        let path = make_flac(&pcm, width, rate);
+        let name = CString::new(path.0.as_os_str().as_encoded_bytes()).unwrap();
+        let mut stream = Input::file(&name).unwrap();
+        let spec = stream.spec();
+        let mut decoded = Vec::new();
+        while stream.advance(|block| {
+            decoded.extend_from_slice(block);
+            Ok(())
+        }).unwrap() {}
+        let result = (spec, decoded);
+        assert_eq!(result.0, Spec { rate, channels: 2, bits, width });
+        if cfg!(target_endian = "little") {
+            assert_eq!(result.1, pcm, "{bits}-bit FLAC at {rate} Hz");
+        } else {
+            let mut native_endian = pcm;
+            for sample in native_endian.chunks_exact_mut(width.bytes()) { sample.reverse(); }
+            assert_eq!(result.1, native_endian, "{bits}-bit FLAC at {rate} Hz");
+        }
+    }
+}

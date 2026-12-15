@@ -989,6 +989,10 @@ pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{se
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
+    MusicPlay(Box<crate::jf::music::Row>),
+    MusicShow,
+    MusicPause,
+    MusicStop,
     MainTab(HomeTab),
     Account,
     Push(ContentArg),
@@ -1197,6 +1201,7 @@ pub(crate) trait HomeLike: AppLike<Memory = PageMemory> + Sized {
 /// on this path by construction.
 pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession;
+    fn music<'a>(_: &Cx<'a, Self>) -> Option<(&'a crate::jf::music::Row, crate::player::music::Snapshot)> { None }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {

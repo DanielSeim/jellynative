@@ -30,6 +30,7 @@ pub(crate) mod es_carrier; // lossless audio to a receiver: DTS-HD/TrueHD bursts
 pub(crate) mod hbr_support; // HBR on rooted webOS 6 TVs: download, verify and install earc_route on request
 pub(crate) mod lifecycle;
 pub(crate) mod machine;
+pub(crate) mod music;
 pub(crate) mod native_stall; // the pre-picture watchdog for a swallowed native surround Opus feed
 pub(crate) mod playurl; // the `nativejelly-playurl` dev trigger: a stream and its Load declaration, parsed beside the engine that acts on it
 pub(crate) mod preview;

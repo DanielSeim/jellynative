@@ -18,5 +18,18 @@
   "music.disc": "Диск",
   "music.track": "Номер дорожки",
   "music.changed": "Учётная запись изменилась. Откройте раздел «Музыка» заново.",
-  "music.back": "Назад"
+  "music.back": "Назад",
+  "music.play": "Воспроизвести",
+  "music.pause": "Пауза",
+  "music.resume": "Продолжить",
+  "music.stop": "Остановить",
+  "music.now_playing": "Сейчас играет",
+  "music.opening": "Открытие исходного аудио…",
+  "music.original": "Исходный FLAC · {bits} бит · {rate} Гц",
+  "music.audio_ended": "Воспроизведение завершено.",
+  "music.audio_network": "Не удалось прочитать исходное аудио.",
+  "music.audio_unsupported": "Пока поддерживается исходный FLAC в моно и стерео.",
+  "music.audio_decode": "Не удалось декодировать исходное аудио.",
+  "music.audio_device": "Аудиовыход недоступен.",
+  "music.audio_format": "Аудиовыход не поддерживает исходный формат отсчётов."
 }

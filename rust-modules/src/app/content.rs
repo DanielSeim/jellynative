@@ -494,6 +494,7 @@ mod held_feature_tests {
 
 pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
     halt_preview_off_its_page(app);
+    app.bridge.music.tick();
     drain_held_feature(app);
     home_requests(app, fr.now);
     library_requests(app, fr.now);
@@ -531,6 +532,32 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         // A delayed effect cannot navigate for an instance that has already been covered.
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { continue; }
         match request {
+            ContentReq::MusicPlay(row) => {
+                if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
+                    if Some(binding) != crate::jf::music::binding(sid) { continue; }
+                    let mounted = bridge::player(&app.pages).is_some();
+                    let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
+                    let next = (!matches!(page, crate::screens::music::Page::Playing(_)))
+                        .then(|| crate::screens::music::Page::Playing(row.clone()));
+                    app.bridge.music.start(sid, binding, row, ready);
+                    if let Some(page) = next {
+                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                    }
+                }
+            }
+            ContentReq::MusicShow => {
+                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if let Some((row, _)) = app.bridge.music.snapshot() {
+                        let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
+                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                    }
+                }
+            }
+            ContentReq::MusicPause => app.bridge.music.pause(),
+            ContentReq::MusicStop => {
+                app.bridge.music.stop();
+                bridge::nav_pop_with_return(&mut app.pages, ret);
+            }
             ContentReq::Music(page) => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {

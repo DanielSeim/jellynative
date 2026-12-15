@@ -505,14 +505,15 @@ unsafe fn run_and_shutdown(mut app: App) -> c_int {
         || app.bridge.controlled_failure().is_some();
     app.glass.sources.borrow_mut().clear();
     let code = i32::from(failed);
-    match run::shutdown(&mut app.player.session, &mut app.adapters.player) {
-        run::Teardown::Return => {
+    let audio_finished = app.bridge.music.shutdown();
+    match (run::shutdown(&mut app.player.session, &mut app.adapters.player), audio_finished) {
+        (run::Teardown::Return, true) => {
             let gl_context = app.gl_context;
             // webOS 22 Mali faults if SDL destroys the native window before the EGL context/surface.
             boot::finish_graphics(app, || SDL_GL_DeleteContext(gl_context), || SDL_Quit());
             code
         }
-        run::Teardown::ExitNow => {
+        (run::Teardown::ExitNow, _) | (run::Teardown::Return, false) => {
             // A worker is still inside firmware: returning would drop the `App`, which owns what
             // that worker may still read. `shutdown` has flushed the scrobble, capture and posters;
             // the telemetry guard is the one thing left whose `Drop` a clean exit runs, so it is

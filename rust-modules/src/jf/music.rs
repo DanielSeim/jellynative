@@ -142,6 +142,19 @@ pub(crate) fn binding(sid: ServerId) -> Option<Binding> {
     Some((client.instance_gen(), client.token_gen()))
 }
 
+/// Request the original bytes with Jellyfin's static audio route. The origin
+/// and API prefix come from the same signed-in server as the track.
+pub(crate) fn original_audio(sid: ServerId, binding: Binding, track: i64) -> Option<catalog::StreamUrl> {
+    let session = SignedIn::capture(sid).ok()?;
+    if session.binding() != binding || !session.is_current() { return None; }
+    let jf = catalog::client_for(sid)?.jf()?;
+    let id = ids::guid_of(track)?;
+    let path = super::url::with_api_key(&format!("/Audio/{id}/stream?static=true"), &jf.token());
+    if !session.is_current() { return None; }
+    let origin = jf.origin();
+    Some(catalog::StreamUrl { origin: origin.root(), path: origin.api(origin.relative(&path)) })
+}
+
 pub(crate) struct Session(SignedIn);
 
 impl Session {
