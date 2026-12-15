@@ -71,6 +71,13 @@ Jellyfin account on an unmodified server and media with known encoding propertie
 | Performance and privacy | Record cold launch, input latency and frame pacing on the TV with firmware, media and test conditions. Capture destinations during sign-in, browsing and playback, and check that they match the configured server and its media resources. |
 | Rollback | Reinstall a verified earlier JellyNative IPK using Developer Mode. Record whether uninstalling is required, what happens to local sign-in and settings, and whether the earlier build launches. |
 
+When the candidate passes device acceptance, retain the successful CI run ID and installed IPK
+SHA-256. Tag the exact candidate source commit. Dispatch the release workflow with the existing
+tag as `rebuild_tag` and supply `candidate_run_id` and `candidate_ipk_sha256`. The promotion path
+copies the accepted IPK and corresponding source from the candidate run and verifies both
+before publishing. It checks the source archive commit against the tag and checks the package
+digest against the recorded hardware evidence.
+
 Report results on the public issue tracker using disposable accounts or synthetic media.
 Keep tokens, passwords and private server addresses out of screenshots and logs.
 [JellyNative issues](https://github.com/DanielSeim/jellynative/issues)
