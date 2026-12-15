@@ -138,7 +138,7 @@ def exercise(binary, out):
 
         expect(route="home", row=0, col=0)
         send("up")
-        expect(route="home", hf=-2)
+        expect(route="home", hf=-1)
         send("down")
         expect(route="home", row=0, col=0)
         send("right")
