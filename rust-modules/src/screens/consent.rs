@@ -16,7 +16,7 @@
 
 use std::borrow::Cow;
 
-use crate::telemetry::consent::{self, Consent};
+use crate::telemetry::{consent::{self, Consent}, sender};
 use crate::ui::decision_alert::{Choice as AlertChoice, DecisionAlert};
 use crate::ui::document_reader::DocumentReader;
 use crate::ui::form::{Form, FormId, FormSection, FormTable, RowKey, RowKeys, RowKind};
@@ -51,7 +51,7 @@ use super::legal::CONTACT_LINK;
 /// chose — a consent prompt in front of any of them would quietly re-point the entire harness at
 /// a screen nobody wrote an assertion for.
 pub(crate) fn should_show(c: &Consent, automated: bool) -> bool {
-    consent::should_ask(c, automated)
+    sender::configured() && consent::should_ask(c, automated)
 }
 
 /// Which document a preview page shows (the low nibble of `SettingsPage::Preview`).
@@ -129,6 +129,7 @@ enum Mode {
 pub(crate) struct ConsentPage {
     entry: EntryId,
     mode: Mode,
+    reporting: bool,
     form: FormTable<RowId, Act, SettingsPage>,
     /// The Settings draft (`errors`, `usage`) and what was stored when the page opened.
     draft: (bool, bool),
@@ -165,7 +166,7 @@ impl LogicalState for ConsentState {
 /// the policy (two `Nav` rows, keyed 0 and 1 as the two-row list always was); Privacy & data lists
 /// the two switches, the five documents and Delete. Every preview row is a `Nav` row onto its
 /// `SettingsPage::Preview`, whose byte carries the kind and the ceremony's crumb flag.
-fn consent_form(mode: Mode, draft: (bool, bool)) -> Form<RowId, Act, SettingsPage> {
+fn consent_form(mode: Mode, draft: (bool, bool), reporting: bool) -> Form<RowId, Act, SettingsPage> {
     let flag = match mode {
         Mode::Settings => 0,
         Mode::FirstRun { product: false, .. } => FIRST_RUN_CRASH,
@@ -175,7 +176,20 @@ fn consent_form(mode: Mode, draft: (bool, bool)) -> Form<RowId, Act, SettingsPag
         let at = PreviewKind::ALL.iter().position(|k| *k == kind).unwrap_or(0) as u8;
         RowKind::Nav(SettingsPage::Preview(at | flag))
     };
+    let local_data = || {
+        FormSection::new(nj_platform::i18n::msg::settings_consent_on_tv()).item(
+            RowId::Delete, RowKind::Button, Act::Delete,
+            Row::new(nj_platform::i18n::msg::settings_consent_delete())
+                .detail(nj_platform::i18n::msg::settings_consent_delete_detail()).chevron(true),
+        )
+    };
     match mode {
+        Mode::Settings if !reporting => Form::new()
+            .section(FormSection::new(nj_platform::i18n::msg::settings_consent_information())
+                .item(RowId::Policy, preview(PreviewKind::Policy), Act::Open,
+                    Row::new(nj_platform::i18n::msg::settings_consent_policy())
+                        .detail(nj_platform::i18n::msg::settings_consent_preview_policy()).chevron(true)))
+            .section(local_data()),
         Mode::FirstRun { product, .. } => {
             let (first, label) = if product {
                 (RowId::PreviewUsage, PreviewKind::Usage)
@@ -213,12 +227,7 @@ fn consent_form(mode: Mode, draft: (bool, bool)) -> Form<RowId, Act, SettingsPag
                         .item(RowId::AnalyticsId, preview(PreviewKind::AnalyticsId), Act::Open,
                             Row::new(nj_platform::i18n::msg::settings_consent_analytics_id()).detail(nj_platform::i18n::msg::settings_consent_preview_analytics_id()).chevron(true)),
                 )
-                .section(
-                    FormSection::new(nj_platform::i18n::msg::settings_consent_on_tv()).item(
-                        RowId::Delete, RowKind::Button, Act::Delete,
-                        Row::new(nj_platform::i18n::msg::settings_consent_delete()).detail(nj_platform::i18n::msg::settings_consent_delete_detail()).chevron(true),
-                    ),
-                )
+                .section(local_data())
         }
     }
 }
@@ -226,8 +235,17 @@ fn consent_form(mode: Mode, draft: (bool, bool)) -> Form<RowId, Act, SettingsPag
 impl ConsentPage {
     /// Privacy & data, seeded from the published decision.
     pub(crate) fn settings(entry: EntryId, _cx: &Cx<'_, InnerHost>, _fx: &mut Effects<'_, InnerHost>) -> Self {
-        let prev = consent::current().unwrap_or_default();
-        let mut s = Self::bare(entry, Mode::Settings, (prev.errors, prev.usage));
+        Self::settings_with_reporting(entry, sender::configured())
+    }
+
+    fn settings_with_reporting(entry: EntryId, reporting: bool) -> Self {
+        let base = if reporting {
+            let prev = consent::current().unwrap_or_default();
+            (prev.errors, prev.usage)
+        } else {
+            (false, false)
+        };
+        let mut s = Self::bare(entry, Mode::Settings, base, reporting);
         s.rebuild(None);
         s.form.table.list_focused = true;
         s
@@ -239,7 +257,7 @@ impl ConsentPage {
             product: stage & STAGE_PRODUCT != 0,
             errors: stage & ERRORS_SHARED != 0,
         };
-        let mut s = Self::bare(entry, mode, (false, false));
+        let mut s = Self::bare(entry, mode, (false, false), true);
         s.rebuild(None);
         s.layout = Self::first_run_layout(s.title(), s.body(), s.crumb().is_some(),
             &s.form.table, &s.band_labels(), cx.measure);
@@ -274,10 +292,11 @@ impl ConsentPage {
         ));
     }
 
-    fn bare(entry: EntryId, mode: Mode, base: (bool, bool)) -> Self {
+    fn bare(entry: EntryId, mode: Mode, base: (bool, bool), reporting: bool) -> Self {
         Self {
             entry,
             mode,
+            reporting,
             form: FormTable::new(super::registry::BAND),
             draft: base,
             base,
@@ -288,7 +307,7 @@ impl ConsentPage {
             layout: RouteLayout::screen(),
             state: ConsentState {
                 mode: match mode {
-                    Mode::Settings => 0,
+                    Mode::Settings => if reporting { 0 } else { 3 },
                     Mode::FirstRun { product: false, .. } => 1,
                     Mode::FirstRun { product: true, .. } => 2,
                 },
@@ -305,7 +324,7 @@ impl ConsentPage {
     /// opens afresh on the first row.
     fn rebuild(&mut self, keep: Option<RowId>) {
         self.form.table.header_ink = theme::TEXT_READING;
-        let form = consent_form(self.mode, self.draft);
+        let form = consent_form(self.mode, self.draft, self.reporting);
         match keep {
             Some(id) if self.form.table.n_rows() > 0 => self.form.set_sliding(form, Some(&id)),
             _ => self.form.set(form, None),
@@ -322,7 +341,8 @@ impl ConsentPage {
     }
     fn body(&self) -> &'static str {
         match self.mode {
-            Mode::Settings => nj_platform::i18n::msg::settings_consent_settings_copy(),
+            Mode::Settings if self.reporting => nj_platform::i18n::msg::settings_consent_settings_copy(),
+            Mode::Settings => nj_platform::i18n::msg::settings_privacy_local_copy(),
             Mode::FirstRun { product: false, .. } => nj_platform::i18n::msg::settings_consent_crash_body(),
             Mode::FirstRun { product: true, .. } => nj_platform::i18n::msg::settings_consent_product_body(),
         }
@@ -1439,7 +1459,7 @@ fn errors_id_document() -> String {
 pub(super) fn nav_items_for_test(first_run: Option<bool>) -> Vec<(u32, SettingsPage)> {
     let mode = first_run.map_or(Mode::Settings, |product| Mode::FirstRun { product, errors: false });
     let mut form: FormTable<RowId, Act, SettingsPage> = FormTable::new(super::registry::BAND);
-    form.set(consent_form(mode, (false, false)), None);
+    form.set(consent_form(mode, (false, false), sender::configured()), None);
     (0..form.table.n_rows() as usize)
         .filter_map(|i| match form.binding_at(i)?.kind.clone() {
             RowKind::Nav(dest) => Some((form.key_at(i)?.0, dest)),

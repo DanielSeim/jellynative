@@ -4,6 +4,17 @@ JellyNative uses the Jellyfin server address you provide for sign-in, library re
 
 The JellyNative build has no destination configured for external crash reports or analytics. Diagnostics can be kept locally for troubleshooting. The project issue tracker is public. Remove tokens, server addresses and account information from any logs you choose to attach. [JellyNative issue tracker](https://github.com/DanielSeim/jellynative/issues)
 
+## Data on the TV
+
+JellyNative saves the server connection, signed-in accounts and their access tokens, preferences,
+recent searches and cached artwork. It keeps bounded local event and storage logs. Your server
+stores video playback progress.
+
+Signing out removes that person's sign-in on this TV and asks the Jellyfin server to revoke its
+access token. Use **Settings → Privacy & data → Delete all local data** to remove JellyNative data
+from the TV. Use it before uninstalling because webOS can retain data outside the application
+directory. This action does not erase media or watch history stored by Jellyfin.
+
 ## Native Jelly upstream policy reference
 
 The inherited policy below documents the upstream transport and its event schemas. The JellyNative build excludes the upstream ingest configuration.
