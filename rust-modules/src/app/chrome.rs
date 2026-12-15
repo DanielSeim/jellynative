@@ -91,6 +91,8 @@ impl ChromeSnapshot {
             if playlists {
                 self.labels.push(nj_platform::i18n::msg::jellyfin_playlist_title().into());
                 self.keys.push(HomeTab::Playlists.strip_elem());
+                self.labels.push(HomeTab::Music.label().into());
+                self.keys.push(HomeTab::Music.strip_elem());
             }
             self.labels.push(String::new());
             self.keys.push(HomeTab::Search.strip_elem());
@@ -244,7 +246,7 @@ mod tests {
         let mut snapshot = ChromeSnapshot::default();
         let measure = crate::ui::fixture::FixtureMeasure;
         snapshot.refresh_tabs(&measure, directory.view(), true);
-        let order = [HomeTab::Home, HomeTab::Shows, HomeTab::Playlists, HomeTab::Search];
+        let order = [HomeTab::Home, HomeTab::Shows, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::jellyfin_playlist_title());
         for (i, tab) in order.into_iter().enumerate() {
@@ -263,7 +265,7 @@ mod tests {
         let measure = crate::ui::fixture::FixtureMeasure;
         snapshot.note_live_tv(true);
         snapshot.refresh_tabs(&measure, directory.view(), true);
-        let order = [HomeTab::Home, HomeTab::Movies, HomeTab::LiveTv, HomeTab::Playlists, HomeTab::Search];
+        let order = [HomeTab::Home, HomeTab::Movies, HomeTab::LiveTv, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[2], nj_platform::i18n::msg::widgets_player_live_tv());
         assert_eq!(HomeTab::from_strip_elem(HomeTab::LiveTv.strip_elem()), Some(HomeTab::LiveTv));
@@ -281,7 +283,7 @@ mod tests {
         let mut snapshot = ChromeSnapshot::default();
         let measure = crate::ui::fixture::FixtureMeasure;
         snapshot.refresh_tabs(&measure, directory.view(), true);
-        let order = [HomeTab::Home, HomeTab::Movies, HomeTab::Shows, HomeTab::Others, HomeTab::Playlists, HomeTab::Search];
+        let order = [HomeTab::Home, HomeTab::Movies, HomeTab::Shows, HomeTab::Others, HomeTab::Playlists, HomeTab::Music, HomeTab::Search];
         assert_eq!(snapshot.keys, order.map(HomeTab::strip_elem));
         assert_eq!(snapshot.labels[3], nj_platform::i18n::msg::browse_kind_others());
         assert_eq!(snapshot.library_selection(SecKind::Other), 3);

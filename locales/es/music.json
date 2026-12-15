@@ -1,0 +1,22 @@
+{
+  "music.title": "Música",
+  "music.albums": "Álbumes",
+  "music.artists": "Artistas",
+  "music.album_artists": "Artistas del álbum",
+  "music.tracks": "Canciones",
+  "music.playlists": "Listas de reproducción",
+  "music.genres": "Géneros",
+  "music.loading": "Cargando música…",
+  "music.failed": "No se pudo cargar la música.",
+  "music.empty": "No hay elementos en esta vista.",
+  "music.no_libraries": "Esta cuenta no tiene acceso a ninguna biblioteca de música.",
+  "music.load_more": "Cargar más",
+  "music.retry": "Reintentar",
+  "music.artist": "Artista",
+  "music.album": "Álbum",
+  "music.duration": "Duración",
+  "music.disc": "Disco",
+  "music.track": "Número de pista",
+  "music.changed": "La cuenta activa ha cambiado. Vuelve a abrir Música.",
+  "music.back": "Atrás"
+}

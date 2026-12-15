@@ -231,6 +231,11 @@ pub struct BaseItemDto {
     pub name: String,
     pub original_title: Option<String>,
     pub sort_name: Option<String>,
+    pub artists: Option<Vec<String>>,
+    pub album_artist: Option<String>,
+    pub album: Option<String>,
+    pub album_id: Option<String>,
+    pub album_primary_image_tag: Option<String>,
     pub server_id: String,
     #[serde(rename = "Type")]
     pub kind: String,

@@ -1,0 +1,22 @@
+{
+  "music.title": "Музыка",
+  "music.albums": "Альбомы",
+  "music.artists": "Исполнители",
+  "music.album_artists": "Исполнители альбомов",
+  "music.tracks": "Песни",
+  "music.playlists": "Плейлисты",
+  "music.genres": "Жанры",
+  "music.loading": "Загрузка музыки…",
+  "music.failed": "Не удалось загрузить музыку.",
+  "music.empty": "В этом разделе нет элементов.",
+  "music.no_libraries": "Для этой учётной записи нет доступных музыкальных библиотек.",
+  "music.load_more": "Загрузить ещё",
+  "music.retry": "Повторить",
+  "music.artist": "Исполнитель",
+  "music.album": "Альбом",
+  "music.duration": "Длительность",
+  "music.disc": "Диск",
+  "music.track": "Номер дорожки",
+  "music.changed": "Учётная запись изменилась. Откройте раздел «Музыка» заново.",
+  "music.back": "Назад"
+}

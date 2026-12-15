@@ -35,4 +35,6 @@ Phase 0.3 is in progress. Home keeps the last successful shelves for Jellyfin li
 
 Phase 0.4 is in progress. A failed view lookup keeps the library query retryable. When a combined search result is capped, the client can query the underfilled media groups separately. The remaining acceptance work includes the video catalogue flows against an unmodified Jellyfin server.
 
+Phase 0.6 is in progress. The native Music tab discovers the signed-in user's music libraries. It opens albums, artists, album artists, songs, audio playlists and genres with artwork and paged lists. Song details show album, artist, duration and disc and track numbers when supplied. Music playback and device evidence are tracked in the following gates.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.

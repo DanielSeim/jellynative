@@ -1,0 +1,445 @@
+//! Native navigation for Jellyfin music libraries.
+
+use std::borrow::Cow;
+use std::convert::Infallible;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+use crate::catalog::ServerId;
+use crate::jf::music::{self, AlbumFilter, Category, Listing};
+use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, BAND};
+use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
+use crate::ui::frame::Budget;
+use crate::ui::route_screen::{RouteGround, RouteLayout};
+use crate::ui::screen::{At, Dir, DrawFrame, Enter, FocusTarget, Focusable, GroupSpec, Part, Placed,
+    RenderStrategy, Screen, ScreenEvent, Step};
+use crate::ui::table::Row;
+use crate::ui::table_screen::{Header, TableScreen};
+use crate::ui::{theme, widgets, Rect};
+use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
+    Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
+use nj_machine::present::Provenance;
+use nj_platform::i18n::msg;
+
+pub(crate) const NAME: &str = "music";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Page {
+    Libraries,
+    Categories { library: i64, name: String },
+    List { library: i64, listing: Listing, name: String },
+    Track(Box<music::Row>),
+}
+
+fn category_title(category: Category) -> &'static str {
+    match category {
+        Category::Albums => msg::music_albums(),
+        Category::Artists => msg::music_artists(),
+        Category::AlbumArtists => msg::music_album_artists(),
+        Category::Tracks => msg::music_tracks(),
+        Category::Playlists => msg::music_playlists(),
+        Category::Genres => msg::music_genres(),
+    }
+}
+
+impl Page {
+    fn listing(&self) -> Option<Listing> {
+        match self {
+            Self::Libraries => Some(Listing::Libraries),
+            Self::List { listing, .. } => Some(*listing),
+            Self::Categories { .. } | Self::Track(_) => None,
+        }
+    }
+
+    fn title(&self) -> &str {
+        match self {
+            Self::Libraries => msg::music_title(),
+            Self::List { listing: Listing::Category { category, .. }, .. } => category_title(*category),
+            Self::Categories { name, .. } | Self::List { name, .. } => name,
+            Self::Track(row) => &row.name,
+        }
+    }
+
+    fn open(&self, row: &music::Row) -> Option<Self> {
+        let name = row.name.clone();
+        let (library, listing) = match *self {
+            Self::Libraries => return Some(Self::Categories { library: row.id, name }),
+            Self::List { library, listing, .. } => (library, listing),
+            _ => return None,
+        };
+        let album_filter = |filter| Listing::Albums { library, filter };
+        let listing = match listing {
+            Listing::Category { category, .. } => match category {
+                Category::Albums => Listing::AlbumTracks(row.id),
+                Category::Artists => album_filter(AlbumFilter::Artist(row.id)),
+                Category::AlbumArtists => album_filter(AlbumFilter::AlbumArtist(row.id)),
+                Category::Playlists => Listing::PlaylistTracks(row.id),
+                Category::Genres => album_filter(AlbumFilter::Genre(row.id)),
+                Category::Tracks => return Some(Self::Track(Box::new(row.clone()))),
+            },
+            Listing::Albums { .. } => Listing::AlbumTracks(row.id),
+            Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) => return Some(Self::Track(Box::new(row.clone()))),
+            Listing::Libraries => return None,
+        };
+        Some(Self::List { library, listing, name })
+    }
+}
+
+fn write_row(c: &mut Canon, row: &music::Row) {
+    c.u64(row.id as u64).u64(row.position as u64).str(&row.name).str(&row.artwork)
+        .str(&row.artist).str(&row.album).u64(row.duration_ms as u64);
+    for value in [row.disc, row.track] {
+        c.bool(value.is_some());
+        if let Some(value) = value { c.u64(value as u64); }
+    }
+}
+
+impl LogicalState for Page {
+    fn probe(&self, out: &mut String) {
+        out.push_str(match self {
+            Self::Libraries => "libraries",
+            Self::Categories { .. } => "categories",
+            Self::List { listing: Listing::Category { category, .. }, .. } => match category {
+                Category::Albums => "albums",
+                Category::Artists => "artists",
+                Category::AlbumArtists => "album-artists",
+                Category::Tracks => "songs",
+                Category::Playlists => "playlists",
+                Category::Genres => "genres",
+            },
+            Self::List { listing: Listing::Albums { .. }, .. } => "filtered-albums",
+            Self::List { listing: Listing::AlbumTracks(_), .. } => "album-songs",
+            Self::List { listing: Listing::PlaylistTracks(_), .. } => "playlist-songs",
+            Self::List { listing: Listing::Libraries, .. } => "libraries",
+            Self::Track(_) => "song-info",
+        });
+    }
+
+    fn write(&self, c: &mut Canon) {
+        match self {
+            Self::Libraries => { c.u8(0); }
+            Self::Categories { library, name } => { c.u8(1).u64(*library as u64).str(name); }
+            Self::List { library, listing, name } => {
+                c.u8(2).u64(*library as u64).str(name);
+                match *listing {
+                    Listing::Libraries => { c.u8(0); }
+                    Listing::Category { library, category } => { c.u8(1).u64(library as u64).u8(category as u8); }
+                    Listing::Albums { library, filter } => {
+                        let (tag, id) = match filter {
+                            AlbumFilter::Artist(id) => (0, id),
+                            AlbumFilter::AlbumArtist(id) => (1, id),
+                            AlbumFilter::Genre(id) => (2, id),
+                        };
+                        c.u8(2).u64(library as u64).u8(tag).u64(id as u64);
+                    }
+                    Listing::AlbumTracks(id) => { c.u8(3).u64(id as u64); }
+                    Listing::PlaylistTracks(id) => { c.u8(4).u64(id as u64); }
+                }
+            }
+            Self::Track(row) => { c.u8(3); write_row(c, row); }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action { Category(Category), Item(usize), More, Back }
+
+type MusicForm = Form<Action, (), Infallible>;
+type Rows = FormSection<Action, (), Infallible>;
+
+const MORE: u32 = 1;
+const BACK: u32 = 2;
+const ROW_BASE: u32 = 3;
+
+pub(crate) struct MusicScreen {
+    entry: EntryId,
+    instance: InstanceId,
+    sid: ServerId,
+    binding: Option<music::Binding>,
+    page: Page,
+    rows: Vec<music::Row>,
+    receipt: Option<Receiver<Option<music::Page>>>,
+    next: Option<usize>,
+    failed: bool,
+    changed: bool,
+    form: FormTable<Action, (), Infallible>,
+    ground: RouteGround,
+    ground_ready: bool,
+}
+
+impl MusicScreen {
+    pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, page: Page, binding: Option<music::Binding>) -> Self {
+        let changed = binding.is_none() || binding != music::binding(sid);
+        let next = page.listing().filter(|_| !changed).map(|_| 0);
+        Self { entry, instance, sid, page, binding, rows: Vec::new(),
+            receipt: None, next, failed: false, changed, form: FormTable::new(BAND),
+            ground: RouteGround::new(), ground_ready: false }
+    }
+
+    fn root(&self) -> bool { self.page == Page::Libraries }
+
+    fn artwork(&self) -> Option<&str> {
+        if self.changed { return None; }
+        let row = match (&self.page, self.form.selected_id()) {
+            (Page::Track(row), _) => row.as_ref(),
+            (_, Some(Action::Item(index))) => self.rows.get(*index)?,
+            _ => return None,
+        };
+        (!row.artwork.is_empty()).then_some(row.artwork.as_str())
+    }
+
+    fn layout(&self) -> RouteLayout {
+        if self.root() { RouteLayout::below_tab_bar() } else { RouteLayout::screen() }
+    }
+
+    fn status(&self) -> &'static str {
+        if self.changed { msg::music_changed() }
+        else if self.receipt.is_some() { msg::music_loading() }
+        else if self.failed { msg::music_failed() }
+        else if self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none() {
+            if self.root() { msg::music_no_libraries() } else { msg::music_empty() }
+        } else { "" }
+    }
+
+    fn view(&self) -> TableScreen<'_> {
+        let title = if self.changed { msg::music_title() } else { self.page.title() };
+        TableScreen::new(Header::new(self.layout(), None, title, self.status()),
+            &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+    }
+
+    fn rows(&self) -> MusicForm {
+        let mut section = FormSection::new("");
+        let button = |section: Rows, action, key, row| {
+            section.item_keyed(action, RowKey(key), RowKind::Button, (), row)
+        };
+        if !self.changed {
+            match &self.page {
+                Page::Categories { .. } => {
+                    for category in Category::ALL {
+                        section = button(section, Action::Category(category), ROW_BASE + category as u32,
+                            Row::new(category_title(category)).chevron(true));
+                    }
+                }
+                Page::Track(row) => {
+                    let mut lines = Vec::new();
+                    if !row.artist.is_empty() { lines.push((msg::music_artist(), row.artist.clone())); }
+                    if !row.album.is_empty() { lines.push((msg::music_album(), row.album.clone())); }
+                    if row.duration_ms > 0 {
+                        let seconds = row.duration_ms / 1000;
+                        lines.push((msg::music_duration(), format!("{}:{:02}", seconds / 60, seconds % 60)));
+                    }
+                    if let Some(disc) = row.disc { lines.push((msg::music_disc(), disc.to_string())); }
+                    if let Some(track) = row.track { lines.push((msg::music_track(), track.to_string())); }
+                    for (label, value) in lines { section = section.note(format!("{label}  {value}")); }
+                }
+                _ => {
+                    for (index, row) in self.rows.iter().enumerate() {
+                        let item = Row::new(&row.name).server_label().value(&row.artist).chevron(true);
+                        section = button(section, Action::Item(index), ROW_BASE + index as u32, item);
+                    }
+                    if self.next.is_some() && self.receipt.is_none() {
+                        let label = if self.failed { msg::music_retry() } else { msg::music_load_more() };
+                        section = button(section, Action::More, MORE, Row::new(label));
+                    }
+                }
+            }
+        }
+        if self.changed || matches!(self.page, Page::Track(_))
+            || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
+        {
+            section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
+        }
+        Form::new().section(section)
+    }
+
+    fn rebuild<H: AppLike>(&mut self, prefer: Option<Action>, move_focus: bool, fx: &mut Effects<'_, H>) {
+        let rows = self.rows();
+        self.form.set_or_open(rows, prefer.as_ref());
+        self.form.table.list_focused = true;
+        if move_focus {
+            if let Some(key) = self.form.selected_key() {
+                fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(
+                    ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(FocusKey { entry: self.entry, elem: key.0 }) }))));
+            }
+        }
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn request<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.receipt.is_some() || self.changed { return; }
+        let (Some(listing), Some(start), Some(binding)) = (self.page.listing(), self.next, self.binding)
+            else { return; };
+        let (reply, receipt) = mpsc::channel();
+        self.receipt = Some(receipt);
+        self.failed = false;
+        fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, start, reply }));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn poll<H: AppLike>(&mut self, move_focus: bool, fx: &mut Effects<'_, H>) {
+        if !self.changed && self.binding != music::binding(self.sid) {
+            self.changed = true;
+            self.rows.clear();
+            self.receipt = None;
+            self.next = None;
+            self.rebuild(Some(Action::Back), move_focus, fx);
+        }
+        let Some(receipt) = &self.receipt else { return; };
+        let result = match receipt.try_recv() {
+            Ok(result) => result,
+            Err(TryRecvError::Disconnected) => None,
+            Err(TryRecvError::Empty) => return,
+        };
+        self.receipt = None;
+        let previous = self.form.selected_id().copied();
+        let mut prefer = previous;
+        if let Some(page) = result {
+            if !page.rows.is_empty() && (self.rows.is_empty() || previous == Some(Action::More)) {
+                prefer = Some(Action::Item(self.rows.len()));
+            }
+            self.rows.extend(page.rows);
+            self.next = page.next;
+        } else {
+            self.failed = true;
+            if prefer.is_none() { prefer = Some(Action::More); }
+        }
+        self.rebuild(prefer, move_focus, fx);
+    }
+
+    fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        let request = if self.root() && elem >= crate::ui::dispatch::STRIP_BASE {
+            match HomeTab::from_strip_elem(elem) {
+                Some(HomeTab::Music) => return,
+                Some(tab) => ContentReq::MainTab(tab),
+                None if elem == crate::ui::dispatch::STRIP_BASE + 4 => ContentReq::Account,
+                None => return,
+            }
+        } else {
+            let Some(index) = self.form.index_of_key(RowKey(elem)) else { return; };
+            if self.form.activate(index).is_none() { return; }
+            match self.form.id_at(index).copied() {
+                Some(Action::Category(category)) => {
+                    let Page::Categories { library, .. } = self.page else { return; };
+                    ContentReq::Music(Page::List { library, listing: Listing::Category { library, category }, name: String::new() })
+                }
+                Some(Action::Item(index)) => {
+                    let Some(page) = self.rows.get(index).and_then(|row| self.page.open(row)) else { return; };
+                    ContentReq::Music(page)
+                }
+                Some(Action::More) => { self.request(fx); return; }
+                Some(Action::Back) => ContentReq::Back,
+                None => return,
+            }
+        };
+        fx.push(Fx::App(AppFx::Content(request)));
+    }
+}
+
+impl<H: AppLike> Machine<H> for MusicScreen {
+    type Ev = ScreenEvent<H>;
+
+    fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        match ev {
+            ScreenEvent::Mount => {
+                self.request(fx);
+                self.rebuild(None, false, fx);
+            }
+            ScreenEvent::Tick(t) => {
+                let focus = cx.focus.current;
+                let table = focus.is_none_or(|key| key.entry == self.entry && key.elem < crate::ui::dispatch::STRIP_BASE);
+                self.poll(table, fx);
+                let height = self.layout().sectioned_table().h;
+                self.form.table.update(t.dt(), height);
+            }
+            ScreenEvent::Activate(key) => self.activate(*key, fx),
+            ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
+                key: Key::Right, edge: Edge::Down, at_edge: true, ..
+            }) => {
+                if matches!(self.form.selected_id(), Some(Action::Category(_) | Action::Item(_))) {
+                    if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
+                        self.activate(key.elem, fx);
+                    }
+                }
+            }
+            ScreenEvent::FocusMoved { to, .. } => {
+                super::family::form_focus(&mut self.form, to.elem);
+                fx.invalidate(Provenance::Input);
+            }
+            ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) =>
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
+            _ => return Handled::No,
+        }
+        Handled::Yes
+    }
+}
+
+impl<H: AppLike> Focusable<H> for MusicScreen {
+    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) { self.view().groups(cx, out); }
+    fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> { self.view().group_of(key, cx) }
+    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> { self.view().neighbour(key, dir, cx) }
+    fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> { self.view().place(key, cx, at) }
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> { self.view().reconcile(want, cx) }
+    fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> { self.view().seat(group, from, cx) }
+}
+
+impl<H: AppLike> Screen<H> for MusicScreen {
+    fn name(&self) -> &'static str { NAME }
+    fn strip_reachable(&self) -> bool { self.root() }
+    fn state(&self) -> &dyn LogicalState { self }
+    fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
+    fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
+    fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
+        self.ground.draw_default(f.painter);
+        self.ground_ready = f.page_alpha >= 0.995;
+        self.view().draw(f, Rect::FULL);
+        if let Some(key) = self.artwork().filter(|_| self.binding == music::binding(self.sid)) {
+            let layout = self.layout();
+            let size = 360.0;
+            let cover = Rect::new(layout.narrative.x,
+                layout.action.y - theme::space::XL - size, size, size);
+            widgets::card(f.painter.alpha(f.page_alpha), cover, widgets::Art::Thumb { sid: self.sid.raw(), key, res: (360, 360) },
+                theme::CARD_RING_RAD, false, 1.0, 0.0);
+        }
+    }
+    fn ground_ready(&self) -> bool { self.ground_ready }
+    fn render(&self) -> RenderStrategy { RenderStrategy::Page }
+}
+
+impl LogicalState for MusicScreen {
+    fn probe(&self, out: &mut String) {
+        use std::fmt::Write as _;
+        out.push_str("page=");
+        self.page.probe(out);
+        let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
+            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+    }
+
+    fn write(&self, c: &mut Canon) {
+        self.page.write(c);
+        c.bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
+            .u64(self.next.map_or(u64::MAX, |next| next as u64)).seq(self.rows.len());
+        for row in &self.rows { write_row(c, row); }
+        c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn music_categories_fit_the_native_table_in_every_shipped_language() {
+        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let page = Page::Categories { library: 1, name: "Library".into() };
+            let mut screen = MusicScreen::new(EntryId(1), InstanceId(1), ServerId::UNSET, page, None);
+            screen.changed = false;
+            let rows = screen.rows();
+            screen.form.set_or_open(rows, None);
+            assert_eq!(screen.form.focusable_len(), Category::ALL.len());
+            let width = screen.layout().sectioned_table().w;
+            assert!(screen.form.table.app_fit_failures(width, language.tag()).is_empty());
+        }
+    }
+}

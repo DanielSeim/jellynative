@@ -1,0 +1,22 @@
+{
+  "music.title": "Музыка",
+  "music.albums": "Альбомы",
+  "music.artists": "Выканаўцы",
+  "music.album_artists": "Выканаўцы альбомаў",
+  "music.tracks": "Песні",
+  "music.playlists": "Плэйлісты",
+  "music.genres": "Жанры",
+  "music.loading": "Загрузка музыкі…",
+  "music.failed": "Не ўдалося загрузіць музыку.",
+  "music.empty": "У гэтым раздзеле няма элементаў.",
+  "music.no_libraries": "Для гэтага ўліковага запісу няма даступных музычных бібліятэк.",
+  "music.load_more": "Загрузіць яшчэ",
+  "music.retry": "Паўтарыць",
+  "music.artist": "Выканаўца",
+  "music.album": "Альбом",
+  "music.duration": "Працягласць",
+  "music.disc": "Дыск",
+  "music.track": "Нумар трэка",
+  "music.changed": "Уліковы запіс змяніўся. Адкрыйце раздзел «Музыка» зноў.",
+  "music.back": "Назад"
+}

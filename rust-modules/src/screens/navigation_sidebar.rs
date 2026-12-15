@@ -246,6 +246,7 @@ mod tests {
             HomeTab::Others,
             HomeTab::LiveTv,
             HomeTab::Playlists,
+            HomeTab::Music,
             HomeTab::Search,
         ];
         for language in SHIPPED {

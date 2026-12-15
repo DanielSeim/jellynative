@@ -655,7 +655,7 @@ impl Bridge {
             HomeTab::Movies => self.directory.view().preferred(crate::browse::SecKind::Movie).is_some(),
             HomeTab::Shows => self.directory.view().preferred(crate::browse::SecKind::Show).is_some(),
             HomeTab::Others => self.directory.view().preferred(crate::browse::SecKind::Other).is_some(),
-            HomeTab::Playlists => self.chrome.playlist_server().is_some(),
+            HomeTab::Playlists | HomeTab::Music => self.chrome.playlist_server().is_some(),
             HomeTab::LiveTv => self.chrome.live_server().is_some(),
             _ => true,
         }
@@ -822,6 +822,7 @@ impl Bridge {
             let tab = match route {
                 AppArg::Search => HomeTab::Search,
                 AppArg::Playlists { .. } => HomeTab::Playlists,
+                AppArg::Music { .. } => HomeTab::Music,
                 AppArg::LiveTv { .. } => HomeTab::LiveTv,
                 _ => HomeTab::Home,
             };
@@ -1574,6 +1575,13 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::Music { sid, binding, listing, start, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music", move || {
+                    let _ = reply.send(session.and_then(|session| session.read(listing, start)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveGuide { sid, reply } => {
                 nj_base::task::spawn_small("live-guide", move || {
                     let _ = reply.send(crate::jf::livetv::guide(sid));
@@ -2114,6 +2122,15 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         let pill = match top { crate::ui::widgets::TopFocus::Pill(i) => i as i64, _ => -1 };
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
+    }
+    if matches!(page.arg, AppArg::Music { .. }) {
+        let Some(instance) = &page.inst else { return String::new() };
+        let mut out = String::from(" ");
+        instance.screen.state().probe(&mut out);
+        if let Some(key) = d.input.engine.current(InputOwner::Entry(page.id)) {
+            let _ = write!(out, " key={}:{}", key.entry.0, key.elem);
+        }
+        return out;
     }
     if !matches!(page.arg, AppArg::Content(_)) { return String::new(); }
     let Some(InputOwner::Entry(owner)) = d.nav.input_owner() else { return String::new() };
@@ -2742,6 +2759,7 @@ fn pill_of_arg(arg: &AppArg, rig: &Bridge) -> Option<usize> {
         AppArg::Home => HomeTab::Home,
         AppArg::Search => HomeTab::Search,
         AppArg::Playlists { item: None, .. } => HomeTab::Playlists,
+        AppArg::Music { .. } => HomeTab::Music,
         AppArg::LiveTv { .. } => HomeTab::LiveTv,
         AppArg::Library => {
             let directory = rig.directory.view();
@@ -2793,6 +2811,10 @@ pub(crate) fn nav_tab(
         HomeTab::Shows => { rig.enter_library(crate::browse::SecKind::Show); AppArg::Library }
         HomeTab::Others => { rig.enter_library(crate::browse::SecKind::Other); AppArg::Library }
         HomeTab::Search => AppArg::Search,
+        HomeTab::Music => {
+            let Some(sid) = rig.chrome.playlist_server() else { return };
+            AppArg::Music { sid, page: crate::screens::music::Page::Libraries, binding: crate::jf::music::binding(sid) }
+        }
         HomeTab::Playlists => {
             let Some(sid) = rig.chrome.playlist_server() else { return };
             AppArg::Playlists { sid, item: None }

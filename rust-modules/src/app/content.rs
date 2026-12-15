@@ -531,8 +531,16 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         // A delayed effect cannot navigate for an instance that has already been covered.
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { continue; }
         match request {
+            ContentReq::Music(page) => {
+                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) {
+                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                    }
+                }
+            }
             ContentReq::MainTab(tab) => {
-                if matches!(app.route(), AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. })
+                if matches!(app.route(), AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
+                    | AppArg::Music { page: crate::screens::music::Page::Libraries, .. })
                     && app.bridge.search_tab_available(tab) {
                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
                 }
@@ -566,6 +574,8 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 app.pages.request_with_return(source, NavOp::Dismiss(entry), ret),
             ContentReq::Back if matches!(app.route(), AppArg::Playlists { item: None, .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Playlists), Some(ret)),
+            ContentReq::Back if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Libraries, .. }) =>
+                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Music), Some(ret)),
             ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::LiveTv), Some(ret)),
             ContentReq::Back if app.pages.nav.pending_surface().is_some() =>
