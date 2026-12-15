@@ -215,7 +215,8 @@ fn a_recredentialed_jellyfin_slot_retires_its_shelves_and_old_request() {
     assert!(!owner.state.srcs[0].fetching);
     assert_eq!(hub_state(&owner.state), HubState::Loading);
 
-    apply_landing(&mut owner.state, &owner.adapter, &late);
+    let endpoints = apply_landing(&mut owner.state, &owner.adapter, &late);
+    assert!(endpoints.iter().next().is_none());
     assert_eq!(hub_count(&owner.state), 0, "the retired request cannot restore the shelves");
     crate::jf::seat::forget(&origin);
     crate::catalog::reset_servers_for_test();
