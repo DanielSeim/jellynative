@@ -294,33 +294,11 @@ fn change_profile_then_back_cannot_restore_the_protected_profile_it_left() {
     live_detachment();
 }
 
-/// **TV 2026-09-17: first-run consent and the who's-watching picker remount each other forever.**
-///
-/// Fresh install, consent never answered, QR sign-in onto a three-user Plex Home. The log then
-/// alternated `coldopen screen=settings` / `coldopen screen=profiles` about once per 1–2 frames
-/// for as long as the picker phase lasted. This drives the loop's own per-frame routing for
-/// `auth::Phase::Profiles` (`bridge::follow_auth_landing`: `nav_root_if_unsettled(Profiles)`, then
-/// `maybe_ask_consent` ONLY once Profiles is the settled top) — the same production function the
-/// live loop calls, parked AFTER the dispatcher frame exactly as the loop parks it — over the real
-/// `Bridge` + `Dispatcher`.
-///
-/// The fix has two independent halves, both exercised here: `NavOp::Root` now truly replaces the
-/// stack (so the never-retired Login root stops sitting under every later mint) and
-/// `NavStack::request` drops an exactly-redundant `Root` before it touches `pending` or the
-/// transition (so the per-frame re-ask cannot keep re-kicking a `PageDip` that never settles) —
-/// and the follower asks for the consent surface only once Profiles has actually landed, never
-/// while Login is still the entry the `Root` above is retiring.
-///
-/// Expected: the picker mounts once, the consent surface mounts once, and neither unmounts.
-///
-/// `hostsim`-only, and this is a correctness gate rather than a convenience: `paths::ENV_STEERABLE`
-/// is `cfg!(feature = "hostsim")`, so `NJ_RUNTIME_DIR` is only honoured in that build; off
-/// it, `dev::any_trigger_present()` scans the literal shared `/tmp` regardless of the env var this
-/// test sets, and `make check`'s first (non-`hostsim`) pass grades this test against whatever
-/// stray `nativejelly-*` file another process or an earlier run left there instead of a private root.
+/// Exercise the production auth follower on a new profile with no reporting destinations.
+/// The account picker should mount once and let the page transition settle.
 #[cfg(feature = "hostsim")]
 #[test]
-fn first_run_consent_over_the_picker_does_not_flip_mounts_every_frame() {
+fn fresh_picker_settles_without_mounting_an_unavailable_reporting_prompt() {
     use super::test_support::tick;
     let _g = nj_base::testlock::serial();
     let saved_consent = crate::telemetry::consent::current();
@@ -385,7 +363,7 @@ fn first_run_consent_over_the_picker_does_not_flip_mounts_every_frame() {
     let named = |w: &str| mounts.iter().filter(|(_, n)| *n == w).count();
     assert_eq!(
         (named("profiles"), named("settings"), unmounts),
-        (1, 1, 0),
+        (1, 0, 0),
         "(frame, screen) mounts {mounts:?}; {unmounts} unmounts; coldopen lines {cold:?}",
     );
     // The perpetual dip is invisible to the mount count above (the redundant `Root` used to keep

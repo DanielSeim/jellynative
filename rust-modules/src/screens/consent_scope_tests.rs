@@ -13,8 +13,8 @@ use super::test_support::*;
 /// harness at a screen nobody wrote an assertion for.
 #[test]
 fn an_automated_boot_never_sees_the_question() {
-    assert!(!should_show(&Consent::default(), true));
-    assert!(should_show(&Consent::default(), false), "…but an ordinary first boot does");
+    assert!(!consent::should_ask(&Consent::default(), true));
+    assert!(consent::should_ask(&Consent::default(), false), "…but an ordinary first boot does");
 }
 
 /// An answer against the current policy is not re-asked, whichever way it went.
@@ -22,7 +22,7 @@ fn an_automated_boot_never_sees_the_question() {
 fn a_current_policy_answer_is_not_asked_again() {
     for (e, u) in [(false, false), (true, false), (false, true), (true, true)] {
         let answered = consent::apply(&Consent::default(), e, u, || Some("id".into()));
-        assert!(!should_show(&answered, false), "re-asked after errors={e} usage={u}");
+        assert!(!consent::should_ask(&answered, false), "re-asked after errors={e} usage={u}");
     }
 }
 
@@ -38,9 +38,9 @@ fn a_policy_bump_reasks_without_reusing_the_old_answer() {
         errors_id: Some("old-errors-id".into()),
         ..Default::default()
     };
-    assert!(should_show(&old, false));
+    assert!(consent::should_ask(&old, false));
     let current = consent::apply(&Consent::default(), true, false, || Some("new-id".into()));
-    assert!(!should_show(&current, false));
+    assert!(!consent::should_ask(&current, false));
 }
 
 /// Each channel carries its own identifier, so each is refused on its own failed mint —
@@ -63,10 +63,8 @@ fn settings_done_commits_through_the_consent_machine_and_pops_the_surface() {
     let _g = nj_base::testlock::serial();
     let saved = consent::current();
     consent::install(Consent::default());
-    let m = FixtureMeasure;
-    let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     page.draft = (true, true);
 
     out.clear();
@@ -149,7 +147,7 @@ fn a_settings_toggle_commits_through_the_activate_event() {
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     let errors_row = page.key_of(RowId::Errors);
 
     out.clear();
@@ -222,4 +220,29 @@ fn first_run_separates_crash_and_product_consent() {
     }
     assert!(nj_platform::i18n::msg::settings_consent_product_body().contains("exact viewing history"));
     assert_ne!(nj_platform::i18n::msg::settings_consent_crash_title(), nj_platform::i18n::msg::settings_consent_product_title());
+}
+
+#[test]
+fn jellynative_skips_reporting_consent_when_no_destination_is_configured() {
+    assert!(!crate::telemetry::sender::configured());
+    assert!(!should_show(&Consent::default(), false));
+}
+
+#[test]
+fn jellynative_privacy_keeps_policy_and_local_deletion() {
+    let m = FixtureMeasure;
+    let cx = test_cx(&m);
+    let (mut out, mut present) = sink();
+    let mut page = ConsentPage::settings(EntryId(1), &cx, &mut mk_fx(&mut out, &mut present));
+    let expected = consent_form(Mode::Settings, (false, false), false);
+    assert!(expected.contains(&RowId::Policy));
+    assert!(expected.contains(&RowId::Delete));
+    for row in [RowId::Errors, RowId::Usage, RowId::PreviewCrash, RowId::PreviewUsage, RowId::ErrorsId, RowId::AnalyticsId] {
+        assert!(!expected.contains(&row));
+    }
+    assert_eq!(page.form.table.n_rows(), 2);
+    assert!(page.band_labels().is_empty());
+    let delete = page.key_of(RowId::Delete);
+    assert_eq!(page.step(&ScreenEvent::Activate(delete), &cx, &mut mk_fx(&mut out, &mut present)), Handled::Yes);
+    assert!(page.alert.is_open());
 }

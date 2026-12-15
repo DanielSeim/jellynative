@@ -85,7 +85,7 @@ fn every_row_id_has_a_row() {
     assert_eq!(product.row_ids(), vec![RowId::PreviewUsage, RowId::Policy], "Product stage");
 
     out.clear();
-    let settings = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let settings = ConsentPage::settings_with_reporting(EntryId(1), true);
     assert_eq!(settings.form.table.n_rows(), settings.row_ids().len() as i32, "settings");
     assert_eq!(
         settings.row_ids(),
@@ -111,10 +111,8 @@ fn toggling_a_switch_shows_done_without_resizing_the_table_and_reversing_hides_i
     let _g = nj_base::testlock::serial();
     let saved = consent::current();
     consent::install(Consent::default());
-    let m = FixtureMeasure;
-    let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     assert!(page.band_labels().is_empty(), "no Done until a value differs from what is stored");
     let rows_before = page.form.table.n_rows();
 
@@ -223,7 +221,7 @@ fn settings_back_is_declined_to_the_surfaces_own_pop() {
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     page.draft = (true, false);
     out.clear();
     let handled = page.step(&key_down(Key::Back), &c, &mut mk_fx(&mut out, &mut present));
@@ -270,10 +268,8 @@ fn left_off_the_bands_leading_control_is_a_wall_at_every_first_run_stage() {
 #[test]
 fn a_value_only_row_commit_preserves_in_flight_focus_motion() {
     let _g = nj_base::testlock::serial();
-    let m = FixtureMeasure;
-    let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     // Row 1 (Usage) is a toggle: move the shared table's selection there and let its
     // highlight spring start travelling before the value-only rebuild that flipping it
     // triggers.
@@ -301,7 +297,7 @@ fn a_tick_advances_the_shared_table_highlight_spring() {
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     page.form.table.move_sel(1);
     let before = page.form.table.highlight_motion();
 
@@ -346,7 +342,7 @@ fn settings_opens_on_the_list_after_a_first_run_left_focus_in_the_answer_band() 
     crash.form.table.move_sel(1);
 
     out.clear();
-    let settings = ConsentPage::settings(EntryId(2), &c, &mut mk_fx(&mut out, &mut present));
+    let settings = ConsentPage::settings_with_reporting(EntryId(2), true);
     assert!(
         settings.form.table.list_focused,
         "…and a wholly independent Settings mounting must put focus back on its OWN list"
@@ -396,7 +392,7 @@ fn a_hover_over_the_answer_band_parks_without_answering_anything() {
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
     let draft_before = page.draft;
 
     out.clear();
@@ -438,7 +434,7 @@ fn toggling_a_switch_keeps_focus_on_the_row_it_toggled() {
     let m = FixtureMeasure;
     let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
 
     out.clear();
     let handled = page.step(&ScreenEvent::Activate(0), &c, &mut mk_fx(&mut out, &mut present));
@@ -468,10 +464,8 @@ fn toggling_a_value_back_never_leaves_focus_on_nothing() {
     let _g = nj_base::testlock::serial();
     let saved = consent::current();
     consent::install(Consent::default());
-    let m = FixtureMeasure;
-    let c = test_cx(&m);
     let (mut out, mut present) = sink();
-    let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+    let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
 
     page.row_commit(page.key_of(RowId::Errors), &mut mk_fx(&mut out, &mut present)); // Crash reports -> On, Done appears
     assert_eq!(page.draft, (true, false));
@@ -577,7 +571,7 @@ mod composed {
         let m = FixtureMeasure;
         let c = test_cx(&m);
         let (mut out, mut present) = sink();
-        let mut page = ConsentPage::settings(EntryId(1), &c, &mut mk_fx(&mut out, &mut present));
+        let mut page = ConsentPage::settings_with_reporting(EntryId(1), true);
         page.row_commit(page.key_of(RowId::Errors), &mut mk_fx(&mut out, &mut present)); // Crash reports -> On
         assert_eq!(page.band_labels().len(), 1, "Done is on screen once a value differs");
 

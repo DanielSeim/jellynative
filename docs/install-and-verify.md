@@ -1,5 +1,7 @@
 # Installing Native Jelly
 
+> This guide describes the upstream Native Jelly distribution. For this fork's packages and verification status, see the [JellyNative README](../README.md#development-candidates).
+
 Native Jelly is not yet available in the LG Content Store. You can install it on a regular LG webOS TV using LG's Developer Mode and a computer. **No root is required.**
 
 ## Already have Homebrew Channel?
@@ -157,7 +159,7 @@ A release attaches five files. **For a direct installation, you need the first o
 | `com.sostk.nativejelly_X.Y.Z_arm.ipk` | The app. |
 | `com.sostk.nativejelly.manifest.json` | The Homebrew Channel manifest — how the Channel finds and verifies the update. |
 | `ipk.sha256` | The checksum, for `sha256sum -c`. |
-| `ffmpeg-9.0.tar.xz` | The pristine upstream FFmpeg source, published because we are obliged to. |
+| `ffmpeg-9.0.2.tar.xz` | The pristine upstream FFmpeg source, published because we are obliged to. |
 | `build-ffmpeg.sh` | The complete configure invocation that produced the bundled FFmpeg libraries. |
 
 ### Verifying the package
@@ -219,17 +221,17 @@ Nothing. A release build compiles out the whole `/tmp` trigger surface, the remo
 
 ## Scope
 
-Movies, TV shows and Live TV channels from a Jellyfin server you sign in to. No music, no photos, no DVR.
+Native Jelly's upstream guide covers movies, TV shows and Live TV. The [JellyNative roadmap](../ROADMAP.md) covers this fork's native music library and remaining acceptance checks.
 
 Sign-in asks for the Jellyfin server address on the television, then a password or Quick Connect code.
 
 ## The bundled FFmpeg
 
-The package contains three FFmpeg shared libraries — `libavformat-plx.so.63`, `libavcodec-plx.so.63`, and `libavutil-plx.so.61` — built from **FFmpeg 9.0**, unmodified, and licensed **LGPL-2.1-or-later**.
+The current JellyNative package contains `libavformat-plx.so.63`, `libavcodec-plx.so.63`, `libavutil-plx.so.61` and `libswresample-plx.so.7` from **FFmpeg 9.0.2**, unmodified, and licensed **LGPL-2.1-or-later**.
 
-They contain demuxers, parsers, bitstream filters, subtitle decoders, and the lossless and raw audio decoders with an AC-3 encoder: TrueHD, FLAC or PCM audio is converted to AC-3 on the television, and everything else is decoded by its own hardware.
+These libraries supply demuxers, parsers, bitstream filters and decoders. Video audio fallback can encode unsupported tracks to AC-3. The separate JellyNative music path decodes original FLAC as integer PCM and requires matching native output parameters.
 
-The complete corresponding source accompanies every release, as LGPL-2.1 §6 requires and not as a courtesy: `ffmpeg-9.0.tar.xz` is the pristine upstream tarball with no patches applied, and `build-ffmpeg.sh` is the complete configure invocation that produced the libraries.
+The complete corresponding source accompanies every release, as LGPL-2.1 §6 requires and not as a courtesy: `ffmpeg-9.0.2.tar.xz` is the pristine upstream tarball with no patches applied, and `build-ffmpeg.sh` is the complete configure invocation that produced the libraries.
 
 It is built with `--disable-everything` plus an explicit component list, and **without** `--enable-gpl`, `--enable-version3`, or `--enable-nonfree`, so no GPL or non-free FFmpeg component is present. Each audit quotes the configure string recorded inside `libavutil` itself, which is the primary evidence for that.
 

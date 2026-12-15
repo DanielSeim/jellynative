@@ -189,11 +189,11 @@ fn every_legal_index_row_pushes_its_own_document() {
 }
 
 #[test]
-fn every_consent_settings_preview_row_pushes_its_preview() {
+fn privacy_settings_opens_the_policy_document() {
     let _g = nj_base::testlock::serial();
     let _sess = scratch_session("nav-structure-consent");
     let items = super::super::consent::nav_items_for_test(None);
-    assert_eq!(items.len(), 5, "{items:?}");
+    assert_eq!(items, [(4, SettingsPage::Preview(2))]);
     assert!(items.iter().all(|(_, d)| matches!(d, SettingsPage::Preview(_))), "{items:?}");
     assert_every_nav_item_pushes_exactly_its_dest("consent (settings)", &items, &|| consent_opened(SettingsPage::Privacy));
 }
