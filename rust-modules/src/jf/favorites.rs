@@ -1,5 +1,5 @@
 //! Read the signed-in viewer's favorite videos and collections using the Jellyfin TV shelf queries.
-use super::{models::{BaseItemDto, QueryResult}, signed_in::SignedIn, url::Q};
+use super::{api::Q, models::{BaseItemDto, QueryResult}, signed_in::SignedIn};
 use crate::{catalog::ServerId, http::Method};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
