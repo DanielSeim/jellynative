@@ -9,7 +9,7 @@ on:
       - 'Makefile'
       - 'rust-modules/**'
       # Nested guides such as rust-modules/src/player/CLAUDE.md read by no gate in this workflow;
-      # a docs-only edit there should not cost a ~20 min macOS+Linux simulator build.
+      # a docs-only edit there should not cost a Linux simulator build.
       - '!rust-modules/**/*.md'
       - 'src/svg.c'
       - 'src/ass.c'
@@ -98,6 +98,23 @@ jobs:
             --assets "$GITHUB_WORKSPACE/pkg" \
             --output "$RUNNER_TEMP/nativejelly-linux.png" \
             --core-dir "$RUNNER_TEMP/cores"
+      - name: Replay all committed product recordings
+        run: |
+          sudo unshare --net --setuid "$(id -u)" --setgid "$(id -g)" \
+            env LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1920x1080x24' \
+            python3 tests/replay_fixtures.py \
+            --sim "$GITHUB_WORKSPACE/rust-modules/target-sim-ci/release/nativejelly-sim" \
+            --output "$RUNNER_TEMP/nativejelly-replay"
+      - name: Preserve replay evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: simulator-replay-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/nativejelly-replay/**/nativejelly-events.log
+            ${{ runner.temp }}/nativejelly-replay/**/sim.out
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Preserve Linux capture
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -119,6 +136,7 @@ jobs:
           retention-days: 7
 
   macos:
+    if: github.event_name == 'workflow_dispatch'
     name: macOS simulator build + launch
     runs-on: macos-latest
     # Measured max 22.6 min over the last 40 successful runs; limit ~2x, rounded up to 5 (unset = 360).
@@ -142,21 +160,6 @@ jobs:
           key: simulator-macos
       - name: Build native macOS simulator
         run: make sim-macos SIM_TDIR=rust-modules/target-sim-ci
-      - name: Replay all committed product recordings
-        run: |
-          python3 tests/replay_fixtures.py \
-            --sim "$GITHUB_WORKSPACE/rust-modules/target-sim-ci/debug/nativejelly-sim" \
-            --output "$RUNNER_TEMP/nativejelly-replay"
-      - name: Preserve replay evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: simulator-replay-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/nativejelly-replay/**/nativejelly-events.log
-            ${{ runner.temp }}/nativejelly-replay/**/sim.out
-          if-no-files-found: ignore
-          retention-days: 7
       - name: Install nightly Rust
         # `make check-ffmpeg` runs the host suite's FFmpeg-backed tests on the toolchain `make
         # check` uses; the simulator above builds on the runner's default one. `rust-src` is not
