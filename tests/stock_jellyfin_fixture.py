@@ -112,7 +112,15 @@ def counts():
                        token=token), "TotalRecordCount") == total for kind, total in kinds)
 
 wait_for(counts, "the official server did not index every fixture")
+songs = field(request("/Items?recursive=true&includeItemTypes=Audio&sortBy=SortName", token=token), "Items")
+song_ids = [field(song, "Id") for song in songs]
+assert len(song_ids) == 3 and all(song_ids)
+playlist = request("/Playlists", "POST", {"Name": "Fixture Playlist", "Ids": [song_ids[1], song_ids[0]],
+                   "UserId": field(field(signed, "User"), "Id"), "MediaType": "Audio", "IsPublic": False},
+                   token=token)
+assert field(playlist, "Id")
 print("Official Jellyfin 10.11.11 indexed two movies, one show, one episode and three audio tracks.")
+print("Created a private test playlist in reverse album order.")
 env_path = Path(os.environ["GITHUB_ENV"])
 with env_path.open("a") as out:
     for key, value in {"JF_URL": url, "JF_USER": user, "JF_PASS": password, "NJ_STOCK_FIXTURE": "1"}.items():

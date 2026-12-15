@@ -232,7 +232,7 @@ fn live_stock_fixture_music_and_series() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    use super::music::{self, Category, Listing};
+    use super::music::{self, AlbumFilter, Category, Listing};
     let _guard = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
@@ -268,7 +268,26 @@ fn live_stock_fixture_music_and_series() {
         assert_eq!(rows.len(), count, "{category:?}");
     }
     let albums = session.read(Listing::Category { library, category: Category::Albums }, 0).unwrap();
-    let listing = Listing::AlbumTracks(albums.rows[0].id);
+    let album = &albums.rows[0];
+    let art = c.image_transcode_path(&album.artwork, 300, 300, false);
+    assert!(art.starts_with("/Items/") && art.contains("/Images/Primary"));
+    assert!(c.fetch_built(&art).is_some_and(|bytes| bytes.len() > 1000));
+    for (category, filter) in [
+        (Category::Artists, AlbumFilter::Artist as fn(i64) -> AlbumFilter),
+        (Category::AlbumArtists, AlbumFilter::AlbumArtist),
+        (Category::Genres, AlbumFilter::Genre),
+    ] {
+        let rows = session.read(Listing::Category { library, category }, 0).unwrap().rows;
+        let filtered = session.read(Listing::Albums { library, filter: filter(rows[0].id) }, 0)
+            .expect("filtered music albums");
+        assert_eq!(filtered.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [album.id], "{category:?}");
+    }
+    let playlists = session.read(Listing::Category { library, category: Category::Playlists }, 0)
+        .expect("audio playlists");
+    assert_eq!(playlists.rows.len(), 1);
+    let entries = session.read(Listing::PlaylistTracks(playlists.rows[0].id), 0).expect("playlist membership");
+    assert_eq!(entries.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(2), Some(1)]);
+    let listing = Listing::AlbumTracks(album.id);
     let tracks = session.read(listing, 0).expect("album tracks").rows;
     assert_eq!(tracks.len(), 3);
     assert_eq!(tracks.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(1), Some(2), Some(3)]);
