@@ -1124,6 +1124,50 @@ mod tests {
     }
 
     #[test]
+    fn a_full_jellyfin_search_page_cannot_hide_a_matching_type() {
+        use crate::catalog::rendezvous_test_support::Rendezvous;
+
+        fn answer(path: &str) -> String {
+            let show = serde_json::json!({"Id":"11223344556677889900112233445566",
+                "Type":"Series", "Name":"Matching Series"});
+            if path.starts_with("/Persons?") {
+                return r#"{"Items":[],"TotalRecordCount":0}"#.into();
+            }
+            if path.contains("searchTerm=narrow") || path.contains("IncludeItemTypes=Series") {
+                return serde_json::json!({"Items":[show],"TotalRecordCount":1}).to_string();
+            }
+            if path.contains("IncludeItemTypes=Movie%2C") {
+                let movies: Vec<_> = (0..4).map(|i| serde_json::json!({"Id":format!("{:032x}",i + 1),
+                    "Type":"Movie", "Name":format!("Matching Movie {i}")})).collect();
+                return serde_json::json!({"Items":movies,"TotalRecordCount":5}).to_string();
+            }
+            r#"{"Items":[],"TotalRecordCount":0}"#.into()
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let jellyfin = client.jf().expect("Jellyfin test seat");
+        let groups = |answer: JfSearch| answer.groups.into_iter()
+            .map(|(kind, items)| (kind, items.into_iter().map(|item| item.name).collect::<Vec<_>>()))
+            .collect::<std::collections::BTreeMap<_, _>>();
+
+        let wide = groups(jellyfin.search_results("wide", 1).expect("wide search"));
+        assert_eq!(wide["Movie"], ["Matching Movie 0"]);
+        assert_eq!(wide["Series"], ["Matching Series"]);
+        let wide_paths = server.seen();
+        assert!(wide_paths.iter().any(|path| path.contains("IncludeItemTypes=Series")));
+        assert!(!wide_paths.iter().any(|path| path.contains("IncludeItemTypes=Movie&")));
+
+        let narrow = groups(jellyfin.search_results("narrow", 1).expect("narrow search"));
+        assert_eq!(narrow["Series"], ["Matching Series"]);
+        let all_paths = server.seen();
+        assert_eq!(all_paths.len() - wide_paths.len(), 2,
+            "a complete combined page needs no additional type queries");
+    }
+
+    #[test]
     fn plex_sort_expressions_translate_to_items_sorts() {
         assert_eq!(sort_by("titleSort:asc"), ("SortName".to_string(), "Ascending"));
         assert_eq!(sort_by("addedAt:desc"), ("DateCreated,SortName".to_string(), "Descending"));
