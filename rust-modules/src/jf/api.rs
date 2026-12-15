@@ -1095,6 +1095,38 @@ mod tests {
     }
 
     #[test]
+    fn an_unanswered_view_does_not_replace_a_library_with_a_movie_query() {
+        use crate::catalog::rendezvous_test_support::Rendezvous;
+
+        fn answer(path: &str) -> String {
+            if path.starts_with("/UserViews") { "[]".into() }
+            else { r#"{"Items":[],"TotalRecordCount":0}"#.into() }
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let jellyfin = client.jf().expect("Jellyfin test seat");
+        let section = ids::intern("11223344556677889900112233445566");
+        let query = SectionQuery {
+            section_key: section, sort: "titleSort", filters: &[], start: 0, size: 20, include_meta: true,
+        };
+
+        assert!(jellyfin.section_page(&query).is_none());
+        assert!(jellyfin.section_directory(section, "firstCharacter", None, &[]).is_none());
+        let pending = server.seen();
+        assert_eq!(pending.len(), 2);
+        assert!(pending.iter().all(|path| path.starts_with("/UserViews?")));
+
+        let episodes = [("type".to_owned(), "4".to_owned())];
+        assert!(jellyfin.section_page(&SectionQuery { filters: &episodes, ..query }).is_some());
+        let known = server.seen();
+        assert_eq!(known.len(), 3);
+        assert!(known[2].starts_with("/Items?") && known[2].contains("IncludeItemTypes=Episode"));
+    }
+
+    #[test]
     fn plex_sort_expressions_translate_to_items_sorts() {
         assert_eq!(sort_by("titleSort:asc"), ("SortName".to_string(), "Ascending"));
         assert_eq!(sort_by("addedAt:desc"), ("DateCreated,SortName".to_string(), "Descending"));
