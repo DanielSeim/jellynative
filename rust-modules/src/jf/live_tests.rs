@@ -109,6 +109,7 @@ fn live_sections_page_sort_and_filter() {
 #[test]
 #[ignore]
 fn live_home_detail_and_search() {
+    let _serial = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
     let j = c.jf().expect("a Jellyfin seat");
