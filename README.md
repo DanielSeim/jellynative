@@ -27,7 +27,7 @@ The [implementation plan](docs/jellynative-implementation.md) tracks acceptance 
 
 - [Build environment and tools](docs/building.md)
 - [JellyNative roadmap](ROADMAP.md)
-- [JellyNative issues](https://github.com/DanielSeim/jellynative/issues)
+- [JellyNative development and review](https://github.com/DanielSeim/jellynative/pulls)
 - [Credits](docs/credits.md), [GPL-3.0-or-later license](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.md)
 
 JellyNative builds on [Native Jelly](https://github.com/sostk/native-jelly) by sostk and

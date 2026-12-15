@@ -20,6 +20,9 @@ sha256sum -c SHA256SUMS
 
 On macOS, use `shasum -a 256 -c SHA256SUMS`. On Windows, run Get-FileHash with the SHA256
 algorithm for each file and compare the results with the corresponding lines in SHA256SUMS.
+The dedicated [1.0 acceptance build](https://github.com/DanielSeim/jellynative/actions/runs/49558607547)
+ships the package checksum as `ipk.sha256`. For that archive, run `sha256sum -c ipk.sha256`
+beside the extracted IPK or compare its SHA-256 with the checksum in that run.
 
 ## Standard Developer Mode
 
@@ -78,6 +81,6 @@ copies the accepted IPK and corresponding source from the candidate run and veri
 before publishing. It checks the source archive commit against the tag and checks the package
 digest against the recorded hardware evidence.
 
-Report results on the public issue tracker using disposable accounts or synthetic media.
-Keep tokens, passwords and private server addresses out of screenshots and logs.
-[JellyNative issues](https://github.com/DanielSeim/jellynative/issues)
+Record candidate acceptance results in the pull request that tracks the release evidence. Use
+disposable accounts or synthetic media. Keep tokens, passwords and private server addresses out of
+screenshots and logs.
