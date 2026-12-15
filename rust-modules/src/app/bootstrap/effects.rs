@@ -29,7 +29,7 @@ fn home_command(command: &crate::screens::registry::HomeCmd) -> Value {
         HomeCmd::FocusGrid { row,col } => json!({"focus_grid":[row,col]}),
         HomeCmd::Hero => json!("hero"),
         HomeCmd::FocusStrip(tab) => json!({"focus_strip":match tab {
-            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Sidebar => "sidebar" }}),
+            HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search", HomeTab::Playlists => "playlists", HomeTab::Others => "others", HomeTab::LiveTv => "livetv", HomeTab::Sidebar => "sidebar", HomeTab::Music => "music" }}),
         HomeCmd::Flip(delta) => json!({"flip":delta}),
         HomeCmd::SelectHero(index) => json!({"select_hero":index}),
         HomeCmd::PinHero(index) => json!({"pin_hero":index}),
@@ -170,6 +170,7 @@ fn wire(value: &impl serde::Serialize) -> Result<Value, &'static str> {
 fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Value, &'static str> {
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
+        ContentReq::Music(_) => return Err("unsupported controlled music navigation"),
         ContentReq::Push(arg) => json!({"push":content(arg)}),
         ContentReq::Present(arg) => json!({"present":content(arg)}),
         ContentReq::Back => json!("back"),
@@ -205,6 +206,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Session(command) => json!({"session":wire(command)?}),
         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
         AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
+        AppFx::Music { .. } => return Err("unsupported controlled music effect"),
         AppFx::Playlist { .. } => return Err("unsupported controlled playlist effect"),
         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),

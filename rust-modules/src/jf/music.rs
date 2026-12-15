@@ -1,0 +1,243 @@
+//! Read-only, account-scoped browsing for Jellyfin music libraries.
+
+use super::api::Q;
+use super::signed_in::SignedIn;
+use crate::catalog::{self, ServerId};
+use crate::http::Method;
+use super::{ids, images, ticks};
+use super::models::{BaseItemDto, QueryResult};
+
+pub(crate) const PAGE_SIZE: usize = 60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Category {
+    Albums,
+    Artists,
+    AlbumArtists,
+    Tracks,
+    Playlists,
+    Genres,
+}
+
+impl Category {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Albums, Self::Artists, Self::AlbumArtists, Self::Tracks, Self::Playlists, Self::Genres,
+    ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AlbumFilter {
+    Artist(i64),
+    AlbumArtist(i64),
+    Genre(i64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Listing {
+    Libraries,
+    Category { library: i64, category: Category },
+    Albums { library: i64, filter: AlbumFilter },
+    AlbumTracks(i64),
+    PlaylistTracks(i64),
+}
+
+impl Listing {
+    fn query(self) -> Option<Q> {
+        match self {
+            Self::Libraries => Some(Q::new("/UserViews")),
+            Self::Category { library, category } => {
+                let library = ids::guid_of(library)?;
+                let query = match category {
+                    Category::Albums => items("MusicAlbum").s("ParentId", &library),
+                    Category::Artists => Q::new("/Artists").s("ParentId", &library)
+                        .s("IncludeItemTypes", "Audio"),
+                    Category::AlbumArtists => Q::new("/Artists/AlbumArtists").s("ParentId", &library)
+                        .s("IncludeItemTypes", "MusicAlbum"),
+                    Category::Tracks => items("Audio").s("ParentId", &library),
+                    // Audio playlists belong to the viewer and may span several music libraries.
+                    Category::Playlists => items("Playlist").s("MediaTypes", "Audio"),
+                    Category::Genres => Q::new("/MusicGenres").s("ParentId", &library)
+                        .s("IncludeItemTypes", "Audio"),
+                };
+                Some(query.s("SortBy", "SortName").s("SortOrder", "Ascending"))
+            }
+            Self::Albums { library, filter } => {
+                let (key, id) = match filter {
+                    AlbumFilter::Artist(id) => ("ArtistIds", id),
+                    AlbumFilter::AlbumArtist(id) => ("AlbumArtistIds", id),
+                    AlbumFilter::Genre(id) => ("GenreIds", id),
+                };
+                Some(items("MusicAlbum").s("ParentId", &ids::guid_of(library)?)
+                    .s(key, &ids::guid_of(id)?).s("SortBy", "SortName").s("SortOrder", "Ascending"))
+            }
+            Self::AlbumTracks(album) => Some(items("Audio").s("ParentId", &ids::guid_of(album)?)
+                .s("SortBy", "ParentIndexNumber,IndexNumber,SortName").s("SortOrder", "Ascending")),
+            Self::PlaylistTracks(playlist) => Some(Q::new(format!("/Playlists/{}/Items", ids::guid_of(playlist)?))),
+        }
+    }
+
+    fn accepts(self, item: &BaseItemDto) -> bool {
+        match self {
+            Self::Libraries => item.collection_type.as_deref() == Some("music"),
+            Self::Category { category: Category::Albums, .. } | Self::Albums { .. } => item.kind == "MusicAlbum",
+            Self::Category { category: Category::Artists | Category::AlbumArtists, .. } => item.kind == "MusicArtist",
+            Self::Category { category: Category::Tracks, .. } | Self::AlbumTracks(_) | Self::PlaylistTracks(_) => item.kind == "Audio",
+            Self::Category { category: Category::Playlists, .. } => item.kind == "Playlist"
+                && item.media_type.as_deref().is_none_or(|kind| kind == "Audio"),
+            Self::Category { category: Category::Genres, .. } => matches!(item.kind.as_str(), "MusicGenre" | "Genre"),
+        }
+    }
+}
+
+fn items(kind: &str) -> Q { Q::new("/Items").b("Recursive", true).s("IncludeItemTypes", kind) }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) artwork: String,
+    pub(crate) artist: String,
+    pub(crate) album: String,
+    pub(crate) duration_ms: i64,
+    pub(crate) disc: Option<i64>,
+    pub(crate) track: Option<i64>,
+    /// The absolute position distinguishes repeated occurrences in a playlist.
+    pub(crate) position: usize,
+}
+
+impl Row {
+    fn from_item(item: BaseItemDto, position: usize) -> Option<Self> {
+        let id = ids::intern(&item.id);
+        if id == 0 { return None; }
+        let mut artwork = images::primary(&item);
+        if artwork.is_empty() {
+            if let Some(album_id) = &item.album_id {
+                artwork = images::art_path(album_id, "thumb", item.album_primary_image_tag.as_deref());
+            }
+        }
+        let artists = item.artists.unwrap_or_default();
+        let artist = if artists.is_empty() {
+            item.album_artist.unwrap_or_default()
+        } else { artists.join(", ") };
+        Some(Self { id, name: item.name, artwork, artist,
+            album: item.album.unwrap_or_default(),
+            duration_ms: ticks::to_ms(item.run_time_ticks.unwrap_or(0)),
+            disc: item.parent_index_number, track: item.index_number, position })
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Page {
+    pub(crate) rows: Vec<Row>,
+    pub(crate) next: Option<usize>,
+}
+
+/// Lets a mounted screen discard all rows as soon as its sign-in changes.
+pub(crate) fn binding(sid: ServerId) -> Option<(u32, u32)> {
+    if catalog::current_server() != sid { return None; }
+    let client = catalog::client_for(sid)?;
+    Some((client.instance_gen(), client.token_gen()))
+}
+
+pub(crate) struct Session(SignedIn);
+
+impl Session {
+    pub(crate) fn capture(sid: ServerId) -> Option<Self> {
+        SignedIn::capture(sid).ok().map(Self)
+    }
+
+    pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
+        read_page(listing, start, &self.0.user, |path| self.0.send(Method::Get, path, None).ok())
+    }
+}
+
+fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str) -> Option<Vec<u8>>) -> Option<Page> {
+    let mut query = listing.query()?.s("userId", user)
+        .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
+    if listing != Listing::Libraries {
+        query = query.i("StartIndex", i64::try_from(start).ok()?)
+            .i("Limit", PAGE_SIZE as i64).b("EnableTotalRecordCount", true);
+    }
+    let reply: QueryResult<BaseItemDto> = serde_json::from_slice(&send(&query.build())?).ok()?;
+    let (items, total) = if listing == Listing::Libraries {
+        let libraries: Vec<_> = reply.items.into_iter().filter(|item| listing.accepts(item)).collect();
+        let total = libraries.len();
+        (libraries.into_iter().skip(start).take(PAGE_SIZE).collect::<Vec<_>>(), total)
+    } else {
+        (reply.items, usize::try_from(reply.total_record_count).unwrap_or(0))
+    };
+    let end = start.checked_add(items.len())?;
+    let next = (!items.is_empty() && end < total).then_some(end);
+    let rows = items.into_iter().enumerate().filter(|(_, item)| listing.accepts(item))
+        .filter_map(|(index, item)| Row::from_item(item, start + index)).collect();
+    Some(Page { rows, next })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn libraries_exclude_video_and_are_scoped_to_the_viewer() {
+        let page = read_page(Listing::Libraries, 0, "listener", |path| {
+            assert!(path.starts_with("/UserViews?"));
+            assert!(path.contains("userId=listener"));
+            Some(json!({
+                "Items": [
+                    {"Id":"d311100000000000000000000000001","Name":"Record collection","CollectionType":"music","Type":"CollectionFolder"},
+                    {"Id":"d311100000000000000000000000002","Name":"Films","CollectionType":"movies","Type":"CollectionFolder"}
+                ],
+                "TotalRecordCount": 2
+            }).to_string().into_bytes())
+        }).expect("music libraries");
+        assert_eq!(page.rows.len(), 1);
+        assert_eq!(page.rows[0].name, "Record collection");
+        assert_eq!(page.next, None);
+    }
+
+    #[test]
+    fn playlist_paging_counts_filtered_rows_and_keeps_repeated_occurrences() {
+        let playlist = ids::intern("d311100000000000000000000000003");
+        let page = read_page(Listing::PlaylistTracks(playlist), 60, "listener", |path| {
+            assert!(path.starts_with("/Playlists/d311100000000000000000000000003/Items?"));
+            assert!(path.contains("StartIndex=60"));
+            assert!(path.contains("Limit=60"));
+            assert!(path.contains("userId=listener"));
+            let song = json!({"Id":"d311100000000000000000000000004","Name":"Song","Type":"Audio","Artists":["Artist"],
+                "ParentIndexNumber":2,"IndexNumber":3,"Album":"Record","AlbumId":"d311100000000000000000000000006",
+                "AlbumPrimaryImageTag":"cover","RunTimeTicks":1200000000_i64});
+            Some(json!({
+                "Items": [song.clone(), {"Id":"d311100000000000000000000000005", "Type":"Movie"}, song],
+                "TotalRecordCount": 75
+            }).to_string().into_bytes())
+        }).expect("playlist page");
+        assert_eq!(page.next, Some(63));
+        assert_eq!(page.rows.len(), 2);
+        let [first, second] = page.rows.as_slice() else { panic!("two occurrences"); };
+        assert_eq!(first.id, second.id);
+        assert_eq!((first.position, second.position), (60, 62));
+        assert_eq!((first.disc, first.track), (Some(2), Some(3)));
+        assert_eq!(first.duration_ms, 120_000);
+        assert_eq!((&*first.artist, &*first.album), ("Artist", "Record"));
+        assert!(first.artwork.contains("d311100000000000000000000000006"));
+    }
+
+    #[test]
+    fn artist_and_album_artist_filters_are_distinct_and_library_scoped() {
+        let library = ids::intern("d311100000000000000000000000007");
+        let id = ids::intern("d311100000000000000000000000008");
+        for (filter, query) in [
+            (AlbumFilter::Artist(id), "ArtistIds=d311100000000000000000000000008"),
+            (AlbumFilter::AlbumArtist(id), "AlbumArtistIds=d311100000000000000000000000008"),
+            (AlbumFilter::Genre(id), "GenreIds=d311100000000000000000000000008"),
+        ] {
+            let listing = Listing::Albums { library, filter };
+            let path = listing.query().unwrap().build();
+            assert!(path.starts_with("/Items?"));
+            assert!(path.contains("ParentId=d311100000000000000000000000007"));
+            assert!(path.contains("IncludeItemTypes=MusicAlbum"));
+            assert!(path.split(['?', '&']).any(|parameter| parameter == query));
+        }
+    }
+}

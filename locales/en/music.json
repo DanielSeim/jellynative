@@ -1,0 +1,82 @@
+{
+  "music.title": {
+    "value": "Music",
+    "description": "Music tab and landing page title"
+  },
+  "music.albums": {
+    "value": "Albums",
+    "description": "Music library category"
+  },
+  "music.artists": {
+    "value": "Artists",
+    "description": "Music library category"
+  },
+  "music.album_artists": {
+    "value": "Album artists",
+    "description": "Music library category"
+  },
+  "music.tracks": {
+    "value": "Songs",
+    "description": "Music library category"
+  },
+  "music.playlists": {
+    "value": "Playlists",
+    "description": "Music library category"
+  },
+  "music.genres": {
+    "value": "Genres",
+    "description": "Music library category"
+  },
+  "music.loading": {
+    "value": "Loading music…",
+    "description": "Music list loading message"
+  },
+  "music.failed": {
+    "value": "Could not load music.",
+    "description": "Music read error"
+  },
+  "music.empty": {
+    "value": "No items in this view.",
+    "description": "Empty music list"
+  },
+  "music.no_libraries": {
+    "value": "No music libraries are available for this account.",
+    "description": "Music landing page without libraries"
+  },
+  "music.load_more": {
+    "value": "Load more",
+    "description": "Fetch the next page of a music list"
+  },
+  "music.retry": {
+    "value": "Retry",
+    "description": "Retry fetching a music page"
+  },
+  "music.artist": {
+    "value": "Artist",
+    "description": "Song metadata label"
+  },
+  "music.album": {
+    "value": "Album",
+    "description": "Song metadata label"
+  },
+  "music.duration": {
+    "value": "Duration",
+    "description": "Song metadata label"
+  },
+  "music.disc": {
+    "value": "Disc",
+    "description": "Song metadata label"
+  },
+  "music.track": {
+    "value": "Track number",
+    "description": "Song metadata label"
+  },
+  "music.changed": {
+    "value": "The signed-in account changed. Open Music again.",
+    "description": "Music sign-in no longer current"
+  },
+  "music.back": {
+    "value": "Back",
+    "description": "Leave the music list or song details"
+  }
+}

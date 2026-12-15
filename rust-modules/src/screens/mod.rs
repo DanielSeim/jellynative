@@ -25,6 +25,7 @@ pub(crate) mod detail;
 pub(crate) mod person;
 pub(crate) mod livetv;
 pub(crate) mod playlists;
+pub(crate) mod music;
 pub(crate) mod person_bio;
 pub(crate) mod filmography;
 pub(crate) mod home;

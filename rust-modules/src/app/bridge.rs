@@ -655,7 +655,7 @@ impl Bridge {
             HomeTab::Movies => self.directory.view().preferred(crate::browse::SecKind::Movie).is_some(),
             HomeTab::Shows => self.directory.view().preferred(crate::browse::SecKind::Show).is_some(),
             HomeTab::Others => self.directory.view().preferred(crate::browse::SecKind::Other).is_some(),
-            HomeTab::Playlists => self.chrome.playlist_server().is_some(),
+            HomeTab::Playlists | HomeTab::Music => self.chrome.playlist_server().is_some(),
             HomeTab::LiveTv => self.chrome.live_server().is_some(),
             _ => true,
         }
@@ -822,6 +822,7 @@ impl Bridge {
             let tab = match route {
                 AppArg::Search => HomeTab::Search,
                 AppArg::Playlists { .. } => HomeTab::Playlists,
+                AppArg::Music { .. } => HomeTab::Music,
                 AppArg::LiveTv { .. } => HomeTab::LiveTv,
                 _ => HomeTab::Home,
             };
@@ -1571,6 +1572,13 @@ impl Bridge {
                 nj_base::task::spawn_small("playlist", move || {
                     let result = session.and_then(|s| s.execute(request));
                     let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::Music { sid, listing, start, reply } => {
+                let session = crate::jf::music::Session::capture(sid);
+                nj_base::task::spawn_small("music", move || {
+                    let _ = reply.send(session.and_then(|session| session.read(listing, start)));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -2742,6 +2750,7 @@ fn pill_of_arg(arg: &AppArg, rig: &Bridge) -> Option<usize> {
         AppArg::Home => HomeTab::Home,
         AppArg::Search => HomeTab::Search,
         AppArg::Playlists { item: None, .. } => HomeTab::Playlists,
+        AppArg::Music { .. } => HomeTab::Music,
         AppArg::LiveTv { .. } => HomeTab::LiveTv,
         AppArg::Library => {
             let directory = rig.directory.view();
@@ -2793,6 +2802,10 @@ pub(crate) fn nav_tab(
         HomeTab::Shows => { rig.enter_library(crate::browse::SecKind::Show); AppArg::Library }
         HomeTab::Others => { rig.enter_library(crate::browse::SecKind::Other); AppArg::Library }
         HomeTab::Search => AppArg::Search,
+        HomeTab::Music => {
+            let Some(sid) = rig.chrome.playlist_server() else { return };
+            AppArg::Music { sid, page: crate::screens::music::Page::Libraries }
+        }
         HomeTab::Playlists => {
             let Some(sid) = rig.chrome.playlist_server() else { return };
             AppArg::Playlists { sid, item: None }
