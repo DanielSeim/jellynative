@@ -2354,6 +2354,52 @@ mod beside_tests {
         }
     }
 
+    #[test]
+    fn a_partial_home_answer_preserves_only_the_unanswered_library() {
+        use std::sync::atomic::{AtomicU8, Ordering};
+
+        static PHASE: AtomicU8 = AtomicU8::new(0);
+        fn library_answer(path: &str) -> String {
+            if !path.starts_with("/Items/Latest") {
+                return answer(path);
+            }
+            let phase = PHASE.load(Ordering::Relaxed);
+            let (id, name, kind) = if path.contains(A) {
+                if phase == 0 {
+                    ("cccccccccccccccccccccccccccccccc", "First film", "Movie")
+                } else {
+                    ("dddddddddddddddddddddddddddddddd", "New film", "Movie")
+                }
+            } else {
+                match phase {
+                    0 => ("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "First show", "Series"),
+                    1 => return "{}".into(),
+                    _ => return "[]".into(),
+                }
+            };
+            format!(r#"[{{"Id":"{id}","Name":"{name}","Type":"{kind}","ImageTags":{{"Primary":"poster"}}}}]"#)
+        }
+
+        let _guard = nj_base::testlock::serial();
+        assert!(nj_net::net::global_init());
+        let server = Rendezvous::start(&[], library_answer);
+        let client = crate::catalog::client_for(server.sid).unwrap();
+        let mut source = super::Src::new(server.sid, String::new());
+
+        for (phase, expected) in [
+            (0, &["First film", "First show"][..]),
+            (1, &["New film", "First show"][..]),
+            (2, &["New film"][..]),
+        ] {
+            PHASE.store(phase, Ordering::Relaxed);
+            let build = super::fetch_source(client, server.sid).expect("at least one library answers");
+            super::landed_ok(&mut source, build);
+            let titles: Vec<&str> = source.last.as_ref().unwrap().shelves.iter()
+                .map(|shelf| shelf.items[0].title.as_str()).collect();
+            assert_eq!(titles, expected, "Home library titles after response phase {phase}");
+        }
+    }
+
     /// Home asks Continue Watching beside the shelves, and each library's Recently Added beside the
     /// others, so a cold Home costs the slowest of them rather than the sum.
     #[test]
