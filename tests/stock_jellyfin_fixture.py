@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import secrets
@@ -21,9 +22,19 @@ def ff(*args):
 feature = movies / "Fixture Aurora (2026)"
 feature.mkdir()
 video = feature / "Fixture Aurora (2026).mp4"
-ff("-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=42", "-f", "lavfi", "-i",
-   "sine=frequency=440:sample_rate=48000:duration=42", "-c:v", "libx264", "-threads", "2",
-   "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", video)
+ff(
+    "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24:d=42",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=42",
+    "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=42",
+    "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-threads", "2",
+    "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+    "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=deu",
+    "-movflags", "+faststart", video,
+)
+for lang, caption in (("en", "JellyNative English subtitle"), ("de", "JellyNative deutscher Untertitel")):
+    (feature / f"{video.stem}.{lang}.srt").write_text(
+        f"1\n00:00:02,000 --> 00:00:39,000\n{caption}\n", encoding="utf-8"
+    )
 ff("-f", "lavfi", "-i", "testsrc2=s=300x450", "-frames:v", "1", feature / "poster.jpg")
 (feature / "movie.nfo").write_text("<movie><title>Fixture Aurora</title><genre>Drama</genre><year>2026</year></movie>\n")
 second = movies / "Fixture Rapids (2026)"
@@ -35,12 +46,33 @@ os.link(video, show / "Fixture Show S01E01.mp4")
 (show.parent / "tvshow.nfo").write_text("<tvshow><title>Fixture Show</title></tvshow>\n")
 
 for i in range(1, 64):
-    duration = {1: 16, 2: 3, 3: 16}.get(i, 1)
-    ff("-f", "lavfi", "-i", f"sine=frequency={330+i*110}:sample_rate=44100:duration={duration}",
+    duration = {1: 24, 2: 6, 3: 16}.get(i, 1)
+    rate, channels, bits = (96_000, 2, 24) if i == 1 else (44_100, 1, 16)
+    song = music / f"{i:02} Fixture Song.flac"
+    waveform = (
+        f"aevalsrc=0.1*sin(2*PI*440*t)|0.1*sin(2*PI*660*t):s={rate}:d={duration}"
+        if i == 1 else f"sine=frequency={330+i*110}:sample_rate={rate}:duration={duration}"
+    )
+    ff("-f", "lavfi", "-i", waveform, "-ac", channels,
+       "-sample_fmt", "s32" if bits == 24 else "s16", "-bits_per_raw_sample", bits,
        "-metadata", f"title=Fixture Song {i:02}", "-metadata", "album=Fixture Album", "-metadata", "artist=Fixture Artist",
        "-metadata", "album_artist=Fixture Artist", "-metadata", f"track={i}", "-metadata", "genre=Instrumental",
-       "-c:a", "flac", music / f"{i:02} Fixture Song.flac")
+       "-c:a", "flac", song)
+    if i in (1, 2):
+        probe = json.loads(subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+            "stream=codec_name,sample_rate,channels,bits_per_raw_sample", "-of", "json", song,
+        ]))["streams"][0]
+        if probe != {"codec_name": "flac", "sample_rate": str(rate), "channels": channels,
+                     "bits_per_raw_sample": str(bits)}:
+            raise RuntimeError(f"Unexpected audio properties for {song.name}: {probe}")
 os.link(feature / "poster.jpg", music / "cover.jpg")
+with (media / "SHA256SUMS").open("w", encoding="utf-8") as checksums:
+    for path in sorted(media.rglob("*")):
+        if path.is_file() and path.name != "SHA256SUMS":
+            with path.open("rb") as stream:
+                checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+            print(f"{checksum}  {path.relative_to(media).as_posix()}", file=checksums)
 
 port = 18197
 url = f"http://127.0.0.1:{port}"
@@ -127,4 +159,5 @@ with env_path.open("a") as out:
     for key, value in {"JF_URL": url, "JF_USER": user, "JF_PASS": password, "NJ_STOCK_FIXTURE": "1"}.items():
         out.write(f"{key}={value}\n")
     out.write(f"NJ_RUNTIME_DIR={root / 'runtime'}\n")
+    out.write(f"NJ_STOCK_FIXTURE_ALBUM={music}\n")
 (root / 'runtime').mkdir()

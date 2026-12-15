@@ -14,6 +14,11 @@ on:
   pull_request:
     paths: *contract_paths
   workflow_dispatch:
+    inputs:
+      acceptance_media:
+        description: 'Keep the synthetic files for device acceptance'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -39,6 +44,14 @@ jobs:
       - name: Run JellyNative's real-server contract tests
         working-directory: rust-modules
         run: cargo +nightly test --features hostsim --lib jf::live_tests -- --ignored --test-threads=1 --nocapture
+      - name: Preserve the verified acceptance media
+        if: github.event_name == 'workflow_dispatch' && inputs.acceptance_media
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: jellynative-device-acceptance-media
+          path: ${{ runner.temp }}/stock-jellyfin/media/
+          if-no-files-found: error
+          retention-days: 30
       - name: Remove the disposable server
         if: always()
         run: docker stop jellynative-stock-server 2>/dev/null || true
