@@ -95,10 +95,20 @@ LG OLED B4. The verified IPK SHA-256 was
 `7c44659282fb3d1f9c65bceba7790042442f2eadb260322b41d5ad7dc6780d27`. The app list showed
 JellyNative 1.0.0, Native Jelly and Jellyfin as separate entries.
 
-The device owner confirmed that JellyNative opened and a film started playing. The current
-firmware, source codecs, negotiated playback mode, video output mode and playback duration
-were not recorded. Developer Mode installation without root, rollback and the other
-device acceptance checks remain open.
+The device owner confirmed that JellyNative opened and a film started playing. A separate
+read-only SSH check reported webOS version `10.2.2` from `/etc/os-release` and JellyNative
+version `1.0.0` from its installed manifest. The SHA-256 digests of the installed executables
+matched the corresponding entries extracted from the verified IPK:
+
+| Executable | SHA-256 |
+|---|---|
+| `nativejelly` | `008a4d539eb2463ff65cef3f71b172877eb9f7335ed35c8f44ecfbad08843773` |
+| `nativejelly-storage` | `3f6d23b4b57bdbe1524b22db73090f2a4675cc57980c18320179a277815f6eb5` |
+
+The film's source codecs, negotiated playback mode, video output mode and playback duration
+remain unrecorded. The root SSH check verifies the identity of the installed executables.
+Developer Mode installation without root, rollback and the other device acceptance checks
+remain open.
 
 ### Prepare a disposable Jellyfin library
 
