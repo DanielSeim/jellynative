@@ -1163,7 +1163,8 @@ fn sidebar_takes_focus_and_back_restores_the_menu_button() {
     nav_tab(&mut dispatcher, &mut rig, HomeTab::Sidebar, None, None);
     frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), vec![]);
     assert_eq!(overlay_word(&dispatcher), Some("sidebar"));
-    assert_eq!(dispatcher.focus().map(|key| key.elem), Some(HomeTab::Home.strip_elem()));
+    use crate::ui::form::FormId as _;
+    assert_eq!(dispatcher.focus().map(|key| key.elem), Some(HomeTab::Home.key().0));
 
     t += 1;
     frame(&mut dispatcher, &mut rig, AppArg::Home, tick(t), script_key(Key::Back, tick(t)));

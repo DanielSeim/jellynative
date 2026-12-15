@@ -336,7 +336,11 @@ impl HomeTab {
     }
 
     pub(crate) const fn strip_elem(self) -> u32 {
-        crate::ui::dispatch::STRIP_BASE + match self {
+        crate::ui::dispatch::STRIP_BASE + self.ordinal()
+    }
+
+    pub(crate) const fn ordinal(self) -> u32 {
+        match self {
             Self::Home => 0, Self::Movies => 1, Self::Shows => 2, Self::Search => 3, Self::Playlists => 5,
             // 4 is the account chip's.
             Self::Others => 6,
@@ -2381,7 +2385,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x6c023cc81806fc82.
 // The Live TV tab records each channel's favourite mark and whether it shows only favourites.
 // Previous pin: 0x39e01c6cdad27075.
-const SCREEN_SHAPES_PIN: u64 = 0x36ae7fbdafba5dfd;
+const SCREEN_SHAPES_PIN: u64 = 0x77aadebf0b63b761;
 
 #[cfg(test)]
 mod arg_tests {

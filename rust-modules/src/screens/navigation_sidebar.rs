@@ -21,7 +21,7 @@ pub(crate) const SHAPE: &str = "NavigationSidebar{selected:u32,table:TableViewMo
 
 impl FormId for HomeTab {
     fn key(&self) -> RowKey {
-        RowKey(self.strip_elem())
+        RowKey(self.ordinal() + 1)
     }
 }
 
@@ -152,7 +152,7 @@ impl<H: AppLike<Arg = AppArg>> Focusable<H> for NavigationSidebar {
         if self.form.index_of_key(RowKey(want.elem)).is_some() {
             want
         } else {
-            self.key(HomeTab::Home.strip_elem())
+            self.key(HomeTab::Home.key().0)
         }
     }
 
@@ -160,7 +160,7 @@ impl<H: AppLike<Arg = AppArg>> Focusable<H> for NavigationSidebar {
         self.key(
             self.form
                 .selected_key()
-                .map_or(HomeTab::Home.strip_elem(), |key| key.0),
+                .map_or(HomeTab::Home.key().0, |key| key.0),
         )
     }
 }
