@@ -2909,19 +2909,18 @@ mod tests {
 
     // ---- multi-source --------------------------------------------------------------------------
 
-    /// Empty the registry around a test that needs real slots in it, and hand it back empty — the
-    /// discipline `plex::servers`' own tests document: a client left registered at a port that
-    /// closed is one another module's pump will dial on a background thread.
-    struct FreshRegistry(#[allow(dead_code)] nj_base::testlock::Serial);
+    /// Multi-source fixtures also need to clear their registered clients on exit. Reuse the
+    /// mailbox fixture so recovered session state from another test cannot retire their replies.
+    struct FreshRegistry {
+        _mailbox: MailboxFixture,
+    }
     impl Drop for FreshRegistry {
         fn drop(&mut self) {
             crate::catalog::reset_servers_for_test();
         }
     }
     fn fresh_registry() -> FreshRegistry {
-        let g = nj_base::testlock::serial();
-        crate::catalog::reset_servers_for_test();
-        FreshRegistry(g)
+        FreshRegistry { _mailbox: mailbox_fixture() }
     }
 
     /// **The bug, in one test.** The page is opened from ONE server's credit row and must ask every
@@ -3014,6 +3013,7 @@ mod tests {
         );
         owner.hold_off();
         owner.pump();
+        assert_eq!(owner.gen(), gen, "fixture session must stay stable while applying replies");
         assert!(
             !owner.current().unwrap().landed,
             "an empty answer must not settle a page still fetching"
