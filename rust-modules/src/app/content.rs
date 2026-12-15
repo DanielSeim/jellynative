@@ -556,7 +556,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
-            ContentReq::MusicPause => app.bridge.music.pause(),
+            ContentReq::MusicPause(paused) => app.bridge.music.pause(paused),
             ContentReq::MusicAppend(row) => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {
