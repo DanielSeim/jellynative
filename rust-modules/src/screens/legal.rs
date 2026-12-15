@@ -24,7 +24,7 @@ use super::registry::word;
 /// **The one contact the application prints**: the project's public issue tracker, with no email
 /// address. `every_document_prints_only_the_one_contact` scans the documents for stray `@`s and
 /// for any other `/issues` link; `screens::consent` imports it.
-pub(crate) const CONTACT_LINK: &str = "github.com/sostk/native-jelly/issues";
+pub(crate) const CONTACT_LINK: &str = "github.com/DanielSeim/jellynative/issues";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Page {
@@ -84,26 +84,13 @@ pub(crate) fn privacy_policy() -> &'static str {
 }
 
 static PRIVACY: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| [
-    nj_platform::i18n::msg::settings_legal_privacy_responsible(),
-    nj_platform::i18n::msg::settings_legal_privacy_responsible_body(),
     nj_platform::i18n::msg::settings_legal_privacy_servers(),
     nj_platform::i18n::msg::settings_legal_privacy_servers_body(),
     nj_platform::i18n::msg::settings_legal_privacy_local(),
     nj_platform::i18n::msg::settings_legal_privacy_local_body(),
     nj_platform::i18n::msg::settings_legal_privacy_plaintext_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_crashes(),
-    nj_platform::i18n::msg::settings_legal_privacy_crashes_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_signin_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_analytics(),
-    nj_platform::i18n::msg::settings_legal_privacy_analytics_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_excluded(),
-    nj_platform::i18n::msg::settings_legal_privacy_excluded_body(),
     nj_platform::i18n::msg::settings_legal_privacy_retention(),
     nj_platform::i18n::msg::settings_legal_privacy_retention_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_choices(),
-    nj_platform::i18n::msg::settings_legal_privacy_choices_body(),
-    nj_platform::i18n::msg::settings_legal_privacy_processing(),
-    nj_platform::i18n::msg::settings_legal_privacy_processing_body(),
     nj_platform::i18n::msg::settings_legal_privacy_uninstall(),
     nj_platform::i18n::msg::settings_legal_privacy_uninstall_body(),
     nj_platform::i18n::msg::settings_legal_privacy_contact(),
@@ -562,70 +549,23 @@ mod tests {
         assert!(Page::Privacy.body().contains(CONTACT_LINK));
     }
 
-    /// **The policy must describe the build it ships in.** These assertions pin CLAIMS, not
-    /// wording: each names a fact about this application that the document was silently wrong or
-    /// silent about, and each was RED when it was written.
-    ///
-    /// * Nothing in the persisted session carries a playhead: `session.rs` has no such field, and
-    ///   position is read from and reported to the server. **Do not cite `coldstart.rs` as the
-    ///   evidence** — what it retired is `lastplace.json`, the last-PAGE/route bookmark (which
-    ///   Detail or Library screen a cold boot reopened), which is a different artefact that was
-    ///   conflated with a playhead when this test was written.
-    /// * `session.rs` persists `recent_searches` — the exact search terms, per Home profile — plus
-    ///   per-server tokens and server addresses. None were listed.
-    /// * There are TWO identifiers and they never travel together: `install_id` goes to PostHog
-    ///   only (`telemetry/sender.rs`) and `errors_id` to Sentry only, as `user.id`
-    ///   (`telemetry/sentry.rs::attach_user`). The policy used to promise that a crash report
-    ///   "carries no installation identifier" and "cannot be linked to any other report"; both
-    ///   became false the day the crash-report id was added, and the assertion below is what
-    ///   would have caught a policy that still said so.
-    /// * The sign-in is stored OUTSIDE the app directory on purpose (`paths.rs`), so it survives a
-    ///   reinstall. "Uninstall removes everything" would have been false.
-    /// * A Jellyfin sign-in keeps an access token and never the password (`jf::store::Stored`).
-    /// * Signing out of Jellyfin (`app/jf_login.rs::sign_out`) erases that sign-in and nothing
-    ///   else: it does not run the session erase that `auth::forget_account` performs, so the
-    ///   reporting answers and both identifiers survive it. The policy used to promise
-    ///   "signing out removes them with it"; make sign-out erase them before restoring that claim.
-    ///
-    /// Reword the document freely; when you do, move the assertion with it deliberately rather
-    /// than deleting it.
     #[test]
     fn the_policy_describes_what_this_build_actually_does() {
         let p = Page::Privacy.body();
-        assert!(
-            !p.contains("Home library choices, playback position"),
-            "nothing in the session schema stores a playhead; the server holds position"
-        );
         for claim in [
             "recent searches",
-            "Analytics ID",
-            "Crash report ID",
             "RETENTION",
-            "WHERE DATA IS PROCESSED",
             "UNINSTALLING",
+            "access token",
+            "It never stores your password",
+            "Your Jellyfin server stores video playback position",
+            "JellyNative sends no external crash reports or analytics",
         ] {
             assert!(p.contains(claim), "the policy never mentions {claim:?}");
         }
-        for stale in [
-            "carries no installation identifier",
-            "cannot be linked",
-            "cannot be found or deleted",
-            // consent and both identifiers END with the sign-in since 2026-09-04
-            "NOT removed by signing out",
-        ] {
-            assert!(
-                !p.contains(stale),
-                "the policy still claims crash reports are anonymous: {stale:?}"
-            );
+        for upstream in ["Sentry", "PostHog", "Analytics ID", "Crash report ID"] {
+            assert!(!p.contains(upstream), "the policy still describes {upstream}");
         }
-        // The two identifier names the Settings rows use are the names the policy uses.
-        assert!(p.contains("Settings shows it as your Crash report ID"));
-        assert!(p.contains("Settings shows that identifier as your Analytics ID"));
-        // …and the policy says what a Jellyfin sign-out leaves behind.
-        assert!(p.contains("Signing out does not currently remove anything else"));
-        assert!(!p.contains("signing out removes them with it"));
-        assert!(p.contains("access token"), "the policy never mentions the stored access token");
-        assert!(p.contains("It never stores your password"));
     }
 
     #[test]
@@ -671,8 +611,8 @@ mod tests {
 
     #[test]
     fn server_boundary_is_explicit() {
-        assert!(PRIVACY.contains("go directly to the Jellyfin server whose address you enter"));
-        assert!(PRIVACY.contains("Native Jelly’s developer does not receive any of it"));
+        assert!(PRIVACY.contains("Jellyfin server whose address you enter"));
+        assert!(PRIVACY.contains("Your server operator handles those requests"));
         assert!(!PRIVACY.contains("plex.tv"), "a Jellyfin sign-in never reaches Plex services");
         assert!(TRADEMARKS.contains("Jellyfin project"));
         assert!(TRADEMARKS.contains("based on PlxNative by Gleb Linnik"));
@@ -684,7 +624,7 @@ mod tests {
     fn about_credits_the_fork_and_its_upstream() {
         assert!(ABOUT.contains("Developed by sostk"));
         assert!(ABOUT.contains("Based on PlxNative by Gleb Linnik"));
-        assert!(ABOUT.contains("github.com/sostk/native-jelly"));
+        assert!(ABOUT.contains("github.com/DanielSeim/jellynative"));
         assert!(!ABOUT.contains("github.com/GLinnik21"));
     }
 
