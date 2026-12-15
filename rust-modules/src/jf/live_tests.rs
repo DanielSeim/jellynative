@@ -298,10 +298,28 @@ fn live_stock_fixture_music_and_series() {
     let (queue, cursor) = session.queue(listing, &tracks[1], || false).expect("paged playback queue");
     assert_eq!(queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
     assert_eq!(cursor, 1);
-    let source = music::original_audio(server, binding, tracks[0].id).expect("original music stream");
-    let bytes = crate::http::request_bulk(c.origin(), &source.path, crate::http::Method::Get,
-        &["Range: bytes=0-1023"], None).expect("read original FLAC bytes");
-    assert!(matches!(bytes.status, 200 | 206));
-    assert!(bytes.body.starts_with(b"fLaC"));
-    eprintln!("Verified native series and music catalog, queue order and original FLAC delivery.");
+    let album_root = std::path::PathBuf::from(
+        std::env::var_os("NJ_STOCK_FIXTURE_ALBUM").expect("generated FLAC originals"),
+    );
+    for index in 0..2 {
+        let track = &tracks[index];
+        assert_eq!(track.track, Some(index as i64 + 1));
+        let fixture = std::fs::read(album_root.join(format!("{:02} Fixture Song.flac", index + 1)))
+            .expect("read fixture from disk");
+        assert!(fixture.starts_with(b"fLaC"));
+        let source = music::original_audio(server, binding, track.id).expect("original music stream");
+        let bytes = crate::http::request_bulk(
+            c.origin(), &source.path, crate::http::Method::Get, &[],
+            None,
+        ).expect("read complete original FLAC");
+        assert_eq!(bytes.status, 200);
+        assert!(bytes.body == fixture, "track {} original bytes differ", index + 1);
+        let range = crate::http::request_bulk(
+            c.origin(), &source.path, crate::http::Method::Get, &["Range: bytes=32768-33791"],
+            None,
+        ).expect("read original FLAC seek range");
+        assert_eq!(range.status, 206);
+        assert!(range.body == fixture[32768..33792], "track {} range bytes differ", index + 1);
+    }
+    eprintln!("Verified native series and music catalog, queue order and byte-identical original FLAC delivery.");
 }
