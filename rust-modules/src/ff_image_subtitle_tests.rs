@@ -37,7 +37,7 @@ pub(super) fn bind_host_ffmpeg() {
             avformat_version() >> 16,
             avcodec_version() >> 16,
             avutil_version() >> 16,
-            swresample::swresample_version() >> 16,
+            swresample_version() >> 16,
         )
     };
     assert_eq!(

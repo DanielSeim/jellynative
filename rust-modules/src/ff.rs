@@ -1689,7 +1689,7 @@ pub(crate) fn boot() {
     }
     unsafe {
         let (fmt, cod, utl) = (avformat_version(), avcodec_version(), avutil_version());
-        let swr = swresample::swresample_version();
+        let swr = swresample_version();
         crate::player::log(&format!(
             "ff: avformat={} avcodec={} avutil={} swresample={}",
             ver(fmt),
