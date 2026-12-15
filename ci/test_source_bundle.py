@@ -334,8 +334,10 @@ class BundleTests(unittest.TestCase):
         self.test_ass_source_requires_every_static_dependency()
         self.contents['rust-modules/.cargo/config.toml'] = b'[build]\n', 0o644
         for name, files in [
-            ('cargo-vendor', {'cargo-vendor/test-crate/Cargo.toml': (b'[package]\nname="fixture"\n', 0o644)}),
+            ('cargo-vendor', {'cargo-vendor/test-crate/Cargo.toml': (b'[package]\nname="fixture"\nversion="1.0.0"\n', 0o644)}),
             ('rust-runtime', {'rust-src/library/Cargo.lock': (b'fixture runtime source', 0o644),
+                              'rust-src/library/vendor/runtime-fixture/Cargo.toml': (
+                                  b'[package]\nname="runtime-fixture"\nversion="2.0.0"\n', 0o644),
                               'rust-notices/LICENSE': (b'fixture retained notice', 0o644)})]:
             nested = self.root / (name + '.tar.gz')
             write_archive(nested, files, 0)
@@ -358,6 +360,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((sysroot / 'lib/rustlib/src/rust/library/Cargo.lock').read_bytes(), b'fixture runtime source')
         self.assertTrue((destination / 'rust-modules/cargo-vendor/test-crate/Cargo.toml').is_file())
+        self.assertTrue((destination / 'rust-modules/cargo-vendor/runtime-fixture-2.0.0/Cargo.toml').is_file())
         self.assertIn(str(destination / 'rust-modules/cargo-vendor'),
                       (destination / 'rust-modules/.cargo/config.toml').read_text())
         self.assertTrue((destination / 'vendor/ffmpeg-build/source.txt').is_file())

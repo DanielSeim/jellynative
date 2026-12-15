@@ -143,9 +143,15 @@ PUBLIC_SAMPLE_FILES = {
     # vendored tree must resolve the whole lock).
     'cargo-vendor/pem/README.md':
         (PRIVATE_KEY_PATTERN, '0f96e3ccaadcaa6b59c2947e7148e12c762865db05802ba2d2f5e7edf3a7fc30'),
+    'cargo-vendor/pem-4.0.0/README.md':
+        (PRIVATE_KEY_PATTERN, '0f96e3ccaadcaa6b59c2947e7148e12c762865db05802ba2d2f5e7edf3a7fc30'),
     'cargo-vendor/pem/src/lib.rs':
         (PRIVATE_KEY_PATTERN, 'be6a429443a8687241f20f9bd2511614b9b8a150e52ed89e445960fbd2ae1906'),
+    'cargo-vendor/pem-4.0.0/src/lib.rs':
+        (PRIVATE_KEY_PATTERN, 'be6a429443a8687241f20f9bd2511614b9b8a150e52ed89e445960fbd2ae1906'),
     'cargo-vendor/rcgen/src/certificate.rs':
+        (PRIVATE_KEY_PATTERN, '04d367a1ffb3a4c6f74154b68721690fef8e319fe591118211eb039a672963a1'),
+    'cargo-vendor/rcgen-0.14.10/src/certificate.rs':
         (PRIVATE_KEY_PATTERN, '04d367a1ffb3a4c6f74154b68721690fef8e319fe591118211eb039a672963a1'),
 }
 

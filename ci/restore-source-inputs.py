@@ -48,7 +48,11 @@ def merge_runtime_vendor(runtime, application):
             b = json.loads((existing[key] / '.cargo-checksum.json').read_text()).get('package')
             if not a or a != b: fail('conflicting runtime/application vendor package: ' + key[0])
             continue
-        target = application / ('rust-runtime-' + source.name)
+        name, version = key
+        folder = safe_name(f'{name}-{version}')
+        if len(folder.parts) != 1:
+            fail('invalid runtime vendor directory name')
+        target = application / folder
         if target.exists(): fail('runtime vendor target already exists')
         shutil.copytree(source, target)
         existing[key] = target
