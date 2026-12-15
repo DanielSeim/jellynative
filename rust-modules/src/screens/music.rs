@@ -10,7 +10,7 @@ use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, BAND};
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
 use crate::ui::route_screen::{RouteGround, RouteLayout};
-use crate::ui::screen::{At, Dir, DrawFrame, Enter, FocusTarget, Focusable, GroupSpec, Placed,
+use crate::ui::screen::{At, Dir, DrawFrame, Enter, FocusTarget, Focusable, GroupSpec, Part, Placed,
     RenderStrategy, Screen, ScreenEvent, Step};
 use crate::ui::table::Row;
 use crate::ui::table_screen::{Header, TableScreen};
@@ -95,6 +95,26 @@ fn write_row(c: &mut Canon, row: &music::Row) {
 }
 
 impl LogicalState for Page {
+    fn probe(&self, out: &mut String) {
+        out.push_str(match self {
+            Self::Libraries => "libraries",
+            Self::Categories { .. } => "categories",
+            Self::List { listing: Listing::Category { category, .. }, .. } => match category {
+                Category::Albums => "albums",
+                Category::Artists => "artists",
+                Category::AlbumArtists => "album-artists",
+                Category::Tracks => "songs",
+                Category::Playlists => "playlists",
+                Category::Genres => "genres",
+            },
+            Self::List { listing: Listing::Albums { .. }, .. } => "filtered-albums",
+            Self::List { listing: Listing::AlbumTracks(_), .. } => "album-songs",
+            Self::List { listing: Listing::PlaylistTracks(_), .. } => "playlist-songs",
+            Self::List { listing: Listing::Libraries, .. } => "libraries",
+            Self::Track(_) => "song-info",
+        });
+    }
+
     fn write(&self, c: &mut Canon) {
         match self {
             Self::Libraries => { c.u8(0); }
@@ -386,6 +406,14 @@ impl<H: AppLike> Screen<H> for MusicScreen {
 }
 
 impl LogicalState for MusicScreen {
+    fn probe(&self, out: &mut String) {
+        use std::fmt::Write as _;
+        out.push_str("page=");
+        self.page.probe(out);
+        let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
+            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+    }
+
     fn write(&self, c: &mut Canon) {
         self.page.write(c);
         c.bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
