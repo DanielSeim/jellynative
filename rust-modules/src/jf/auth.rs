@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn a_plaintext_identity_check_requests_the_same_response_profile() {
         let (port, server) = mounted_server(1);
-        let origin = Origin::parse(&format!("http://127.0.0.1:{port}/jellyfin")).unwrap();
+        let origin = Origin::parse_server(&format!("http://127.0.0.1:{port}/jellyfin")).unwrap();
         let result = super::super::plaintext::verify(&origin, "abc123");
         assert_eq!(server.join().unwrap(), vec![("GET /jellyfin/System/Info/Public HTTP/1.1".to_owned(), true)]);
         assert_eq!(result, Ok(()));
