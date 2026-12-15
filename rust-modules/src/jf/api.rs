@@ -750,7 +750,8 @@ impl<'a> Jf<'a> {
         let live_answered = channels.is_some();
         let mut out = Vec::new();
         let libraries: Vec<_> = views.into_iter().filter(|view| {
-            view.collection_type.as_deref() == Some("music") || convert::view_item_types(view).is_some()
+            matches!(view.collection_type.as_deref(), Some("music" | "playlists"))
+                || convert::view_item_types(view).is_some()
         }).collect();
         if !libraries.is_empty() {
             out.push(JfHomeShelf::Items(JfShelf {

@@ -14,6 +14,7 @@ import mock_jf
 from sim_player_pointer import start_server, stop_simulator
 
 MUSIC_ID = "7" * 32
+PLAYLISTS_ID = "1" * 32
 EPISODE_ID = "3" * 32
 NO_ART_EPISODE_ID = "2" * 32
 TRACK_COUNT = 75
@@ -45,7 +46,8 @@ def make_backdrop(out, color):
 
 def music_handler(regular, short, requested, offsets, opened_sections, artwork, images):
     views = [*mock_jf.VIEWS,
-             mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music")]
+             mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
+             mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
     tracks = [mock_jf.item(track_id(i), "Audio", f"Fixture Song {i + 1:02}",
                            Album="Fixture Album", AlbumId="6" * 32, AlbumPrimaryImageTag="tag1",
                            Artists=["Fixture Artist"], AlbumArtist="Fixture Artist", IndexNumber=i + 1,
@@ -202,6 +204,12 @@ def exercise(binary, out):
         expect(route="music", page="categories", selected=3, press=0)
         send("back")
         expect(route="home", row=0, col=3)
+        send("right")
+        expect(route="home", row=0, col=4)
+        send("ok")
+        expect(route="playlists")
+        send("back")
+        expect(route="home", row=0, col=4)
         send("back")
         expect(route="home", hf=-2)
 

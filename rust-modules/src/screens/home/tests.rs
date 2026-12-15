@@ -93,8 +93,8 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     let context = cx(view, Some(focus));
     let a = Focusable::<TestHost>::place(&page, &first, &context, At::Drawn).unwrap();
     let b = Focusable::<TestHost>::place(&page, &second, &context, At::Drawn).unwrap();
-    assert_eq!((b.rect.w, b.rect.h), (RowStyle::EPISODE.w, RowStyle::EPISODE.h));
-    assert_eq!(b.rect.x - a.rect.x, RowStyle::EPISODE.w + RowStyle::EPISODE.gap);
+    assert_eq!((b.rect.w, b.rect.h), (RowStyle::MY_MEDIA.w, RowStyle::MY_MEDIA.h));
+    assert_eq!(b.rect.x - a.rect.x, RowStyle::MY_MEDIA.w + RowStyle::MY_MEDIA.gap);
     let home_span = page.shelf_top(1, Some(0));
     assert_eq!(home_span, page.shelf_top(1, None), "library labels do not change the row pitch on focus");
     let mut out = Vec::new();

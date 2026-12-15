@@ -613,8 +613,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             } => {}
             ContentReq::Back if app.pages.nav.is_surface(entry) =>
                 app.pages.request_with_return(source, NavOp::Dismiss(entry), ret),
-            ContentReq::Back if matches!(app.route(), AppArg::Playlists { item: None, .. }) =>
-                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Playlists), Some(ret)),
+            ContentReq::Back if matches!(app.route(), AppArg::Playlists { item: None, .. }) => {
+                if app.pages.nav.tabs.stack.depth() > 1 {
+                    bridge::nav_pop_with_return(&mut app.pages, ret);
+                } else {
+                    bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Playlists), Some(ret));
+                }
+            }
             ContentReq::Back if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Libraries, .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Music), Some(ret)),
             ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) =>
@@ -820,6 +825,9 @@ fn home_item<'a>(view: crate::catalog_fetch::HubsView<'a>, sid: crate::catalog::
 
 /// Resolve the library tile by server and section before preparing its screen.
 fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::PmsMovie) -> Option<AppArg> {
+    if item.kind == crate::catalog_fetch::KIND_PLAYLIST_LIBRARY {
+        return Some(AppArg::Playlists { sid: item.sid, item: None });
+    }
     if item.kind == crate::catalog_fetch::KIND_MUSIC_LIBRARY {
         let binding = crate::jf::music::binding(item.sid)?;
         return Some(AppArg::Music { sid: item.sid,

@@ -240,6 +240,13 @@ pub enum Icon {
     /// A five-point star — a favourite Live TV channel (`screens::livetv`).
     Star,
     Navigation,
+    LibraryMovie,
+    LibraryMusic,
+    LibraryTv,
+    LibraryPhoto,
+    LibraryMusicVideo,
+    LibraryPlaylists,
+    LibraryMixed,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -334,6 +341,13 @@ fn src(id: Icon) -> &'static str {
         Icon::LockOpen => include_str!("../../../assets/icons/lock-open.svg"),
         Icon::Star => include_str!("../../../assets/icons/star.svg"),
         Icon::Navigation => include_str!("../../../assets/icons/navigation.svg"),
+        Icon::LibraryMovie => include_str!("../../../assets/icons/library-movie.svg"),
+        Icon::LibraryMusic => include_str!("../../../assets/icons/library-music-note.svg"),
+        Icon::LibraryTv => include_str!("../../../assets/icons/library-tv.svg"),
+        Icon::LibraryPhoto => include_str!("../../../assets/icons/library-photo.svg"),
+        Icon::LibraryMusicVideo => include_str!("../../../assets/icons/library-music-video.svg"),
+        Icon::LibraryPlaylists => include_str!("../../../assets/icons/library-queue.svg"),
+        Icon::LibraryMixed => include_str!("../../../assets/icons/library-folder.svg"),
     }
 }
 

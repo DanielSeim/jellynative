@@ -47,6 +47,11 @@ const COOL_900: [f32; 4] = rgb8(0x14, 0x17, 0x1c);
 
 // Blue — primary navigation.
 const BLUE_500: [f32; 4] = rgb8(0x00, 0xa4, 0xdc);
+const JELLYFIN_CARD_DEEP_BLUE: [f32; 4] = rgb8(0x00, 0x45, 0x5c);
+const JELLYFIN_CARD_SKY: [f32; 4] = rgb8(0x44, 0xba, 0xe1);
+const JELLYFIN_CARD_CYAN: [f32; 4] = rgb8(0x00, 0xa4, 0xdb);
+const JELLYFIN_CARD_SLATE: [f32; 4] = rgb8(0x1c, 0x4c, 0x5c);
+const JELLYFIN_CARD_TEAL: [f32; 4] = rgb8(0x00, 0x7e, 0xa8);
 
 // Neutral — achromatic: the shelf, panels, control plates, inks.
 const NEUTRAL_600: [f32; 4] = rgb8(0x25, 0x25, 0x27);
@@ -598,6 +603,11 @@ pub const PANEL_FROST_BOT: [f32; 4] = with_a(NEUTRAL_750, 0.72);
 pub const SURFACE_QR_PLATE: [f32; 4] = COOL_0;
 /// Poster/thumb skeleton flat placeholder.
 pub const CARD_PLACEHOLDER: [f32; 4] = COOL_850;
+/// Jellyfin's Dark palette for type icons on libraries without an uploaded picture.
+pub const LIBRARY_CARD_BACKGROUNDS: [[f32; 4]; 5] = [JELLYFIN_CARD_DEEP_BLUE, JELLYFIN_CARD_SKY,
+    JELLYFIN_CARD_CYAN, JELLYFIN_CARD_SLATE, JELLYFIN_CARD_TEAL];
+/// Neutral artwork glyph over any of the default library colors.
+pub const LIBRARY_CARD_ICON: [f32; 4] = with_a(WHITE, 0.78);
 /// A Live TV guide cell: a programme yet to start (`screens::livetv`) — a quiet overlay weight, so
 /// the schedule reads as one sheet with seams rather than as rows of controls.
 pub const GUIDE_CELL: [f32; 4] = with_a(WHITE, 0.07);

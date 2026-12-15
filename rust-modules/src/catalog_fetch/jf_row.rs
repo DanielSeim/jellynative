@@ -38,12 +38,16 @@ pub(crate) fn library(view: &BaseItemDto, sid: ServerId) -> Option<PmsMovie> {
     let sec = ids::intern(&view.id);
     let title = clean(&view.name);
     if sec == 0 || title.is_empty() { return None; }
-    let art = images::backdrop(view);
-    let thumb = if art.is_empty() { images::primary(view) } else { art };
-    let kind = if view.collection_type.as_deref() == Some("music") {
-        super::KIND_MUSIC_LIBRARY
-    } else {
-        super::KIND_LIBRARY
+    let primary = images::primary(view);
+    let thumb = if primary.is_empty() { images::backdrop(view) } else { primary };
+    let kind = match view.collection_type.as_deref() {
+        Some("movies") => super::KIND_MOVIE_LIBRARY,
+        Some("tvshows") => super::KIND_SERIES_LIBRARY,
+        Some("homevideos") => super::KIND_HOME_VIDEO_LIBRARY,
+        Some("musicvideos") => super::KIND_MUSIC_VIDEO_LIBRARY,
+        Some("music") => super::KIND_MUSIC_LIBRARY,
+        Some("playlists") => super::KIND_PLAYLIST_LIBRARY,
+        _ => super::KIND_LIBRARY,
     };
     Some(PmsMovie { sid, sec, title, thumb, rk: sec.to_string(), kind, ..Default::default() })
 }
