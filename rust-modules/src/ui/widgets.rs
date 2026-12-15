@@ -3158,13 +3158,20 @@ pub(crate) struct AmbientWash {
 /// page would betray the word "dark", and the contrast margin then falls out for free. Every number
 /// above is MEASURED, by `a_ground_never_outshines_the_fine_print_that_sits_on_it`.
 const GROUND_LUMA: f32 = 0.42;
+/// Give dark artwork enough reflected light for the card shadow to read over its wash.
+const GROUND_LUMA_MIN: f32 = 0.30;
+
+fn ground_luma(c: [f32; 4]) -> f32 {
+    0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+}
 
 /// One artwork corner, held under [`GROUND_LUMA`]. A scalar multiply (via [`theme::dim`]) rather
 /// than a per-channel clamp, which would desaturate the corner instead of dimming it.
 fn ground_capped(c: [f32; 3]) -> [f32; 4] {
-    let y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let c = [c[0], c[1], c[2], 1.0];
+    let y = ground_luma(c);
     theme::dim(
-        [c[0], c[1], c[2], 1.0],
+        c,
         if y > GROUND_LUMA {
             GROUND_LUMA / y
         } else {
@@ -3186,10 +3193,8 @@ impl AmbientWash {
     /// it is made; the per-corner SHAPE stays each screen's business (person tapers its bottom
     /// corners toward its shelves, detail keeps the artwork's own corner arrangement).
     ///
-    /// The bound is what makes it safe to be the page's ground everywhere: with the source capped at
-    /// [`GROUND_LUMA`], the brightest ground is ≈60/255 and the darkest (black corners) ≈33/255 —
-    /// clear of the near-black 25/255 that [`theme::SURFACE_APP`]'s own doc rejects as too dark for
-    /// a card shadow to read against. No floor constant is needed; `GROUND_W ≤ 0.26` IS the floor.
+    /// The artwork luma limits keep text legible at the bright end and card shadows visible
+    /// at the dark end. A zero weight leaves the default page background.
     pub(crate) const GROUND_W: f32 = 0.26;
 
     /// How close a wash must be to the colour it is drawn over before a screen stops drawing it —
@@ -3228,7 +3233,11 @@ impl AmbientWash {
     /// the legibility contract `widgets_ambient_ground_tests.rs` grades; nothing may reach them by
     /// re-writing this line.
     pub(crate) fn keyed_one(c: [f32; 3], w: f32) -> [f32; 4] {
-        theme::mix(theme::SURFACE_APP, ground_capped(c), w)
+        let capped = ground_capped(c);
+        let luma = ground_luma(capped);
+        let light = ((GROUND_LUMA_MIN - luma) / (1.0 - luma)).max(0.0);
+        let artwork = theme::mix(capped, theme::WHITE, light);
+        theme::mix(theme::SURFACE_APP, artwork, w)
     }
 
     /// A wash resting flat on one colour — what a page opens as before any item keys it.

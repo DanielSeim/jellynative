@@ -93,7 +93,7 @@ const SAND_100: [f32; 4] = rgb8(0xe9, 0xe6, 0xe0);
 // an authored key light would use — bright near one corner, dark at its opposite — while every
 // corner still clears 3:1 against `TEXT_TERTIARY` and 7:1 against `TEXT_PRIMARY`, the same floors
 // `AmbientWash::keyed` holds a real hero to.
-const ATMOS_CHARCOAL: [f32; 4] = rgb8(0x18, 0x18, 0x1a);
+const ATMOS_CHARCOAL: [f32; 4] = rgb8(0x1e, 0x20, 0x26);
 const ATMOS_WARM_GREY: [f32; 4] = rgb8(0x4a, 0x46, 0x40);
 const ATMOS_UMBER: [f32; 4] = rgb8(0x5e, 0x3e, 0x24);
 const ATMOS_ASH: [f32; 4] = rgb8(0x42, 0x42, 0x4a);

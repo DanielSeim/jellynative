@@ -2794,6 +2794,9 @@ fn wash_corners(hero: Option<&PmsMovie>, grid: [[f32; 4]; 4], snap: f32) -> [[f3
         .map(|m| AmbientWash::keyed(m.blur, HERO_WASH_W))
         .unwrap_or([theme::SURFACE_APP; 4]);
     let t = snap.clamp(0.0, 1.0);
+    if t >= 1.0 {
+        return grid;
+    }
     std::array::from_fn(|i| theme::mix(hero[i], grid[i], t))
 }
 fn wash_hidden(snap: f32, art: f32, outgoing: Option<f32>) -> bool {
