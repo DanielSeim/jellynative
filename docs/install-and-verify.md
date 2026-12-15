@@ -225,7 +225,7 @@ Sign-in asks for the Jellyfin server address on the television, then a password 
 
 ## The bundled FFmpeg
 
-The package contains three FFmpeg shared libraries — `libavformat-plx.so.63`, `libavcodec-plx.so.63`, and `libavutil-plx.so.61` — built from **FFmpeg 9.0**, unmodified, and licensed **LGPL-2.1-or-later**.
+The package contains `libavformat-plx.so.63`, `libavcodec-plx.so.63`, `libavutil-plx.so.61` and `libswresample-plx.so.7` from **FFmpeg 9.0.2**, unmodified, and licensed **LGPL-2.1-or-later**.
 
 They contain demuxers, parsers, bitstream filters, subtitle decoders, and the lossless and raw audio decoders with an AC-3 encoder: TrueHD, FLAC or PCM audio is converted to AC-3 on the television, and everything else is decoded by its own hardware.
 

@@ -81,6 +81,7 @@ fn original_music_formats_decode_at_the_native_sample_rate() {
     let cases = [
         ("m4a", "aac", Codec::Aac),
         ("mp3", "libmp3lame", Codec::Mp3),
+        ("opus", "libopus", Codec::Opus),
         ("ogg", "libvorbis", Codec::Vorbis),
         ("m4a", "alac", Codec::Alac),
         ("wav", "pcm_s24le", Codec::Pcm),

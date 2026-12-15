@@ -16,12 +16,13 @@ fn host_ffmpeg_dir() -> std::path::PathBuf {
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../pkg"))
 }
 
-/// Bind the three libraries exactly as `load_libraries` does — dependency order, one directory —
+/// Bind the required libraries exactly as `load_libraries` does — dependency order, one directory —
 /// and hold the build to the ABI table this file's offsets were checked against.
 pub(super) fn bind_host_ffmpeg() {
     let dir = host_ffmpeg_dir();
     for (what, verdict) in [
         ("avutil", avutil::load(Some(&dir))),
+        ("swresample", swresample::load(Some(&dir))),
         ("avcodec", avcodec::load(Some(&dir))),
         ("avformat", avformat::load(Some(&dir))),
     ] {
@@ -36,11 +37,12 @@ pub(super) fn bind_host_ffmpeg() {
             avformat_version() >> 16,
             avcodec_version() >> 16,
             avutil_version() >> 16,
+            swresample::swresample_version() >> 16,
         )
     };
     assert_eq!(
         majors,
-        (63, 63, 61),
+        (63, 63, 61, 7),
         "the staged FFmpeg is not the one ff.rs is built for"
     );
 }

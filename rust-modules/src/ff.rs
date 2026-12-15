@@ -515,6 +515,14 @@ nj_base::dynlib! {
     ) -> *const AVDictionaryEntry;
 }}
 nj_base::dynlib! {
+    swresample: [
+        "libswresample-plx.so.7",
+        "libswresample-plx.7.dylib",
+        "linux-host/libswresample-plx.so.7",
+    ] {
+    fn swresample_version() -> c_uint;
+}}
+nj_base::dynlib! {
     swscale: [
         // The ELF the app SHIPS, and the Mach-O the desktop simulator builds beside it
         // (`HOST=1 ci/build-ffmpeg.sh` — same version, same component list). A candidate
@@ -1576,7 +1584,7 @@ fn ver(v: c_uint) -> String {
     format!("{}.{}.{}", v >> 16, (v >> 8) & 0xff, v & 0xff)
 }
 
-/// Resolve the four FFmpeg libraries by SONAME candidate list. `false` means this device has no
+/// Resolve the bundled FFmpeg libraries by SONAME candidate list. `false` means this device has no
 /// FFmpeg we can use, and NOTHING in this module may be called — not even `avformat_version`.
 ///
 /// Kept separate from the version check that follows it because the two failures are different
@@ -1588,8 +1596,8 @@ fn load_libraries() -> bool {
     // a bare SONAME there could open the television's copy instead of ours.
     let dir = Some(nj_base::paths::app_dir());
 
-    // DEPENDENCY ORDER, and it is load-bearing. libavformat NEEDs libavcodec NEEDs libavutil by
-    // SONAME, and these libraries carry no rpath (FFmpeg's configure evals its flags, so
+    // libavformat needs libavcodec, which needs libavutil and libswresample by SONAME.
+    // These libraries carry no rpath (FFmpeg's configure evals its flags, so
     // -Wl,-rpath,$ORIGIN does not survive — see ci/build-ffmpeg.sh). Loading a dependency FIRST
     // with RTLD_GLOBAL puts it in the global scope under its SONAME, so when the next library
     // names it the loader finds the one we just opened rather than searching the system paths and
@@ -1597,6 +1605,7 @@ fn load_libraries() -> bool {
     let mut ok = true;
     for (what, verdict) in [
         ("avutil", avutil::load(dir)),
+        ("swresample", swresample::load(dir)),
         ("avcodec", avcodec::load(dir)),
         ("avformat", avformat::load(dir)),
     ] {
@@ -1621,7 +1630,7 @@ fn load_libraries() -> bool {
     }
     // swscale is NOT required, and treating it as required broke the RELEASE build entirely:
     // `RELEASE=1` drops it from the package (only the dev capture stream's RGBA->YUV conversion
-    // uses it), so an all-or-nothing loop over four libraries would have found three, reported
+    // uses it), so requiring swscale would have found it missing, reported
     // failure, and refused to play anything — in the configuration users actually receive, and in
     // no configuration ever tested here.
     match swscale::load(dir) {
@@ -1680,11 +1689,13 @@ pub(crate) fn boot() {
     }
     unsafe {
         let (fmt, cod, utl) = (avformat_version(), avcodec_version(), avutil_version());
+        let swr = swresample::swresample_version();
         crate::player::log(&format!(
-            "ff: avformat={} avcodec={} avutil={}",
+            "ff: avformat={} avcodec={} avutil={} swresample={}",
             ver(fmt),
             ver(cod),
-            ver(utl)
+            ver(utl),
+            ver(swr)
         ));
         // THE MAJORS ARE THE ABI. Everything below reads FFmpeg structs at offsets that are fixed
         // per major: FFmpeg guarantees layout only within one, and majors reorder.
@@ -1698,13 +1709,13 @@ pub(crate) fn boot() {
         // The version we BUILT against, not a version we hope to find. These libraries ship
         // inside the package under a -plx SONAME, so a mismatch means the deployed payload is
         // stale or someone put a different file there — not a firmware difference.
-        let bad = (fmt >> 16, cod >> 16, utl >> 16) != (63, 63, 61);
+        let bad = (fmt >> 16, cod >> 16, utl >> 16, swr >> 16) != (63, 63, 61, 7);
         ABI_OK.store(!bad, Ordering::Relaxed);
         if bad {
             nj_base::eventlog::log(
                 "ff: BUNDLED FFmpeg is not the one this build expects (want avformat 63 / \
-                 avcodec 63 / avutil 61) — the app directory holds a stale or foreign \
-                 libav*-plx; refusing to demux",
+                 avcodec 63 / avutil 61 / swresample 7) — the app directory holds a stale or foreign \
+                 FFmpeg library; refusing to demux",
             );
         }
         // The audio converter needs the ABI above and an AC-3 encoder in the build; each source

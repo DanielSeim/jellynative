@@ -24,6 +24,7 @@ on:
       - 'LICENSE'
       - 'ci/build-ffmpeg.sh'
       - 'ci/stage-host-ffmpeg.sh'
+      - 'ci/stage-host-ffmpeg-linux.sh'
       - 'ci/build-libass.sh'
       - 'ci/build-libass.py'
       - 'ci/libass-dependencies.json'
@@ -62,7 +63,7 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/apt-install
         with:
-          packages: libsdl2-dev libsdl2-ttf-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth gdb cmake pkg-config
+          packages: libsdl2-dev libsdl2-ttf-dev libgl1-mesa-dev libgl1-mesa-dri xvfb xauth gdb cmake pkg-config ffmpeg
           recommends: "true"
       - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
@@ -81,6 +82,13 @@ jobs:
           xvfb-run -a -s '-screen 0 1920x1080x24' cargo test \
             --manifest-path rust-modules/Cargo.toml --target-dir rust-modules/target-sim-ci \
             -p nj_gfx --lib --features hostsim,devtriggers warm_tex_gl_tests -- --ignored
+      - name: Original audio decoders and FLAC sample comparison
+        env:
+          CARGO_INCREMENTAL: "0"
+          NJ_FFMPEG_DIR: ${{ github.workspace }}/pkg/linux-host
+        run: |
+          cargo test --manifest-path rust-modules/Cargo.toml --target-dir rust-modules/target-sim-ci \
+            --features hostsim --lib ff::original_pcm::tests -- --ignored
       - name: Route core dumps to the runner's temp directory
         # The runner's default core_pattern pipes to apport, which discards a crash in a binary
         # that no package owns. A launch that dies on a signal must leave a core that
