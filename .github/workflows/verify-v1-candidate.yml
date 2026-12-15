@@ -8,9 +8,9 @@ jobs:
   candidate:
     uses: ./.github/workflows/build-package.yml
     with:
-      ref: 2454b7d6673f346905b2f8c978817bb6d376870a
+      ref: f26996835bd988153ed8f329d7e9836e0d4a2f1a
       flavor: stable
-      artifact: jellynative-1.0.0-candidate-2454b7d6673f
+      artifact: jellynative-1.0.0-candidate-f26996835bd9
       homebrew-manifest: true
       source-asset: true
       fwcompat: true
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: jellynative-1.0.0-candidate-2454b7d6673f
+          name: jellynative-1.0.0-candidate-f26996835bd9
           path: candidate
       - name: Verify the downloaded ARM candidate and corresponding archive
         working-directory: candidate
@@ -51,9 +51,67 @@ jobs:
           assert record["source_archive_sha256"] == archive
           assert rebuild["source_snapshot_sha256"] == record["source_snapshot_sha256"]
           assert rebuild["rebuild_status"] == "PASS"
-          print(f"Candidate source commit: 2454b7d6673f346905b2f8c978817bb6d376870a")
+          print(f"Candidate source commit: f26996835bd988153ed8f329d7e9836e0d4a2f1a")
           print(f"{digest}  {package.name}")
           print(f"{archive}  {source.name}")
           print(f"Rebuilt IPK SHA-256: {rebuild['artifacts'][package.name]}")
           print("Offline source rebuild: PASS")
           PY
+
+  promotion-check:
+    needs: bundle-checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: v1.0.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: f26996835bd988153ed8f329d7e9836e0d4a2f1a
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: jellynative-1.0.0-candidate-f26996835bd9
+          path: dist
+      - name: Rehearse the release checker without publishing
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/verify-candidate" <<'SCRIPT'
+          set -euo pipefail
+          version=${RELEASE_TAG#v}
+          ipk="io.github.danielseim.jellynative_${version}_arm.ipk"
+          source="dist/nativejelly-source-$version.tar.gz"
+          source_manifest="$source.release.json"
+          source_commit=$(git rev-parse HEAD)
+          printf '%s  %s\n' "$IPK_SHA256" "dist/$ipk" | sha256sum -c -
+          (cd dist && sha256sum -c ipk.sha256)
+          snapshot=$(python3 - "$source_manifest" "$IPK_SHA256" <<'PY2'
+          import json, sys
+          from pathlib import Path
+
+          manifest = json.loads(Path(sys.argv[1]).read_text())
+          rebuild = json.loads(Path("dist/source-rebuild.json").read_text())
+          snapshot = manifest["source_snapshot_sha256"]
+          if rebuild["rebuild_status"] != "PASS" or rebuild["source_snapshot_sha256"] != snapshot:
+              sys.exit("candidate archive has no matching successful offline rebuild")
+          homebrew = json.loads(Path("dist/io.github.danielseim.jellynative.manifest.json").read_text())
+          if homebrew["ipkHash"]["sha256"] != sys.argv[2]:
+              sys.exit("candidate Homebrew manifest does not describe the accepted IPK")
+          print(snapshot)
+          PY2
+          )
+          python3 ci/check-source-bundle.py "$source" --expect-snapshot "$snapshot" \
+            --expect-commit "$source_commit" --release-manifest "$source_manifest" --binary "$ipk=dist/$ipk"
+          SCRIPT
+          pk="dist/io.github.danielseim.jellynative_1.0.0_arm.ipk"
+          IPK_SHA256=$(sha256sum "$pk" | cut -d' ' -f1)
+          export IPK_SHA256
+          bash "$RUNNER_TEMP/verify-candidate"
+          if IPK_SHA256=$(printf '0%.0s' {1..64}) bash "$RUNNER_TEMP/verify-candidate"; then
+            echo 'unexpected acceptance of a different SHA-256' >&2
+            exit 1
+          fi
+          git -c user.email=fixture@example.invalid -c user.name='CI Fixture' commit --allow-empty -m 'Different source for a negative control'
+          if bash "$RUNNER_TEMP/verify-candidate"; then
+            echo 'unexpected acceptance of a different source commit' >&2
+            exit 1
+          fi
