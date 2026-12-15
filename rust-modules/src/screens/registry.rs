@@ -2429,8 +2429,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// The music player records queue order controls and the selected song's source listing.
-const SCREEN_SHAPES_PIN: u64 = 0xdfec7e111235b8b9;
+/// The music player records the original codec alongside the published PCM format.
+const SCREEN_SHAPES_PIN: u64 = 0xe66d583fc8ffb35e;
 
 #[cfg(test)]
 mod arg_tests {
