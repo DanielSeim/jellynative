@@ -109,7 +109,7 @@
   "settings.legal.source.title": "Исходный код Native Jelly",
   "settings.legal.trademarks.title": "Товарные знаки и независимость",
   "settings.legal.contact.title": "Контакты по приватности и безопасности",
-  "settings.legal.privacy.subtitle": "Как JellyNative обрабатывает локальные данные и подключение к Jellyfin.",
+  "settings.legal.privacy.subtitle": "Локальные данные и подключение к Jellyfin.",
   "settings.legal.opensource.subtitle": "Компоненты, правообладатели и тексты лицензий.",
   "settings.legal.ffmpeg.subtitle": "Уведомление LGPL, замена библиотек и исходный код.",
   "settings.legal.source.subtitle": "Исходный код, скрипты сборки и материалы выпусков.",

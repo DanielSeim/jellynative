@@ -109,7 +109,7 @@
   "settings.legal.source.title": "Зыходны код Native Jelly",
   "settings.legal.trademarks.title": "Таварныя знакі і незалежнасць",
   "settings.legal.contact.title": "Кантакты па прыватнасці і бяспецы",
-  "settings.legal.privacy.subtitle": "Як JellyNative апрацоўвае лакальныя даныя і падключэнне да Jellyfin.",
+  "settings.legal.privacy.subtitle": "Лакальныя даныя і падключэнне да Jellyfin.",
   "settings.legal.opensource.subtitle": "Кампаненты, праваўладальнікі і тэксты ліцэнзій.",
   "settings.legal.ffmpeg.subtitle": "Паведамленне LGPL, замена бібліятэк і зыходны код.",
   "settings.legal.source.subtitle": "Зыходны код, скрыпты зборкі і матэрыялы выпускаў.",
