@@ -1686,10 +1686,9 @@ IPK         := pkg/$(APPID)_$(IPK_VERSION)_arm.ipk
 # equals the staged `appinfo.json`'s `id`.
 STAGE       := ipkroot/data/usr/palm/applications/$(APPID)
 
-# The .ipk is REPRODUCIBLE: same commit + same toolchain -> same sha256. That matters because the
-# manifest carries that hash and every user's TV verifies it at install time (there is no code
-# signing anywhere in the webosbrew chain — sha256 over HTTPS is the entire integrity story), so a
-# non-reproducible archive makes "rebuilt" and "tampered with" indistinguishable.
+# IPK assembly is deterministic for the same staged payload bytes. The offline source
+# rebuild compares the resulting package separately because the compiled binaries also
+# depend on their build environment. The manifest hashes the original packaged bytes.
 #   - ci/mkipk.py normalises uid/gid/uname/gname/mtime/mode/order and the gzip header. `tar czf`
 #     was embedding `gleblinnik/staff` in every shipped archive.
 #   - `ar` gets D (deterministic): binutils' default embeds the builder's uid and a real mtime.

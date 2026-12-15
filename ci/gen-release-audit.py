@@ -36,14 +36,11 @@ Stdlib only, and no network. Reads the artifacts it is pointed at and nothing el
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
-import io
 import json
 import re
 import struct
 import sys
-import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,28 +78,10 @@ DEV_WITNESSES = (
 # check-package.py and verify-published.sh also use.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hostpath import build_machine_paths  # noqa: E402
+from ipk_archive import ar_members, tar_files  # noqa: E402
 
 HOSTNAME = re.compile(rb"\b((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.){1,4}(?:tv|com|org|net|io|dev))\b")
 RUNTIME_PATH = re.compile(rb"(/(?:tmp|media|etc|var|proc|dev)/[A-Za-z0-9_.%/-]{2,60})")
-
-
-# ---------------------------------------------------------------------------- ar / tar readers
-def ar_members(blob: bytes) -> list[tuple[str, int, bytes]]:
-    """The ar container's members in file order: (name, size, payload)."""
-    if blob[:8] != b"!<arch>\n":
-        raise SystemExit("not an ar archive — this is not an .ipk")
-    out, off = [], 8
-    while off + 60 <= len(blob):
-        name = blob[off:off + 16].decode("latin-1").rstrip()
-        size = int(blob[off + 48:off + 58].decode("latin-1").strip() or 0)
-        out.append((name, size, blob[off + 60:off + 60 + size]))
-        off += 60 + size + (size % 2)
-    return out
-
-
-def tar_files(gz: bytes) -> list[tuple[tarfile.TarInfo, bytes]]:
-    with tarfile.open(fileobj=io.BytesIO(gzip.decompress(gz))) as t:
-        return [(m, t.extractfile(m).read()) for m in t.getmembers() if m.isfile()]
 
 
 # ---------------------------------------------------------------------------- ELF, in pure Python
