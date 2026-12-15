@@ -2464,7 +2464,7 @@ mod beside_tests {
             if path.starts_with("/Shows/NextUp") {
                 return match PHASE.load(Ordering::Relaxed) {
                     0 => r#"{"Items":[{"Id":"dddddddddddddddddddddddddddddddd","Name":"Next episode","Type":"Episode","ImageTags":{"Primary":"still"}}],"TotalRecordCount":1}"#,
-                    1 => "[]",
+                    1 => r#"{"Items":null}"#,
                     _ => r#"{"Items":[],"TotalRecordCount":0}"#,
                 }.into();
             }
