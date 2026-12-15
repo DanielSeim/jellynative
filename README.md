@@ -20,6 +20,7 @@ The candidate uses its own app ID, `io.github.danielseim.jellynative`. The proje
 startup on an LG OLED B4 alongside Native Jelly and Jellyfin through an existing root connection.
 The [foundation audit](docs/jellynative-foundation.md#observed-b4-startup) records the firmware and
 the remaining checks, including standard Developer Mode installation without root and playback.
+See the [installation and verification guide](docs/jellynative-install.md) for the candidate workflow.
 The [implementation plan](docs/jellynative-implementation.md) tracks acceptance work for version 1.0.
 
 ## Development and credits

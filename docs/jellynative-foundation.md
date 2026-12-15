@@ -1,6 +1,6 @@
 # Foundation audit
 
-Baseline: upstream commit `ffe15d59306b717be3a093b0721fe00d2dab1344`. This is a source inventory, not a build or device test.
+Baseline: upstream commit `ffe15d59306b717be3a093b0721fe00d2dab1344`. The architecture and ordered tasks record the original audit. The current evidence appears in [Foundation candidate](#foundation-candidate), [Observed B4 startup](#observed-b4-startup) and the [roadmap](../ROADMAP.md).
 
 ## Architecture and reuse
 
@@ -32,7 +32,7 @@ Music is a later milestone: verify decoded PCM fidelity, metadata/cover handling
 
 - Stable app ID `io.github.danielseim.jellynative`. Debug and nightly append their channel name. The package builder generates each matching LS2 service ID by appending `.storage`; that service owns its private DB8 kind and key operations.
 - DB8 objects are `jlynat.stable`, `jlynat.debug`, and `jlynat.night`. No upstream DB8 ID is configured for migration. Account fallback paths, the event log, and remote input use the fork install's paths. The three capture ports are 8930–8932.
-- The application has no configured Sentry or analytics destinations. The inherited HBR download from upstream is disabled. Local diagnostic and optional development tooling remain in the source tree. The [publishing workflows](jellynative-implementation.md#github-actions-and-publishing) require repository opt-ins. The public-facing privacy controls still require review.
+- The application has no configured Sentry or analytics destinations. The inherited HBR download from upstream is disabled. Local diagnostic and optional development tooling remain in the source tree. The [publishing workflows](jellynative-implementation.md#github-actions-and-publishing) require repository opt-ins. The [privacy policy](../PRIVACY.md) and the app’s Privacy & data screen describe stored data and the local deletion control. A hosted simulator trace observed only loopback connections while using synthetic media. The TV network audit remains pending.
 - The candidate CI job targets ARMv7 using `ubuntu-24.04-arm`. It uses `FLAVOR=stable RELEASE=1`, verifies ELF and package structure, checks the firmware symbol inventory, and uploads an IPK with checksums and corresponding source. A CI artifact is a build candidate. Hardware acceptance remains a separate gate.
 
 ## Observed B4 startup

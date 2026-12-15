@@ -90,7 +90,7 @@ music worker remains active, and Music's Now playing row reopens the controls. T
 and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. GitHub's reference decoder checks compare 16-bit FLAC
 at 44.1 kHz and 24-bit FLAC at 96 kHz with the original PCM samples. They also decode ALAC,
 integer PCM, MP3, AAC, Vorbis and Opus fixtures at the original 48 kHz stereo layout.
-[Hosted decoder checks](https://github.com/DanielSeim/jellynative/actions/runs/49532607168)
+[Hosted FLAC, ALAC, PCM, MP3, AAC and Vorbis checks](https://github.com/DanielSeim/jellynative/actions/runs/49532607168) and [bundled Opus coverage](https://github.com/DanielSeim/jellynative/actions/runs/49545151323)
 
 The firmware symbol inventory confirms the required SDL2 exports on webOS 4.4.2 through 11.2.0.
 Device acceptance still needs to check initialization, the negotiated output format, the TV's
