@@ -34,8 +34,9 @@ os.link(feature / "poster.jpg", second / "poster.jpg")
 os.link(video, show / "Fixture Show S01E01.mp4")
 (show.parent / "tvshow.nfo").write_text("<tvshow><title>Fixture Show</title></tvshow>\n")
 
-for i in range(1, 4):
-    ff("-f", "lavfi", "-i", f"sine=frequency={330+i*110}:sample_rate=44100:duration={3 if i == 2 else 16}",
+for i in range(1, 64):
+    duration = {1: 16, 2: 3, 3: 16}.get(i, 1)
+    ff("-f", "lavfi", "-i", f"sine=frequency={330+i*110}:sample_rate=44100:duration={duration}",
        "-metadata", f"title=Fixture Song {i:02}", "-metadata", "album=Fixture Album", "-metadata", "artist=Fixture Artist",
        "-metadata", "album_artist=Fixture Artist", "-metadata", f"track={i}", "-metadata", "genre=Instrumental",
        "-c:a", "flac", music / f"{i:02} Fixture Song.flac")
@@ -107,19 +108,19 @@ for name, kind, path in [("Fixture Movies", "movies", "/media/movies"), ("Fixtur
 request("/Library/Refresh", "POST", token=token)
 
 def counts():
-    kinds = [("Movie", 2), ("Series", 1), ("Episode", 1), ("Audio", 3)]
+    kinds = [("Movie", 2), ("Series", 1), ("Episode", 1), ("Audio", 63)]
     return all(field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1",
                        token=token), "TotalRecordCount") == total for kind, total in kinds)
 
 wait_for(counts, "the official server did not index every fixture")
 songs = field(request("/Items?recursive=true&includeItemTypes=Audio&sortBy=SortName", token=token), "Items")
 song_ids = [field(song, "Id") for song in songs]
-assert len(song_ids) == 3 and all(song_ids)
+assert len(song_ids) == 63 and all(song_ids)
 playlist = request("/Playlists", "POST", {"Name": "Fixture Playlist", "Ids": [song_ids[1], song_ids[0]],
                    "UserId": field(field(signed, "User"), "Id"), "MediaType": "Audio", "IsPublic": False},
                    token=token)
 assert field(playlist, "Id")
-print("Official Jellyfin 10.11.11 indexed two movies, one show, one episode and three audio tracks.")
+print("Official Jellyfin 10.11.11 indexed two movies, one show, one episode and 63 audio tracks.")
 print("Created a private test playlist in reverse album order.")
 env_path = Path(os.environ["GITHUB_ENV"])
 with env_path.open("a") as out:

@@ -262,7 +262,7 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(libraries.rows.len(), 1);
     let library = libraries.rows[0].id;
     for (category, count) in [(Category::Albums, 1), (Category::Artists, 1),
-        (Category::AlbumArtists, 1), (Category::Tracks, 3), (Category::Genres, 1)] {
+        (Category::AlbumArtists, 1), (Category::Tracks, 60), (Category::Genres, 1)] {
         let rows = session.read(Listing::Category { library, category }, 0)
             .unwrap_or_else(|| panic!("read {category:?} from the official server")).rows;
         assert_eq!(rows.len(), count, "{category:?}");
@@ -288,10 +288,16 @@ fn live_stock_fixture_music_and_series() {
     let entries = session.read(Listing::PlaylistTracks(playlists.rows[0].id), 0).expect("playlist membership");
     assert_eq!(entries.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(2), Some(1)]);
     let listing = Listing::AlbumTracks(album.id);
-    let tracks = session.read(listing, 0).expect("album tracks").rows;
-    assert_eq!(tracks.len(), 3);
-    assert_eq!(tracks.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(1), Some(2), Some(3)]);
-    assert_eq!(session.queue(listing, &tracks[1], || false).unwrap().1, 1);
+    let first = session.read(listing, 0).expect("first album page");
+    assert_eq!(first.rows.len(), 60);
+    assert_eq!(first.next, Some(60));
+    let remaining = session.read(listing, 60).expect("second album page");
+    assert_eq!(remaining.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(61), Some(62), Some(63)]);
+    assert_eq!(remaining.next, None);
+    let tracks = first.rows;
+    let (queue, cursor) = session.queue(listing, &tracks[1], || false).expect("paged playback queue");
+    assert_eq!(queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
+    assert_eq!(cursor, 1);
     let source = music::original_audio(server, binding, tracks[0].id).expect("original music stream");
     let bytes = crate::http::request_bulk(c.origin(), &source.path, crate::http::Method::Get,
         &["Range: bytes=0-1023"], None).expect("read original FLAC bytes");

@@ -975,7 +975,7 @@ secondary to the real item shapes, and still to be labelled synthetic:
 ## Official Jellyfin contract
 
 The stock Jellyfin workflow runs a version- and digest-pinned official server on a disposable
-Linux runner. The fixture contains two movies, a series and episode, and three FLAC tracks.
+Linux runner. The fixture contains two movies, a series and episode, and 63 FLAC tracks across two client pages.
 It supplies ordinary Jellyfin library configuration and a temporary account. The Rust client
 uses the native authentication, library, playback negotiation and original audio APIs. Test
 playback progress and watched-state writes only affect that temporary account.
