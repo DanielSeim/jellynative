@@ -61,13 +61,6 @@ pub fn view_item_types(view: &BaseItemDto) -> Option<&'static str> {
     }
 }
 
-/// What a library listing asks for: an explicit `type=` filter, else what the library holds. A
-/// view that could not be read (`None`: the request failed, or the library is gone) lists films as
-/// it always did; it is never taken for a mixed library.
-pub fn listing_item_types(filter: Option<&'static str>, view: Option<&BaseItemDto>) -> &'static str {
-    filter.or_else(|| view.and_then(view_item_types)).unwrap_or("Movie")
-}
-
 /// The inverse for `IncludeItemTypes`.
 pub fn jf_type(plex_kind: &str) -> Option<&'static str> {
     Some(match plex_kind {
@@ -835,15 +828,13 @@ mod tests {
     fn a_listing_asks_for_what_the_library_holds() {
         let view = |kind: &str, t: Option<&str>| BaseItemDto { kind: kind.into(),
             collection_type: t.map(Into::into), ..Default::default() };
-        let lists = |v: &BaseItemDto| listing_item_types(None, Some(v));
+        let lists = |v: &BaseItemDto| view_item_types(v).expect("browsable view");
         assert_eq!(lists(&view("CollectionFolder", Some("movies"))), "Movie");
         assert_eq!(lists(&view("CollectionFolder", Some("tvshows"))), "Series");
         assert_eq!(lists(&view("CollectionFolder", Some("homevideos"))), "Video");
         assert_eq!(lists(&view("CollectionFolder", Some("musicvideos"))), "MusicVideo");
         assert_eq!(lists(&view("CollectionFolder", None)), "Movie,Series,Video");
-        assert_eq!(listing_item_types(None, None), "Movie", "an unread view is not a mixed library");
-        assert_eq!(listing_item_types(Some("Episode"), Some(&view("CollectionFolder", None))), "Episode",
-            "an explicit type filter wins");
+        assert_eq!(view_item_types(&view("Folder", None)), None);
     }
 
     /// Issue #38: Home Videos and Music Videos hold `Video` / `MusicVideo` items, which must open

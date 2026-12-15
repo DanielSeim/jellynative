@@ -424,15 +424,12 @@ impl<'a> Jf<'a> {
         Some(MediaContainer { size: directory.len() as i64, directory, ..Default::default() })
     }
 
-    /// Which `IncludeItemTypes` a section listing names: the explicit `type=` filter, else the
-    /// section's primary type (Movie for a movie library, Series for TV).
-    fn section_type(&self, section_guid: &str, filters: &[(String, String)]) -> &'static str {
+    /// Use the explicit `type=` filter or read this user's view for its primary listing type.
+    /// An unanswered view lookup leaves the query retryable and the previous catalogue intact.
+    fn section_type(&self, section_guid: &str, filters: &[(String, String)]) -> Option<&'static str> {
         let filter = filters.iter().find(|(k, _)| k == "type").and_then(|(_, v)| v.parse().ok())
             .and_then(convert::jf_type_of_number);
-        if let Some(t) = filter {
-            return t;
-        }
-        convert::listing_item_types(None, self.view(section_guid).as_ref())
+        filter.or_else(|| convert::view_item_types(&self.view(section_guid)?))
     }
 
     /// The library view `section_guid` names, or `None` when `/UserViews` could not be read or no
@@ -446,7 +443,7 @@ impl<'a> Jf<'a> {
     /// One page of a library grid: `/Items` under the library, typed, sorted, filtered.
     pub fn section_page(&self, q: &SectionQuery) -> Option<JfPage> {
         let section_guid = ids::guid_of(q.section_key)?;
-        let jf_type = self.section_type(&section_guid, q.filters);
+        let jf_type = self.section_type(&section_guid, q.filters)?;
         let (sort, order) = sort_by(if q.sort.is_empty() {
             match jf_type { "Episode" => "showOrder", "Season" => "seasonOrder", _ => "titleSort" }
         } else {
@@ -479,7 +476,7 @@ impl<'a> Jf<'a> {
     pub fn section_directory(&self, section_key: i64, directory: &str, metadata_type: Option<i64>, filters: &[(String, String)]) -> Option<MediaContainer> {
         let section_guid = ids::guid_of(section_key)?;
         let jf_type = metadata_type.and_then(convert::jf_type_of_number)
-            .unwrap_or_else(|| self.section_type(&section_guid, &[]));
+            .or_else(|| self.section_type(&section_guid, &[]))?;
         let rows: Vec<LibrarySection> = match directory {
             "genre" => {
                 let f: QueryFilters = self.get(&Q::new("/Items/Filters2")
