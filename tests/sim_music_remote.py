@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Exercise the Linux simulator's music queue with synthetic Jellyfin and remote input."""
+import argparse
+from contextlib import ExitStack
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+from urllib.parse import parse_qs, urlparse
+
+import mock_jf
+from sim_player_pointer import start_server, stop_simulator
+
+MUSIC_ID = "7" * 32
+TRACK_COUNT = 75
+TRANSPORT, STOP, PREVIOUS, NEXT, SHUFFLE, REPEAT, APPEND = range(1073741821, 1073741814, -1)
+NOW_PLAYING = 1073741823
+
+
+def track_id(index):
+    return f"{1800 + index:032x}"
+
+
+def make_flac(out, frequency, duration):
+    subprocess.run([
+        "ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+        f"sine=frequency={frequency}:sample_rate=44100:duration={duration}",
+        "-c:a", "flac", str(out),
+    ], check=True, timeout=15)
+    return out.read_bytes()
+
+
+def music_handler(regular, short, requested, offsets):
+    views = [*mock_jf.VIEWS,
+             mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music")]
+    tracks = [mock_jf.item(track_id(i), "Audio", f"Fixture Song {i + 1:02}",
+                           Album="Fixture Album", AlbumId="6" * 32, AlbumPrimaryImageTag="tag1",
+                           Artists=["Fixture Artist"], AlbumArtist="Fixture Artist", IndexNumber=i + 1,
+                           ParentIndexNumber=1, RunTimeTicks=25_000_000 if i == 1 else 800_000_000)
+              for i in range(TRACK_COUNT)]
+    track_ids = {track["Id"] for track in tracks}
+
+    class MusicJellyfin(mock_jf.Handler):
+        def log_message(self, fmt, *args):
+            pass
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            q = parse_qs(url.query)
+            if url.path.startswith("/Audio/") and url.path.endswith("/stream"):
+                item = url.path.split("/")[2]
+                if q.get("static") != ["true"] or q.get("ApiKey") != [mock_jf.TOKEN]:
+                    return self._send(400, b"{}")
+                if item not in track_ids:
+                    return self._send(404, b"{}")
+                requested.append(item)
+                return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["Audio"]:
+                start = int(q["StartIndex"][0])
+                limit = int(q["Limit"][0])
+                offsets.append(start)
+                return self._send(200, mock_jf.json_bytes({
+                    "Items": tracks[start:start + limit], "TotalRecordCount": len(tracks), "StartIndex": start,
+                }))
+            if url.path == "/UserViews":
+                return self._send(200, mock_jf.json_bytes({"Items": views, "TotalRecordCount": len(views)}))
+            return super().do_GET()
+
+    return MusicJellyfin
+
+
+def exercise(binary, out):
+    runtime = out / "runtime"
+    runtime.mkdir(parents=True)
+    regular = make_flac(out / "original.flac", 440, 80)
+    short = make_flac(out / "short.flac", 550, 2.5)
+    requested, offsets = [], []
+    with ExitStack() as stack:
+        handler = music_handler(regular, short, requested, offsets)
+        port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
+        (runtime / "jellyfin.json").write_text(json.dumps({
+            "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
+            "user_id": mock_jf.USER_ID, "user_name": "Fixture Listener", "server_id": mock_jf.SERVER_ID,
+            "server_name": "Fixture Server", "server_version": "10.11.0",
+        }))
+        (runtime / "telemetry.json").write_text('{"asked_version":4,"errors":false,"usage":false}\n')
+        (runtime / "nativejelly-focus").touch()
+        sim_log = stack.enter_context((out / "sim.log").open("w"))
+        sim = subprocess.Popen([str(binary.resolve()), "127.0.0.1", str(port)],
+                               stdout=sim_log, stderr=subprocess.STDOUT,
+                               env={**os.environ, "NJ_RUNTIME_DIR": str(runtime.resolve()),
+                                    "NJ_APP_DIR": str(Path("pkg").resolve()), "NJ_WIN": "1920x1080",
+                                    "SDL_AUDIODRIVER": "dummy"})
+        stack.callback(stop_simulator, sim)
+        event_log = runtime / "nativejelly-events.log"
+
+        def lines():
+            return event_log.read_text().splitlines() if event_log.exists() else []
+
+        def focus():
+            for line in reversed(lines()):
+                if line.startswith("focus route="):
+                    return dict(field.split("=", 1) for field in line.split()[1:] if "=" in field)
+            return {}
+
+        def wait_for(description, check):
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if sim.poll() is not None:
+                    raise RuntimeError(f"simulator exited ({sim.returncode}) while waiting for {description}")
+                if check():
+                    return
+                time.sleep(0.05)
+            raise RuntimeError(f"timed out waiting for {description}; focus={focus()}, "
+                               f"tracks={requested}, offsets={offsets}")
+
+        def expect(**expected):
+            def matches():
+                current = focus()
+                return all(current.get(field) == str(value) for field, value in expected.items())
+            wait_for(expected, matches)
+
+        fifo_path = runtime / "nativejelly-remote"
+        wait_for("Home and remote input", lambda: fifo_path.exists() and any("hubs: landed" in line for line in lines()))
+        fifo = os.open(fifo_path, os.O_RDWR | os.O_NONBLOCK)
+        stack.callback(os.close, fifo)
+
+        def send(key):
+            os.write(fifo, (key + " ").encode())
+
+        send("up")
+        expect(route="home", hf=0)
+        for tab in range(-1, -7, -1):
+            send("right")
+            expect(route="home", hf=tab)
+        send("ok")
+        expect(route="music", page="libraries", rows=1, busy="false", selected=3, press=0)
+        send("ok")
+        expect(page="categories", selected=3, press=0)
+        for row in (4, 5, 6):
+            send("down")
+            expect(page="categories", selected=row)
+        send("ok")
+        expect(page="songs", rows=60, busy="false", selected=3, press=0)
+        send("ok")
+        expect(page="song-info", selected=TRANSPORT, press=0)
+        send("play")
+        expect(page="now-playing", selected=TRANSPORT, audio="playing", queue=f"1/{TRACK_COUNT}")
+        wait_for("both song pages and the original FLAC request", lambda: 60 in offsets and requested == [track_id(0)])
+
+        for key, phase in (("pause", "paused"), ("play", "playing"),
+                           ("playpause", "paused"), ("playpause", "playing")):
+            send(key)
+            expect(page="now-playing", selected=TRANSPORT, audio=phase)
+        for row in (STOP, PREVIOUS, NEXT):
+            send("down")
+            expect(selected=row)
+        send("ok")
+        expect(page="now-playing", audio="playing", queue=f"2/{TRACK_COUNT}")
+        expect(page="now-playing", audio="playing", queue=f"3/{TRACK_COUNT}")
+        if requested != [track_id(index) for index in range(3)]:
+            raise RuntimeError(f"expected original FLAC streams in album order, got {requested}")
+
+        send("down")
+        expect(selected=SHUFFLE)
+        send("ok")
+        expect(shuffle="true", press=0)
+        send("down")
+        expect(selected=REPEAT)
+        for repeat in ("All", "One"):
+            send("ok")
+            expect(repeat=repeat, press=0)
+        before_back = int(focus()["audio_ms"])
+        send("back")
+        expect(page="song-info", selected=TRANSPORT)
+        send("down")
+        expect(selected=APPEND)
+        send("ok")
+        expect(press=0)
+        for page in ("songs", "categories", "libraries"):
+            send("back")
+            expect(page=page)
+        send("up")
+        expect(selected=NOW_PLAYING)
+        send("ok")
+        expect(page="now-playing", audio="playing", queue=f"3/{TRACK_COUNT + 1}", shuffle="true", repeat="One")
+        wait_for("the reopened player clock", lambda: int(focus().get("audio_ms", 0)) > before_back)
+        if len(requested) != 3:
+            raise RuntimeError("reopening the fullscreen controls did not preserve the playing session")
+        send("stop")
+        expect(page="libraries", selected=3, press=0)
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sim", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    exercise(args.sim, args.output)
