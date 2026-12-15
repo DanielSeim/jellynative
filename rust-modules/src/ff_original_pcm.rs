@@ -1,10 +1,11 @@
-//! Decode original FLAC to integer PCM without resampling or mixing.
+//! Decode original music streams to integer PCM without server conversion.
 //!
 //! The bundled FFmpeg produces signed native-endian samples. A 24-bit source
 //! carries all its significant bits in a 32-bit sample. Interleaving only
 //! changes sample order in memory and leaves the sample bytes untouched.
+//! Sources that were already lossy use signed 16-bit PCM for native output.
 
-use super::audio_convert::{fmt, frame_plane, peek_i32};
+use super::audio_convert::{bytes_per_sample, fmt, frame_plane, is_planar, peek_i32, sample};
 use super::*;
 use crate::curlio::{CurlSource, OpenReservation};
 use nj_base::checkpoint::{Checkpoint, Flow};
@@ -33,7 +34,45 @@ impl Width {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Codec {
+    Flac,
+    Alac,
+    Pcm,
+    Mp3,
+    Aac,
+    Vorbis,
+}
+
+impl Codec {
+    fn identify(name: &CStr) -> Option<Self> {
+        Some(match name.to_bytes() {
+            b"flac" => Self::Flac,
+            b"alac" => Self::Alac,
+            b"pcm_s16le" | b"pcm_s16be" | b"pcm_s24le" | b"pcm_s24be" | b"pcm_s32le" => Self::Pcm,
+            b"mp3" => Self::Mp3,
+            b"aac" => Self::Aac,
+            b"vorbis" => Self::Vorbis,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Flac => "FLAC",
+            Self::Alac => "ALAC",
+            Self::Pcm => "PCM",
+            Self::Mp3 => "MP3",
+            Self::Aac => "AAC",
+            Self::Vorbis => "Vorbis",
+        }
+    }
+
+    fn lossless(self) -> bool { matches!(self, Self::Flac | Self::Alac | Self::Pcm) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spec {
+    pub(crate) codec: Codec,
     pub(crate) rate: u32,
     pub(crate) channels: u8,
     pub(crate) bits: u8,
@@ -41,12 +80,13 @@ pub(crate) struct Spec {
 }
 
 impl Spec {
-    fn new(rate: i32, channels: i32, bits: i32) -> Option<Self> {
+    fn new(codec: Codec, rate: i32, channels: i32, source_bits: i32) -> Option<Self> {
+        let bits = if codec.lossless() { source_bits } else { 16 };
         if rate <= 0 || !matches!(channels, 1 | 2) || !(4..=32).contains(&bits) {
             return None;
         }
         let width = if bits <= 16 { Width::S16 } else { Width::S32 };
-        Some(Self { rate: rate as u32, channels: channels as u8, bits: bits as u8, width })
+        Some(Self { codec, rate: rate as u32, channels: channels as u8, bits: bits as u8, width })
     }
 
     pub(crate) fn frame_bytes(self) -> usize {
@@ -79,10 +119,10 @@ impl Decoder {
     unsafe fn open(parameters: *const AVCodecParameters) -> Result<Self, Error> {
         let par = parameters.as_ref().ok_or(Error::Open)?;
         let name = avcodec_get_name(par.codec_id);
-        if name.is_null() || CStr::from_ptr(name) != c"flac" {
-            return Err(Error::Unsupported);
-        }
-        let spec = Spec::new(par.sample_rate, par.ch_layout.nb_channels, par.bits_per_raw_sample)
+        if name.is_null() { return Err(Error::Unsupported); }
+        let source = Codec::identify(CStr::from_ptr(name)).ok_or(Error::Unsupported)?;
+        let bits = if par.bits_per_raw_sample > 0 { par.bits_per_raw_sample } else { par.bits_per_coded_sample };
+        let spec = Spec::new(source, par.sample_rate, par.ch_layout.nb_channels, bits)
             .ok_or(Error::Unsupported)?;
         let codec = avcodec_find_decoder(par.codec_id);
         if codec.is_null() { return Err(Error::Unsupported); }
@@ -131,29 +171,47 @@ impl Decoder {
         if samples <= 0 || rate as u32 != spec.rate || channels != i32::from(spec.channels) {
             return Err(Error::InvalidFrame);
         }
-        let planar = spec.width.sample_format(peek_i32(frame, OFF_FRAME_FORMAT))
-            .ok_or(Error::InvalidFrame)?;
+        let format = peek_i32(frame, OFF_FRAME_FORMAT);
+        let exact = spec.width.sample_format(format).is_some();
+        if !exact && spec.codec.lossless() { return Err(Error::InvalidFrame); }
+        let planar = is_planar(format);
         let count = samples as usize;
-        let width = spec.width.bytes();
-        let bytes = count.checked_mul(spec.frame_bytes()).ok_or(Error::InvalidFrame)?;
-        let plane_bytes = if planar { count * width } else { bytes };
-        if peek_i32(frame, OFF_FRAME_LINESIZE) < i32::try_from(plane_bytes).map_err(|_| Error::InvalidFrame)? {
-            return Err(Error::InvalidFrame);
-        }
-        let first = frame_plane(frame, 0);
-        if first.is_null() { return Err(Error::InvalidFrame); }
-        let first = slice::from_raw_parts(first, plane_bytes);
-        if !planar || spec.channels == 1 { return Ok(first); }
-        let second = frame_plane(frame, 1);
-        if second.is_null() { return Err(Error::InvalidFrame); }
-        let second = slice::from_raw_parts(second, plane_bytes);
+        let width = bytes_per_sample(format).ok_or(Error::InvalidFrame)?;
+        let channel_count = usize::from(spec.channels);
+        let stride = width.checked_mul(if planar { 1 } else { channel_count }).ok_or(Error::InvalidFrame)?;
+        let plane_bytes = count.checked_mul(stride).ok_or(Error::InvalidFrame)?;
+        let line = i32::try_from(plane_bytes).map_err(|_| Error::InvalidFrame)?;
+        if peek_i32(frame, OFF_FRAME_LINESIZE) < line { return Err(Error::InvalidFrame); }
+        let base = frame_plane(frame, 0);
+        if base.is_null() { return Err(Error::InvalidFrame); }
+        let first = slice::from_raw_parts(base, plane_bytes);
+        if exact && (!planar || channel_count == 1) { return Ok(first); }
+
         self.packed.clear();
-        self.packed.reserve(bytes);
-        for (left, right) in first.chunks_exact(width).zip(second.chunks_exact(width)) {
-            self.packed.extend_from_slice(left);
-            self.packed.extend_from_slice(right);
+        self.packed.reserve(count.checked_mul(spec.frame_bytes()).ok_or(Error::InvalidFrame)?);
+        if planar && channel_count == 2 {
+            let second = frame_plane(frame, 1);
+            if second.is_null() { return Err(Error::InvalidFrame); }
+            let second = slice::from_raw_parts(second, plane_bytes);
+            for (left, right) in first.chunks_exact(width).zip(second.chunks_exact(width)) {
+                push_sample(&mut self.packed, left, format, exact);
+                push_sample(&mut self.packed, right, format, exact);
+            }
+        } else {
+            for input in first.chunks_exact(width) {
+                push_sample(&mut self.packed, input, format, exact);
+            }
         }
         Ok(&self.packed)
+    }
+}
+
+fn push_sample(out: &mut Vec<u8>, input: &[u8], format: i32, exact: bool) {
+    if exact {
+        out.extend_from_slice(input);
+    } else {
+        let pcm = (sample(format, input) * 32_768.0).round() as i16;
+        out.extend_from_slice(&pcm.to_ne_bytes());
     }
 }
 
@@ -239,7 +297,7 @@ impl<'a> Input<'a> {
         {
             return Err(self.transport_error().unwrap_or(Error::Open));
         }
-        self.index = audio_stream_matching(self.format, "flac").ok_or(Error::Unsupported)?;
+        self.index = nth_audio_stream(self.format, 0).ok_or(Error::Unsupported)?;
         let stream = *(*self.format).streams.add(self.index as usize);
         self.decoder = Some(Decoder::open(stream_codecpar(stream))?);
         self.packet = av_packet_alloc();
@@ -316,5 +374,5 @@ extern "C" fn read(opaque: *mut c_void, dst: *mut u8, len: c_int) -> c_int {
 }
 
 #[cfg(test)]
-#[path = "ff_lossless_pcm_tests.rs"]
+#[path = "ff_original_pcm_tests.rs"]
 mod tests;

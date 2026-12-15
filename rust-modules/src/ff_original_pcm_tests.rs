@@ -62,7 +62,7 @@ fn original_flac_preserves_every_pcm_sample() {
             Ok(())
         }).unwrap() {}
         let result = (spec, decoded);
-        assert_eq!(result.0, Spec { rate, channels: 2, bits, width });
+        assert_eq!(result.0, Spec { codec: Codec::Flac, rate, channels: 2, bits, width });
         if cfg!(target_endian = "little") {
             assert_eq!(result.1, pcm, "{bits}-bit FLAC at {rate} Hz");
         } else {
@@ -70,5 +70,43 @@ fn original_flac_preserves_every_pcm_sample() {
             for sample in native_endian.chunks_exact_mut(width.bytes()) { sample.reverse(); }
             assert_eq!(result.1, native_endian, "{bits}-bit FLAC at {rate} Hz");
         }
+    }
+}
+
+#[test]
+#[ignore = "requires bundled host FFmpeg and the ffmpeg fixture encoder"]
+fn original_music_formats_decode_at_the_native_sample_rate() {
+    let _guard = nj_base::testlock::serial();
+    super::super::image_subtitle_tests::bind_host_ffmpeg();
+    let cases = [
+        ("m4a", "aac", Codec::Aac),
+        ("mp3", "libmp3lame", Codec::Mp3),
+        ("ogg", "libvorbis", Codec::Vorbis),
+        ("m4a", "alac", Codec::Alac),
+        ("wav", "pcm_s24le", Codec::Pcm),
+    ];
+    for (ext, encode, codec) in cases {
+        let path = TestFile(std::env::temp_dir().join(format!(
+            "jellynative-original-audio-{}-{encode}.{ext}", std::process::id()
+        )));
+        let result = Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                "sine=frequency=997:sample_rate=48000:duration=0.25",
+                "-ac", "2", "-c:a", encode])
+            .arg(&path.0).status().expect("ffmpeg writes the original audio fixture");
+        assert!(result.success(), "{encode}");
+        let name = CString::new(path.0.as_os_str().as_encoded_bytes()).unwrap();
+        let mut input = Input::file(&name).unwrap_or_else(|error| panic!("{encode}: {error:?}"));
+        let spec = input.spec();
+        assert_eq!((spec.codec, spec.rate, spec.channels), (codec, 48_000, 2), "{encode}");
+        let mut samples = 0usize;
+        let mut audible = false;
+        while input.advance(|pcm| {
+            assert_eq!(pcm.len() % spec.frame_bytes(), 0, "{encode}");
+            samples += pcm.len() / spec.frame_bytes();
+            audible |= pcm.iter().any(|byte| *byte != 0);
+            Ok(())
+        }).unwrap() {}
+        assert!(samples >= 11_000 && audible, "{encode}: original fixture samples reach PCM");
     }
 }
