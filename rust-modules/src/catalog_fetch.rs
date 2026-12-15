@@ -1229,6 +1229,11 @@ fn refresh_src_lifecycle(s: &mut Src) -> bool {
     if same {
         return false;
     }
+    // Jellyfin views and playback state are scoped to this credential. A replaced client may
+    // describe another server, and an in-place retoken may describe another viewer.
+    if s.client.is_some_and(|old| old.jf().is_some()) || client.is_some_and(|new| new.jf().is_some()) {
+        s.last = None;
+    }
     s.client = client;
     s.token_gen = token_gen;
     s.fetching = false;
@@ -1522,8 +1527,8 @@ fn facts_key() -> u32 {
     crate::catalog::server_facts_gen()
 }
 
-/// Bring the source table in line with the roster: a surviving source keeps everything it has
-/// (its state, its backoff, and the build it last answered with), a new one arrives Loading and is
+/// Bring the source table in line with the roster. A source on the same client and credential
+/// keeps its state, backoff and last answer. A new source arrives Loading and is
 /// picked up by the next [`pump`], and one that has left takes its shelves with it.
 #[allow(dead_code)] // Standalone Home fixtures have no retained Browse directory.
 fn sync_roster(state: &mut PmsState) {
@@ -1550,7 +1555,7 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
     // rows saying the old thing until the next successful hub fetch, and an OFFLINE source never
     // has one: "keep the last good shelves" would then have preserved a wrong attribution for good.
     // The order can move with it (`roster` groups uncredited first), which the same re-merge fixes.
-    let mut restamped = false;
+    let mut shelves_changed = false;
     for (sid, handle) in want {
         // One slot, one source. The way a roster came to name a slot twice was `plex::register`
         // answering with `current()` when the table was full; that now answers `ServerId::UNSET`,
@@ -1564,11 +1569,12 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
         match srcs.iter().position(|x| x.sid == sid) {
             Some(i) => {
                 let mut keep = srcs.remove(i);
-                restamped |= keep.handle != handle && keep.last.is_some();
+                shelves_changed |= keep.handle != handle && keep.last.is_some();
                 keep.handle = handle;
-                // Preserve the last good shelves while the replacement lifecycle fetches, but
-                // release and supersede the old single-flight so it cannot wedge this slot.
+                let had_shelves = keep.last.is_some();
                 refresh_src_lifecycle(&mut keep);
+                // Retired shelves must disappear from the published catalog in this frame.
+                shelves_changed |= had_shelves && keep.last.is_none();
                 out.push(keep);
             }
             None => out.push(Src::new(sid, handle)),
@@ -1579,7 +1585,7 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
     // holds, which `pump` drops.
     let dropped = srcs.iter().any(|x| x.last.is_some());
     state.srcs = out;
-    if dropped || restamped || scope_moved {
+    if dropped || shelves_changed || scope_moved {
         let build = merge_with_scope(&state.srcs, scope);
         commit(state, build);
     }
@@ -1741,17 +1747,14 @@ fn retry_now_with(gen: u32, adapter: &PmsAdapter, s: &mut Src, launch: &mut dyn 
 /// The Retry control's kick: try every source again NOW, from the bottom of the ladder — a person
 /// who asks for it should never be made to sit out a 30-second automatic wait. A no-op for any
 /// source whose fetch is already in flight.
-fn request_retry(state: &mut PmsState, adapter: &Arc<PmsAdapter>) -> crate::stores::EndpointRefreshSet {
-    // Same test-only catalog guard as `request_refetch_hubs` — the catalog is `PmsState`, a
-    // field of the per-`Bridge` `HubsStore`, not a crate-global; see `lib.rs::testlock` and D5.
-    #[cfg(test)]
-    nj_base::testlock::assert_held("the pms hub catalog (request_retry)");
+fn request_retry(state: &mut PmsState, adapter: &PmsAdapter, scope: &BrowseScope,
+    launch: &mut dyn FnMut(HubRequest) -> bool) -> crate::stores::EndpointRefreshSet {
+    sync_roster_with_scope(state, scope);
     let gen = state.hub_gen;
     let mut srcs = std::mem::take(&mut state.srcs);
     let mut endpoints = crate::stores::EndpointRefreshSet::default();
-    let mut launch = |r| spawn_fetch(adapter, r);
     for s in srcs.iter_mut() {
-        if let Some(request) = retry_now_with(gen, adapter, s, &mut launch) { endpoints.insert(request); }
+        if let Some(request) = retry_now_with(gen, adapter, s, launch) { endpoints.insert(request); }
     }
     state.srcs = srcs;
     endpoints
@@ -1834,12 +1837,7 @@ pub(crate) fn land_with_directory(
 /// module boundary. Relocating the match here is what lets those four go private.
 #[cfg(test)]
 pub(crate) fn run(state: &mut PmsState, adapter: &Arc<PmsAdapter>, cmd: crate::stores::hubs::HubsCmd) -> crate::stores::StoreOutcome {
-    use crate::stores::hubs::HubsCmd;
-    match cmd {
-        HubsCmd::RefetchHubs | HubsCmd::Reset =>
-            run_with_scope(state, adapter, cmd, &BrowseScope::standalone()),
-        other => run_without_browse(state, adapter, other),
-    }
+    run_with_scope(state, adapter, cmd, &BrowseScope::standalone())
 }
 
 pub(crate) fn run_with_directory(
@@ -1866,29 +1864,21 @@ fn run_with_scope(
                 endpoints: request_refetch_hubs_with_scope(state, adapter, scope, &mut launch),
             }
         }
-        HubsCmd::Retry => run_without_browse(state, adapter, cmd),
+        HubsCmd::Retry => {
+            #[cfg(test)]
+            nj_base::testlock::assert_held("the pms hub catalog (request_retry)");
+            let mut launch = |r| spawn_fetch(adapter, r);
+            crate::stores::StoreOutcome {
+                changed: true,
+                endpoints: request_retry(state, adapter, scope, &mut launch),
+            }
+        }
         HubsCmd::EditItem { sid, rk, edit } => crate::stores::StoreOutcome::changed(
             edit_item_with_scope(state, sid, &rk, edit, scope)),
         HubsCmd::Reset => {
             reset_with_scope(state, adapter, scope);
             crate::stores::StoreOutcome::changed(true)
         }
-    }
-}
-
-fn run_without_browse(state: &mut PmsState, adapter: &Arc<PmsAdapter>, cmd: crate::stores::hubs::HubsCmd) -> crate::stores::StoreOutcome {
-    use crate::stores::hubs::HubsCmd;
-    match cmd {
-        HubsCmd::Retry =>
-            crate::stores::StoreOutcome { changed: true, endpoints: request_retry(state, adapter) },
-        #[cfg(test)]
-        HubsCmd::EditItem { sid, rk, edit } =>
-            crate::stores::StoreOutcome::changed(edit_item(state, sid, &rk, edit)),
-        #[cfg(not(test))]
-        HubsCmd::EditItem { .. } =>
-            unreachable!("Hubs EditItem requires a retained Browse directory"),
-        HubsCmd::RefetchHubs | HubsCmd::Reset =>
-            unreachable!("Browse-scoped Hubs command reached the independent runner"),
     }
 }
 
@@ -1913,16 +1903,7 @@ fn controlled_work_with_scope(state: &mut PmsState, adapter: &Arc<PmsAdapter>, c
     let command = cmd.is_some();
     let endpoints = match cmd {
         Some(HubsCmd::RefetchHubs) => request_refetch_hubs_with_scope(state, adapter, scope, launch),
-        Some(HubsCmd::Retry) => {
-            let gen = state.hub_gen;
-            let mut srcs = std::mem::take(&mut state.srcs);
-            let mut endpoints = crate::stores::EndpointRefreshSet::default();
-            for source in srcs.iter_mut() {
-                if let Some(request) = retry_now_with(gen, adapter, source, launch) { endpoints.insert(request); }
-            }
-            state.srcs = srcs;
-            endpoints
-        }
+        Some(HubsCmd::Retry) => request_retry(state, adapter, scope, launch),
         Some(HubsCmd::Reset) => {
             reset_with_scope(state, adapter, scope);
             crate::stores::EndpointRefreshSet::default()

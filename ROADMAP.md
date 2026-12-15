@@ -31,4 +31,6 @@ The [foundation](https://github.com/DanielSeim/jellynative/pull/2) and the [publ
 
 Phase 0.2 is in progress. The primary navigation bar uses a blue focus capsule. Wide tab layouts reserve space for the expanded profile chip. The navigation sidebar shares the tab strip’s destinations and restores focus to its menu button when dismissed. The remaining acceptance work covers the full set of television remote and pointer interactions.
 
+Phase 0.3 is in progress. Home keeps its last successful results when the same Jellyfin session loses access to all recently added queries. When the server or credentials change, Home clears the retired session’s shelves and discards any outstanding responses from that session. Paging and on-device Home checks are pending.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.
