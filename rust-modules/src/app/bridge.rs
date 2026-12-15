@@ -56,7 +56,7 @@ use nj_machine::machine::{
 };
 use nj_machine::present::Present;
 use crate::ui::screen::{
-    At, DrawFrame, FocusSource, Focusable, ReturnState, Screen, ScreenEvent,
+    At, DrawFrame, FocusSource, Focusable, ReturnState, ScreenEvent,
 };
 
 
