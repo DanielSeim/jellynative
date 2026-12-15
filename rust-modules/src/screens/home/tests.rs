@@ -105,6 +105,29 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
         Fx::App(AppFx::Home(HomeReq::Library { sid: server, rk })) if *server == sid && rk == "2")));
 }
 
+#[test]
+fn jellyfin_playback_rows_use_fixed_two_line_landscape_labels() {
+    let sid = crate::catalog::ServerId::from_raw(1);
+    let next = HubIdentity::Identifier { sid, id: NEXT_UP_SHELF, key: "/Shows/NextUp" };
+    let resume = ShelfLayout::for_hub(Some(HubIdentity::ContinueWatching), true);
+    let next = ShelfLayout::for_hub(Some(next), true);
+    let episode = PmsMovie {
+        title: "The Return".into(), show_title: "The Journey".into(),
+        season_index: 2, ep_index: 5, ..Default::default()
+    };
+    assert_eq!(shelf_labels(&episode, next), ("The Journey", Cow::Borrowed("S2:E5 The Return")));
+    for layout in [resume, next] {
+        let projection = HubProjection {
+            identity: HomeHubIdentity::ContinueWatching, layout,
+            group: GroupId(FIRST_HUB_GROUP), elems: vec![], link: None, basis: vec![],
+        };
+        assert_eq!((projection.style().w, projection.style().h), (420.0, 236.0));
+        assert_eq!(projection.label_band(&CardRow::new()), card_row::TileLabel::height(true));
+    }
+    let movie = PmsMovie { title: "The Journey".into(), year: 2011, ..Default::default() };
+    assert_eq!(shelf_labels(&movie, resume), ("The Journey", Cow::Borrowed("2011")));
+}
+
 fn step(
     s: &mut HomeScreen,
     view: HubsView<'_>,
@@ -1404,6 +1427,7 @@ fn down_from_the_first_shelf_chooses_the_next_shelf_not_the_folded_hero() {
             sid: crate::catalog::ServerId::UNSET,
             key: "/hubs/second".into(),
         },
+        layout: ShelfLayout::Poster,
         group: GroupId(FIRST_HUB_GROUP + 1),
         elems: vec![second_elem],
         link: None,

@@ -15,7 +15,7 @@ use std::ffi::CString;
 use std::sync::Arc;
 
 use crate::catalog_fetch::{HeroRef, HubIdentity, HubRef, HubsView, PmsMovie};
-use crate::jf::MY_MEDIA_SHELF;
+use crate::jf::{MY_MEDIA_SHELF, NEXT_UP_SHELF};
 use crate::stores::hubs::HubsCmd;
 use crate::stores::{StoreCmd, StoreId, StoreWork};
 use crate::ui::card_row::{self, CardRow, RowStyle};
@@ -123,6 +123,7 @@ pub(crate) const SHAPE: &str = "HomeScreen{snap_target:f32,snap:{pos:f32,vel:f32
 #[derive(Clone)]
 struct HubProjection {
     identity: HomeHubIdentity,
+    layout: ShelfLayout,
     group: GroupId,
     elems: Vec<u32>,
     /// A promoted collection or the owning library's recently added listing.
@@ -132,17 +133,44 @@ struct HubProjection {
     basis: Vec<(crate::catalog::ServerId, String)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ShelfLayout {
+    Poster,
+    Library,
+    Resume,
+    NextUp,
+}
+
+impl ShelfLayout {
+    fn for_hub(identity: Option<HubIdentity<'_>>, library_home: bool) -> Self {
+        match identity {
+            Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }) => Self::Library,
+            Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
+            Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
+            _ => Self::Poster,
+        }
+    }
+
+    fn fixed_label_band(self) -> Option<f32> {
+        match self {
+            Self::Poster => None,
+            Self::Library => Some(card_row::TileLabel::height(false)),
+            Self::Resume | Self::NextUp => Some(card_row::TileLabel::height(true)),
+        }
+    }
+}
+
 impl HubProjection {
     fn is_library(&self) -> bool {
-        matches!(&self.identity, HomeHubIdentity::Identifier { id, .. } if id.as_ref() == MY_MEDIA_SHELF)
+        self.layout == ShelfLayout::Library
     }
 
     fn style(&self) -> &'static RowStyle {
-        if self.is_library() { &RowStyle::EPISODE } else { &RowStyle::HOME }
+        if self.layout == ShelfLayout::Poster { &RowStyle::HOME } else { &RowStyle::EPISODE }
     }
 
     fn label_band(&self, shelf: &CardRow) -> f32 {
-        if self.is_library() { card_row::TileLabel::height(false) } else { shelf.under_band() }
+        self.layout.fixed_label_band().unwrap_or_else(|| shelf.under_band())
     }
 }
 
@@ -684,8 +712,11 @@ impl HomeScreen {
         let mut identities = HashSet::new();
         let duplicate = (0..view.hub_count()).filter_map(|row| view.hub(row)?.identity)
             .any(|identity| !identities.insert(identity));
+        let library_home = view.hub(0).is_some_and(|hub|
+            ShelfLayout::for_hub(hub.identity, false) == ShelfLayout::Library);
         for row in 0..view.hub_count() {
             let Some(hub) = view.hub(row) else { continue };
+            let layout = ShelfLayout::for_hub(hub.identity, library_home);
             let same = hub.identity.is_some() && seats.at(row)
                 .is_some_and(|old: &HubProjection| old.identity.borrowed() == hub.identity);
             let link = match hub.identity {
@@ -702,7 +733,9 @@ impl HomeScreen {
                 old.link == link && old.basis.len() == cards.len()
                     && old.basis.iter().zip(cards).all(|((sid, rk), item)|
                         !item.rk.is_empty() && *sid == item.sid && *rk == item.rk)) {
-                rows.push(seats.keep(row));
+                let mut retained = seats.keep(row);
+                retained.layout = layout;
+                rows.push(retained);
                 continue;
             }
             let identity = Self::hub_identity(view, row, hub);
@@ -716,7 +749,7 @@ impl HomeScreen {
                 self.place_item(at, row as u32, col as u32)
             }).collect();
             seats.rebuilt(from);
-            rows.push(HubProjection { identity, group, elems, link,
+            rows.push(HubProjection { identity, layout, group, elems, link,
                 basis: cards.iter().map(|item| (item.sid, item.rk.clone())).collect() });
         }
         let RowDiff { same_rows, matched, rebuilt, unclaimed } = seats.finish();
@@ -1040,9 +1073,11 @@ impl HomeScreen {
     }
 
     fn shelf_top(&self, row: usize, band_row: Option<usize>) -> f32 {
-        let band_row = band_row.filter(|&index| self.rows.get(index).is_none_or(|p| !p.is_library()));
-        let pitch_delta: f32 = self.rows.iter().take(row).filter(|p| p.is_library()).map(|p| {
-            p.style().h - CARD_H + card_row::TileLabel::height(false) - card_row::under_band(0.0)
+        let band_row = band_row.filter(|&index| self.rows.get(index)
+            .is_none_or(|p| p.layout.fixed_label_band().is_none()));
+        let pitch_delta: f32 = self.rows.iter().take(row).filter_map(|p| {
+            let band = p.layout.fixed_label_band()?;
+            Some(p.style().h - CARD_H + band - card_row::under_band(0.0))
         }).sum();
         shelf_top_banded(row, band_row) + pitch_delta
     }
@@ -1693,14 +1728,15 @@ impl HomeScreen {
                 let (rect, scale) = self.drawn_card_geometry(row, col, 1.0);
                 card_row::draw_tile(
                     p,
-                    home_art(item, style),
+                    home_art(item, projection),
                     rect,
                     scale,
                     style,
                     item.resume_frac(),
                 );
-                if projection.is_library() {
-                    card_row::draw_tile_name(p, rect.scaled(1.0 / scale), &item.title, measure);
+                if projection.layout.fixed_label_band().is_some() {
+                    let (title, caption) = shelf_labels(item, projection.layout);
+                    card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, measure);
                 }
             }
         }
@@ -1728,9 +1764,10 @@ impl HomeScreen {
         let (rect, scale) = self.drawn_card_geometry(row, col, press_scale);
         let projection = &self.rows[row];
         let style = projection.style();
-        if projection.is_library() {
-            card_row::draw_tile(p, home_art(item, style), rect, scale, style, None);
-            card_row::draw_tile_name(p, rect.scaled(1.0 / scale), &item.title, measure);
+        if projection.layout.fixed_label_band().is_some() {
+            let (title, caption) = shelf_labels(item, projection.layout);
+            card_row::draw_tile(p, home_art(item, projection), rect, scale, style, item.resume_frac());
+            card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, measure);
             return;
         }
         let cw = projection.identity == HomeHubIdentity::ContinueWatching;
@@ -1746,7 +1783,7 @@ impl HomeScreen {
         let label = label.revealed(self.grid.shelf(row).band_reveal()).settling(lag);
         card_row::draw_focused(
             p,
-            home_art(item, style),
+            home_art(item, projection),
             rect,
             scale,
             style,
@@ -2844,11 +2881,29 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
         + crate::ui::widgets::BTN_PILL_AIR
 }
 
-fn home_art<'a>(item: &'a PmsMovie, style: &RowStyle) -> Art<'a> {
-    if item.is_library_tile() {
-        Art::Thumb { sid: item.sid.raw(), key: &item.thumb, res: (style.w as i32, style.h as i32) }
+fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
+    let key = match row.layout {
+        ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::Library => item.thumb.as_str(),
+        ShelfLayout::Resume | ShelfLayout::NextUp => [&item.still, &item.art, &item.thumb]
+            .into_iter().find(|key| !key.is_empty()).map_or("", String::as_str),
+    };
+    let style = row.style();
+    Art::Thumb { sid: item.sid.raw(), key, res: (style.w as i32, style.h as i32) }
+}
+
+fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
+    if matches!(layout, ShelfLayout::Resume | ShelfLayout::NextUp) && !item.show_title.is_empty() {
+        let caption = if item.ep_index > 0 {
+            Cow::Owned(format!("S{}:E{} {}", item.season_index, item.ep_index, item.title))
+        } else {
+            Cow::Borrowed(item.title.as_str())
+        };
+        (&item.show_title, caption)
+    } else if layout == ShelfLayout::Resume && item.year > 0 {
+        (&item.title, Cow::Owned(item.year.to_string()))
     } else {
-        Art::Poster(Some(tile_facts::of(item)))
+        (&item.title, Cow::Borrowed(""))
     }
 }
 

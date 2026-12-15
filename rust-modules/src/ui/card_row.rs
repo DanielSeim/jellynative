@@ -681,15 +681,23 @@ pub(crate) fn draw_tile(
     }
 }
 
-/// A permanent, centred name under one library shortcut. Its width is the unscaled tile's
-/// width, so titles cannot overlap neighbouring shortcuts as a card gains focus.
-pub(crate) fn draw_tile_name(p: Painter, rect: Rect, name: &str, measure: &dyn nj_machine::machine::Measure) {
+/// Whole-row captions stay within each card's unscaled width while focus magnifies the image.
+pub(crate) fn draw_tile_labels(
+    p: Painter, rect: Rect, title: &str, caption: &str, measure: &dyn nj_machine::machine::Measure,
+) {
     use crate::ui::label::{HAlign, Label};
-    let size = theme::size::LABEL;
-    let name = nj_gfx::text::elide_by(name, rect.w, false, |t| measure.width_str(t, size, false));
-    if let Ok(name) = std::ffi::CString::new(name) {
-        Label::new(name.as_ptr(), size, theme::TEXT_PRIMARY).h(HAlign::Center).draw(p,
-            Rect::new(rect.x, rect.y + rect.h + UNDER_DROP, rect.w, UNDER_LINE_H));
+    let draw = |text, y, h, size, ink| {
+        let text = nj_gfx::text::elide_by(text, rect.w, false, |t| measure.width_str(t, size, false));
+        if let Ok(text) = std::ffi::CString::new(text) {
+            Label::new(text.as_ptr(), size, ink).h(HAlign::Center).draw(p,
+                Rect::new(rect.x, y, rect.w, h));
+        }
+    };
+    let y = rect.y + rect.h + UNDER_DROP;
+    draw(title, y, UNDER_LINE_H, theme::size::LABEL, theme::TEXT_PRIMARY);
+    if !caption.is_empty() {
+        draw(caption, y + UNDER_LINE_H + UNDER_LINE_GAP, UNDER_CAPTION_H,
+            theme::size::CAPTION, theme::TEXT_SECONDARY);
     }
 }
 
