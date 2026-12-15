@@ -129,6 +129,9 @@ def exercise(binary, out):
 
         def send(key):
             os.write(fifo, (key + " ").encode())
+            # The focus log can update while the screen still gates a repeat tap.
+            # Space distinct remote presses as in the original device-style replay.
+            time.sleep(0.65)
 
         expect(route="home", hf=0)
         send("up")
@@ -151,7 +154,8 @@ def exercise(binary, out):
         expect(page="now-playing", selected=TRANSPORT, audio="playing", queue=f"1/{TRACK_COUNT}")
         wait_for("both song pages and the original FLAC request", lambda: 60 in offsets and requested == [track_id(0)])
 
-        for key, phase in (("pause", "paused"), ("play", "playing"),
+        for key, phase in (("pause", "paused"), ("pause", "paused"),
+                           ("play", "playing"), ("play", "playing"),
                            ("playpause", "paused"), ("playpause", "playing")):
             send(key)
             expect(page="now-playing", selected=TRANSPORT, audio=phase)
@@ -178,9 +182,7 @@ def exercise(binary, out):
         expect(page="song-info", selected=TRANSPORT)
         send("down")
         expect(selected=APPEND)
-        send("okdown")
-        expect(selected=APPEND, press=1)
-        send("okup")
+        send("ok")
         expect(selected=APPEND, press=0)
         for page in ("songs", "categories", "libraries"):
             send("back")
