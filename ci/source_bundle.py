@@ -332,6 +332,7 @@ def validate(path, expected_snapshot=None, private_values=()):
             fail('outside source allowlist: ' + name)
     if not manifest.get('build_environment') or not manifest.get('git_commit'):
         fail('missing build/snapshot identity')
+    rebuild_with_symbols(manifest['build_environment'])
     if SOURCE_REVISION in contents:
         revision = contents[SOURCE_REVISION]
         commit = manifest['git_commit']
@@ -340,3 +341,16 @@ def validate(path, expected_snapshot=None, private_values=()):
                 or not commit.startswith(revision[:-1].decode('ascii'))):
             fail('bundled source revision does not match the manifest commit')
     return manifest
+
+
+def rebuild_with_symbols(build_environment: dict) -> bool:
+    """Read the recorded production setting; old archives used the plain rebuild recipe."""
+    if not isinstance(build_environment, dict):
+        fail('invalid build environment')
+    configuration = build_environment.get('configuration', {})
+    if not isinstance(configuration, dict):
+        fail('invalid build configuration')
+    symbols = configuration.get('symbols', False)
+    if not isinstance(symbols, bool):
+        fail('invalid symbols build setting')
+    return symbols

@@ -19,10 +19,17 @@ a=p.parse_args();root=Path(__file__).resolve().parents[1]
 if not os.environ.get('WEBOS_SDK'):sys.exit('FAIL: WEBOS_SDK is unset; pass the NDK the release was built with')
 real=Path(os.environ['WEBOS_SDK'])/'bin/arm-webos-linux-gnueabi-gcc.br_real'
 if not real.is_file():sys.exit('FAIL: no NDK compiler at WEBOS_SDK: '+str(real))
+# Record the flag from the package build stamp, since the archive can be collected in a
+# later process without the original SYMBOLS environment. Stripping leaves differences
+# in ARM code generation and build IDs when the debug information setting differs.
+stamp = (a.binary.parent / '.build-config').read_text().strip()
+if not stamp.startswith('features:--no-default-features'):
+    sys.exit('FAIL: expected a production package build stamp beside the IPK')
+symbols = 'symbols' in stamp.split('+')[1:]
 subprocess.run([sys.executable,str(root/'ci/collect-source-inputs.py'),'--archive-root',str(root),'--output',str(a.inputs),'--rust-toolchain',a.rust_toolchain],check=True)
 mapfile=a.inputs/'source-inputs.json';m=json.loads(mapfile.read_text())
 m['build_environment']['ndk']={'gcc_sha256':hashlib.sha256(real.read_bytes()).hexdigest(),'archive_policy':'ci/arm-cc.py excludes glibc-polyfills'}
-m['build_environment']['configuration']={'RELEASE':'1','FLAVOR':'stable','features':'no-default-features','private_telemetry':'excluded; reconstruction defaults without endpoints'}
+m['build_environment']['configuration']={'RELEASE':'1','FLAVOR':'stable','features':'no-default-features','symbols':symbols,'private_telemetry':'excluded; reconstruction defaults without endpoints'}
 mapfile.write_text(json.dumps(m,indent=2)+'\n')
 subprocess.run([sys.executable,str(root/'ci/make-source-bundle.py'),'--output',str(a.output),'--dependencies',str(mapfile),'--dependency-root',str(a.inputs),'--binary',a.binary.name+'='+str(a.binary),'--private-values',str(a.private_values)],check=True)
 release=a.output.with_name(a.output.name+'.release.json');record=json.loads(release.read_text())
