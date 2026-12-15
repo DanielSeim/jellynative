@@ -2429,8 +2429,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Previous pin: 0x39e01c6cdad27075.
 // Recently Added adds the library and episode mode to the shared grid identity.
 // Previous pin: 0x77aadebf0b63b761.
-/// Music gains the full-screen playback page and its published native audio state.
-const SCREEN_SHAPES_PIN: u64 = 0x8af1ce285fa4897a;
+/// The music player records queue order controls and the selected song's source listing.
+const SCREEN_SHAPES_PIN: u64 = 0xdfec7e111235b8b9;
 
 #[cfg(test)]
 mod arg_tests {
