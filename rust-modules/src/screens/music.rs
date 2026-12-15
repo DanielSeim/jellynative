@@ -22,7 +22,7 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -559,7 +559,7 @@ impl LogicalState for MusicScreen {
         if let Some(snapshot) = self.playing {
             c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms);
             if let AudioPhase::Active(spec) = snapshot.phase {
-                c.u32(spec.rate).u8(spec.channels).u8(spec.bits);
+                c.str(spec.codec.label()).u32(spec.rate).u8(spec.channels).u8(spec.bits);
             }
             let queue = snapshot.queue;
             c.u64(queue.index as u64).u64(queue.len as u64).bool(queue.shuffle).u8(queue.repeat as u8)
@@ -590,7 +590,7 @@ fn phase_number(phase: AudioPhase) -> u8 {
 fn playback_status(phase: AudioPhase) -> String {
     match phase {
         AudioPhase::Opening => msg::music_opening(),
-        AudioPhase::Active(spec) => return msg::music_original(i64::from(spec.bits), i64::from(spec.rate)),
+        AudioPhase::Active(spec) => return msg::music_original(i64::from(spec.bits), spec.codec.label(), i64::from(spec.rate)),
         AudioPhase::Ended => msg::music_audio_ended(),
         AudioPhase::Failed(error) => match error {
             AudioError::Account => msg::music_changed(),

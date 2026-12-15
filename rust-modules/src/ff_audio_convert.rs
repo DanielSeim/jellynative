@@ -162,12 +162,12 @@ pub(super) fn bytes_per_sample(format: i32) -> Option<usize> {
     }
 }
 
-fn is_planar(format: i32) -> bool {
+pub(super) fn is_planar(format: i32) -> bool {
     (fmt::U8P..=fmt::DBLP).contains(&format) || format == fmt::S64P
 }
 
 /// One sample as a float in [-1, 1].
-fn sample(format: i32, b: &[u8]) -> f32 {
+pub(super) fn sample(format: i32, b: &[u8]) -> f32 {
     match format {
         fmt::U8 | fmt::U8P => (f32::from(b[0]) - 128.0) / 128.0,
         fmt::S16 | fmt::S16P => f32::from(i16::from_ne_bytes([b[0], b[1]])) / 32_768.0,

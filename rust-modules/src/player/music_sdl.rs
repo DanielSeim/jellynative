@@ -5,7 +5,7 @@
 //! would change the rate, channel count, or integer sample representation.
 
 use super::{Error, Shared};
-use crate::ff::lossless_pcm::{Spec, Width};
+use crate::ff::original_pcm::{Spec, Width};
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr;
 use std::sync::{Arc, Mutex};
@@ -129,7 +129,7 @@ mod tests {
 
     #[test]
     fn refuses_sdl_conversion_to_a_different_rate_depth_or_channel_count() {
-        let want = AudioSpec::for_pcm(Spec { rate: 96_000, channels: 2, bits: 24, width: Width::S32 });
+        let want = AudioSpec::for_pcm(Spec { codec: crate::ff::original_pcm::Codec::Flac, rate: 96_000, channels: 2, bits: 24, width: Width::S32 });
         assert!(want.matches(AudioSpec { samples: 2048, ..want }));
         assert!(!want.matches(AudioSpec { freq: 48_000, ..want }));
         assert!(!want.matches(AudioSpec { format: (want.format & !0xff) | 16, ..want }));

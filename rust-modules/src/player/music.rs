@@ -11,7 +11,7 @@ use queue::{Advance, Queue};
 
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
-use crate::ff::lossless_pcm::{self, Input, Spec};
+use crate::ff::original_pcm::{self, Input, Spec};
 use crate::jf::music::{self, Binding, Listing, Row};
 use nj_base::checkpoint::{Checkpoint, Flow};
 use std::sync::{Arc, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}};
@@ -355,13 +355,13 @@ impl Drop for Session {
     }
 }
 
-fn classify(error: lossless_pcm::Error) -> Error {
+fn classify(error: original_pcm::Error) -> Error {
     match error {
-        lossless_pcm::Error::Unsupported => Error::Unsupported,
-        lossless_pcm::Error::Open | lossless_pcm::Error::Read => Error::Network,
-        lossless_pcm::Error::Cancelled => Error::Account,
-        lossless_pcm::Error::InvalidFrame | lossless_pcm::Error::Decode => Error::Decode,
-        lossless_pcm::Error::Output => Error::OutputUnavailable,
+        original_pcm::Error::Unsupported => Error::Unsupported,
+        original_pcm::Error::Open | original_pcm::Error::Read => Error::Network,
+        original_pcm::Error::Cancelled => Error::Account,
+        original_pcm::Error::InvalidFrame | original_pcm::Error::Decode => Error::Decode,
+        original_pcm::Error::Output => Error::OutputUnavailable,
     }
 }
 
@@ -383,7 +383,7 @@ fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
             while !pcm.is_empty() {
                 if !tenure.valid() {
                     sink_error = Some(Error::Account);
-                    return Err(lossless_pcm::Error::Output);
+                    return Err(original_pcm::Error::Output);
                 }
                 let queued = output.queued();
                 let available = (limit.saturating_sub(queued) / frame_bytes) * frame_bytes;
@@ -395,7 +395,7 @@ fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
                 }
                 if let Err(error) = output.queue(&pcm[..count]) {
                     sink_error = Some(error);
-                    return Err(lossless_pcm::Error::Output);
+                    return Err(original_pcm::Error::Output);
                 }
                 if !active {
                     output.arm();
