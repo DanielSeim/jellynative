@@ -15,7 +15,7 @@ from unittest.mock import patch
 from ipk_archive import compare_ipks
 from mkipk import write_ar
 from source_bundle import (PRIVATE_KEY_PATTERN, SENTRY_DSN_PATTERN, SOURCE_REVISION, canonical, digest, read_regular,
-                           snapshot, validate, write_archive)
+                           rebuild_with_symbols, snapshot, validate, write_archive)
 
 
 class BundleTests(unittest.TestCase):
@@ -67,6 +67,18 @@ class BundleTests(unittest.TestCase):
         first = self.path.read_bytes()
         self.write()
         self.assertEqual(first, self.path.read_bytes())
+
+    def test_preserves_recorded_symbols_and_accepts_legacy_archives(self):
+        self.assertFalse(rebuild_with_symbols(self.check()['build_environment']))
+        for enabled in (False, True):
+            with self.subTest(enabled=enabled):
+                self.manifest['build_environment']['configuration'] = {'symbols': enabled}
+                self.assertIs(rebuild_with_symbols(self.check()['build_environment']), enabled)
+
+    def test_rejects_non_boolean_symbols_setting(self):
+        self.manifest['build_environment']['configuration'] = {'symbols': 'false'}
+        with self.assertRaisesRegex(ValueError, 'invalid symbols build setting'):
+            self.check()
 
     def test_ipk_comparison_identifies_payload_differences(self):
         def pack(files, epoch=1234):

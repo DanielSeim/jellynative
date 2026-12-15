@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from ipk_archive import compare_ipks
-from source_bundle import validate
+from source_bundle import rebuild_with_symbols, validate
 
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('archive',type=Path);p.add_argument('--expect-snapshot',required=True)
@@ -33,12 +33,14 @@ compiler=Path(subprocess.check_output(['rustc','+'+a.rust_toolchain,'--print','s
 isolated=work/'compiler'
 shutil.copytree(compiler,isolated,ignore=lambda directory,names:['src'] if Path(directory)==compiler/'lib/rustlib' else [])
 source=work/'source';env=dict(os.environ,RUSTUP_HOME=str(work/'rustup'),CARGO_HOME=str(work/'cargo'),CARGO_NET_OFFLINE='true',NJ_BUILD_CACHE=str(work/'cache'),NJ_RUST_SYSROOT=str(isolated))
+symbols = rebuild_with_symbols(manifest['build_environment'])
 commands=[
  [sys.executable,str(Path(__file__).with_name('restore-source-inputs.py')),str(a.archive.resolve()),'--expect-snapshot',a.expect_snapshot,'--destination',str(source),'--rust-sysroot',str(isolated)],
  ['rustup','toolchain','link','source-rebuild',str(isolated)],
  ['make','-C',str(source),'RUST_NIGHTLY=source-rebuild','RELEASE=1','FLAVOR=stable',
+  'SYMBOLS=1' if symbols else 'SYMBOLS=',
   'NJ_SENTRY_DSN=','NJ_POSTHOG_KEY=','NJ_SENTRY_DSN_DEV=','NJ_POSTHOG_KEY_DEV=','ipk']]
-result={'ndk_gcc_sha256':ndk_hash,'source_snapshot_sha256':a.expect_snapshot,'rebuild_status':'FAIL','configuration':'production ARM stable, no private telemetry configuration','bit_for_bit':'NOT_CLAIMED','commands':commands}
+result={'ndk_gcc_sha256':ndk_hash,'source_snapshot_sha256':a.expect_snapshot,'rebuild_status':'FAIL','configuration':'production ARM stable, no private telemetry configuration','symbols':symbols,'bit_for_bit':'NOT_CLAIMED','commands':commands}
 with (work/'build.log').open('w') as log:
  for command in commands:
   run=subprocess.run(command,env=env,stdout=log,stderr=subprocess.STDOUT)
