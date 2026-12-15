@@ -15,6 +15,18 @@ The [roadmap](../ROADMAP.md) defines the order of the release gates. Each work p
 | 0.9 | Run performance, privacy, compatibility and source distribution audits on the beta commit. | Device measurements with media and firmware recorded, an observed outbound-traffic audit, artifact inventory and an isolated rebuild of the source archive. |
 | 1.0 | Prepare a stable release and rollback instructions after device acceptance. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, and a published list of any hardware limitations. |
 
+## Sidebar and focus restoration
+
+The sidebar uses the same destination identities, order, and availability as the horizontal
+tab strip. The shared focus engine registers the opener and the sidebar's rows. When the
+sidebar opens, focus goes to the current destination if it is available, or to Home. Back or
+a pointer click outside returns to the opener. Choosing a row closes the sidebar and uses
+the existing tab router so library state and selected-tab styling stay in sync.
+
+Check opening, moving, dismissing and choosing with both remote input and the pointer. The
+1080p captures cover the expanded profile chip, the widest translated labels, and the
+scrolling tab track. A separate device pass covers television input and the rendered panel.
+
 ## GitHub Actions and publishing
 
 The host, simulator and ARM candidate workflows can run without repository publishing variables or telemetry credentials. Candidate builds attach their IPK, source archive and checksums to the workflow run.
