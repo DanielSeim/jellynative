@@ -754,7 +754,7 @@ struct Shelf {
 /// An unanswered shelf's key and its insertion index among newly projected shelves.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct UnansweredRecent {
+struct UnansweredShelf {
     before: usize,
     key: String,
 }
@@ -774,9 +774,9 @@ struct SourceBuild {
     /// one. Never persisted; a landing consumes it.
     #[serde(skip)]
     live_unanswered: bool,
-    /// Consumed by the landing, since only the UI owner holds the current cached shelves.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    unanswered_recent: Vec<UnansweredRecent>,
+    /// Positions of shelves whose requests failed. The landing can reuse their cached rows.
+    #[serde(rename = "unanswered_recent", default, skip_serializing_if = "Vec::is_empty")]
+    unanswered_shelves: Vec<UnansweredShelf>,
 }
 
 /// GET one source's hubs and project them. `None` = the request failed (transport, HTTP, or
@@ -905,8 +905,8 @@ fn home_shelf(id: &str, key: &str, title: &str, library: &str, identifier_is_uni
     }
 }
 
-/// [`project`] for a Jellyfin source: its library shelves (`/Items/Latest` per view) and its
-/// Continue Watching deck (`/UserItems/Resume` + `/Shows/NextUp`), rows built straight from the
+/// [`project`] for a Jellyfin source: its Home shelves and the separate Continue Watching
+/// deck (`/UserItems/Resume`), rows built straight from the
 /// `BaseItemDto`s. Same rules — listable types only, a row needs a title and a poster, an empty
 /// shelf is dropped, a heading names its library when two shelves share an identifier.
 fn project_jf(
@@ -929,7 +929,7 @@ fn project_jf(
         let shelf = match shelf {
             JfHomeShelf::Items(shelf) => shelf,
             JfHomeShelf::Unanswered { key, .. } => {
-                out.unanswered_recent.push(UnansweredRecent { before: out.shelves.len(), key: key.clone() });
+                out.unanswered_shelves.push(UnansweredShelf { before: out.shelves.len(), key: key.clone() });
                 continue;
             }
         };
@@ -1652,10 +1652,10 @@ fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
     n as c_int
 }
 
-/// Publish the new answer, filling any unanswered library slots from this session's cache.
+/// Publish the new answer, filling unanswered shelf positions from this session's cache.
 /// A partial answer schedules another attempt. A complete answer retires the retry backoff.
 fn landed_ok(s: &mut Src, mut b: SourceBuild) {
-    let unanswered = std::mem::take(&mut b.unanswered_recent);
+    let unanswered = std::mem::take(&mut b.unanswered_shelves);
     let partial = !unanswered.is_empty();
     if let Some(last) = &s.last {
         let mut kept = 0;
@@ -2067,7 +2067,7 @@ fn step_landings_with_scope(state: &mut PmsState, adapter: &PmsAdapter, dt: Opti
 /// that cannot express the app's ordinary state quietly limits what can be tested through it.
 #[cfg(test)]
 fn build_test(n: usize) -> SourceBuild {
-    SourceBuild { live_unanswered: false, unanswered_recent: Vec::new(),
+    SourceBuild { live_unanswered: false, unanswered_shelves: Vec::new(),
         cw: Vec::new(),
         shelves: vec![Shelf {
             title: "Continue Watching".into(),
@@ -2138,7 +2138,7 @@ pub(crate) fn seed_two_library_home_for_test(
     };
     let mut source = Src::new(sid, String::new());
     source.state = HubState::Ready;
-    source.last = Some(SourceBuild { live_unanswered: false, unanswered_recent: Vec::new(),
+    source.last = Some(SourceBuild { live_unanswered: false, unanswered_shelves: Vec::new(),
         cw: Vec::new(),
         shelves: vec![Shelf {
             title: "Recent".into(),
@@ -2505,7 +2505,8 @@ mod beside_tests {
         let _g = nj_base::testlock::serial();
         assert!(nj_net::net::global_init());
         let server = Rendezvous::start(
-            &[("/UserItems/Resume", "/UserViews"), ("ParentId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ParentId=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")],
+            &[("/UserItems/Resume", "/UserViews"), ("/Shows/NextUp", "/UserViews"),
+              ("ParentId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ParentId=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")],
             answer,
         );
         let client = crate::catalog::client_for(server.sid).unwrap();

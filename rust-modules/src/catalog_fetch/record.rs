@@ -98,7 +98,7 @@ pub(super) mod blur_bits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog_fetch::{CwItem, PmsMovie, Shelf, UnansweredRecent};
+    use crate::catalog_fetch::{CwItem, PmsMovie, Shelf, UnansweredShelf};
 
     fn landing() -> Landing {
         // Exhaustive on purpose: adding a row field owes a codec/shape review, not an implicit
@@ -115,7 +115,7 @@ mod tests {
         };
         Landing { gen: 7, seq: 19, sid: m.sid, client: None, token_gen: 5,
             build: Some(SourceBuild { live_unanswered: false,
-                unanswered_recent: vec![UnansweredRecent { before: 1, key: "/hub/missing".into() }],
+                unanswered_shelves: vec![UnansweredShelf { before: 1, key: "/hub/missing".into() }],
                 cw: vec![CwItem { last_viewed_at: i64::MAX, m: m.clone() }],
                 shelves: vec![Shelf { title: "Shelf".into(), hub_id: "provider.hub".into(),
                     key: "/hub/key".into(), items: vec![m], total: 0 }],
@@ -129,8 +129,8 @@ mod tests {
         let decoded = decode(serde_json::from_str(&text).unwrap(), |_| panic!("fixture has no client")).unwrap();
         assert_eq!(encode(&decoded), encoded);
         let build = decoded.build.as_ref().unwrap();
-        assert_eq!(build.unanswered_recent[0].before, 1);
-        assert_eq!(build.unanswered_recent[0].key, "/hub/missing");
+        assert_eq!(build.unanswered_shelves[0].before, 1);
+        assert_eq!(build.unanswered_shelves[0].key, "/hub/missing");
         let m = &build.shelves[0].items[0];
         assert_eq!(m.blur[0].map(f32::to_bits), [0x80000000, 0x7fc01234, 0x7f800000]);
         assert_eq!(m.dur_ns, i64::MAX);

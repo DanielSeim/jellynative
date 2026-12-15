@@ -37,6 +37,8 @@ pub struct JfShelf {
 
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
+const NEXT_UP_SHELF: &str = "home.nextup";
+const NEXT_UP_PATH: &str = "/Shows/NextUp";
 
 /// The On Now shelf for `channels`, or none when the server has no channel for this user (Live TV
 /// off, no tuner, or not enabled for them). Its title is English, like the other server-built shelf
@@ -654,13 +656,13 @@ impl<'a> Jf<'a> {
         self.ok(&Q::new(format!("/UserPlayedItems/{guid}")).s("userId", &uid).build(), Method::Delete, None)
     }
 
-    /// **Remove from Continue Watching.** Jellyfin has no hide flag, and clearing the resume point
-    /// does not do it either: the episode moves to Next Up, which lists the next unwatched episode
-    /// of any series with recent activity. So the card is hidden on this television only
+    /// **Remove from Continue Watching.** Jellyfin has no hide flag. Clearing the resume point
+    /// would modify the viewer's progress and could move an episode to Next Up. Hide the card
+    /// on this television only
     /// ([`super::store::DeckHide`]): the series for an episode, the item otherwise. Nothing is
     /// written to the server, so every resume point and the viewing history stay as they were, and
     /// the card comes back once the item or series is played again
-    /// ([`Self::continue_watching_items`]). A removal is not seen by other devices.
+    /// (`without_hidden` applies this rule to both Home rows). A removal is not seen by other devices.
     pub fn remove_from_continue_watching(&self, rk: &str) -> bool {
         let (Some(guid), Some(uid)) = (self.guid(rk), self.user_id()) else { return false };
         let Some(item) = self.items(Q::new("/Items").s("Ids", &guid).s("Fields", "")).and_then(|r| r.items.into_iter().next()) else {
@@ -714,13 +716,13 @@ impl<'a> Jf<'a> {
 
     // ---- shelves ---------------------------------------------------------------------------
 
-    /// Home's library shelves: one "Recently Added" per library (`/Items/Latest`, grouped), in
-    /// the user's view order.
+    /// Home shelves after the resume row: live TV, Next Up and recently added per user view.
     pub fn home_shelves(&self, count: i64) -> Option<JfHome> {
         let uid = self.user_id()?;
-        let views: QueryResult<BaseItemDto> = self.get(&Q::new("/UserViews").s("userId", &uid).build())?;
-        // One `/Items/Latest` per library, asked together; the shelves keep the libraries' order.
-        let (latest, channels) = std::thread::scope(|s| {
+        let (latest, channels, next) = std::thread::scope(|s| {
+            let next = nj_base::task::beside(s, "home-next-up", || self.next_up_items(count));
+            let views: QueryResult<BaseItemDto> = self.get(&Q::new("/UserViews").s("userId", &uid).build())?;
+            // One `/Items/Latest` per library, asked together; the shelves keep the libraries' order.
             // The Live TV channels, asked beside the libraries: with what is on now, in the
             // server's channel order. A server without Live TV answers with none (or an error),
             // and Home simply has no On Now shelf.
@@ -740,18 +742,29 @@ impl<'a> Jf<'a> {
                         .s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb").build())
                 })))
             }).collect();
-            (asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>(), channels.finish())
-        });
+            Some((asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>(),
+                channels.finish(), next.finish()))
+        })?;
         // If every library request failed, let the Home store keep its previous shelves and retry.
         // A successful empty reply, or a server with no eligible libraries, still counts as a result.
         if !latest.is_empty() && latest.iter().all(|(_, items)| items.is_none()) {
             return None;
         }
-        // On Now leads the shelves: it is what is on now, and the libraries' newest are still there
-        // below it.
+        // The TV home puts live channels and Next Up before the recently added library rows.
         let live_answered = channels.is_some();
         let mut out: Vec<JfHomeShelf> = live_shelf(channels.map(|r| r.items).unwrap_or_default())
             .into_iter().map(JfHomeShelf::Items).collect();
+        match next {
+            Some(items) if !items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {
+                identifier: NEXT_UP_SHELF.into(),
+                title: "Next Up".into(),
+                key: NEXT_UP_PATH.into(),
+                items,
+                ..Default::default()
+            })),
+            Some(_) => {},
+            None => out.push(JfHomeShelf::Unanswered { identifier: NEXT_UP_SHELF, key: NEXT_UP_PATH.into() }),
+        }
         for (sec, latest) in latest {
             let section: i64 = sec.key.parse().unwrap_or(0);
             let (identifier, type_num) = match sec.kind.as_str() {
@@ -814,26 +827,18 @@ impl<'a> Jf<'a> {
         Some(out)
     }
 
-    /// Continue Watching: in-progress items (newest first) followed by the Next Up episode of each
-    /// series that has none in progress.
+    /// Jellyfin's resume row contains only in-progress videos.
     pub fn continue_watching_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
         let resume = self.items(Q::new("/UserItems/Resume").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
             .s("MediaTypes", "Video").s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"))?;
-        let next = self.items(Q::new("/Shows/NextUp").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
-            .b("EnableResumable", false).b("EnableRewatching", false)).unwrap_or_default();
-        let in_progress_series: std::collections::HashSet<String> = resume.items.iter()
-            .filter_map(|i| i.series_id.as_deref().map(ids::normalize)).collect();
-        let mut rows = self.without_hidden(resume.items);
-        for it in self.without_hidden(next.items) {
-            if rows.len() as i64 >= count {
-                break;
-            }
-            if it.series_id.as_deref().map(ids::normalize).is_some_and(|s| in_progress_series.contains(&s)) {
-                continue;
-            }
-            rows.push(it);
-        }
-        Some(rows)
+        Some(self.without_hidden(resume.items))
+    }
+
+    fn next_up_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
+        let next = self.items(Q::new(NEXT_UP_PATH).i("Limit", count).s("Fields", PLAYABLE_FIELDS)
+            .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Banner,Thumb")
+            .b("EnableTotalRecordCount", false).b("EnableResumable", false).b("EnableRewatching", false))?;
+        Some(self.without_hidden(next.items))
     }
 
     pub fn promoted(&self) -> Option<MediaContainer> {
