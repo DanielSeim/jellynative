@@ -1,82 +1,22 @@
 {
-  "music.title": {
-    "value": "Música",
-    "description": "Music tab and landing page title"
-  },
-  "music.albums": {
-    "value": "Álbumes",
-    "description": "Music library category"
-  },
-  "music.artists": {
-    "value": "Artistas",
-    "description": "Music library category"
-  },
-  "music.album_artists": {
-    "value": "Artistas del álbum",
-    "description": "Music library category"
-  },
-  "music.tracks": {
-    "value": "Canciones",
-    "description": "Music library category"
-  },
-  "music.playlists": {
-    "value": "Listas de reproducción",
-    "description": "Music library category"
-  },
-  "music.genres": {
-    "value": "Géneros",
-    "description": "Music library category"
-  },
-  "music.loading": {
-    "value": "Cargando música…",
-    "description": "Music list loading message"
-  },
-  "music.failed": {
-    "value": "No se pudo cargar la música.",
-    "description": "Music read error"
-  },
-  "music.empty": {
-    "value": "No hay elementos en esta vista.",
-    "description": "Empty music list"
-  },
-  "music.no_libraries": {
-    "value": "Esta cuenta no tiene acceso a ninguna biblioteca de música.",
-    "description": "Music landing page without libraries"
-  },
-  "music.load_more": {
-    "value": "Cargar más",
-    "description": "Fetch the next page of a music list"
-  },
-  "music.retry": {
-    "value": "Reintentar",
-    "description": "Retry fetching a music page"
-  },
-  "music.artist": {
-    "value": "Artista",
-    "description": "Song metadata label"
-  },
-  "music.album": {
-    "value": "Álbum",
-    "description": "Song metadata label"
-  },
-  "music.duration": {
-    "value": "Duración",
-    "description": "Song metadata label"
-  },
-  "music.disc": {
-    "value": "Disco",
-    "description": "Song metadata label"
-  },
-  "music.track": {
-    "value": "Número de pista",
-    "description": "Song metadata label"
-  },
-  "music.changed": {
-    "value": "La cuenta activa ha cambiado. Vuelve a abrir Música.",
-    "description": "Music sign-in no longer current"
-  },
-  "music.back": {
-    "value": "Atrás",
-    "description": "Leave the music list or song details"
-  }
+  "music.title": "Música",
+  "music.albums": "Álbumes",
+  "music.artists": "Artistas",
+  "music.album_artists": "Artistas del álbum",
+  "music.tracks": "Canciones",
+  "music.playlists": "Listas de reproducción",
+  "music.genres": "Géneros",
+  "music.loading": "Cargando música…",
+  "music.failed": "No se pudo cargar la música.",
+  "music.empty": "No hay elementos en esta vista.",
+  "music.no_libraries": "Esta cuenta no tiene acceso a ninguna biblioteca de música.",
+  "music.load_more": "Cargar más",
+  "music.retry": "Reintentar",
+  "music.artist": "Artista",
+  "music.album": "Álbum",
+  "music.duration": "Duración",
+  "music.disc": "Disco",
+  "music.track": "Número de pista",
+  "music.changed": "La cuenta activa ha cambiado. Vuelve a abrir Música.",
+  "music.back": "Atrás"
 }

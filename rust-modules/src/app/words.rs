@@ -91,7 +91,7 @@ pub(crate) fn every_route() -> [AppArg; 13] {
         AppArg::Search,
         AppArg::Playlists { sid, item: None },
         AppArg::LiveTv { sid },
-        AppArg::Music { sid, page: crate::screens::music::Page::Libraries },
+        AppArg::Music { sid, page: crate::screens::music::Page::Libraries, binding: None },
         AppArg::Player,
     ]
 }

@@ -7,9 +7,10 @@ use crate::http::Method;
 use super::{ids, images, ticks};
 use super::models::{BaseItemDto, QueryResult};
 
-pub(crate) const PAGE_SIZE: usize = 60;
+const PAGE_SIZE: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub(crate) enum Category {
     Albums,
     Artists,
@@ -133,7 +134,9 @@ pub(crate) struct Page {
 }
 
 /// Lets a mounted screen discard all rows as soon as its sign-in changes.
-pub(crate) fn binding(sid: ServerId) -> Option<(u32, u32)> {
+pub(crate) type Binding = (u32, u32);
+
+pub(crate) fn binding(sid: ServerId) -> Option<Binding> {
     if catalog::current_server() != sid { return None; }
     let client = catalog::client_for(sid)?;
     Some((client.instance_gen(), client.token_gen()))
@@ -142,8 +145,9 @@ pub(crate) fn binding(sid: ServerId) -> Option<(u32, u32)> {
 pub(crate) struct Session(SignedIn);
 
 impl Session {
-    pub(crate) fn capture(sid: ServerId) -> Option<Self> {
-        SignedIn::capture(sid).ok().map(Self)
+    pub(crate) fn capture(sid: ServerId, binding: Binding) -> Option<Self> {
+        let session = SignedIn::capture(sid).ok()?;
+        (session.binding() == binding).then_some(Self(session))
     }
 
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {

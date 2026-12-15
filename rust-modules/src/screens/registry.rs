@@ -50,6 +50,7 @@ pub(crate) enum AppFx {
     },
     Music {
         sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
         listing: crate::jf::music::Listing,
         start: usize,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
@@ -1642,7 +1643,11 @@ pub(crate) enum AppArg {
     AccountMenu,
     NavigationSidebar { tabs: Vec<HomeTab>, selected: HomeTab },
     Playlists { sid: crate::catalog::ServerId, item: Option<String> },
-    Music { sid: crate::catalog::ServerId, page: crate::screens::music::Page },
+    Music {
+        sid: crate::catalog::ServerId,
+        page: crate::screens::music::Page,
+        binding: Option<crate::jf::music::Binding>,
+    },
     /// The Live TV tab of a signed-in Jellyfin server (`screens::livetv`).
     LiveTv { sid: crate::catalog::ServerId },
     /// The item context menu (`screens::item_menu`), presented on the shared `ModalStack` over
@@ -1748,7 +1753,7 @@ impl LogicalState for AppArg {
                 if let Some(rk) = item { c.str(rk); }
             }
             Self::LiveTv { sid } => { c.u32(37).u32(u32::from(sid.raw())); }
-            Self::Music { sid, page } => { c.u32(40).u32(u32::from(sid.raw())); page.write(c); }
+            Self::Music { sid, page, .. } => { c.u32(40).u32(u32::from(sid.raw())); page.write(c); }
             Self::AccountMenu => { c.u32(8); }
             Self::NavigationSidebar { tabs, selected } => {
                 c.u32(38).seq(tabs.len());
@@ -1875,8 +1880,8 @@ impl crate::ui::screen::ScreenArg for AppArg {
         // carries no overlay at all any more, which is what makes a BACK out of the track menu
         // dismiss a surface instead of remounting the page (the reuse-vs-remount risk this rule
         // exists for).
-        if let (Self::Music { sid: a, page: left }, Self::Music { sid: b, page: right }) = (self, other) {
-            return a == b && left == right;
+        if let (Self::Music { sid: a, page: left, binding: x }, Self::Music { sid: b, page: right, binding: y }) = (self, other) {
+            return a == b && left == right && x == y;
         }
         if let (Self::Playlists { sid: a, item: left }, Self::Playlists { sid: b, item: right }) = (self, other) {
             return a == b && left == right;
@@ -1962,7 +1967,7 @@ where
         };
         match arg {
             AppArg::LibraryMenu(arg) => Box::new(crate::screens::library::menu::LibraryMenu::new(entry, arg.clone())),
-            AppArg::Music { sid, page } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone())),
+            AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
             AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
             AppArg::NavigationSidebar { tabs, selected } => Box::new(

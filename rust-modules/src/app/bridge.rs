@@ -1575,8 +1575,8 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::Music { sid, listing, start, reply } => {
-                let session = crate::jf::music::Session::capture(sid);
+            AppFx::Music { sid, binding, listing, start, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {
                     let _ = reply.send(session.and_then(|session| session.read(listing, start)));
                     nj_machine::idle::invalidate();
@@ -2804,7 +2804,7 @@ pub(crate) fn nav_tab(
         HomeTab::Search => AppArg::Search,
         HomeTab::Music => {
             let Some(sid) = rig.chrome.playlist_server() else { return };
-            AppArg::Music { sid, page: crate::screens::music::Page::Libraries }
+            AppArg::Music { sid, page: crate::screens::music::Page::Libraries, binding: crate::jf::music::binding(sid) }
         }
         HomeTab::Playlists => {
             let Some(sid) = rig.chrome.playlist_server() else { return };

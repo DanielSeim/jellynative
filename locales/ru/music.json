@@ -1,82 +1,22 @@
 {
-  "music.title": {
-    "value": "Музыка",
-    "description": "Music tab and landing page title"
-  },
-  "music.albums": {
-    "value": "Альбомы",
-    "description": "Music library category"
-  },
-  "music.artists": {
-    "value": "Исполнители",
-    "description": "Music library category"
-  },
-  "music.album_artists": {
-    "value": "Исполнители альбомов",
-    "description": "Music library category"
-  },
-  "music.tracks": {
-    "value": "Песни",
-    "description": "Music library category"
-  },
-  "music.playlists": {
-    "value": "Плейлисты",
-    "description": "Music library category"
-  },
-  "music.genres": {
-    "value": "Жанры",
-    "description": "Music library category"
-  },
-  "music.loading": {
-    "value": "Загрузка музыки…",
-    "description": "Music list loading message"
-  },
-  "music.failed": {
-    "value": "Не удалось загрузить музыку.",
-    "description": "Music read error"
-  },
-  "music.empty": {
-    "value": "В этом разделе нет элементов.",
-    "description": "Empty music list"
-  },
-  "music.no_libraries": {
-    "value": "Для этой учётной записи нет доступных музыкальных библиотек.",
-    "description": "Music landing page without libraries"
-  },
-  "music.load_more": {
-    "value": "Загрузить ещё",
-    "description": "Fetch the next page of a music list"
-  },
-  "music.retry": {
-    "value": "Повторить",
-    "description": "Retry fetching a music page"
-  },
-  "music.artist": {
-    "value": "Исполнитель",
-    "description": "Song metadata label"
-  },
-  "music.album": {
-    "value": "Альбом",
-    "description": "Song metadata label"
-  },
-  "music.duration": {
-    "value": "Длительность",
-    "description": "Song metadata label"
-  },
-  "music.disc": {
-    "value": "Диск",
-    "description": "Song metadata label"
-  },
-  "music.track": {
-    "value": "Номер дорожки",
-    "description": "Song metadata label"
-  },
-  "music.changed": {
-    "value": "Учётная запись изменилась. Откройте раздел «Музыка» заново.",
-    "description": "Music sign-in no longer current"
-  },
-  "music.back": {
-    "value": "Назад",
-    "description": "Leave the music list or song details"
-  }
+  "music.title": "Музыка",
+  "music.albums": "Альбомы",
+  "music.artists": "Исполнители",
+  "music.album_artists": "Исполнители альбомов",
+  "music.tracks": "Песни",
+  "music.playlists": "Плейлисты",
+  "music.genres": "Жанры",
+  "music.loading": "Загрузка музыки…",
+  "music.failed": "Не удалось загрузить музыку.",
+  "music.empty": "В этом разделе нет элементов.",
+  "music.no_libraries": "Для этой учётной записи нет доступных музыкальных библиотек.",
+  "music.load_more": "Загрузить ещё",
+  "music.retry": "Повторить",
+  "music.artist": "Исполнитель",
+  "music.album": "Альбом",
+  "music.duration": "Длительность",
+  "music.disc": "Диск",
+  "music.track": "Номер дорожки",
+  "music.changed": "Учётная запись изменилась. Откройте раздел «Музыка» заново.",
+  "music.back": "Назад"
 }

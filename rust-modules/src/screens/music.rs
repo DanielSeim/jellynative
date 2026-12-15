@@ -14,7 +14,7 @@ use crate::ui::screen::{At, Dir, DrawFrame, Enter, FocusTarget, Focusable, Group
     RenderStrategy, Screen, ScreenEvent, Step};
 use crate::ui::table::Row;
 use crate::ui::table_screen::{Header, TableScreen};
-use crate::ui::Rect;
+use crate::ui::{theme, widgets, Rect};
 use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
     Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
 use nj_machine::present::Provenance;
@@ -135,7 +135,7 @@ pub(crate) struct MusicScreen {
     entry: EntryId,
     instance: InstanceId,
     sid: ServerId,
-    binding: Option<(u32, u32)>,
+    binding: Option<music::Binding>,
     page: Page,
     rows: Vec<music::Row>,
     receipt: Option<Receiver<Option<music::Page>>>,
@@ -148,15 +148,25 @@ pub(crate) struct MusicScreen {
 }
 
 impl MusicScreen {
-    pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, page: Page) -> Self {
-        let binding = music::binding(sid);
-        let next = page.listing().filter(|_| binding.is_some()).map(|_| 0);
+    pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, page: Page, binding: Option<music::Binding>) -> Self {
+        let changed = binding.is_none() || binding != music::binding(sid);
+        let next = page.listing().filter(|_| !changed).map(|_| 0);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
-            receipt: None, next, failed: false, changed: binding.is_none(), form: FormTable::new(BAND),
+            receipt: None, next, failed: false, changed, form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
 
     fn root(&self) -> bool { self.page == Page::Libraries }
+
+    fn artwork(&self) -> Option<&str> {
+        if self.changed { return None; }
+        let row = match (&self.page, self.form.selected_id()) {
+            (Page::Track(row), _) => row.as_ref(),
+            (_, Some(Action::Item(index))) => self.rows.get(*index)?,
+            _ => return None,
+        };
+        (!row.artwork.is_empty()).then_some(row.artwork.as_str())
+    }
 
     fn layout(&self) -> RouteLayout {
         if self.root() { RouteLayout::below_tab_bar() } else { RouteLayout::screen() }
@@ -187,7 +197,7 @@ impl MusicScreen {
                 Page::Categories { .. } => {
                     for category in Category::ALL {
                         section = button(section, Action::Category(category), ROW_BASE + category as u32,
-                            Row::new(category_title(category)));
+                            Row::new(category_title(category)).chevron(true));
                     }
                 }
                 Page::Track(row) => {
@@ -204,7 +214,7 @@ impl MusicScreen {
                 }
                 _ => {
                     for (index, row) in self.rows.iter().enumerate() {
-                        let item = Row::new(&row.name).server_label().value(&row.artist);
+                        let item = Row::new(&row.name).server_label().value(&row.artist).chevron(true);
                         section = button(section, Action::Item(index), ROW_BASE + index as u32, item);
                     }
                     if self.next.is_some() && self.receipt.is_none() {
@@ -237,11 +247,12 @@ impl MusicScreen {
 
     fn request<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.receipt.is_some() || self.changed { return; }
-        let (Some(listing), Some(start)) = (self.page.listing(), self.next) else { return; };
+        let (Some(listing), Some(start), Some(binding)) = (self.page.listing(), self.next, self.binding)
+            else { return; };
         let (reply, receipt) = mpsc::channel();
         self.receipt = Some(receipt);
         self.failed = false;
-        fx.push(Fx::App(AppFx::Music { sid: self.sid, listing, start, reply }));
+        fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, start, reply }));
         fx.invalidate(Provenance::Input);
     }
 
@@ -321,6 +332,15 @@ impl<H: AppLike> Machine<H> for MusicScreen {
                 self.form.table.update(t.dt(), height);
             }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
+            ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
+                key: Key::Right, edge: Edge::Down, at_edge: true, ..
+            }) => {
+                if matches!(self.form.selected_id(), Some(Action::Category(_) | Action::Item(_))) {
+                    if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
+                        self.activate(key.elem, fx);
+                    }
+                }
+            }
             ScreenEvent::FocusMoved { to, .. } => {
                 super::family::form_focus(&mut self.form, to.elem);
                 fx.invalidate(Provenance::Input);
@@ -352,6 +372,14 @@ impl<H: AppLike> Screen<H> for MusicScreen {
         self.ground.draw_default(f.painter);
         self.ground_ready = f.page_alpha >= 0.995;
         self.view().draw(f, Rect::FULL);
+        if let Some(key) = self.artwork().filter(|_| self.binding == music::binding(self.sid)) {
+            let layout = self.layout();
+            let size = 360.0;
+            let cover = Rect::new(layout.narrative.x,
+                layout.action.y - theme::space::XL - size, size, size);
+            widgets::card(f.painter.alpha(f.page_alpha), cover, widgets::Art::Thumb { sid: self.sid.raw(), key, res: (360, 360) },
+                theme::CARD_RING_RAD, false, 1.0, 0.0);
+        }
     }
     fn ground_ready(&self) -> bool { self.ground_ready }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }

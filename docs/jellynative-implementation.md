@@ -39,6 +39,21 @@ number of items returned by Jellyfin. If a library update shifts an already disp
 the next page, its existing card and focus identity are retained. The shortcut leaves the normal
 library’s sorting and filters alone. Back restores the heading that opened the grid.
 
+## Music catalog
+
+Music uses the signed-in Jellyfin viewer's [libraries](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/UserViewsController.cs)
+and [item queries](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/ItemsController.cs).
+The music tab starts at the library picker. The next level offers albums, artists, album
+artists, songs, playlists and genres. Artist, album artist and genre filters stay scoped to the
+selected library. Audio playlists can span the viewer's libraries and keep their original
+[membership order](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/PlaylistsController.cs).
+The shared native focus engine handles both remote navigation and pointer selection.
+
+Lists request up to 60 entries at a time. Load more continues from Jellyfin's raw offset so
+filtered rows and repeated playlist entries do not shift page boundaries. Requests and
+mounted music pages are tied to the active server and credential generation. Track detail
+currently shows metadata. The separate audio output and queue work is phase 0.7.
+
 ## GitHub Actions and publishing
 
 The host, simulator and ARM candidate workflows can run without repository publishing variables or telemetry credentials. Candidate builds attach their IPK, source archive and checksums to the workflow run.

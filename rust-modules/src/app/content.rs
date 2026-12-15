@@ -532,8 +532,10 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { continue; }
         match request {
             ContentReq::Music(page) => {
-                if let AppArg::Music { sid, .. } = app.route() {
-                    bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page }, ret);
+                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) {
+                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                    }
                 }
             }
             ContentReq::MainTab(tab) => {
