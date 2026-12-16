@@ -1,13 +1,36 @@
-//! Read the signed-in viewer's favorite videos and collections using the Jellyfin TV shelf queries.
+//! Read the signed-in viewer's favorite video and music groups using the Jellyfin TV shelf queries.
 use super::{api::Q, models::{BaseItemDto, QueryResult}, signed_in::{RequestError, SignedIn}};
 use crate::{catalog::ServerId, http::Method};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
-pub(crate) enum Group { Movies, Series, Seasons, Episodes, Videos, MusicVideos, Collections }
+pub(crate) enum Group {
+    Movies, Series, Seasons, Episodes, Videos, MusicVideos, Collections, Music(MusicGroup),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[repr(u8)]
+pub(crate) enum MusicGroup { Artists, Albums, Songs, Playlists }
 
 impl Group {
-    const ALL: [Self; 7] = [Self::Movies, Self::Series, Self::Seasons, Self::Episodes,
-        Self::Videos, Self::MusicVideos, Self::Collections];
+    const ALL: [Self; 11] = [Self::Movies, Self::Series, Self::Seasons, Self::Episodes,
+        Self::Videos, Self::MusicVideos, Self::Collections, Self::Music(MusicGroup::Playlists),
+        Self::Music(MusicGroup::Artists), Self::Music(MusicGroup::Albums), Self::Music(MusicGroup::Songs)];
+
+    pub(crate) fn browse_query(self) -> Q {
+        let query = if self == Self::Music(MusicGroup::Artists) { Q::new("/Artists") }
+            else { Q::new("/Items").s("IncludeItemTypes", self.kind()) };
+        let query = if self == Self::Music(MusicGroup::Playlists) { query.s("MediaTypes", "Audio") }
+            else { query };
+        query.s("Filters", "IsFavorite")
+            .s("SortBy", "SeriesSortName,SortName").s("SortOrder", "Ascending")
+            .s("ExcludeLocationTypes", "Virtual").b("Recursive", true)
+            .b("CollapseBoxSetItems", false).s("Fields", "PrimaryImageAspectRatio")
+    }
+
+    pub(crate) fn accepts(self, item: &BaseItemDto) -> bool {
+        item.kind == self.kind() && (self != Self::Music(MusicGroup::Playlists)
+            || item.media_type.as_deref().is_none_or(|kind| kind == "Audio"))
+    }
 
     pub(crate) fn from_shelf(shelf: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|group| group.shelf() == shelf)
@@ -18,6 +41,10 @@ impl Group {
             Self::Movies => "Movie", Self::Series => "Series", Self::Seasons => "Season",
             Self::Episodes => "Episode", Self::Videos => "Video", Self::MusicVideos => "MusicVideo",
             Self::Collections => "BoxSet",
+            Self::Music(MusicGroup::Artists) => "MusicArtist",
+            Self::Music(MusicGroup::Albums) => "MusicAlbum",
+            Self::Music(MusicGroup::Songs) => "Audio",
+            Self::Music(MusicGroup::Playlists) => "Playlist",
         }
     }
 
@@ -27,6 +54,10 @@ impl Group {
             Self::Seasons => "favorite.seasons", Self::Episodes => "favorite.episodes",
             Self::Videos => "favorite.videos", Self::MusicVideos => "favorite.musicvideos",
             Self::Collections => "favorite.collections",
+            Self::Music(MusicGroup::Artists) => "favorite.artists",
+            Self::Music(MusicGroup::Albums) => "favorite.albums",
+            Self::Music(MusicGroup::Songs) => "favorite.songs",
+            Self::Music(MusicGroup::Playlists) => "favorite.playlists",
         }
     }
 }
@@ -76,13 +107,8 @@ impl From<RequestError> for PageError {
 
 fn query(seat: &SignedIn, group: Group, start: usize, limit: usize, count: bool)
     -> Result<QueryResult<BaseItemDto>, PageError> {
-    let path = Q::new("/Items").s("userId", &seat.user)
-        .s("IncludeItemTypes", group.kind()).s("Filters", "IsFavorite")
-        .s("SortBy", "SeriesSortName,SortName").s("SortOrder", "Ascending")
-        .s("ExcludeLocationTypes", "Virtual").b("Recursive", true)
-        .b("CollapseBoxSetItems", false).b("EnableTotalRecordCount", count)
-        .i("StartIndex", start as i64).i("Limit", limit as i64)
-        .s("Fields", "PrimaryImageAspectRatio").build();
+    let path = group.browse_query().s("userId", &seat.user).b("EnableTotalRecordCount", count)
+        .i("StartIndex", start as i64).i("Limit", limit as i64).build();
     let reply = seat.send(Method::Get, &path, None)?;
     serde_json::from_slice(&reply).map_err(|_| PageError::Transport)
 }
@@ -95,7 +121,7 @@ pub(crate) fn page(sid: ServerId, binding: Binding, group: Group, start: usize, 
     // The next offset advances by server slots even if some rows could not become cards.
     let got = reply.items.len();
     let total = reply.total_record_count.max(0) as usize;
-    let items = reply.items.into_iter().filter(|item| item.kind == group.kind()).collect();
+    let items = reply.items.into_iter().filter(|item| group.accepts(item)).collect();
     Ok((items, got, total))
 }
 
@@ -115,7 +141,7 @@ pub(crate) fn fetch(sid: ServerId, binding: Binding) -> Option<Shelves> {
                 let reply = query(seat, group, 0, PREVIEW_SIZE + 1, false).ok()?;
                 let more = reply.items.len() > PREVIEW_SIZE;
                 let items = reply.items.into_iter().take(PREVIEW_SIZE)
-                    .filter(|item| item.kind == group.kind()).collect();
+                    .filter(|item| group.accepts(item)).collect();
                 Some(Preview { items, more })
             }))
         }).collect();

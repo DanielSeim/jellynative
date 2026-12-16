@@ -141,10 +141,11 @@ enum ShelfLayout {
     NextUp,
     FavoritePoster,
     FavoriteLandscape,
+    FavoriteSquare,
 }
 
 impl ShelfLayout {
-    fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape) }
+    fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare) }
 
     fn card_offset(self) -> f32 { if self.is_favorite() { 18.0 } else { CARD_DY } }
 
@@ -165,6 +166,8 @@ impl ShelfLayout {
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
+            Some(HubIdentity::Identifier { id, .. }) if crate::jf::favorites::Group::from_shelf(id)
+                .is_some_and(|group| matches!(group, crate::jf::favorites::Group::Music(_))) => Self::FavoriteSquare,
             Some(HubIdentity::Identifier { id, .. }) if id.starts_with("favorite.") => Self::FavoritePoster,
             _ => Self::Poster,
         }
@@ -174,7 +177,7 @@ impl ShelfLayout {
         match self {
             Self::Poster => None,
             Self::Library => Some(card_row::TileLabel::height(false)),
-            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
+            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare => Some(card_row::TileLabel::height(true)),
         }
     }
 }
@@ -184,6 +187,7 @@ impl HubProjection {
         match self.layout {
             ShelfLayout::Poster => &RowStyle::HOME,
             ShelfLayout::FavoritePoster => &RowStyle::JELLYFIN_POSTER,
+            ShelfLayout::FavoriteSquare => &RowStyle::JELLYFIN_SQUARE,
             ShelfLayout::Library | ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
             ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
         }
@@ -741,7 +745,7 @@ impl HomeScreen {
         let view = H::hubs(cx);
         if self.projected_generation == Some(view.generation) { return; }
         let was_favorites = self.rows.first().is_some_and(|row|
-            matches!(row.layout, ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape));
+            row.layout.is_favorite());
         if !self.rows.is_empty() && was_favorites != view.favorites {
             self.grid.scroll_target = 0.0;
             self.grid.scroll_y.jump(0.0);
@@ -848,8 +852,7 @@ impl HomeScreen {
     }
 
     fn flat_shelves(&self) -> bool {
-        self.rows.first().is_some_and(|row| matches!(row.layout,
-            ShelfLayout::Library | ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape))
+        self.rows.first().is_some_and(|row| row.layout == ShelfLayout::Library || row.layout.is_favorite())
     }
 
     fn initial_group(&self) -> GroupId {
@@ -1386,7 +1389,7 @@ impl HomeScreen {
         let Some(item) = self.item_at(H::hubs(cx), row, col) else {
             return Handled::No;
         };
-        if item.rk.is_empty() || item.is_library_tile() {
+        if item.rk.is_empty() || item.is_library_tile() || H::hubs(cx).favorite_music(&item.rk).is_some() {
             return Handled::No;
         }
         fx.push(Fx::App(AppFx::Home(HomeReq::ItemMenu {
@@ -1800,7 +1803,7 @@ impl HomeScreen {
                     item.resume_frac(),
                 );
                 if projection.layout.fixed_label_band().is_some() {
-                    let (title, caption) = shelf_labels(item, projection.layout);
+                    let (title, caption) = home_tile_labels(view, item, projection.layout);
                     card_row::draw_tile_labels(p, rect, scale, title, &caption, projection.layout.is_favorite(), measure);
                 }
             }
@@ -1830,7 +1833,7 @@ impl HomeScreen {
         let projection = &self.rows[row];
         let style = projection.style();
         if projection.layout.fixed_label_band().is_some() {
-            let (title, caption) = shelf_labels(item, projection.layout);
+            let (title, caption) = home_tile_labels(view, item, projection.layout);
             card_row::draw_tile(p, home_art(item, projection), rect, scale, style, item.resume_frac());
             card_row::draw_tile_labels(p, rect, scale, title, &caption, projection.layout.is_favorite(), measure);
             return;
@@ -2964,7 +2967,7 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
-        ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape => {
+        ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape | ShelfLayout::FavoriteSquare => {
             let HomeHubIdentity::Identifier { id, .. } = &row.identity else {
                 return Art::Poster(Some(tile_facts::of(item)));
             };
@@ -2972,6 +2975,9 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
                 "favorite.movies" => Some(Icon::LibraryMovie),
                 "favorite.series" | "favorite.episodes" => Some(Icon::LibraryTv),
                 "favorite.collections" => Some(Icon::Collection),
+                "favorite.artists" => Some(Icon::User),
+                "favorite.albums" | "favorite.songs" => Some(Icon::LibraryMusic),
+                "favorite.playlists" => Some(Icon::LibraryPlaylists),
                 _ => None,
             };
             let key = if row.layout == ShelfLayout::FavoriteLandscape {
@@ -3006,6 +3012,21 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     };
     let style = row.style();
     Art::Thumb { sid: item.sid.raw(), key, res: (style.w as i32, style.h as i32) }
+}
+
+fn home_tile_labels<'a>(view: HubsView<'a>, item: &'a PmsMovie, layout: ShelfLayout) -> (&'a str, Cow<'a, str>) {
+    use crate::jf::favorites::MusicGroup;
+    if layout == ShelfLayout::FavoriteSquare {
+        if let Some((_, group, row)) = view.favorite_music(&item.rk) {
+            let secondary: &str = match group {
+                MusicGroup::Albums => &row.artist,
+                MusicGroup::Songs => &row.album,
+                MusicGroup::Artists | MusicGroup::Playlists => "",
+            };
+            return (&item.title, Cow::Borrowed(secondary));
+        }
+    }
+    shelf_labels(item, layout)
 }
 
 fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {

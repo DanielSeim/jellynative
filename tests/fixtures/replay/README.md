@@ -364,3 +364,6 @@ flags are preserved.
 The viewer-bound Favorites grid changes the screen census from `333636627717740405` to
 `12810588950232647188`. The three synthetic routes never open the Favorites grid. Their
 manifest fingerprints were updated without editing recorded frames.
+
+Music's Favorites and cross-library artist albums change the fingerprint from `12810588950232647188` to `17777924202264787397`.
+The three synthetic routes never open Music. Their recorded frames are unchanged.

@@ -81,8 +81,13 @@ synthetic movie group had 75 favorites. JellyNative's heading gives access to th
 Favorite video shelves use the reference TV poster dimensions and spacing, 16:9 stills,
 compact centered captions and Dark fallback colors. Focus enlarges the card by 7% around
 its image and footer. The caption follows the visible poster edge and the heading stays in
-place. Drawing and pointer hit-testing use the same focused rectangle. Favorite music groups
-are still pending. [TV focus reference](https://github.com/DanielSeim/jellynative/actions/runs/49687774872) [Official TV comparison](https://github.com/DanielSeim/jellynative/actions/runs/49682310755)
+place. Drawing and pointer hit-testing use the same focused rectangle. [TV focus reference](https://github.com/DanielSeim/jellynative/actions/runs/49687774872) [Official TV comparison](https://github.com/DanielSeim/jellynative/actions/runs/49682310755)
+
+Music favorites show square artwork for artists, albums, songs and audio playlists. Artists open
+their albums across the viewer's libraries. Albums and playlists open their native track lists.
+Selecting a favorite song opens the fullscreen player with the favorite songs in listing order.
+The player reads the original audio stream. All pages reuse the same account binding and
+the existing paginated music reader. [Jellyfin TV favorite queries](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/favorites.js)
 
 ## Continue Watching and Next Up
 

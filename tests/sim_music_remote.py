@@ -57,6 +57,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
         mock_jf.item(f"{i + 512:032x}", "Movie", f"Favorite Movie {i:02}", ImageTags={})
         for i in range(1, 75)
     ]]
+    album = mock_jf.item("6" * 32, "MusicAlbum", "Fixture Album", AlbumArtist="Fixture Artist")
+    artist = mock_jf.item("7" * 32, "MusicArtist", "Fixture Artist")
+    audio_playlist = mock_jf.item("8" * 32, "Playlist", "Favorite playlist", MediaType="Audio")
     track_ids = {track["Id"] for track in tracks}
     resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
                   BackdropImageTags=["resume-backdrop"])
@@ -90,19 +93,27 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
-            if url.path == "/Items" and q.get("Filters") == ["IsFavorite"]:
-                movies = q.get("IncludeItemTypes") == ["Movie"]
-                favorites = favorite_movies if movies else [
-                    item for item in mock_jf.CATALOG[2:3] if [item["Type"]] == q.get("IncludeItemTypes")
-                ]
+            if url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]:
+                assert q.get("userId") == [mock_jf.USER_ID]
+                kind = "MusicArtist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
+                if kind == "Playlist":
+                    assert q.get("MediaTypes") == ["Audio"]
+                favorites = {
+                    "Movie": favorite_movies, "Series": [mock_jf.CATALOG[2]], "MusicArtist": [artist],
+                    "MusicAlbum": [album], "Playlist": [audio_playlist], "Audio": tracks,
+                }.get(kind, [])
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
-                if movies:
-                    favorite_pages.append((start, limit, q.get("EnableTotalRecordCount")))
+                if kind in ("Movie", "Audio"):
+                    favorite_pages.append((kind, start, limit, q.get("EnableTotalRecordCount")))
                 return self._send(200, mock_jf.json_bytes({
                     "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
                 }))
-            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["Audio"]:
+            if url.path == "/Items" and q.get("ArtistIds") == [artist["Id"]]:
+                return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
+            if url.path == f'/Playlists/{audio_playlist["Id"]}/Items':
+                return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]], "TotalRecordCount": 2}))
+            if url.path == "/Items" and q.get("ParentId") in ([MUSIC_ID], [album["Id"]]) and q.get("IncludeItemTypes") == ["Audio"]:
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
                 offsets.append(start)
@@ -236,11 +247,11 @@ def exercise(binary, out):
         send("right")
         expect(route="home", hf=-3)
         send("ok")
-        expect(route="home", favorites=1, favorite_rows=2)
+        expect(route="home", favorites=1, favorite_rows=6)
         send("down")
         expect(route="home", favorites=1, row=0, col=2)
         move_to_column(0)
-        assert (0, 21, ["false"]) in favorite_pages
+        assert ("Movie", 0, 21, ["false"]) in favorite_pages
         send("ok")
         expect(route="detail")
         send("back")
@@ -248,11 +259,11 @@ def exercise(binary, out):
         send("up")
         send("ok")
         expect(route="collection")
-        wait_for("the first favorites grid page", lambda: (0, 60, ["true"]) in favorite_pages)
+        wait_for("the first favorites grid page", lambda: ("Movie", 0, 60, ["true"]) in favorite_pages)
         expect(route="collection", loaded=60, index=0)
         for _ in range(10):
             send("down")
-        wait_for("the second favorites grid page", lambda: (60, 60, ["true"]) in favorite_pages)
+        wait_for("the second favorites grid page", lambda: ("Movie", 60, 60, ["true"]) in favorite_pages)
         expect(route="collection", loaded=75, index=60)
         send("back")
         expect(route="home", favorites=1)
@@ -260,6 +271,35 @@ def exercise(binary, out):
         expect(route="collection")
         send("back")
         expect(route="home", favorites=1)
+        send("back")
+        expect(route="home", hf=-3, favorites=1)
+        send("down")
+        expect(route="home", favorites=1, row=0, col=2)
+        move_to_column(0)
+        send("down")
+        expect(route="home", favorites=1, row=1, col=0)
+        for index, page in ((2, "playlist-songs"), (3, "filtered-albums"), (4, "album-songs")):
+            send("down")
+            expect(route="home", favorites=1, row=index, col=0)
+            send("ok")
+            expect(route="music", page=page, busy="false")
+            send("back")
+            expect(route="home", favorites=1, row=index, col=0)
+        send("down")
+        expect(route="home", favorites=1, row=-1)
+        send("ok")
+        expect(route="music", page="favorite-songs", rows=60, busy="false", selected=3)
+        send("back")
+        expect(route="home", favorites=1, row=-1)
+        send("down")
+        expect(route="home", favorites=1, row=5, col=0)
+        send("ok")
+        expect(route="music", page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}")
+        wait_for("the second favorites queue page and original audio", lambda:
+                 ("Audio", 60, 60, ["true"]) in favorite_pages and requested == [track_id(0)])
+        send("stop")
+        expect(route="home", favorites=1, row=5, col=0)
+        requested.clear()
         send("back")
         expect(route="home", hf=-3, favorites=1)
         send("left")

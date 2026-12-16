@@ -145,8 +145,10 @@ fn live_home_detail_and_search() {
                 assert!(preview.items.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));
                 (*kind, preview.items.len())
             }).collect();
-        use super::favorites::{page, Group, PageError};
-        assert_eq!(nonempty, [(Group::Movies, 1), (Group::Series, 1)]);
+        use super::favorites::{page, Group, MusicGroup, PageError};
+        assert_eq!(nonempty, [(Group::Movies, 1), (Group::Series, 1),
+            (Group::Music(MusicGroup::Playlists), 1), (Group::Music(MusicGroup::Artists), 1),
+            (Group::Music(MusicGroup::Albums), 1), (Group::Music(MusicGroup::Songs), 2)]);
         let (items, got, total) = page(server, binding, Group::Movies, 0, 1).expect("first favorite page");
         assert_eq!((items.len(), got, total), (1, 1, 1));
         assert!(items[0].user_data.as_ref().is_some_and(|user| user.is_favorite));
@@ -320,6 +322,20 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(playlists.rows.len(), 1);
     let entries = session.read(Listing::PlaylistTracks(playlists.rows[0].id), 0).expect("playlist membership");
     assert_eq!(entries.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(2), Some(1)]);
+    use super::favorites::MusicGroup;
+    let artists = session.read(Listing::Favorites(MusicGroup::Artists), 0).expect("favorite artists");
+    let albums = session.read(Listing::ArtistAlbums(artists.rows[0].id), 0).expect("unscoped artist albums");
+    assert_eq!(albums.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [album.id]);
+    let albums = session.read(Listing::Favorites(MusicGroup::Albums), 0).expect("favorite albums");
+    assert_eq!(albums.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [album.id]);
+    let lists = session.read(Listing::Favorites(MusicGroup::Playlists), 0).expect("favorite audio playlists");
+    assert_eq!(lists.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [playlists.rows[0].id]);
+    let favorite_songs = Listing::Favorites(MusicGroup::Songs);
+    let songs = session.read(favorite_songs, 0).expect("favorite songs");
+    assert_eq!(songs.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(1), Some(3)]);
+    let (queue, cursor) = session.queue(favorite_songs, &songs.rows[1], || false).expect("favorite queue");
+    assert_eq!(queue, songs.rows);
+    assert_eq!(cursor, 1);
     let listing = Listing::AlbumTracks(album.id);
     let first = session.read(listing, 0).expect("first album page");
     assert_eq!(first.rows.len(), 60);
