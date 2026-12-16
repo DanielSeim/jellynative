@@ -98,7 +98,8 @@ selected original and shows that the queue could not be loaded.
 Favorite music lists reuse the same account binding and the paginated music reader.
 The fullscreen player's Dark presentation puts artwork, song information and elapsed time in
 the measured TV layout. Previous, play or pause, stop, next, shuffle and repeat are grouped
-on a horizontal row for remote or pointer input. Its audio format remains visible below the controls.
+on a horizontal row for remote or pointer input. The Home button returns to the start screen
+with the current song playing. Its audio format remains visible below the controls.
 The ordered queue sits beneath the player with covers, track names and durations. Down from the
 transport goes to the current track on first entry. The queue remembers where the viewer was
 browsing. Choosing a row plays that occurrence's original audio.

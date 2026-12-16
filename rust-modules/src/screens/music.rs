@@ -180,7 +180,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Category(Category), Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
-    Previous, Next, Shuffle, Repeat, Append,
+    Previous, Next, Shuffle, Repeat, Append, Home,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -197,6 +197,7 @@ const NEXT: u32 = BAND - 5;
 const SHUFFLE: u32 = BAND - 6;
 const REPEAT: u32 = BAND - 7;
 const APPEND: u32 = BAND - 8;
+const HOME: u32 = BAND - 9;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -394,6 +395,9 @@ impl MusicScreen {
                 }
             }
         }
+        if self.now_playing().is_some() {
+            section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
+        }
         if self.changed || matches!(self.page, Page::Track { .. } | Page::Playing(_))
             || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
         {
@@ -552,6 +556,7 @@ impl MusicScreen {
                 Some(Action::Next) => ContentReq::MusicNext,
                 Some(Action::Shuffle) => ContentReq::MusicShuffle,
                 Some(Action::Repeat) => ContentReq::MusicRepeat,
+                Some(Action::Home) => ContentReq::MainTab(HomeTab::Home),
                 Some(Action::Back) => ContentReq::Back,
                 None => return,
             }

@@ -584,8 +584,11 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MainTab(tab) => {
-                if matches!(app.route(), AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
-                    | AppArg::Music { page: crate::screens::music::Page::Libraries, .. })
+                let route = app.route();
+                let player_home = tab == HomeTab::Home
+                    && matches!(route, AppArg::Music { page: crate::screens::music::Page::Playing(_), .. });
+                if (player_home || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
+                    | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {
                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
                 }
