@@ -419,6 +419,25 @@ def exercise(binary, out):
         send("ok")
         expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT + 1}")
         wait_for("the selected queue row's original stream", lambda: len(requested) == 4 and requested[-1] == track_id(0))
+        elapsed = int(focus()["audio_ms"])
+        send("ck:116,43")
+        expect(route="home", header="home")
+        for button in ("favorites", "menu"):
+            send("right")
+            expect(route="home", header=button)
+        send("ok")
+        expect(route="home", navmenu=1)
+        for _ in range(5):
+            send("down")
+        send("ok")
+        expect(route="music", page="libraries", rows=1, busy="false")
+        if focus().get("selected") != str(NOW_PLAYING):
+            send("up")
+        expect(selected=NOW_PLAYING)
+        send("ok")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT + 1}")
+        wait_for("background playback after Home", lambda: int(focus().get("audio_ms", 0)) > elapsed)
+        assert len(requested) == 4
         send("stop")
         expect(page="libraries", selected=3, press=0)
         print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop")
