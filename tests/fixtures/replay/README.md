@@ -360,3 +360,7 @@ The paginated Recently Added view adds a library-scoped route to the shared grid
 replay fingerprint moves from `4960967995982893606` to `1797776135968542303`. All three anchors were
 rerecorded on the GitHub-hosted Linux simulator against the seed-1 loopback mock. The anchor
 flags are preserved.
+
+The viewer-bound Favorites grid changes the screen census from `333636627717740405` to
+`12810588950232647188`. The three synthetic routes never open the Favorites grid. Their
+manifest fingerprints were updated without editing recorded frames.

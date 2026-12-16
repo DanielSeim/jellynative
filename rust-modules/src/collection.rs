@@ -7,6 +7,7 @@ use crate::catalog::collections::{resolve_tag, CollectionOutcome, CollectionRef}
 use crate::catalog::ServerId;
 use crate::catalog_fetch::{parse_item, PmsMovie};
 use crate::stores::RecentLibraryRef;
+use crate::jf::favorites::{self, FavoriteGroupRef};
 use std::panic::catch_unwind;
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ const RETRY_FRAMES: u32 = 120;
 pub(crate) enum GridSource {
     Collection(CollectionRef),
     RecentlyAdded(RecentLibraryRef),
+    Favorites(FavoriteGroupRef),
 }
 
 impl From<CollectionRef> for GridSource {
@@ -25,17 +27,20 @@ impl From<CollectionRef> for GridSource {
 
 impl GridSource {
     pub(crate) fn sid(&self) -> ServerId {
-        match self { Self::Collection(id) => id.sid, Self::RecentlyAdded(id) => id.sid }
+        match self { Self::Collection(id) => id.sid, Self::RecentlyAdded(id) => id.sid, Self::Favorites(id) => id.sid }
     }
 
     pub(crate) fn name(&self) -> &str {
-        match self { Self::Collection(id) => &id.name, Self::RecentlyAdded(id) => &id.name }
+        match self { Self::Collection(id) => &id.name, Self::RecentlyAdded(id) => &id.name, Self::Favorites(id) => &id.name }
     }
+
+    pub(crate) fn is_collection(&self) -> bool { matches!(self, Self::Collection(_)) }
 
     pub(crate) fn same_listing(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
             (Self::RecentlyAdded(a), Self::RecentlyAdded(b)) => a.same_library(b),
+            (Self::Favorites(a), Self::Favorites(b)) => a.same_group(b),
             _ => false,
         }
     }
@@ -105,7 +110,7 @@ impl Collection {
     /// A collection opened (or reopened) with nothing landed yet: its title is the link's name
     /// until the header replaces it.
     fn loading(id: GridSource, want: usize, client_key: Option<(u32, u32)>) -> Self {
-        let header_ready = matches!(&id, GridSource::RecentlyAdded(_));
+        let header_ready = !id.is_collection();
         Self { title: id.name().to_owned(), id, summary: String::new(), thumb: String::new(),
             child_count: 0, order: None, items: Vec::new(), total: 0, status: CollectionStatus::Loading,
             more: true, offset: 0, want, header_ready, client_key }
@@ -184,10 +189,20 @@ impl CollectionState {
     fn refresh_if_client_changed(&mut self, adapter: &CollectionAdapter) -> bool {
         let Some(c) = self.current.as_ref() else { return false };
         let now = crate::catalog::client_for(c.id.sid()).map(|x| (x.instance_gen(), x.token_gen()));
+        let now = match &c.id {
+            GridSource::Favorites(id) => favorites::binding(id.sid),
+            _ => now,
+        };
         if now == c.client_key { return false; }
         let (id, want) = (c.id.clone(), c.want);
         self.supersede(adapter);
-        self.current = Some(Collection::loading(id, want, now));
+        let stale_seat = matches!(&id, GridSource::Favorites(id) if now != Some(id.binding));
+        let mut current = Collection::loading(id, want, now);
+        if stale_seat {
+            current.status = CollectionStatus::Unavailable;
+            current.more = false;
+        }
+        self.current = Some(current);
         true
     }
 
@@ -217,6 +232,9 @@ impl CollectionState {
             GridSource::Collection(id) if !c.header_ready => Some(Job::Header { rk: id.rk.clone() }),
             GridSource::Collection(id) => need_page.then(|| Job::Children { rk: id.rk.clone(), start: c.offset }),
             GridSource::RecentlyAdded(id) => need_page.then_some(Job::RecentlyAdded { section: id.section, episodes: id.episodes, start: c.offset }),
+            GridSource::Favorites(id) => need_page.then_some(Job::Favorites {
+                group: id.group, binding: id.binding, start: c.offset,
+            }),
         }
     }
 
@@ -263,7 +281,7 @@ impl CollectionState {
                 if start != c.offset { return false; }
                 c.offset = start + got;
                 c.total = total.max(c.offset);
-                if matches!(&c.id, GridSource::RecentlyAdded(_)) {
+                if !c.id.is_collection() {
                     // A library update can move an already displayed title into the next page.
                     // Keep the original focus key and advance the offset by the server's row count.
                     let mut seen: std::collections::HashSet<String> = c.items.iter()
@@ -328,6 +346,7 @@ enum Job {
     Header { rk: String },
     Children { rk: String, start: usize },
     RecentlyAdded { section: i64, episodes: bool, start: usize },
+    Favorites { group: favorites::Group, binding: favorites::Binding, start: usize },
 }
 
 /// A collection row's header fields, as both the tag resolution and the metadata GET read them.
@@ -423,6 +442,18 @@ fn run_job(client: &'static crate::catalog::Client, sid: ServerId, job: Job) -> 
                 let total = page.total.max(0) as usize;
                 let items = page.items.iter().filter(|it| crate::catalog_fetch::jf_row::listable(it))
                     .map(|it| jf_member(it, sid, section)).collect();
+                Landing::Page { start, got, items, total }
+            }
+            Job::Favorites { group, binding, start } => {
+                let (rows, got, total) = favorites::page(sid, binding, group, start, PAGE_SIZE)
+                    .map_err(|err| match err {
+                        favorites::PageError::Changed => Landing::Missing,
+                        favorites::PageError::Denied => Landing::Denied,
+                        favorites::PageError::Transport => Landing::Transport,
+                    })?;
+                let items = rows.iter().map(|item| crate::catalog_fetch::jf_row::row(item, sid, 0))
+                    .filter(|item| !item.title.is_empty() && !item.rk.is_empty())
+                    .collect();
                 Landing::Page { start, got, items, total }
             }
             Job::Children { rk, start } => match client.jf() {

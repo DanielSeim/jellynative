@@ -44,7 +44,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -53,6 +53,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                            Artists=["Fixture Artist"], AlbumArtist="Fixture Artist", IndexNumber=i + 1,
                            ParentIndexNumber=1, RunTimeTicks=25_000_000 if i == 1 else 800_000_000)
               for i in range(TRACK_COUNT)]
+    favorite_movies = [mock_jf.CATALOG[1], *[
+        mock_jf.item(f"{i + 512:032x}", "Movie", f"Favorite Movie {i:02}", ImageTags={})
+        for i in range(1, 75)
+    ]]
     track_ids = {track["Id"] for track in tracks}
     resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
                   BackdropImageTags=["resume-backdrop"])
@@ -87,8 +91,17 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
             if url.path == "/Items" and q.get("Filters") == ["IsFavorite"]:
-                favorites = [item for item in mock_jf.CATALOG[1:3] if [item["Type"]] == q.get("IncludeItemTypes")]
-                return self._send(200, mock_jf.json_bytes({"Items": favorites, "TotalRecordCount": len(favorites)}))
+                movies = q.get("IncludeItemTypes") == ["Movie"]
+                favorites = favorite_movies if movies else [
+                    item for item in mock_jf.CATALOG[2:3] if [item["Type"]] == q.get("IncludeItemTypes")
+                ]
+                start = int(q["StartIndex"][0])
+                limit = int(q["Limit"][0])
+                if movies:
+                    favorite_pages.append((start, limit, q.get("EnableTotalRecordCount")))
+                return self._send(200, mock_jf.json_bytes({
+                    "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
+                }))
             if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["Audio"]:
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
@@ -110,14 +123,14 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections = [], [], []
+    requested, offsets, opened_sections, favorite_pages = [], [], [], []
     artwork = {
         f"/Items/{mock_jf.MOVIE_ID}/Images/Backdrop": make_backdrop(out / "resume.jpg", "teal"),
         f"/Items/{mock_jf.SHOW_ID}/Images/Thumb": make_backdrop(out / "next.jpg", "navy"),
     }
     images = set()
     with ExitStack() as stack:
-        handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images)
+        handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -221,15 +234,29 @@ def exercise(binary, out):
         send("ok")
         expect(route="home", favorites=1, favorite_rows=2)
         send("down")
+        if focus().get("row") != "0":
+            send("down")
         expect(route="home", favorites=1, row=0, col=0)
-        send("down")
-        expect(route="home", favorites=1, row=1, col=0)
-        send("up")
-        expect(route="home", favorites=1, row=0, col=0)
+        assert (0, 21, ["false"]) in favorite_pages
         send("ok")
         expect(route="detail")
         send("back")
         expect(route="home", favorites=1, row=0, col=0)
+        send("up")
+        send("ok")
+        expect(route="collection")
+        wait_for("the first favorites grid page", lambda: (0, 60, ["true"]) in favorite_pages)
+        expect(route="collection", loaded=60, index=0)
+        for _ in range(10):
+            send("down")
+        wait_for("the second favorites grid page", lambda: (60, 60, ["true"]) in favorite_pages)
+        expect(route="collection", loaded=75, index=60)
+        send("back")
+        expect(route="home", favorites=1)
+        send("ok")
+        expect(route="collection")
+        send("back")
+        expect(route="home", favorites=1)
         send("back")
         expect(route="home", hf=-3, favorites=1)
         send("left")

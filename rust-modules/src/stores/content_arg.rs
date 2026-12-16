@@ -26,6 +26,7 @@ pub(crate) enum ContentArg {
     Filmography { sid: crate::catalog::ServerId, key: String },
     Collection(crate::catalog::collections::CollectionRef),
     RecentlyAdded(RecentLibraryRef),
+    Favorites(crate::jf::favorites::FavoriteGroupRef),
 }
 
 impl nj_machine::machine::LogicalState for ContentArg {
@@ -40,6 +41,7 @@ impl nj_machine::machine::LogicalState for ContentArg {
             Self::RecentlyAdded(id) => {
                 c.u32(4).u32(u32::from(id.sid.raw())).u64(id.section as u64).bool(id.episodes).str(&id.name);
             }
+            Self::Favorites(id) => { c.u32(5); id.write(c); }
         }
     }
     fn probe(&self, out: &mut String) { out.push_str("content_arg"); }
@@ -57,6 +59,7 @@ impl ContentArg {
                 a == b && x == y,
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
             (Self::RecentlyAdded(a), Self::RecentlyAdded(b)) => a.same_library(b),
+            (Self::Favorites(a), Self::Favorites(b)) => a.same_group(b),
             _ => false,
         }
     }

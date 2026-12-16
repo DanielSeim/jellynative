@@ -107,7 +107,7 @@ fn head_alpha(scroll: f32) -> f32 {
 
 /// The header's meta line — "Collection · N items", or the kind alone ([`meta_key`]).
 fn meta_line(collection: &Collection) -> CString {
-    if matches!(&collection.id, GridSource::RecentlyAdded(_)) {
+    if !collection.id.is_collection() {
         if matches!(collection.status, CollectionStatus::Loading | CollectionStatus::Failed | CollectionStatus::Unavailable) {
             return CString::default();
         }
@@ -188,6 +188,7 @@ impl LogicalState for CollectionScreen {
             GridSource::RecentlyAdded(id) => {
                 c.u32(u32::from(id.sid.raw())).u64(id.section as u64).bool(id.episodes).str(&id.name);
             }
+            GridSource::Favorites(id) => id.write(c),
         }
         c.bool(self.header_marked).bool(self.return_pending)
             .u32(self.cards.next).seq(self.cards.len());
@@ -199,6 +200,8 @@ impl LogicalState for CollectionScreen {
                 id.sid.raw(), id.rk, id.sec, id.tag)),
             GridSource::RecentlyAdded(id) => out.push_str(&format!("recently-added sid={} sec={}",
                 id.sid.raw(), id.section)),
+            GridSource::Favorites(id) => out.push_str(&format!("favorites sid={} group={}",
+                id.sid.raw(), id.group.shelf())),
         }
         out.push_str(&format!(" cards={} next={} return_pending={}", self.cards.len(), self.cards.next,
             self.return_pending));
@@ -206,7 +209,7 @@ impl LogicalState for CollectionScreen {
 }
 
 impl CollectionScreen {
-    pub(crate) const SHAPE: &'static str = "CollectionScreen{entry:u32,source:Collection{sid:u32,rk:String,sec:i64,tag:i64,name:String}|RecentlyAdded{sid:u32,section:i64,episodes:bool,name:String},header_marked:bool,return_pending:bool,next_elem:u32,card_keys:[{sid:u32,rk:String,elem:u32}]}";
+    pub(crate) const SHAPE: &'static str = "CollectionScreen{entry:u32,source:Collection{sid:u32,rk:String,sec:i64,tag:i64,name:String}|RecentlyAdded{sid:u32,section:i64,episodes:bool,name:String}|Favorites{sid:u32,group:String,instance:u32,token:u32,name:String},header_marked:bool,return_pending:bool,next_elem:u32,card_keys:[{sid:u32,rk:String,elem:u32}]}";
 
     pub(crate) fn new(entry: EntryId, id: impl Into<GridSource>) -> Self {
         Self { entry, id: id.into(), header_marked: false, cards: CardKeys::new(FIRST_CARD_ELEM),
@@ -473,7 +476,7 @@ impl CollectionScreen {
         let p = p.alpha(alpha);
         let art = self.art_rect();
         let name = if collection.title.is_empty() { collection.id.name() } else { collection.title.as_str() };
-        if matches!(&collection.id, GridSource::RecentlyAdded(_)) {
+        if !collection.id.is_collection() {
             if let Some(item) = collection.items.first() {
                 widgets::card_named(p, art, Art::Thumb { sid: item.sid.raw(), key: &item.thumb, res: ART_RES },
                     None, theme::CARD_RING_RAD, false, 1.0, 0.0);
@@ -701,8 +704,13 @@ impl<H: ContentLike + CollectionLike> Machine<H> for CollectionScreen {
             }
             ScreenEvent::PressCommit(_) => {
                 if let Some(item) = self.focused_item(cx.focus.current, cx) {
-                    fx.push(nj_machine::machine::Fx::App(AppFx::Content(ContentReq::Push(
-                        ContentArg::Detail { sid: item.sid, rk: item.rk.clone() }))));
+                    let arg = if item.kind == crate::catalog_fetch::KIND_COLLECTION {
+                        ContentArg::Collection(crate::catalog::collections::CollectionRef::by_rk(
+                            item.sid, &item.rk, item.sec, &item.title))
+                    } else {
+                        ContentArg::Detail { sid: item.sid, rk: item.rk.clone() }
+                    };
+                    fx.push(nj_machine::machine::Fx::App(AppFx::Content(ContentReq::Push(arg))));
                 }
                 Handled::Yes
             }

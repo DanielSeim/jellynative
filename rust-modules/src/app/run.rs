@@ -2642,7 +2642,8 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 AppArg::Content(crate::screens::registry::ContentArg::Person { .. }
                     | crate::screens::registry::ContentArg::Filmography { .. }) => crate::focusprobe::Screen::Person,
                 AppArg::Content(crate::screens::registry::ContentArg::Collection(_)
-                    | crate::screens::registry::ContentArg::RecentlyAdded(_)) =>
+                    | crate::screens::registry::ContentArg::RecentlyAdded(_)
+                    | crate::screens::registry::ContentArg::Favorites(_)) =>
                     crate::focusprobe::Screen::Collection,
                 AppArg::Search => crate::focusprobe::Screen::Search,
                 AppArg::Playlists { item: None, .. } => crate::focusprobe::Screen::Playlists,
