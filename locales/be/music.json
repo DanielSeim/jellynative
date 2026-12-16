@@ -41,5 +41,14 @@
   "music.repeat_one": "Паўтараць песню",
   "music.queue_loading": "Загрузка чаргі прайгравання…",
   "music.queue_failed": "Не ўдалося загрузіць астатнія песні ў чарзе.",
-  "music.add_to_queue": "Дадаць у чаргу прайгравання"
+  "music.add_to_queue": "Дадаць у чаргу прайгравання",
+  "music.album_order.name": "Назва",
+  "music.album_order.artist": "Выканаўца альбома",
+  "music.album_order.community": "Ацэнка супольнасці",
+  "music.album_order.critics": "Ацэнка крытыкаў",
+  "music.album_order.added": "Дата дадання",
+  "music.album_order.released": "Дата выпуску",
+  "music.album_order.ascending": "Па ўзрастанні",
+  "music.album_order.descending": "Па змяншэнні",
+  "music.album_order.direction": "Парадак сартавання"
 }

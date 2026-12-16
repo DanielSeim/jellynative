@@ -16,7 +16,7 @@ const PITCH_X: f32 = 307.0;
 const PITCH_Y: f32 = 356.0;
 const FRAME: Rect = Rect::new(54.0, 231.0, SIZE + (COLS - 1) as f32 * PITCH_X, 2.0 * PITCH_Y);
 const FOOTER: Rect = Rect::new(790.0, 975.0, 340.0, 55.0);
-const STATUS: Rect = Rect::new(540.0, 155.0, 840.0, 42.0);
+const STATUS: Rect = Rect::new(280.0, 163.0, 560.0, 42.0);
 const CONTENT: GroupId = GroupId(0);
 
 pub(super) struct AlbumGrid<'a> {

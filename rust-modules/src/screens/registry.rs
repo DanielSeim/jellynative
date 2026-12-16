@@ -52,6 +52,7 @@ pub(crate) enum AppFx {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
         listing: crate::jf::music::Listing,
+        album_query: crate::jf::music::AlbumQuery,
         start: usize,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
     },
@@ -2448,7 +2449,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 /// Previous pin: 0x97c93f8ed67156da. Favorites adds the viewer-bound group to the shared grid.
 /// Previous pin: 0xec34ce8aacc7e5c3. Music gains typed favorite groups and cross-library artist albums.
 // The visible Music queue adds an ordered viewport and revision to its screen state.
-const SCREEN_SHAPES_PIN: u64 = 0xfbdcb10f591e4c07;
+// Music album browsing records the server query and the open choice menu.
+const SCREEN_SHAPES_PIN: u64 = 0xfcd2911d0854d1aa;
 
 #[cfg(test)]
 mod arg_tests {

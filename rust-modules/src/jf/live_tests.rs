@@ -268,7 +268,7 @@ fn live_stock_fixture_music_and_series() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    use super::music::{self, AlbumFilter, Category, Listing};
+    use super::music::{self, AlbumFilter, AlbumInitial, AlbumQuery, AlbumSort, Category, Listing};
     let _guard = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
@@ -305,6 +305,15 @@ fn live_stock_fixture_music_and_series() {
     }
     let albums = session.read(Listing::Category { library, category: Category::Albums }, 0).unwrap();
     let album = &albums.rows[0];
+    let listing = Listing::Category { library, category: Category::Albums };
+    for sort in [AlbumSort::Name, AlbumSort::Artist, AlbumSort::CommunityRating,
+        AlbumSort::CriticRating, AlbumSort::Added, AlbumSort::Released] {
+        let query = AlbumQuery { sort, descending: true, favorites: true, initial: Some(AlbumInitial::Letter('F')) };
+        let page = session.browse(listing, 0, query).unwrap_or_else(|| panic!("album query: {sort:?}"));
+        assert_eq!(page.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [album.id], "{sort:?}");
+    }
+    let before_a = AlbumQuery { initial: Some(AlbumInitial::BeforeA), ..Default::default() };
+    assert!(session.browse(listing, 0, before_a).expect("albums before A").rows.is_empty());
     let art = c.image_transcode_path(&album.artwork, 300, 300, false);
     assert!(art.starts_with("/Items/") && art.contains("/Images/Primary"));
     assert!(c.fetch_built(&art).is_some_and(|bytes| bytes.len() > 1000));

@@ -44,7 +44,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -103,6 +103,20 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q.get("Limit") == ["200"]
                 mixes.append(track_id(0))
                 return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]]}))
+            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
+                start = int(q["StartIndex"][0])
+                limit = int(q["Limit"][0])
+                album_pages.append(q)
+                matching = [album] if q.get("Filters") == ["IsFavorite"] else albums
+                if q.get("NameLessThan") == ["A"]:
+                    matching = []
+                if q.get("NameStartsWith"):
+                    matching = [row for row in matching if row["Name"].startswith(q["NameStartsWith"][0])]
+                if q.get("SortOrder") == ["Descending"]:
+                    matching = list(reversed(matching))
+                return self._send(200, mock_jf.json_bytes({
+                    "Items": matching[start:start + limit], "TotalRecordCount": len(matching), "StartIndex": start,
+                }))
             if url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]:
                 assert q.get("userId") == [mock_jf.USER_ID]
                 kind = "MusicArtist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
@@ -120,12 +134,6 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     favorite_pages.append((kind, start, limit, q.get("EnableTotalRecordCount")))
                 return self._send(200, mock_jf.json_bytes({
                     "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
-                }))
-            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
-                start = int(q["StartIndex"][0])
-                limit = int(q["Limit"][0])
-                return self._send(200, mock_jf.json_bytes({
-                    "Items": albums[start:start + limit], "TotalRecordCount": len(albums), "StartIndex": start,
                 }))
             if url.path == "/Items" and q.get("ArtistIds") == [artist["Id"]]:
                 return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
@@ -152,7 +160,7 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages, mixes = [], [], [], [], []
+    requested, offsets, opened_sections, favorite_pages, mixes, album_pages = [], [], [], [], [], []
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
         album_art: make_backdrop(out / "album.jpg", "purple"),
@@ -162,7 +170,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes)
+                                favorite_pages, mixes, album_pages)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -268,6 +276,35 @@ def exercise(binary, out):
         expect(page="albums", selected=1)
         send("ok")
         expect(page="albums", rows=64, selected=63, busy="false")
+        # Sort by album artist through the visible toolbar. Use Back from an open menu
+        # and verify it restores the sort control without leaving the library.
+        tools = 0x4000_0000 - 128
+        send("ck:1062,180")
+        wait_for("the sort menu's selected row", lambda: focus().get("key", "").endswith(f":{tools + 32}"))
+        send("back")
+        wait_for("focus restored to the sort button", lambda: focus().get("key", "").endswith(f":{tools}"))
+        send("ok")
+        send("down")
+        send("ok")
+        expect(page="albums", rows=60, busy="false")
+        wait_for("album artist ordering", lambda: album_pages[-1].get("SortBy") == ["AlbumArtist,SortName"])
+        send("ck:1062,180")
+        send("ck:1010,734")
+        expect(page="albums", rows=60, busy="false")
+        wait_for("descending order", lambda: album_pages[-1].get("SortOrder") == ["Descending"])
+        send("ck:1129,180")
+        send("ck:1010,234")
+        expect(page="albums", rows=1, busy="false")
+        send("ck:1888,458")
+        expect(page="albums", rows=0, busy="false")
+        assert album_pages[-1].get("NameLessThan") == ["A"]
+        send("ck:1888,597")
+        expect(page="albums", rows=1, busy="false")
+        query = album_pages[-1]
+        assert query["NameStartsWith"] == ["F"]
+        assert query["Filters"] == ["IsFavorite"]
+        assert query["SortBy"] == ["AlbumArtist,SortName"] and query["SortOrder"] == ["Descending"]
+        assert query["StartIndex"] == ["0"] and query["userId"] == [mock_jf.USER_ID]
         send("ck:49,43")
         expect(route="home", row=0, col=3)
         send("right")

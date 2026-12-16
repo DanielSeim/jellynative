@@ -41,5 +41,14 @@
   "music.repeat_one": "Titel wiederholen",
   "music.queue_loading": "Warteschlange wird geladen …",
   "music.queue_failed": "Die restliche Warteschlange konnte nicht geladen werden.",
-  "music.add_to_queue": "Zur Warteschlange hinzufügen"
+  "music.add_to_queue": "Zur Warteschlange hinzufügen",
+  "music.album_order.name": "Name",
+  "music.album_order.artist": "Albumkünstler",
+  "music.album_order.community": "Community-Bewertung",
+  "music.album_order.critics": "Kritikerbewertung",
+  "music.album_order.added": "Hinzugefügt am",
+  "music.album_order.released": "Erscheinungsdatum",
+  "music.album_order.ascending": "Aufsteigend",
+  "music.album_order.descending": "Absteigend",
+  "music.album_order.direction": "Sortierreihenfolge"
 }

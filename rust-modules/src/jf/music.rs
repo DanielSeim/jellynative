@@ -21,6 +21,58 @@ pub(crate) enum Category {
     Genres,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum AlbumSort {
+    #[default]
+    Name,
+    Artist,
+    CommunityRating,
+    CriticRating,
+    Added,
+    Released,
+}
+
+impl AlbumSort {
+    fn fields(self) -> &'static str {
+        match self {
+            Self::Name => "SortName",
+            Self::Artist => "AlbumArtist,SortName",
+            Self::CommunityRating => "CommunityRating,SortName",
+            Self::CriticRating => "CriticRating,SortName",
+            Self::Added => "DateCreated,SortName",
+            Self::Released => "ProductionYear,PremiereDate,SortName",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AlbumInitial {
+    BeforeA,
+    Letter(char),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AlbumQuery {
+    pub(crate) sort: AlbumSort,
+    pub(crate) descending: bool,
+    pub(crate) favorites: bool,
+    pub(crate) initial: Option<AlbumInitial>,
+}
+
+impl AlbumQuery {
+    fn apply(self, query: Q) -> Q {
+        let query = query.s("SortBy", self.sort.fields())
+            .s("SortOrder", if self.descending { "Descending" } else { "Ascending" });
+        let query = if self.favorites { query.s("Filters", "IsFavorite") } else { query };
+        match self.initial {
+            Some(AlbumInitial::BeforeA) => query.s("NameLessThan", "A"),
+            Some(AlbumInitial::Letter(letter)) => query.s("NameStartsWith", &letter.to_string()),
+            None => query,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AlbumFilter {
     Artist(i64),
@@ -45,13 +97,13 @@ impl Listing {
             | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs))
     }
 
-    fn query(self) -> Option<Q> {
+    fn query(self, album_query: AlbumQuery) -> Option<Q> {
         match self {
             Self::Libraries => Some(Q::new("/UserViews")),
             Self::Category { library, category } => {
                 let library = ids::guid_of(library)?;
                 let query = match category {
-                    Category::Albums => items("MusicAlbum").s("ParentId", &library),
+                    Category::Albums => return Some(album_query.apply(items("MusicAlbum").s("ParentId", &library))),
                     Category::Artists => Q::new("/Artists").s("ParentId", &library)
                         .s("IncludeItemTypes", "Audio"),
                     Category::AlbumArtists => Q::new("/Artists/AlbumArtists").s("ParentId", &library)
@@ -201,12 +253,24 @@ impl Session {
     }
 
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
-        read_page(listing, start, &self.0.user, |path| self.0.send(Method::Get, path, None).ok())
+        self.browse(listing, start, AlbumQuery::default())
+    }
+
+    pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
+        read_page_with_options(listing, start, &self.0.user, album_query,
+            |path| self.0.send(Method::Get, path, None).ok())
     }
 }
 
+#[cfg(test)]
 fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str) -> Option<Vec<u8>>) -> Option<Page> {
-    let mut query = listing.query()?.s("userId", user)
+    read_page_with_options(listing, start, user, AlbumQuery::default(), send)
+}
+
+fn read_page_with_options(listing: Listing, start: usize, user: &str, album_query: AlbumQuery,
+    send: impl FnOnce(&str) -> Option<Vec<u8>>,
+) -> Option<Page> {
+    let mut query = listing.query(album_query)?.s("userId", user)
         .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
     if listing != Listing::Libraries {
         query = query.i("StartIndex", i64::try_from(start).ok()?)
@@ -231,6 +295,25 @@ fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str)
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn album_options_are_scoped_to_the_library_and_stay_on_later_pages() {
+        let guid = "d311100000000000000000000000099";
+        let listing = Listing::Category { library: ids::intern(guid), category: Category::Albums };
+        let options = AlbumQuery { sort: AlbumSort::Released, descending: true,
+            favorites: true, initial: Some(AlbumInitial::BeforeA) };
+        let page = read_page_with_options(listing, 60, "listener", options, |path| {
+            assert!(path.starts_with("/Items?"));
+            for value in [format!("ParentId={guid}"), "IncludeItemTypes=MusicAlbum".into(),
+                "SortBy=ProductionYear%2CPremiereDate%2CSortName".into(), "SortOrder=Descending".into(),
+                "Filters=IsFavorite".into(), "NameLessThan=A".into(),
+                "userId=listener".into(), "StartIndex=60".into()] {
+                assert!(path.contains(&value), "{path} missing {value}");
+            }
+            Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
+        }).expect("filtered page");
+        assert!(page.rows.is_empty() && page.next.is_none());
+    }
 
     #[test]
     fn libraries_exclude_video_and_are_scoped_to_the_viewer() {
@@ -287,7 +370,7 @@ mod tests {
             (AlbumFilter::Genre(id), "GenreIds=d311100000000000000000000000008"),
         ] {
             let listing = Listing::Albums { library, filter };
-            let path = listing.query().unwrap().build();
+            let path = listing.query(AlbumQuery::default()).unwrap().build();
             assert!(path.starts_with("/Items?"));
             assert!(path.contains("ParentId=d311100000000000000000000000007"));
             assert!(path.contains("IncludeItemTypes=MusicAlbum"));
