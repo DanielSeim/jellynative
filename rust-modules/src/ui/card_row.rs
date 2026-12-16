@@ -87,6 +87,13 @@ impl RowStyle {
         ..Self::EPISODE
     };
 
+    /// The Jellyfin TV horizontal poster slots are 15.6vw including the 24px gap.
+    pub(crate) const JELLYFIN_POSTER: RowStyle = RowStyle {
+        w: 275.52,
+        h: 413.28,
+        ..Self::MY_MEDIA
+    };
+
     /// **A shelf of EPISODES: landscape stills.** Same motion as HOME — the spring magnification,
     /// the scroll, the glow ring and the heading lift are all one vocabulary — and a different
     /// aspect, because an episode is not a poster.
@@ -692,11 +699,14 @@ pub(crate) fn draw_tile(
     }
 }
 
-/// Whole-row captions stay within each card's unscaled width while focus magnifies the image.
+/// Whole-row captions keep their resting width. Jellyfin captions follow the scaled card's bottom.
 pub(crate) fn draw_tile_labels(
-    p: Painter, rect: Rect, title: &str, caption: &str, measure: &dyn nj_machine::machine::Measure,
+    p: Painter, rect: Rect, scale: f32, title: &str, caption: &str, jellyfin_tv: bool,
+    measure: &dyn nj_machine::machine::Measure,
 ) {
     use crate::ui::label::{HAlign, Label};
+    let visual_bottom = rect.y + rect.h;
+    let rect = rect.scaled(1.0 / scale);
     let draw = |text, y, h, size, ink| {
         let text = nj_gfx::text::elide_by(text, rect.w, false, |t| measure.width_str(t, size, false));
         if let Ok(text) = std::ffi::CString::new(text) {
@@ -704,6 +714,14 @@ pub(crate) fn draw_tile_labels(
                 Rect::new(rect.x, y, rect.w, h));
         }
     };
+    if jellyfin_tv {
+        let y = visual_bottom + 6.0;
+        draw(title, y, 24.0, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE);
+        if !caption.is_empty() {
+            draw(caption, y + 26.0, 20.0, theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_CAPTION);
+        }
+        return;
+    }
     let y = rect.y + rect.h + UNDER_DROP;
     draw(title, y, UNDER_LINE_H, theme::size::LABEL, theme::TEXT_PRIMARY);
     if !caption.is_empty() {

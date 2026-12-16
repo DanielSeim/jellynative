@@ -114,6 +114,10 @@ pub const CARD_GLOSS_DIR: [f32; 2] = [0.342_020_14, 0.939_692_6];
 /// unimplemented.
 pub mod size {
     use std::os::raw::c_int;
+    /// Media titles under a card in the Jellyfin TV layout.
+    pub const JELLYFIN_CARD_TITLE: c_int = 20;
+    /// Dates and parent titles under a Jellyfin TV card title.
+    pub const JELLYFIN_CARD_CAPTION: c_int = 17;
     /// Full-bleed hero title — the home + detail hero headline.
     pub const HERO: c_int = 72;
     /// Full-card display title — the post-play (Up Next) card's episode name

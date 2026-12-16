@@ -296,13 +296,13 @@ pub(crate) enum Art<'a> {
         key: &'a str,
         res: (c_int, c_int),
     },
-    /// A landscape shortcut whose fallback is a type icon on a title-selected color.
-    Library {
+    /// Jellyfin artwork with the TV layout's title-selected fallback color.
+    Jellyfin {
         sid: u16,
         key: &'a str,
         res: (c_int, c_int),
         title: &'a str,
-        icon: crate::ui::icons::Icon,
+        fallback: JellyfinCard,
     },
     /// A credit's headshot (the Cast & Crew shelf). Distinct from [`Art::Thumb`] because a
     /// missing headshot is ROUTINE here — the server has one for most actors and for few crew —
@@ -315,13 +315,19 @@ pub(crate) enum Art<'a> {
     },
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum JellyfinCard {
+    Library(crate::ui::icons::Icon),
+    Media { icon: Option<crate::ui::icons::Icon>, watched: bool },
+}
+
 impl Art<'_> {
     fn motion_identity(&self) -> Option<crate::ui::card_motion::Identity> {
         use std::hash::{Hash, Hasher};
         let (owner, sid, key, kind) = match self {
             Self::Poster(Some(m)) => (m.owner, m.src, m.thumb, 0u8),
             Self::Still(Some(m)) => (m.owner, m.src, still_key(m), 1),
-            Self::Thumb { sid, key, .. } | Self::Library { sid, key, .. } =>
+            Self::Thumb { sid, key, .. } | Self::Jellyfin { sid, key, .. } =>
                 (key.as_ptr() as usize, *sid, *key, 2),
             Self::Person { sid, key, .. } => (key.as_ptr() as usize, *sid, *key, 3),
             Self::Poster(None) | Self::Still(None) => return None,
@@ -629,7 +635,7 @@ pub(crate) fn art_uv(art: &Art, tw: f32, th: f32, r: Rect) -> [f32; 4] {
 pub(crate) fn art_crop(art: &Art) -> crate::ui::Crop {
     match art {
         Art::Person { .. } => crate::ui::Crop::Headshot,
-        Art::Poster(_) | Art::Still(_) | Art::Thumb { .. } | Art::Library { .. } => crate::ui::Crop::Centre,
+        Art::Poster(_) | Art::Still(_) | Art::Thumb { .. } | Art::Jellyfin { .. } => crate::ui::Crop::Centre,
     }
 }
 
@@ -654,8 +660,8 @@ pub(crate) fn card_art_request<'a>(art: &Art<'a>) -> Option<(u16, &'a str, c_int
     Some(match art {
         Art::Poster(m) => { let m = (*m)?; (m.src, m.thumb, POSTER_RES.0, POSTER_RES.1) }
         Art::Still(m) => { let m = (*m)?; (m.src, still_key(&m), STILL_RES.0, STILL_RES.1) }
-        Art::Library { key: "", .. } => return None,
-        Art::Thumb { sid, key, res } | Art::Person { sid, key, res } | Art::Library { sid, key, res, .. } =>
+        Art::Jellyfin { key: "", .. } => return None,
+        Art::Thumb { sid, key, res } | Art::Person { sid, key, res } | Art::Jellyfin { sid, key, res, .. } =>
             (*sid, *key, res.0, res.1),
     })
 }
@@ -816,17 +822,31 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
             // it too.
             let _ = m;
         }
-        Art::Library { title, icon, .. } => {
+        Art::Jellyfin { title, fallback, .. } => {
             let (t, tw, th) = image;
             if t != 0 {
                 p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
             } else {
-                p.rrect(r, rad, rad, theme::LIBRARY_CARD_BACKGROUNDS[library_color_index(title)]);
-                // In the TV layout the 24-unit icon box is 40% of the card height.
-                // Round to whole raster sizes so a spring does not warm fractional masks.
-                let d = (r.h * 0.4).round();
-                crate::ui::icons::draw(p, icon,
-                    Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d), theme::LIBRARY_CARD_ICON);
+                p.rrect(r, rad, rad, theme::JELLYFIN_CARD_BACKGROUNDS[jellyfin_color_index(title)]);
+                let (icon, d) = match fallback {
+                    JellyfinCard::Library(icon) => (Some(icon), r.h * 0.4),
+                    JellyfinCard::Media { icon, .. } => (icon, 100.0 * r.h / frame.h),
+                };
+                if let Some(icon) = icon {
+                    let d = d.round();
+                    crate::ui::icons::draw(p, icon,
+                        Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d), theme::JELLYFIN_CARD_ICON);
+                } else {
+                    let slot = r.inset(12.0);
+                    let text = TextView::new(title, theme::size::TITLE, theme::JELLYFIN_CARD_TITLE)
+                        .with_measure(&LegacyMeasure).bold().h(HAlign::Center)
+                        .break_long_words().max_lines(3);
+                    let height = text.measure_h(slot.w);
+                    text.draw(p, Rect::new(slot.x, slot.cy() - height * 0.5, slot.w, height));
+                }
+            }
+            if matches!(fallback, JellyfinCard::Media { watched: true, .. }) {
+                watched_mark(p, r, rad);
             }
         }
         Art::Person { key, .. } => {
@@ -856,7 +876,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
 }
 
 /// Jellyfin Web picks one of five colors using the middle UTF-16 code unit of the name.
-fn library_color_index(title: &str) -> usize {
+fn jellyfin_color_index(title: &str) -> usize {
     let mid = title.encode_utf16().count() / 2;
     let mut code = title.encode_utf16().nth(mid).unwrap_or_default();
     let mut sum = 0;
@@ -869,11 +889,12 @@ fn library_color_index(title: &str) -> usize {
 
 #[cfg(test)]
 #[test]
-fn library_colors_match_the_official_tv_reference() {
-    assert_eq!(library_color_index("Fixture Movies"), 0);
-    assert_eq!(library_color_index("Fixture Music"), 2);
-    assert_eq!(library_color_index("Fixture Series"), 0);
-    assert_eq!(library_color_index("Playlists"), 4);
+fn fallback_colors_match_the_official_tv_reference() {
+    assert_eq!(jellyfin_color_index("Fixture Movies"), 0);
+    assert_eq!(jellyfin_color_index("Fixture Music"), 2);
+    assert_eq!(jellyfin_color_index("Fixture Series"), 0);
+    assert_eq!(jellyfin_color_index("Playlists"), 4);
+    assert_eq!(jellyfin_color_index("Favorite Movie 01"), 0);
 }
 
 /// Which state mark a poster wears — the pure half of [`card`]'s corner, split out for exactly the

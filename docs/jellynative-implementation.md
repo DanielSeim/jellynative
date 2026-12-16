@@ -68,7 +68,11 @@ the native grid and fetches 60 entries at a time with the same Jellyfin account 
 filter. Back restores focus to the heading. The grid discards its rows if the server or sign-in
 changes. Jellyfin Web 10.11.11's TV view rendered 20 cards and no All action when the
 synthetic movie group had 75 favorites. JellyNative's heading gives access to the full group.
-Favorite music groups are still pending. [Official TV comparison](https://github.com/DanielSeim/jellynative/actions/runs/49682310755)
+Favorite video shelves use the reference TV poster dimensions and spacing, 16:9 stills,
+compact centered captions and Dark fallback colors. Focus enlarges the card by 7% around
+its image and footer. The caption follows the visible poster edge and the heading stays in
+place. Drawing and pointer hit-testing use the same focused rectangle. Favorite music groups
+are still pending. [TV focus reference](https://github.com/DanielSeim/jellynative/actions/runs/49687774872) [Official TV comparison](https://github.com/DanielSeim/jellynative/actions/runs/49682310755)
 
 ## Continue Watching and Next Up
 
