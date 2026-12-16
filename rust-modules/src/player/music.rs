@@ -4,6 +4,9 @@
 #[path = "music_sdl.rs"]
 mod sdl;
 
+#[path = "music_reporting.rs"]
+mod reporting;
+
 #[path = "music_queue.rs"]
 mod queue;
 pub(crate) use queue::Repeat;
@@ -122,7 +125,17 @@ impl Checkpoint for Tenure {
     }
 }
 
+#[derive(Default)]
+enum Report {
+    #[default]
+    Waiting,
+    Active(reporting::Track),
+    Finished,
+}
+
 pub(crate) struct Session {
+    track: i64,
+    report: Report,
     sid: ServerId,
     binding: Binding,
     abort: PrivateTransferAbort,
@@ -159,7 +172,7 @@ impl Session {
             };
             worker.phase(phase);
         }).ok_or(Error::OutputUnavailable)?;
-        Ok(Self { sid, binding, abort, shared, worker: Some(handle) })
+        Ok(Self { track, report: Report::default(), sid, binding, abort, shared, worker: Some(handle) })
     }
 
     pub(crate) fn is_current(&self) -> bool { music::binding(self.sid) == Some(self.binding) }
@@ -167,6 +180,25 @@ impl Session {
     pub(crate) fn snapshot(&self) -> Snapshot {
         let live = self.shared.lock();
         Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, queue: QueueView::default() }
+    }
+
+    fn report(&mut self, reporter: &mut reporting::Reporter, retiring: bool) {
+        if matches!(self.report, Report::Finished) { return; }
+        let sample = self.snapshot();
+        let failed = matches!(sample.phase, Phase::Failed(_));
+        let finished = retiring || failed || sample.phase == Phase::Ended;
+        let reading = reporting::Reading { position_ms: sample.position_ms, paused: sample.paused };
+        if matches!(self.report, Report::Waiting) && self.is_current() && sample.position_ms > 0 {
+            self.report = reporter.start(self.sid, self.binding, self.track, reading)
+                .map_or(Report::Finished, Report::Active);
+        }
+        if finished {
+            if let Report::Active(ticket) = std::mem::replace(&mut self.report, Report::Finished) {
+                ticket.finish(reading, failed);
+            }
+        } else if let Report::Active(ticket) = &mut self.report {
+            ticket.progress(reading);
+        }
     }
 
     fn set_paused(&self, desired: Option<bool>) {
@@ -207,6 +239,7 @@ pub(crate) struct Owner {
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
     retiring: Vec<JoinHandle<()>>,
+    reporter: reporting::Reporter,
 }
 
 impl Owner {
@@ -340,6 +373,7 @@ impl Owner {
 
     fn retire_session(&mut self) {
         if let Some(Ok(mut session)) = self.active.take() {
+            session.report(&mut self.reporter, true);
             if let Some(worker) = session.worker.take() { self.retiring.push(worker); }
             // Drop asks the worker to stop and also pauses the device immediately.
         }
@@ -361,6 +395,7 @@ impl Owner {
         }
         self.reap();
         self.receive_queue();
+        if let Some(Ok(session)) = &mut self.active { session.report(&mut self.reporter, false); }
         if self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
             self.advance(Advance::Ended);
         }
@@ -410,6 +445,7 @@ impl Owner {
             self.reap();
             if !self.retiring.is_empty() { std::thread::sleep(Duration::from_millis(5)); }
         }
+        self.reporter.shutdown(deadline);
         self.retiring.is_empty()
     }
 }

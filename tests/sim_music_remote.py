@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+from threading import Event
 import subprocess
 import time
 from urllib.parse import parse_qs, urlparse
@@ -44,7 +45,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -79,6 +80,22 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
     class MusicJellyfin(mock_jf.Handler):
         def log_message(self, fmt, *args):
             pass
+
+        def do_POST(self):
+            path = urlparse(self.path).path
+            if not path.startswith("/Sessions/Playing"):
+                return super().do_POST()
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+            if body.get("ItemId", "").replace("-", "") not in track_ids:
+                return self._send(204, b"")
+            auth = self.headers.get("Authorization", self.headers.get("X-Emby-Authorization", ""))
+            assert mock_jf.TOKEN in auth, "audio reports use the same signed-in Jellyfin viewer"
+            reports.append((path, body))
+            if len(reports) == 1:
+                # The renderer and PCM worker must progress while the server is withholding
+                # its first playback report response.
+                assert unblock_report.wait(timeout=12), "report response was never released"
+            return self._send(204, b"")
 
         def do_GET(self):
             url = urlparse(self.path)
@@ -182,7 +199,8 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests = ([] for _ in range(7))
+    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests, reports = ([] for _ in range(8))
+    unblock_report = Event()
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
         album_art: make_backdrop(out / "album.jpg", "purple"),
@@ -192,7 +210,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages, suggestion_requests)
+                                favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -381,9 +399,21 @@ def exercise(binary, out):
         send("ok")
         expect(page="now-playing", audio="playing")
         assert mixes == [track_id(0)] and requested == [track_id(2)]
+        wait_for("the first audio start report", lambda: bool(reports))
+        wait_for("audio continues while the start response is held",
+                 lambda: focus().get("page") == "now-playing" and int(focus()["audio_ms"]) >= 500)
+        unblock_report.set()
+        start_path, start_body = reports[0]
+        assert start_path == "/Sessions/Playing" and start_body["ItemId"].replace("-", "") == track_id(2)
+        assert start_body["PlayMethod"] == "DirectPlay" and not start_body["CanSeek"]
         send("stop")  # Stop closes the fullscreen player and restores the shelf.
         expect(page="suggestions")
         wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        wait_for("audio stop report", lambda: any(path.endswith("/Stopped") for path, _ in reports))
+        stop_body = next(body for path, body in reports if path.endswith("/Stopped"))
+        assert stop_body["PlaySessionId"] == start_body["PlaySessionId"]
+        assert stop_body["MediaSourceId"] == start_body["ItemId"]
+        assert stop_body["PositionTicks"] >= start_body["PositionTicks"] > 0
         mixes.clear()
         requested.clear()
         send("ck:49,43")
@@ -501,12 +531,18 @@ def exercise(binary, out):
         send("play")
         expect(page="now-playing", selected=TRANSPORT, audio="playing", queue=f"1/{TRACK_COUNT}")
         wait_for("both song pages and the original FLAC request", lambda: 60 in offsets and requested == [track_id(0)])
+        wait_for("fresh song report", lambda: reports[-1][0] == "/Sessions/Playing")
+        song_session = reports[-1][1]["PlaySessionId"]
+        assert song_session != start_body["PlaySessionId"]
 
         for key, phase in (("pause", "paused"), ("pause", "paused"),
                            ("play", "playing"), ("play", "playing"),
                            ("playpause", "paused"), ("playpause", "playing")):
             send(key)
             expect(page="now-playing", selected=TRANSPORT, audio=phase)
+        wait_for("audio pause and resume reports",
+                 lambda: {body["IsPaused"] for path, body in reports
+                          if path.endswith("/Progress") and body["PlaySessionId"] == song_session} == {True, False})
         send("up")
         expect(page="now-playing", selected=2, audio="playing")
         send("down")
