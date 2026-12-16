@@ -610,6 +610,7 @@ pub const JELLYFIN_CARD_BACKGROUNDS: [[f32; 4]; 5] = [JELLYFIN_CARD_DEEP_BLUE, J
 pub const JELLYFIN_CARD_ICON: [f32; 4] = with_a(WHITE, 0.78);
 /// Default Dark TV card title and secondary metadata colors.
 pub const JELLYFIN_CARD_TITLE: [f32; 4] = rgb8(0xcc, 0xcc, 0xcc);
+pub const JELLYFIN_SHELF_HEADING_SIZE: i32 = 30;
 /// Solid header and selected text in Jellyfin's Dark TV theme.
 pub const JELLYFIN_HEADER: [f32; 4] = rgb8(0x20, 0x20, 0x20);
 pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;

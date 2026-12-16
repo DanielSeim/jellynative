@@ -528,6 +528,28 @@ pub(crate) fn heading_clearance(focused: Option<usize>, sty: &RowStyle, scroll: 
 pub(crate) const HEADING_SOURCE_PAD: f32 = theme::space::XS;
 
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HeadingStyle {
+    Standard,
+    Jellyfin,
+}
+
+impl HeadingStyle {
+    pub(crate) const fn font(self) -> (i32, i32) {
+        match self {
+            Self::Standard => (theme::size::HEADLINE, 1),
+            Self::Jellyfin => (theme::JELLYFIN_SHELF_HEADING_SIZE, 0),
+        }
+    }
+
+    fn ink(self) -> [f32; 4] {
+        match self {
+            Self::Standard => theme::TEXT_HEADING,
+            Self::Jellyfin => theme::JELLYFIN_CARD_TITLE,
+        }
+    }
+}
+
 /// The shelf heading, flowed left→right from the heading origin: the hub's title, and — only when
 /// the row came from ANOTHER server — a quiet `· handle` naming that source ("Recently Added in
 /// Film Club · friend").
@@ -560,11 +582,13 @@ pub(crate) const HEADING_SOURCE_PAD: f32 = theme::space::XS;
 /// Not `ui::fit::two_runs`: the runs are a sequential server-text flow, each placed after the last,
 /// not a primary/secondary pair competing for one span.
 pub(crate) fn heading_flow(
+    style: HeadingStyle,
     title: &str,
     source: &str,
     mut run: impl FnMut(&str, f32, std::os::raw::c_int, std::os::raw::c_int, [f32; 4]) -> f32,
 ) -> f32 {
-    let mut dx = run(title, 0.0, theme::size::HEADLINE, 1, theme::TEXT_HEADING);
+    let (size, bold) = style.font();
+    let mut dx = run(title, 0.0, size, bold, style.ink());
     if source.is_empty() {
         return dx; // one source: the heading is the title and nothing else
     }
@@ -594,13 +618,26 @@ pub(crate) fn draw_heading(
     max_w: f32,
     measure: &dyn nj_machine::machine::Measure,
 ) {
-    bounded_heading_flow(title, source, max_w, measure, |s, dx, sz, bold, ink| {
+    draw_styled_heading(p, HeadingStyle::Standard, title, source, (x, y), max_w, measure);
+}
+
+pub(crate) fn draw_styled_heading(
+    p: Painter,
+    style: HeadingStyle,
+    title: &str,
+    source: &str,
+    (x, y): (f32, f32),
+    max_w: f32,
+    measure: &dyn nj_machine::machine::Measure,
+) {
+    let (title_size, title_bold) = style.font();
+    bounded_heading_flow(style, title, source, max_w, measure, |s, dx, sz, bold, ink| {
         // the CString must outlive the draw call, not the closure (`ui/CLAUDE.md`'s first gotcha)
         match std::ffi::CString::new(s) {
             Ok(cs) => p.text(
                 cs.as_ptr(),
                 x + dx,
-                nj_gfx::text::baseline_y(sz, bold, theme::size::HEADLINE, 1, y),
+                nj_gfx::text::baseline_y(sz, bold, title_size, title_bold, y),
                 sz,
                 ink,
                 0,
@@ -623,13 +660,14 @@ pub(crate) fn draw_heading(
 /// `INFINITY` and pays nothing — the elide is skipped outright, so the memoised binary search is
 /// never entered for a heading nobody bounded.
 pub(crate) fn bounded_heading_flow(
+    style: HeadingStyle,
     title: &str,
     source: &str,
     max_w: f32,
     measure: &dyn nj_machine::machine::Measure,
     mut run: impl FnMut(&str, f32, std::os::raw::c_int, std::os::raw::c_int, [f32; 4]) -> f32,
 ) -> f32 {
-    heading_flow(title, source, |s, dx, sz, bold, ink| {
+    heading_flow(style, title, source, |s, dx, sz, bold, ink| {
         let room = max_w - dx;
         if max_w.is_finite() && room < MIN_HEADING_RUN {
             return 0.0; // no room left for this run at all — drop it rather than draw a stub

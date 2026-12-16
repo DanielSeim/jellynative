@@ -147,6 +147,10 @@ enum ShelfLayout {
 impl ShelfLayout {
     fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare) }
 
+    fn heading_style(self) -> card_row::HeadingStyle {
+        if self.is_favorite() { card_row::HeadingStyle::Jellyfin } else { card_row::HeadingStyle::Standard }
+    }
+
     fn card_offset(self) -> f32 { if self.is_favorite() { 18.0 } else { CARD_DY } }
 
     fn scale_card(self, rect: Rect, scale: f32) -> Rect {
@@ -1078,7 +1082,7 @@ impl HomeScreen {
         let note = if matches!(link, ContentArg::Favorites(_)) {
             nj_platform::i18n::msg::browse_library_all()
         } else { hub.source };
-        Some(LinkedHeading::heading(hub.title, note).total(total))
+        Some(LinkedHeading::heading(hub.title, note).total(total).styled(self.rows[row].layout.heading_style()))
     }
 
     /// The heading's face: its cap top rides the row exactly as an unlinked heading does.
@@ -1773,12 +1777,12 @@ impl HomeScreen {
                     measure,
                 );
             } else if env.sp > 0.02 {
-                card_row::draw_heading(
+                card_row::draw_styled_heading(
                     p.alpha(env.sp),
+                    self.rows[row].layout.heading_style(),
                     hub.title,
                     hub.source,
-                    self.rows[row].style().margin_x,
-                    heading_y,
+                    (self.rows[row].style().margin_x, heading_y),
                     f32::INFINITY,
                     measure,
                 );
