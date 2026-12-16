@@ -116,6 +116,8 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 return self._send(200, mock_jf.json_bytes({
                     "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
                 }))
+            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
+                return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
             if url.path == "/Items" and q.get("ArtistIds") == [artist["Id"]]:
                 return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
             if url.path == f'/Playlists/{audio_playlist["Id"]}/Items':
@@ -240,8 +242,8 @@ def exercise(binary, out):
         send("right")
         expect(route="home", row=0, col=3)
         send("ok")
-        expect(route="music", page="categories", selected=3, press=0)
-        send("back")
+        expect(route="music", page="albums", rows=1, busy="false", press=0)
+        send("ck:49,43")
         expect(route="home", row=0, col=3)
         send("right")
         expect(route="home", row=0, col=4)
@@ -340,12 +342,17 @@ def exercise(binary, out):
         send("ok")
         expect(route="music", page="libraries", rows=1, busy="false", selected=3, press=0)
         send("ok")
-        expect(page="categories", selected=3, press=0)
-        for row in (4, 5, 6):
-            send("down")
-            expect(page="categories", selected=row)
+        expect(page="albums", rows=1, busy="false", press=0)
+        # A pointer can select the tab, and the same hit target participates in remote navigation.
+        send("ck:550,43")
+        tab_base = 0x4000_0000 - 32
+        for index in range(1, 5):
+            send("right")
+            wait_for(f"music tab {index}", lambda: focus().get("key", "").endswith(f":{tab_base + index}"))
         send("ok")
         expect(page="songs", rows=60, busy="false", selected=3, press=0)
+        send("down")
+        wait_for("first song below the tabs", lambda: focus().get("key", "").endswith(":3"))
         send("ok")
         expect(page="song-info", selected=TRANSPORT, press=0)
         send("play")
@@ -401,7 +408,7 @@ def exercise(binary, out):
         expect(selected=APPEND)
         send("ok")
         expect(selected=APPEND, press=0)
-        for page in ("songs", "categories", "libraries"):
+        for page in ("songs", "libraries"):
             send("back")
             expect(page=page)
         send("up")

@@ -2416,6 +2416,56 @@ impl Drop for TvHomeHeader {
     fn drop(&mut self) { nj_gfx::gfx::delete_tex(self.logo); }
 }
 
+/// A centered row of text tabs for a Jellyfin TV library.
+pub(crate) struct TvLibraryTabs<'a> {
+    pub frame: Rect,
+    pub title: &'a str,
+    pub tabs: &'a [(&'a str, Rect)],
+    pub selected: usize,
+    pub focused: Option<usize>,
+}
+
+impl TvLibraryTabs<'_> {
+    pub(crate) fn tab_frames<const N: usize>(frame: Rect, labels: [&str; N],
+        measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
+        let widths = labels.map(|label| {
+            measure.width_str(label, theme::size::JELLYFIN_CARD_TITLE, true) + 2.0 * theme::space::LG
+        });
+        let total: f32 = widths.iter().sum();
+        let mut x = frame.cx() - total * 0.5;
+        widths.map(|width| {
+            let rect = Rect::new(x, frame.y, width, frame.h);
+            x += width;
+            rect
+        })
+    }
+
+    pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure) {
+        p.rrect(Rect::new(0.0, self.frame.y, Rect::FULL.w, self.frame.h), 0.0, 0.0, theme::JELLYFIN_HEADER);
+        let title_right = self.tabs.first().map_or(self.frame.cx(), |(_, frame)| frame.x);
+        let title_frame = Rect::new(162.0, self.frame.y, (title_right - 178.0).max(0.0), self.frame.h);
+        let title = nj_gfx::text::elide_by(self.title, title_frame.w, true, |text| {
+            measure.width_str(text, theme::size::CAPTION, false)
+        });
+        if let Ok(title) = CString::new(title) {
+            Label::new(title.as_ptr(), theme::size::CAPTION, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
+        }
+        for (index, &(label, frame)) in self.tabs.iter().enumerate() {
+            let selected = index == self.selected;
+            let focused = self.focused == Some(index);
+            if focused {
+                p.rrect(frame, 0.0, 0.0, theme::JELLYFIN_CARD_TITLE);
+            }
+            let ink = if focused { theme::SURFACE_APP }
+                else if selected { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION };
+            if let Ok(label) = CString::new(label) {
+                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, ink)
+                    .h(HAlign::Center).bold().draw(p, frame);
+            }
+        }
+    }
+}
+
 pub(crate) const SIDEBAR_BUTTON_FRAME: Rect = Rect::new(
     crate::ui::consts::SCR_W - crate::ui::consts::MARGIN_X - TAB_PILL_H,
     TOP_BAR_Y, TAB_PILL_H, TAB_PILL_H,

@@ -30,6 +30,8 @@ use nj_platform::i18n::msg;
 mod controls;
 #[path = "music_queue_panel.rs"]
 mod queue_panel;
+#[path = "music_library_tabs.rs"]
+mod library_tabs;
 
 pub(crate) const NAME: &str = "music";
 pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
@@ -64,14 +66,14 @@ impl Page {
         match self {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
-            Self::Categories { .. } | Self::Track { .. } | Self::Playing(_) => None,
+            Self::Categories { library, .. } => Some(Listing::Category { library: *library, category: Category::Albums }),
+            Self::Track { .. } | Self::Playing(_) => None,
         }
     }
 
     fn title(&self) -> &str {
         match self {
             Self::Libraries => msg::music_title(),
-            Self::List { listing: Listing::Category { category, .. }, .. } => category_title(*category),
             Self::Categories { name, .. } | Self::List { name, .. } => name,
             Self::Track { row, .. } | Self::Playing(row) => &row.name,
         }
@@ -79,11 +81,12 @@ impl Page {
 
     pub(crate) fn open(&self, row: &music::Row) -> Option<Self> {
         let name = row.name.clone();
-        let (library, listing) = match *self {
+        let library = match *self {
             Self::Libraries => return Some(Self::Categories { library: row.id, name }),
-            Self::List { library, listing, .. } => (library, listing),
+            Self::Categories { library, .. } | Self::List { library, .. } => library,
             _ => return None,
         };
+        let listing = self.listing()?;
         let album_filter = |filter| Listing::Albums { library, filter };
         let listing = match listing {
             Listing::Category { category, .. } => match category {
@@ -139,7 +142,7 @@ impl LogicalState for Page {
     fn probe(&self, out: &mut String) {
         out.push_str(match self {
             Self::Libraries => "libraries",
-            Self::Categories { .. } => "categories",
+            Self::Categories { .. } => "albums",
             Self::List { listing: Listing::Category { category, .. }, .. } => match category {
                 Category::Albums => "albums",
                 Category::Artists => "artists",
@@ -179,7 +182,7 @@ impl LogicalState for Page {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Category(Category), Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
+    Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home,
 }
 
@@ -238,6 +241,24 @@ impl MusicScreen {
 
     fn root(&self) -> bool { self.page == Page::Libraries }
 
+    fn tabs(&self) -> Option<library_tabs::MusicTabs> {
+        if self.changed { return None; }
+        let Listing::Category { category, .. } = self.page.listing()? else { return None; };
+        Some(library_tabs::MusicTabs { entry: self.entry, active: category })
+    }
+
+    fn select_category<H: AppLike>(&mut self, category: Category, fx: &mut Effects<'_, H>) {
+        let Some(Listing::Category { library, category: active }) = self.page.listing() else { return; };
+        if category == active { return; }
+        let name = self.page.title().to_owned();
+        self.page = Page::List { library, listing: Listing::Category { library, category }, name };
+        self.rows.clear();
+        self.receipt = None;
+        self.next = Some(0);
+        self.request(fx);
+        self.rebuild(None, false, fx);
+    }
+
     fn now_playing(&self) -> Option<&music::Row> {
         match (&self.page, self.changed) {
             (Page::Playing(row), false) => Some(self.current_song.as_ref().unwrap_or(row)),
@@ -271,8 +292,16 @@ impl MusicScreen {
 
     fn view(&self) -> TableScreen<'_> {
         let title = if self.changed { msg::music_title() } else { self.current_song.as_ref().map_or_else(|| self.page.title(), |song| song.name.as_str()) };
-        TableScreen::new(Header::new(self.layout(), None, title, self.status()),
-            &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+        let title = if self.tabs().is_some() { "" } else { title };
+        let view = TableScreen::new(Header::new(self.layout(), None, title, self.status()),
+            &self.form.table, GroupId(0), self.entry).keyed(&self.form);
+        if self.tabs().is_some() {
+            let frame = view.table.frame;
+            let top = frame.y.max(169.0);
+            view.with_frame(Rect::new(frame.x, top, frame.w, frame.y + frame.h - top)).uncommitted(true)
+        } else {
+            view
+        }
     }
 
     fn draw_now_playing<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, row: &music::Row) {
@@ -328,12 +357,6 @@ impl MusicScreen {
         };
         if !self.changed {
             match &self.page {
-                Page::Categories { .. } => {
-                    for category in Category::ALL {
-                        section = button(section, Action::Category(category), ROW_BASE + category as u32,
-                            Row::new(category_title(category)).chevron(true));
-                    }
-                }
                 Page::Track { row, .. } => {
                     let mut lines = Vec::new();
                     if !row.artist.is_empty() { lines.push((msg::music_artist(), row.artist.clone())); }
@@ -516,7 +539,17 @@ impl MusicScreen {
                 return;
             }
         }
-        let request = if self.root() && elem >= crate::ui::dispatch::STRIP_BASE {
+        if self.tabs().is_some() {
+            if let Some(category) = library_tabs::MusicTabs::category(elem) {
+                self.select_category(category, fx);
+                return;
+            }
+        }
+        let request = if self.tabs().is_some() && elem == library_tabs::BACK {
+            ContentReq::Back
+        } else if self.tabs().is_some() && elem == library_tabs::HOME {
+            ContentReq::MainTab(HomeTab::Home)
+        } else if self.root() && elem >= crate::ui::dispatch::STRIP_BASE {
             match HomeTab::from_strip_elem(elem) {
                 Some(HomeTab::Music) => return,
                 Some(tab) => ContentReq::MainTab(tab),
@@ -527,10 +560,6 @@ impl MusicScreen {
             let Some(index) = self.form.index_of_key(RowKey(elem)) else { return; };
             if self.form.activate(index).is_none() { return; }
             match self.form.id_at(index).copied() {
-                Some(Action::Category(category)) => {
-                    let Page::Categories { library, .. } = self.page else { return; };
-                    ContentReq::Music(Page::List { library, listing: Listing::Category { library, category }, name: String::new() })
-                }
                 Some(Action::Item(index)) => {
                     let Some(row) = self.rows.get(index) else { return; };
                     if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
@@ -577,7 +606,9 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }
             ScreenEvent::Tick(t) => {
                 let focus = cx.focus.current;
-                let table = focus.is_none_or(|key| key.entry == self.entry && key.elem < crate::ui::dispatch::STRIP_BASE);
+                let table = focus.is_none_or(|key| key.entry == self.entry
+                    && key.elem < crate::ui::dispatch::STRIP_BASE
+                    && !library_tabs::MusicTabs::contains(key.elem));
                 self.poll(table, fx);
                 self.sync_player(cx, fx);
                 if self.now_playing().is_none() {
@@ -589,7 +620,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
                 key: Key::Right, edge: Edge::Down, at_edge: true, ..
             }) => {
-                if matches!(self.form.selected_id(), Some(Action::Category(_) | Action::Item(_))) {
+                if matches!(self.form.selected_id(), Some(Action::Item(_))) {
                     if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
                         self.activate(key.elem, fx);
                     }
@@ -618,28 +649,61 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
 
 impl<H: AppLike> Focusable<H> for MusicScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        if self.now_playing().is_some() { self.controls().groups(cx, out); } else { self.view().groups(cx, out); }
+        if self.now_playing().is_some() {
+            self.controls().groups(cx, out);
+        } else {
+            if let Some(tabs) = self.tabs() { tabs.groups(cx, out); }
+            self.view().groups(cx, out);
+        }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
-        if self.now_playing().is_some() { self.controls().group_of(key, cx) } else { self.view().group_of(key, cx) }
+        if self.now_playing().is_some() { return self.controls().group_of(key, cx); }
+        self.tabs().and_then(|tabs| tabs.group_of(key, cx)).or_else(|| self.view().group_of(key, cx))
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
-        if self.now_playing().is_some() { self.controls().neighbour(key, dir, cx) } else { self.view().neighbour(key, dir, cx) }
+        if self.now_playing().is_some() { return self.controls().neighbour(key, dir, cx); }
+        if let Some(tabs) = self.tabs().filter(|tabs| tabs.group_of(&key.elem, cx).is_some()) {
+            return tabs.neighbour(key, dir, cx);
+        }
+        self.view().neighbour(key, dir, cx)
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
-        if self.now_playing().is_some() { self.controls().place(key, cx, at) } else { self.view().place(key, cx, at) }
+        if self.now_playing().is_some() { return self.controls().place(key, cx, at); }
+        self.tabs().and_then(|tabs| tabs.place(key, cx, at)).or_else(|| self.view().place(key, cx, at))
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.now_playing().is_some() { self.controls().reconcile(want, cx) } else { self.view().reconcile(want, cx) }
+        if self.now_playing().is_some() { return self.controls().reconcile(want, cx); }
+        if let Some(tabs) = self.tabs() {
+            if tabs.group_of(&want.elem, cx).is_some() || self.form.index_of_key(RowKey(want.elem)).is_none() {
+                return tabs.reconcile(want, cx);
+            }
+        }
+        self.view().reconcile(want, cx)
     }
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.now_playing().is_some() { self.controls().seat(group, from, cx) } else { self.view().seat(group, from, cx) }
+        if self.now_playing().is_some() { return self.controls().seat(group, from, cx); }
+        if let Some(tabs) = self.tabs().filter(|_| matches!(group, library_tabs::GROUP | library_tabs::NAV)) {
+            return tabs.seat(group, from, cx);
+        }
+        self.view().seat(group, from, cx)
     }
 }
 
 impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn links(&self, out: &mut Vec<crate::ui::screen::Link>) {
-        if self.now_playing().is_some() { self.controls().links(out); }
+        if self.now_playing().is_some() {
+            self.controls().links(out);
+        } else if self.tabs().is_some() {
+            use crate::ui::screen::Link;
+            use library_tabs::{GROUP, NAV};
+            out.push(Link { from: GROUP, dir: Dir::Left, to: NAV });
+            out.push(Link { from: NAV, dir: Dir::Right, to: GROUP });
+            if self.form.focusable_len() > 0 {
+                out.push(Link { from: GroupId(0), dir: Dir::Up, to: GROUP });
+                out.push(Link { from: GROUP, dir: Dir::Down, to: GroupId(0) });
+                out.push(Link { from: NAV, dir: Dir::Down, to: GroupId(0) });
+            }
+        }
     }
     fn name(&self) -> &'static str { NAME }
     fn strip_reachable(&self) -> bool { self.root() }
@@ -655,6 +719,10 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         }
         self.ground.draw_default(f.painter);
         self.view().draw(f, Rect::FULL);
+        if let Some(tabs) = self.tabs() {
+            let painter = f.painter.alpha(f.page_alpha);
+            tabs.draw(f, painter, self.page.title());
+        }
         if let Some(key) = self.artwork().filter(|_| self.binding == music::binding(self.sid)) {
             let layout = self.layout();
             let size = 360.0;
@@ -764,18 +832,11 @@ mod tests {
     }
 
     #[test]
-    fn music_categories_fit_the_native_table_in_every_shipped_language() {
-        use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
-        for language in SHIPPED {
-            let _guard = language_on_this_thread_for_test(language);
-            let page = Page::Categories { library: 1, name: "Library".into() };
-            let mut screen = MusicScreen::new(EntryId(1), InstanceId(1), ServerId::UNSET, page, None);
-            screen.changed = false;
-            let rows = screen.rows();
-            screen.form.set_or_open(rows, None);
-            assert_eq!(screen.form.focusable_len(), Category::ALL.len());
-            let width = screen.layout().sectioned_table().w;
-            assert!(screen.form.table.app_fit_failures(width, language.tag()).is_empty());
-        }
+    fn music_libraries_open_on_their_own_albums() {
+        let page = Page::Categories { library: 1, name: "Library".into() };
+        assert_eq!(page.listing(), Some(Listing::Category { library: 1, category: Category::Albums }));
+        let row = music::Row { id: 2, position: 0, name: "Album".into(), artwork: String::new(),
+            artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None };
+        assert_eq!(page.open(&row).unwrap().listing(), Some(Listing::AlbumTracks(2)));
     }
 }

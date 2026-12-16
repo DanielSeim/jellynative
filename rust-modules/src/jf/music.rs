@@ -21,12 +21,6 @@ pub(crate) enum Category {
     Genres,
 }
 
-impl Category {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::Albums, Self::Artists, Self::AlbumArtists, Self::Tracks, Self::Playlists, Self::Genres,
-    ];
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AlbumFilter {
     Artist(i64),

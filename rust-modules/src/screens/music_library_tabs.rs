@@ -1,0 +1,145 @@
+//! Category order and focus geometry for the native Jellyfin music library.
+
+use super::{category_title, AppLike, Category};
+use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
+    GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
+use crate::ui::{icons::{self, Icon}, theme, widgets::{TvHomeControl, TvLibraryTabs}, Painter, Rect};
+use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId};
+
+pub(super) const GROUP: GroupId = GroupId(1);
+pub(super) const NAV: GroupId = GroupId(2);
+const BASE: u32 = super::BAND - 32;
+pub(super) const BACK: u32 = BASE - 2;
+pub(super) const HOME: u32 = BASE - 1;
+const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
+    (BACK, Icon::ChevronLeft, Rect::new(23.0, 15.0, 56.0, 56.0)),
+    (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
+];
+const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, TvHomeControl::HEIGHT);
+const ORDER: [Category; 6] = [Category::Albums, Category::AlbumArtists, Category::Artists,
+    Category::Playlists, Category::Tracks, Category::Genres];
+
+pub(super) struct MusicTabs {
+    pub entry: EntryId,
+    pub active: Category,
+}
+
+impl MusicTabs {
+    fn index(elem: u32) -> Option<usize> {
+        let index = elem.checked_sub(BASE)? as usize;
+        (index < ORDER.len()).then_some(index)
+    }
+
+    pub(super) fn category(elem: u32) -> Option<Category> {
+        Self::index(elem).map(|index| ORDER[index])
+    }
+
+    pub(super) fn contains(elem: u32) -> bool {
+        matches!(elem, BACK | HOME) || Self::index(elem).is_some()
+    }
+
+    fn nav_rect(elem: u32) -> Option<Rect> {
+        NAV_BUTTONS.iter().find(|&&(key, _, _)| key == elem).map(|&(_, _, rect)| rect)
+    }
+
+    pub(super) fn active_key(&self) -> FocusKey<u32> {
+        self.key(ORDER.iter().position(|&category| self.active == category).expect("music category tab"))
+    }
+
+    fn key(&self, index: usize) -> FocusKey<u32> {
+        FocusKey { entry: self.entry, elem: BASE + index as u32 }
+    }
+
+    pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, title: &str) {
+        let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|focus| focus.elem);
+        let labels = ORDER.map(category_title);
+        let frames = TvLibraryTabs::tab_frames(FRAME, labels, f.measure);
+        let tabs = std::array::from_fn::<_, { ORDER.len() }, _>(|index| (labels[index], frames[index]));
+        TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected: (self.active_key().elem - BASE) as usize,
+            focused: focus.and_then(Self::index) }.draw(painter, f.measure);
+        for (elem, icon, rect) in NAV_BUTTONS {
+            let focused = focus == Some(elem);
+            if focused { painter.rrect(rect, rect.w * 0.5, 0.0, theme::JELLYFIN_CARD_TITLE); }
+            let ink = if focused { theme::SURFACE_APP } else { theme::JELLYFIN_CARD_TITLE };
+            icons::draw(painter, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
+            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
+                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
+        }
+        for (index, rect) in frames.into_iter().enumerate() {
+            f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
+                hover: Hover::Focus, activate: Activate::Direct });
+        }
+    }
+}
+
+impl<H: AppLike> Focusable<H> for MusicTabs {
+    fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        out.push(GroupSpec { id: GROUP, kind: GroupKind::Row { wrap: false }, seat: Seat::Remembered,
+            reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: FRAME,
+            len: ORDER.len(), elem: ElemKind::Bare });
+        out.push(GroupSpec { id: NAV, kind: GroupKind::Row { wrap: false }, seat: Seat::Remembered,
+            reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
+            extent: NAV_BUTTONS[0].2.union(NAV_BUTTONS[1].2), len: NAV_BUTTONS.len(), elem: ElemKind::Bare });
+    }
+
+    fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
+        if Self::nav_rect(*elem).is_some() { Some(NAV) } else { Self::index(*elem).map(|_| GROUP) }
+    }
+
+    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
+        match (key.elem, dir) {
+            (BACK, Dir::Right) => return Step::Move(FocusKey { entry: self.entry, elem: HOME }),
+            (HOME, Dir::Left) => return Step::Move(FocusKey { entry: self.entry, elem: BACK }),
+            _ => {}
+        }
+        let Some(index) = Self::index(key.elem) else { return Step::Edge; };
+        match dir {
+            Dir::Left if index > 0 => Step::Move(self.key(index - 1)),
+            Dir::Right if index + 1 < ORDER.len() => Step::Move(self.key(index + 1)),
+            _ => Step::Edge,
+        }
+    }
+
+    fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
+        let index = Self::index(*elem);
+        let rect = match index {
+            Some(index) => TvLibraryTabs::tab_frames(FRAME, ORDER.map(category_title), cx.measure)[index],
+            None => Self::nav_rect(*elem)?,
+        };
+        Some(Placed { rect, rest_rect: rect, clip: FRAME, index: index.map(|index| index as u32) })
+    }
+
+    fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
+        if Self::contains(want.elem) { want } else { self.active_key() }
+    }
+
+    fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
+        if group == NAV { FocusKey { entry: self.entry, elem: HOME } } else { self.active_key() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nj_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
+
+    #[test]
+    fn labels_fit_every_shipped_language_and_each_key_maps_to_its_category() {
+        use nj_machine::machine::Measure;
+        for language in SHIPPED {
+            let _guard = language_on_this_thread_for_test(language);
+            let measure = nj_base::fontcov::advances::ShippedMeasure;
+            let labels = ORDER.map(category_title);
+            let frames = TvLibraryTabs::tab_frames(FRAME, labels, &measure);
+            for (index, (category, frame)) in ORDER.into_iter().zip(frames).enumerate() {
+                let label = labels[index];
+                assert!(measure.width_str(label, crate::ui::theme::size::JELLYFIN_CARD_TITLE, true) < frame.w,
+                    "{}: {label}", language.tag());
+                assert!(frame.x >= FRAME.x && frame.x + frame.w <= FRAME.w, "{}: {label}", language.tag());
+                assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
+            }
+        }
+        assert_eq!(MusicTabs::category(BASE - 1), None);
+        assert_eq!(MusicTabs::category(BASE + ORDER.len() as u32), None);
+    }
+}
