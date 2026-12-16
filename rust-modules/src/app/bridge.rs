@@ -97,6 +97,7 @@ fn refresh_chrome(
 
 #[derive(Clone, Copy)]
 pub(crate) struct AppViews<'a> {
+    tv_home_header: bool,
     pub(crate) auth: crate::auth::SessionRead<'a>,
     pub(crate) hubs: crate::catalog_fetch::HubsView<'a>,
     pub(crate) listing: crate::stores::browse::ListingView<'a>,
@@ -128,7 +129,7 @@ impl Bridge {
     /// [`Self::views`] reading `session` as the playback publication — what a test rig with no
     /// player of its own passes.
     pub(crate) fn views_with<'a>(&'a self, session: &'a crate::route::PlaybackSession) -> AppViews<'a> {
-        AppViews { auth: self.session.read(), hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(),
+        AppViews { tv_home_header: self.chrome.tv_home(), auth: self.session.read(), hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(),
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
@@ -174,6 +175,7 @@ impl Host for AppHost {
 }
 
 impl HomeLike for AppHost {
+    fn tv_home_header(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_header }
     fn hubs<'a>(cx: &Cx<'a, Self>) -> crate::catalog_fetch::HubsView<'a> { cx.views.hubs }
 }
 
@@ -185,6 +187,7 @@ impl crate::screens::registry::CollectionLike for AppHost {
 
 impl crate::screens::registry::AuthLike for AppHost {
     fn auth<'a>(cx: &Cx<'a, Self>) -> crate::auth::SessionRead<'a> { cx.views.auth }
+    fn tv_home_header(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_header }
 }
 
 impl crate::auth::owner::SessionHost for AppHost {
@@ -347,6 +350,7 @@ pub(crate) struct Bridge {
     /// bar's one reachable owner: the only `Rig::draw_chrome` implementation, and the only place
     /// `update_home_chrome` is called from.
     strip: crate::ui::widgets::StripRender,
+    tv_home_header: crate::ui::widgets::TvHomeHeader,
     pub(super) favorites: super::favorites::FavoritesTab,
     home_commands: std::collections::VecDeque<HomeCmd>,
     library_commands: std::collections::VecDeque<crate::screens::registry::LibraryCmd>,
@@ -560,6 +564,7 @@ impl Bridge {
             chrome: super::chrome::ChromeSnapshot::default(),
             chrome_selection: 0,
             strip: crate::ui::widgets::StripRender::new(),
+            tv_home_header: Default::default(),
             favorites: Default::default(),
             home_commands: std::collections::VecDeque::new(),
             library_commands: std::collections::VecDeque::new(),
@@ -844,12 +849,14 @@ impl Bridge {
             } else {
                 refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
             }
+            self.chrome.refresh_tv_home(*route == AppArg::Home);
             self.chrome_selection = if *route == AppArg::Library {
                 self.directory.view().current().map(|i| self.chrome.library_selection(self.directory.view().sections()[i].kind)).unwrap_or(0)
             } else { self.chrome.position(tab).unwrap_or(0) as u32 };
             let selected = self.navigation_presentation().view_tab.unwrap_or(self.chrome_selection) as i32;
             self.chrome.members(selected, Self::home_focus(d), self.strip.scroll_pos(), &mut d.nav.tabs.strip);
         } else {
+            self.chrome.refresh_tv_home(false);
             d.nav.tabs.strip.clear();
             d.nav.tabs.strip_fallback = None;
         }
@@ -890,7 +897,7 @@ impl Bridge {
         let focus = Self::home_focus(d);
         let labels = self.chrome.labels();
         let chrome_focus = self.chrome.focus(focus);
-        self.strip.update(labels, selected, chrome_focus, dt);
+        if !self.chrome.tv_home() { self.strip.update(labels, selected, chrome_focus, dt); }
         glass.step_tab_band(dt);
         self.chrome.members(selected, focus, self.strip.scroll_pos(), &mut d.nav.tabs.strip);
     }
@@ -1326,6 +1333,11 @@ impl Rig<AppHost> for Bridge {
         let Some(glass) = glass else { return };
         let p = crate::ui::Painter::root().alpha(nav.chrome_alpha);
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
+        if chrome.tv_home && matches!(arg, AppArg::Home) {
+            self.tv_home_header.draw(p, chrome, self.chrome.clock(), self.favorites.active(),
+                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current));
+            return;
+        }
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
         let sidebar_focused = parts.focus.current.is_some_and(|key| key.elem == HomeTab::Sidebar.strip_elem());
         crate::ui::widgets::draw_sidebar_button(p, sidebar_focused);
@@ -1357,7 +1369,7 @@ impl Rig<AppHost> for Bridge {
     fn split(&mut self) -> Split<'_, AppHost> {
         Split {
             mounter: &mut self.mounter,
-            views: AppViews { auth: self.session.read(),
+            views: AppViews { tv_home_header: self.chrome.tv_home(), auth: self.session.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
@@ -1390,7 +1402,7 @@ impl Rig<AppHost> for Bridge {
             // The owner reads its retained publication, not a borrow through its own mutable
             // field. Every other view still comes from this same Bridge frame boundary.
             let publication = self.session.publication();
-            let cx = parts.cx::<AppHost>(AppViews { auth: publication.read(),
+            let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
                 section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.snapshot(),
             }, &self.measure);
@@ -2099,6 +2111,19 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         crate::focusprobe::push_item(&mut out, if grid { home.focused_item::<AppHost>(focus, &cx) } else { home.hero_item::<AppHost>(&cx) });
         if rig.favorites.active() {
             let _ = write!(out, " favorites=1 favorite_rows={}", cx.views.hubs.hub_count());
+        }
+        if rig.chrome.tv_home() {
+            use crate::ui::widgets::TvHomeControl;
+            let control = match super::chrome::ChromeSnapshot::tv_focus(focus) {
+                Some(TvHomeControl::Home) => "home",
+                Some(TvHomeControl::Favorites) => "favorites",
+                Some(TvHomeControl::Menu) => "menu",
+                Some(TvHomeControl::Search) => "search",
+                Some(TvHomeControl::Account) => "account",
+                None => "-",
+            };
+            let menu = surface_up(d, |arg| matches!(arg, AppArg::NavigationSidebar { .. }));
+            let _ = write!(out, " header={control} navmenu={}", u8::from(menu));
         }
         return out;
     }

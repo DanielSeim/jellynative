@@ -21,6 +21,13 @@
 
 pub mod devcaps; // what this SoC decodes — the TV's own codec table, read once at boot (the capability profile + direct-play gate derive from it)
 pub mod i18n;
+
+/// Sample calendar time for presentation. Input timers use the monotonic frame clock.
+pub fn unix_seconds() -> Option<i64> {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let seconds = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    i64::try_from(seconds).ok()
+}
 pub mod imgcache; // bounded persistent artwork cache shared by every image source
 pub mod keymanager; // public LS2 key stores: keymanager3, legacy Palm service, or unavailable
 pub mod labcfg; // `lab.json` (the Cloud Lab session config) and the two answers `ui/` and `screens/` ask of it: is this key the trigger, is the menu row on

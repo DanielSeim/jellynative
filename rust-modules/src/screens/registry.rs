@@ -1202,6 +1202,7 @@ pub(crate) trait MetadataLike: AppLike + Sized {
 /// A host that publishes Home's retained catalog view. The view is borrowed from the rig-owned
 /// snapshot and is therefore valid for the complete step/draw query without per-frame cloning.
 pub(crate) trait HomeLike: AppLike<Memory = PageMemory> + Sized {
+    fn tv_home_header(_: &Cx<'_, Self>) -> bool { false }
     fn hubs<'a>(cx: &Cx<'a, Self>) -> crate::catalog_fetch::HubsView<'a>;
 }
 
@@ -1241,6 +1242,7 @@ impl<H: LibraryLike> DirectoryLike for H {
 /// Session's immutable frame publication; playback retains its separate `session` view.
 pub(crate) trait AuthLike: AppLike + Sized {
     fn auth<'a>(cx: &Cx<'a, Self>) -> crate::auth::SessionRead<'a>;
+    fn tv_home_header(_: &Cx<'_, Self>) -> bool { false }
 }
 
 /// An item's server reconciliation obligation. Detail owns this independently of its cancellable

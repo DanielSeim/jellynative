@@ -290,10 +290,14 @@ fn action_row(a: Action) -> Row {
 /// `px` is the app's own side margin: it was a literal 80, which sat 16px outside the 5% overscan
 /// frame — and the chip it hangs off is at `MARGIN_X`, so aligning the two is what the design meant
 /// anyway. `py` clears `widgets::TOP_BAR_BOTTOM` (130) by a `space::MD`.
-fn panel_rect(table: &TableView, measure: &dyn nj_machine::machine::Measure) -> Rect {
+fn panel_rect(table: &TableView, measure: &dyn nj_machine::machine::Measure, tv_home: bool) -> Rect {
     let pw = table.menu_panel_width(measure);
-    let px = crate::ui::consts::MARGIN_X;
-    let py = 154.0f32;
+    let (px, py) = if tv_home {
+        let frame = crate::ui::widgets::TvHomeControl::Account.frame();
+        (frame.x + frame.w - pw, crate::ui::widgets::TvHomeControl::HEIGHT + theme::space::MD)
+    } else {
+        (crate::ui::consts::MARGIN_X, 154.0)
+    };
     let ph = table.measured_height().clamp(120.0, 440.0);
     Rect::new(px, py, pw, ph)
 }
@@ -303,7 +307,7 @@ fn panel_rect(table: &TableView, measure: &dyn nj_machine::machine::Measure) -> 
 /// in and the height comes from a `TableView` no host test can measure.
 #[cfg(test)]
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, crate::ui::Rect)>) {
-    let r = panel_rect(&TableView::new(), &crate::ui::fixture::FixtureMeasure);
+    let r = panel_rect(&TableView::new(), &crate::ui::fixture::FixtureMeasure, false);
     out.push((
         "account menu panel",
         crate::ui::Rect::new(r.x, r.y, crate::ui::table::MENU_MAX_W, 440.0),
@@ -370,8 +374,8 @@ impl AccountMenuScreen {
         self.form.set_or_open(form, keep.as_ref());
     }
 
-    fn frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
-        panel_rect(&self.form.table, measure)
+    fn frame<H: AuthLike>(&self, cx: &Cx<'_, H>) -> Rect {
+        panel_rect(&self.form.table, cx.measure, H::tv_home_header(cx))
     }
 
     /// Commit the focused row. **Every action dismisses**, exactly as the legacy `on_ok` did by
@@ -431,7 +435,7 @@ impl<H: AuthLike> Machine<H> for AccountMenuScreen {
                     .filter(|key| key.entry == self.entry)
                     .and_then(|key| self.form.index_of_key(RowKey(key.elem)).map(|row| row as i32))
                     .unwrap_or(self.form.table.sel);
-                self.form.table.update(tick.dt(), self.frame(cx.measure).h);
+                self.form.table.update(tick.dt(), self.frame(cx).h);
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 if let Some(row) = self.form.index_of_key(RowKey(to.elem)) { self.form.table.sel = row as i32; }
@@ -459,7 +463,7 @@ impl<H: AuthLike> Machine<H> for AccountMenuScreen {
     }
 }
 
-impl<H: AppLike> Focusable<H> for AccountMenuScreen {
+impl<H: AuthLike> Focusable<H> for AccountMenuScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         out.push(GroupSpec {
             id: GroupId(0),
@@ -467,7 +471,7 @@ impl<H: AppLike> Focusable<H> for AccountMenuScreen {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Stop; 4],
-            extent: self.frame(cx.measure),
+            extent: self.frame(cx),
             len: self.form.focusable_len(),
             elem: ElemKind::Bare,
         });
@@ -488,11 +492,11 @@ impl<H: AppLike> Focusable<H> for AccountMenuScreen {
     }
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
         let row = self.form.index_of_key(RowKey(*elem))?;
-        let rect = self.form.table.row_frame(self.frame(cx.measure), row as i32)?;
+        let rect = self.form.table.row_frame(self.frame(cx), row as i32)?;
         Some(Placed {
             rect,
             rest_rect: rect,
-            clip: self.frame(cx.measure),
+            clip: self.frame(cx),
             index: Some(row as u32),
         })
     }
@@ -541,7 +545,7 @@ impl<H: AuthLike> Screen<H> for AccountMenuScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let measure = f.measure;
-        let r = self.frame(measure);
+        let r = self.frame(f.cx);
         crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
         crate::ui::profile::phase("glass.foreground", || {
             self.form.table.draw(p, r, measure);

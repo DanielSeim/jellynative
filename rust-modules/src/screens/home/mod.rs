@@ -1602,7 +1602,7 @@ impl HomeScreen {
         }
         crate::ui::profile::phase("hm.grid", || {
             // Draw the same portion of each shelf that can receive pointer input.
-            let _clip = f.clip(p, SHELF_CLIP);
+            let _clip = f.clip(p, Self::shelf_clip(f.cx));
             let heading = self.focused_heading(visible_focus);
             self.draw_grid(view, &env, p, f.press.scale, grid_focus, heading, f.measure)
         });
@@ -1713,6 +1713,13 @@ impl HomeScreen {
             .scale(pop(1))
             .draw(env, p);
         crate::ui::icons::draw(p, Icon::Chevron, mark, theme::TEXT_SECONDARY);
+    }
+
+    fn shelf_clip<H: HomeLike>(cx: &Cx<'_, H>) -> Rect {
+        if H::tv_home_header(cx) {
+            let top = crate::ui::widgets::TvHomeControl::HEIGHT;
+            Rect::new(0.0, top, SCR_W, SCR_H - top)
+        } else { SHELF_CLIP }
     }
 
     fn drawn_heading_y(&self, row: usize) -> f32 {
@@ -1951,7 +1958,7 @@ impl HomeScreen {
                     self.heading_widget(view, row_index),
                     self.heading_rect(view, row_index, f.measure, At::Drawn, focus),
                 ) {
-                    let visible = rect.y >= crate::ui::widgets::TOP_BAR_BOTTOM
+                    let visible = rect.y >= Self::shelf_clip(f.cx).y
                         && rect.y + rect.h <= SCR_H;
                     if visible {
                         heading.stop(f, rect, FocusKey { entry: self.entry, elem: heading_elem(row.group) });
@@ -2035,7 +2042,7 @@ impl HomeScreen {
         let view = H::hubs(f.cx);
         let env = self.env(0.0);
         let p = f.painter.alpha(f.page_alpha);
-        let _clip = f.clip(p, SHELF_CLIP);
+        let _clip = f.clip(p, Self::shelf_clip(f.cx));
         self.draw_focused_cell(view, &env, p, f.press.scale, Some((row, col)), f.measure);
     }
 
@@ -2286,7 +2293,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 Some(Placed {
                     rect,
                     rest_rect: rect,
-                    clip: SHELF_CLIP,
+                    clip: Self::shelf_clip(cx),
                     index: None,
                 })
             }
@@ -2330,7 +2337,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                         self.drawn_card_geometry(row, col, if focused { cx.press.scale } else { 1.0 }).0
                     } else { self.rows[row].layout.scale_card(base, scale) },
                     rest_rect: self.rows[row].layout.scale_card(base, style.focus_scale),
-                    clip: SHELF_CLIP,
+                    clip: Self::shelf_clip(cx),
                     index: Some(col as u32),
                 })
             }
@@ -2777,7 +2784,10 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
             out.extend(linked_heading::links(heading, projection.group));
             let above = row.checked_sub(1).map_or(above_first, |r| self.rows[r].group);
             out.push(Link { from: heading, dir: Dir::Up, to: above });
-            out.push(Link { from: above, dir: Dir::Down, to: heading });
+            // The first TV Favorites shelf is entered at the poster under the selected tab.
+            if row != 0 || !projection.layout.is_favorite() {
+                out.push(Link { from: above, dir: Dir::Down, to: heading });
+            }
         }
         if let Some(first) = self.rows.first() {
             out.push(Link {

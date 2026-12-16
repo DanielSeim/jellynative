@@ -38,8 +38,8 @@ text and video composition verification on hardware.
 
 ## Sidebar and focus restoration
 
-The sidebar uses the same destination identities, order, and availability as the horizontal
-tab strip. The shared focus engine registers the opener and the sidebar's rows. When the
+The sidebar uses the same destination identities, order, and availability as the full tab strip
+on the Library and Search pages. It also exposes those destinations from the two-tab Home header. The shared focus engine registers the opener and the sidebar's rows. When the
 sidebar opens, focus goes to the current destination if it is available, or to Home. Back or
 a pointer click outside returns to the opener. Choosing a row closes the sidebar and uses
 the existing tab router so library state and selected-tab styling stay in sync.
@@ -47,6 +47,15 @@ the existing tab router so library state and selected-tab styling stay in sync.
 Check opening, moving, dismissing and choosing with both remote input and the pointer. The
 1080p captures cover the expanded profile chip, the widest translated labels, and the
 scrolling tab track. A separate device pass covers television input and the rendered panel.
+
+## Jellyfin Home header
+
+Signed-in Jellyfin Home and Favorites share an opaque Dark header with the JellyNative mark,
+two centered tabs, and a local clock. The menu, Search and profile sit to the right. Library,
+playlist, music and Live TV destinations stay accessible from the menu when the server offers
+them. The profile menu opens below its button. The first Favorites shelf accepts Down directly
+from the active tab and retains a separate All action for groups that exceed the preview.
+The menu is a native destination picker. Jellyfin SyncPlay is not exposed here.
 
 ## My Media library shortcuts
 

@@ -5,7 +5,7 @@ use crate::screens::registry::HomeTab;
 use crate::ui::containers::tabs::StripMember;
 use crate::ui::dispatch::STRIP_BASE;
 use nj_machine::machine::{FocusKey, Measure};
-use crate::ui::widgets::{self, ChromeRead, ProfileChipRead, TabLabels, TopFocus};
+use crate::ui::widgets::{self, ChromeRead, ProfileChipRead, TabLabels, TopFocus, TvHomeControl};
 use crate::stores::browse::{DirectoryView, SecKind};
 
 #[derive(Default)]
@@ -26,9 +26,61 @@ pub(crate) struct ChromeSnapshot {
     initial: std::ffi::CString,
     name: std::ffi::CString,
     name_w: f32,
+    tv_home: bool,
+    clock_key: Option<(i64, bool)>,
+    clock: std::ffi::CString,
+}
+
+fn tv_key(control: TvHomeControl) -> u32 {
+    match control {
+        TvHomeControl::Home => HomeTab::Home.strip_elem(),
+        TvHomeControl::Favorites => HomeTab::Favorites.strip_elem(),
+        TvHomeControl::Menu => HomeTab::Sidebar.strip_elem(),
+        TvHomeControl::Search => HomeTab::Search.strip_elem(),
+        TvHomeControl::Account => STRIP_BASE + 4,
+    }
+}
+
+fn tv_clock(minute: i64, twelve_hour: bool) -> String {
+    let (h, m) = (minute.div_euclid(60).rem_euclid(24), minute.rem_euclid(60));
+    if twelve_hour {
+        let suffix = if h < 12 { "AM" } else { "PM" };
+        let hour = (h + 11) % 12 + 1;
+        format!("{hour}:{m:02} {suffix}")
+    } else {
+        format!("{h:02}:{m:02}")
+    }
 }
 
 impl ChromeSnapshot {
+    pub(crate) fn refresh_tv_home(&mut self, on_home: bool) {
+        self.tv_home = on_home && self.playlist_server.is_some();
+        if !self.tv_home { return; }
+        let Some(now) = nj_platform::unix_seconds() else { return };
+        use nj_platform::i18n::{self, Clock};
+        let locale = i18n::current();
+        let twelve_hour = match locale.clock() {
+            Clock::H12 => true,
+            Clock::H24 => false,
+            Clock::Locale => locale.format_locale().eq_ignore_ascii_case("en-US"),
+        };
+        let minute = now.div_euclid(60);
+        if self.clock_key == Some((minute, twelve_hour)) { return; }
+        let local_minute = (now + crate::ui::fmt::local_offset_s(now)).div_euclid(60);
+        self.clock = std::ffi::CString::new(tv_clock(local_minute, twelve_hour)).unwrap_or_default();
+        self.clock_key = Some((minute, twelve_hour));
+        nj_machine::idle::invalidate();
+    }
+
+    pub(crate) fn tv_home(&self) -> bool { self.tv_home }
+
+    pub(crate) fn clock(&self) -> &std::ffi::CStr { &self.clock }
+
+    pub(crate) fn tv_focus(focus: Option<FocusKey<u32>>) -> Option<TvHomeControl> {
+        let elem = focus?.elem;
+        TvHomeControl::ORDER.into_iter().find(|&control| tv_key(control) == elem)
+    }
+
     pub(crate) fn refresh(&mut self, measure: &dyn Measure, directory: DirectoryView<'_>) {
         self.refresh_with_profile(measure, directory, None);
     }
@@ -146,7 +198,7 @@ impl ChromeSnapshot {
     }
 
     pub(crate) fn read(&self, chip_expand: f32) -> ChromeRead<'_> {
-        ChromeRead { profile: self.profile(), labels: self.labels(), chip_expand }
+        ChromeRead { profile: self.profile(), labels: self.labels(), chip_expand, tv_home: self.tv_home }
     }
 
     pub(crate) fn focus(&self, focus: Option<FocusKey<u32>>) -> TopFocus {
@@ -162,6 +214,11 @@ impl ChromeSnapshot {
     /// own; the `Bridge` methods that call this are the one place both live.
     pub(crate) fn members(&self, selected: i32, focus: Option<FocusKey<u32>>, scroll: f32, out: &mut Vec<StripMember<u32>>) {
         out.clear();
+        if self.tv_home {
+            out.extend(TvHomeControl::ORDER.into_iter()
+                .map(|control| StripMember::new(tv_key(control), control.frame())));
+            return;
+        }
         out.push(StripMember::new(STRIP_BASE + 4, widgets::CHIP_FRAME));
         widgets::tab_members(&self.widths, &self.keys, selected, self.focus(focus), scroll, out);
         out.push(StripMember::new(HomeTab::Sidebar.strip_elem(), widgets::SIDEBAR_BUTTON_FRAME));
@@ -194,6 +251,24 @@ mod tests {
             row: SrcRow { section: i, title: format!("Library {i}"), pinned: true,
                 ..Default::default() },
         }).collect())
+    }
+
+    #[test]
+    fn tv_home_members_use_the_rendered_frames_without_hiding_sidebar_destinations() {
+        let mut chrome = ChromeSnapshot::default();
+        chrome.refresh_tabs(&crate::ui::fixture::FixtureMeasure, directory(&[SecKind::Movie]).view(), true);
+        chrome.tv_home = true;
+        let mut members = Vec::new();
+        chrome.members(0, None, 0.0, &mut members);
+        assert_eq!(members.len(), 5);
+        assert!(members.iter().zip(TvHomeControl::ORDER).all(|(m, control)| {
+            m.elem == tv_key(control) && m.drawn == control.frame() && m.target == m.drawn
+        }));
+        assert!(chrome.destinations().any(|tab| tab == HomeTab::Music));
+        assert!(chrome.destinations().any(|tab| tab == HomeTab::Movies));
+        assert_eq!(tv_clock(0, true), "12:00 AM");
+        assert_eq!(tv_clock(13 * 60 + 5, true), "1:05 PM");
+        assert_eq!(tv_clock(13 * 60 + 5, false), "13:05");
     }
 
     #[test]

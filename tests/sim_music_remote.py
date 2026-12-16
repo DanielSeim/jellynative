@@ -185,6 +185,13 @@ def exercise(binary, out):
             # Space distinct remote presses as in the original device-style replay.
             time.sleep(0.65)
 
+        def move_to_column(wanted):
+            current = int(focus()["col"])
+            assert current >= 0
+            for _ in range(abs(wanted - current)):
+                send("right" if wanted > current else "left")
+            expect(route="home", col=wanted)
+
         expect(route="home", row=0, col=0)
         send("down")
         expect(route="home", row=1, col=0)
@@ -200,13 +207,10 @@ def exercise(binary, out):
         send("up")
         expect(route="home", row=0, col=0)
         send("up")
-        expect(route="home", hf=-1)
+        expect(route="home", header="home")
         send("down")
-        expect(route="home", row=0, col=0)
-        send("right")
-        expect(route="home", row=0, col=1)
-        send("right")
-        expect(route="home", row=0, col=2)
+        expect(route="home", row=0)
+        move_to_column(2)
         send("ok")
         expect(route="library")
         wait_for("the selected home-video library", lambda: bool(opened_sections))
@@ -234,9 +238,8 @@ def exercise(binary, out):
         send("ok")
         expect(route="home", favorites=1, favorite_rows=2)
         send("down")
-        if focus().get("row") != "0":
-            send("down")
-        expect(route="home", favorites=1, row=0, col=0)
+        expect(route="home", favorites=1, row=0)
+        move_to_column(0)
         assert (0, 21, ["false"]) in favorite_pages
         send("ok")
         expect(route="detail")
@@ -264,9 +267,27 @@ def exercise(binary, out):
         send("ok")
         wait_for("normal Home publication", lambda: "favorites" not in focus())
 
-        for tab in range(-3, -8, -1):
+        for button in ("favorites", "menu", "search", "account"):
             send("right")
-            expect(route="home", hf=tab)
+            expect(route="home", header=button)
+        send("ok")
+        expect(route="home", acct=1)
+        send("back")
+        expect(route="home", header="account")
+        send("left")
+        expect(route="home", header="search")
+        send("ok")
+        expect(route="search")
+        send("back")
+        if focus().get("route") == "search":
+            send("back")
+        expect(route="home", header="search")
+        send("left")
+        expect(route="home", header="menu")
+        send("ok")
+        expect(route="home", navmenu=1)
+        for _ in range(5):
+            send("down")
         send("ok")
         expect(route="music", page="libraries", rows=1, busy="false", selected=3, press=0)
         send("ok")
