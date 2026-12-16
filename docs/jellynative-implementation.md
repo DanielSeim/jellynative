@@ -137,6 +137,9 @@ The sidebar's Music entry opens the library picker. Opening a library there or f
 My Media row loads its Albums tab directly, following the [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/music/musicrecommended.js).
 The horizontal tabs keep the current category outside the Back stack. Up from the results returns
 to the tabs. Down returns to the results, and Back returns to the library's caller.
+Albums use the reference TV layout's square covers and always-visible title and artist captions.
+The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
+for the visible rows only. The Load more button appends the next page without disturbing album order.
 Artist, album artist and genre filters stay scoped to the selected library. Audio playlists can span the viewer's libraries and keep their original
 [membership order](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/PlaylistsController.cs).
 The shared native focus engine handles both remote navigation and pointer selection.
