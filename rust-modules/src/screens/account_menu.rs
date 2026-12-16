@@ -294,7 +294,7 @@ fn panel_rect(table: &TableView, measure: &dyn nj_machine::machine::Measure, tv_
     let pw = table.menu_panel_width(measure);
     let (px, py) = if tv_home {
         let frame = crate::ui::widgets::TvHomeControl::Account.frame();
-        (frame.x + frame.w - pw, crate::ui::widgets::TvHomeControl::HEIGHT + theme::space::MD)
+        (frame.x + frame.w - pw, crate::ui::widgets::TvHomeControl::HEIGHT + crate::ui::theme::space::MD)
     } else {
         (crate::ui::consts::MARGIN_X, 154.0)
     };
