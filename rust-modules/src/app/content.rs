@@ -600,7 +600,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     if app.route() != AppArg::Home || crate::jf::favorites::binding(id.sid) != Some(id.binding) {
                         continue;
                     }
-                    let snapshot = app.bridge.hubs_snapshot();
+                    let snapshot = app.bridge.home_hubs_snapshot();
                     let hubs = snapshot.view();
                     if !(0..hubs.hub_count()).any(|row| hubs.favorite_group(row).as_ref() == Some(id)) {
                         continue;
