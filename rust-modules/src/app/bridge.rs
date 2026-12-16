@@ -1627,6 +1627,13 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicSearch { sid, binding, library, kind, start, term, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-search", move || {
+                    let _ = reply.send(session.and_then(|session| session.search(library, kind, start, &term)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicSuggestions { sid, binding, library, shelf, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-suggestions", move || {

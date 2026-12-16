@@ -551,7 +551,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
-            ContentReq::MusicSuggestionPlay { row, mix } => {
+            ContentReq::MusicPlaySelection { row, mix } => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {
                         start_music(app, sid, binding, *row, mix.then_some(crate::jf::music::Listing::InstantMix), ret);

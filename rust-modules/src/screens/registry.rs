@@ -56,6 +56,15 @@ pub(crate) enum AppFx {
         start: usize,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
     },
+    MusicSearch {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        library: i64,
+        kind: crate::jf::music::SearchKind,
+        start: usize,
+        term: String,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
+    },
     MusicSuggestions {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1009,7 +1018,7 @@ pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{se
 pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
-    MusicSuggestionPlay { row: Box<crate::jf::music::Row>, mix: bool },
+    MusicPlaySelection { row: Box<crate::jf::music::Row>, mix: bool },
     MusicShow,
     MusicPause(Option<bool>),
     MusicStop,
@@ -2468,7 +2477,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music album browsing records the server query and the open choice menu.
 // Music Suggestions records the shelf responses and their viewports.
 // Refreshed music history records card keys and the result generation.
-const SCREEN_SHAPES_PIN: u64 = 0x52c6_d1a5_b907_1705;
+// Music search records the library, keyboard draft and paged result groups.
+const SCREEN_SHAPES_PIN: u64 = 0xc20a_b9a0_16c7_4256;
 
 #[cfg(test)]
 mod arg_tests {

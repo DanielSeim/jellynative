@@ -268,7 +268,7 @@ fn live_stock_fixture_music_and_series() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    use super::music::{self, AlbumFacet, AlbumFacets, AlbumFilter, AlbumInitial, AlbumQuery, AlbumSort, Category, Listing, SuggestionShelf};
+    use super::music::{self, AlbumFacet, AlbumFacets, AlbumFilter, AlbumInitial, AlbumQuery, AlbumSort, Category, Listing, SearchKind, SuggestionShelf};
     let _guard = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
@@ -297,6 +297,17 @@ fn live_stock_fixture_music_and_series() {
     let libraries = session.read(Listing::Libraries, 0).expect("music libraries");
     assert_eq!(libraries.rows.len(), 1);
     let library = libraries.rows[0].id;
+    for (kind, expected) in [(SearchKind::Artists, 1), (SearchKind::Albums, 1), (SearchKind::Songs, 60)] {
+        let result = session.search(library, kind, 0, "Fixture").expect("stock scoped music search");
+        assert_eq!(result.rows.len(), expected, "{kind:?}");
+        assert!(result.rows.iter().all(|row| row.name.starts_with("Fixture")));
+        assert!(session.search(library, kind, 0, "an absent fixture title")
+            .expect("stock empty music search").rows.is_empty());
+    }
+    let remaining_matches = session.search(library, SearchKind::Songs, 60, "Fixture")
+        .expect("stock scoped song search second page");
+    assert_eq!(remaining_matches.rows.len(), 3);
+    assert_eq!(remaining_matches.next, None);
     for (category, count) in [(Category::Albums, 1), (Category::Artists, 1),
         (Category::AlbumArtists, 1), (Category::Tracks, 60), (Category::Genres, 1)] {
         let rows = session.read(Listing::Category { library, category }, 0)

@@ -243,5 +243,9 @@
   "music.suggestion.frequent": {
     "value": "Frequently Played",
     "description": "Label in the music suggestions view"
+  },
+  "music.search": {
+    "value": "Search music library",
+    "description": "Field that searches the active music library"
   }
 }

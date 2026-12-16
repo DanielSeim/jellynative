@@ -22,7 +22,7 @@ use crate::ui::table_screen::{Header, TableScreen};
 use crate::ui::text_view::TextView;
 use crate::ui::{theme, widgets, Rect};
 use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
-    Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
+    Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId, TextEdit};
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
@@ -32,6 +32,8 @@ mod controls;
 mod queue_panel;
 #[path = "music_library_tabs.rs"]
 mod library_tabs;
+#[path = "music_library_search.rs"]
+mod library_search;
 #[path = "music_album_grid.rs"]
 mod album_grid;
 #[path = "music_album_tools.rs"]
@@ -42,7 +44,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},album_query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]},album_menu:u8,album_facets:{available:opt<u64>,loading:bool,failed:bool,expanded:u8},suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},album_query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]},album_menu:u8,album_facets:{available:opt<u64>,loading:bool,failed:bool,expanded:u8},suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,shelves:[{next:u64,loading:bool,failed:bool,rows:[{key:u32,row:MusicRow}]};3]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -51,6 +53,7 @@ pub(crate) enum Page {
     List { library: i64, listing: Listing, name: String },
     Track { row: Box<music::Row>, source: Listing },
     Playing(Box<music::Row>),
+    Search { library: i64, name: String },
 }
 
 fn category_title(category: Category) -> &'static str {
@@ -76,7 +79,7 @@ impl Page {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
             Self::Categories { library, .. } => Some(Listing::Category { library: *library, category: Category::Albums }),
-            Self::Track { .. } | Self::Playing(_) => None,
+            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } => None,
         }
     }
 
@@ -87,7 +90,7 @@ impl Page {
     fn title(&self) -> &str {
         match self {
             Self::Libraries => msg::music_title(),
-            Self::Categories { name, .. } | Self::List { name, .. } => name,
+            Self::Categories { name, .. } | Self::List { name, .. } | Self::Search { name, .. } => name,
             Self::Track { row, .. } | Self::Playing(row) => &row.name,
         }
     }
@@ -180,6 +183,7 @@ impl LogicalState for Page {
             Self::List { listing: Listing::InstantMix, .. } => "instant-mix",
             Self::Track { .. } => "song-info",
             Self::Playing(_) => "now-playing",
+            Self::Search { .. } => "music-search",
         });
     }
 
@@ -193,6 +197,7 @@ impl LogicalState for Page {
             }
             Self::Track { row, source } => { c.u8(3); write_row(c, row); write_listing(c, *source); }
             Self::Playing(row) => { c.u8(4); write_row(c, row); }
+            Self::Search { library, name } => { c.u8(5).u64(*library as u64).str(name); }
         }
     }
 }
@@ -201,6 +206,7 @@ impl LogicalState for Page {
 enum Action {
     Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home,
+    SearchField, SearchHit(music::SearchKind, u32), SearchMore(music::SearchKind),
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -245,6 +251,7 @@ pub(crate) struct MusicScreen {
     album_menu: Option<album_tools::Menu>,
     album_filters: album_filters::Filters,
     suggestions: suggestions::Shelves,
+    search: Option<library_search::Search>,
     form: FormTable<Action, (), Infallible>,
     ground: RouteGround,
     ground_ready: bool,
@@ -254,11 +261,12 @@ impl MusicScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, page: Page, binding: Option<music::Binding>) -> Self {
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
+        let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, failed: false, changed,
             playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), album_query: Default::default(), album_menu: None,
             album_filters: Default::default(),
-            suggestions: Default::default(),
+            suggestions: Default::default(), search,
             form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
@@ -376,6 +384,7 @@ impl MusicScreen {
 
     fn status(&self) -> &str {
         if self.changed { msg::music_changed() }
+        else if let Some(search) = &self.search { search.status() }
         else if matches!(self.page, Page::Playing(_)) { &self.player_status }
         else if self.receipt.is_some() { msg::music_loading() }
         else if self.failed { msg::music_failed() }
@@ -445,6 +454,7 @@ impl MusicScreen {
     }
 
     fn rows(&self) -> MusicForm {
+        if let Some(search) = self.search.as_ref().filter(|_| !self.changed) { return search.rows(); }
         let mut section = FormSection::new("");
         let button = |section: Rows, action, key, row| {
             section.item_keyed(action, RowKey(key), RowKind::Button, (), row)
@@ -609,6 +619,8 @@ impl MusicScreen {
             self.album_query = music::AlbumQuery::default();
             self.album_filters = Default::default();
             self.suggestions = Default::default();
+            self.search_keyboard(false, fx);
+            self.search = None;
             self.rows.clear();
             self.receipt = None;
             self.next = None;
@@ -644,6 +656,78 @@ impl MusicScreen {
             if prefer.is_none() { prefer = Some(Action::More); }
         }
         self.rebuild(prefer, move_focus, fx);
+    }
+
+    fn request_search<H: AppLike>(&mut self, kind: music::SearchKind, fx: &mut Effects<'_, H>) {
+        let (Some(search), Some(binding), Page::Search { library, .. }) =
+            (&mut self.search, self.binding, &self.page) else { return; };
+        let Some(start) = search.next(kind) else { return; };
+        let term = search.term().to_owned();
+        let (reply, receipt) = mpsc::channel();
+        search.requesting(kind, receipt);
+        fx.push(Fx::App(AppFx::MusicSearch { sid: self.sid, binding, library: *library, kind, start, term, reply }));
+        self.rebuild(self.form.selected_id().copied(), false, fx);
+    }
+
+    fn poll_search<H: AppLike>(&mut self, elapsed_us: u32, fx: &mut Effects<'_, H>) {
+        let Some(search) = &mut self.search else { return; };
+        let selected = self.form.selected_id().copied();
+        let due = search.due(elapsed_us);
+        let (changed, first_new) = search.poll(selected);
+        if changed { self.rebuild(first_new.or(selected), first_new.is_some(), fx); }
+        if due {
+            for kind in music::SearchKind::ALL { self.request_search(kind, fx); }
+        }
+    }
+
+    fn search_keyboard<H: AppLike>(&mut self, up: bool, fx: &mut Effects<'_, H>) {
+        let Some(search) = &mut self.search else { return; };
+        if search.editing() == up { return; }
+        search.set_editing(up);
+        fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Keyboard { up }));
+        self.rebuild(self.form.selected_id().copied(), false, fx);
+    }
+
+    fn search_input<H: AppLike>(&mut self, kind: &InputKind<u32>, fx: &mut Effects<'_, H>) -> bool {
+        let Some(search) = &mut self.search else { return false; };
+        let editing = search.editing();
+        let edit = match kind {
+            InputKind::SystemKeyboard(up) => {
+                search.set_editing(*up);
+                self.rebuild(Some(Action::SearchField), false, fx);
+                return true;
+            }
+            InputKind::Text(edit) if editing => edit.clone(),
+            InputKind::Key { key, sym, edge, .. } if editing && *edge != Edge::Up => match (*key, *sym) {
+                (Key::Left, _) => TextEdit::Left,
+                (Key::Right, _) => TextEdit::Right,
+                (_, consts::SDLK_BACKSPACE) => TextEdit::Backspace,
+                (_, consts::SDLK_CLEAR) => TextEdit::Clear,
+                (Key::Back | Key::Ok, _) => { self.search_keyboard(false, fx); return true; }
+                (Key::Down, _) => {
+                    let first = search.first();
+                    self.search_keyboard(false, fx);
+                    if let Some(key) = first { self.focus_on(key, fx); }
+                    return true;
+                }
+                _ => return false,
+            },
+            _ => return false,
+        };
+        search.edit(&edit);
+        self.rebuild(Some(Action::SearchField), false, fx);
+        true
+    }
+
+    fn open_search_hit(&self, kind: music::SearchKind, key: u32) -> Option<ContentReq> {
+        let Page::Search { library, .. } = self.page else { return None; };
+        let row = self.search.as_ref()?.row(kind, key)?;
+        let listing = match kind {
+            music::SearchKind::Albums => Listing::AlbumTracks(row.id),
+            music::SearchKind::Artists => Listing::Albums { library, filter: AlbumFilter::Artist(row.id) },
+            music::SearchKind::Songs => return Some(ContentReq::MusicPlaySelection { row: Box::new(row.clone()), mix: false }),
+        };
+        Some(ContentReq::Music(Page::List { library, listing, name: row.name.clone() }))
     }
 
     fn transport(&self, key: consts::Key) -> Option<ContentReq> {
@@ -687,7 +771,7 @@ impl MusicScreen {
                         library, listing: Listing::AlbumTracks(item.row.id), name: item.row.name.clone(),
                     }))
                 }
-                Some(suggestions::Action::Open(shelf, item)) => Some(ContentReq::MusicSuggestionPlay {
+                Some(suggestions::Action::Open(shelf, item)) => Some(ContentReq::MusicPlaySelection {
                     row: Box::new(item.row.clone()), mix: shelf != music::SuggestionShelf::Added,
                 }),
                 Some(suggestions::Action::Retry(shelf)) => {
@@ -703,7 +787,10 @@ impl MusicScreen {
                 return;
             }
         }
-        let request = if self.tabs().is_some() && elem == library_tabs::ACCOUNT {
+        let request = if self.tabs().is_some() && elem == library_tabs::SEARCH {
+            let Some(Listing::Category { library, .. }) = self.page.listing() else { return; };
+            ContentReq::Music(Page::Search { library, name: self.page.title().to_owned() })
+        } else if self.tabs().is_some() && elem == library_tabs::ACCOUNT {
             ContentReq::Account
         } else if self.tabs().is_some() && elem == library_tabs::BACK {
             ContentReq::Back
@@ -728,6 +815,17 @@ impl MusicScreen {
                         let Some(page) = self.page.open(row) else { return; };
                         ContentReq::Music(page)
                     }
+                }
+                Some(Action::SearchField) => {
+                    let editing = self.search.as_ref().is_some_and(library_search::Search::editing);
+                    self.search_keyboard(!editing, fx);
+                    return;
+                }
+                Some(Action::SearchMore(kind)) => { self.request_search(kind, fx); return; }
+                Some(Action::SearchHit(kind, key)) => {
+                    self.search_keyboard(false, fx);
+                    let Some(request) = self.open_search_hit(kind, key) else { return; };
+                    request
                 }
                 Some(Action::More) => { self.request(fx); return; }
                 Some(Action::Play) => {
@@ -762,8 +860,11 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             ScreenEvent::Mount => {
                 self.sync_player(cx, fx);
                 self.request(fx);
-                self.rebuild(None, false, fx);
+                let search = self.search.is_some() && !self.changed;
+                self.rebuild(search.then_some(Action::SearchField), search, fx);
             }
+            ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover | ScreenEvent::Suspend
+                if self.search.is_some() => self.search_keyboard(false, fx),
             ScreenEvent::Tick(t) => {
                 let focus = cx.focus.current;
                 let table = focus.is_none_or(|key| key.entry == self.entry
@@ -774,6 +875,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     .map_or(0, |stamp| stamp.revision);
                 let focused_elem = focus.filter(|key| key.entry == self.entry).map(|key| key.elem);
                 self.poll(table, focused_elem, revision, fx);
+                self.poll_search(t.dt_us, fx);
                 self.sync_player(cx, fx);
                 if self.now_playing().is_none() && self.album_grid().is_none() && self.suggestions().is_none() {
                     let height = self.view().table.frame.h;
@@ -781,6 +883,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 }
             }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
+            ScreenEvent::Input(input) if self.search_input(&input.kind, fx) => {},
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
                 key: Key::Right, edge: Edge::Down, at_edge: true, ..
             }) => {
@@ -791,6 +894,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 }
             }
             ScreenEvent::FocusMoved { to, .. } => {
+                if to.elem != library_search::FIELD { self.search_keyboard(false, fx); }
                 if self.suggestions().is_some() { self.suggestions.follow(to.elem); }
                 else { super::family::form_focus(&mut self.form, to.elem); }
                 fx.invalidate(Provenance::Input);
@@ -990,6 +1094,7 @@ impl LogicalState for MusicScreen {
         self.page.probe(out);
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+        if let Some(search) = &self.search { search.probe(out); }
         if let Some(state) = self.playing {
             let mode = match state.phase {
                 AudioPhase::Opening => "opening",
@@ -1034,6 +1139,8 @@ impl LogicalState for MusicScreen {
         c.u8(self.album_menu.map_or(0, |menu| menu as u8));
         self.album_filters.write(c);
         self.suggestions.write(c);
+        c.bool(self.search.is_some());
+        if let Some(search) = &self.search { search.write(c); }
     }
 }
 
