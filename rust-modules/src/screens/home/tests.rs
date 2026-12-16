@@ -1170,14 +1170,27 @@ fn width_of(text: &str, size: i32, bold: i32) -> f32 {
 }
 #[test]
 fn favorites_headings_use_the_jellyfin_tv_type_scale() {
-    assert_eq!(ShelfLayout::FavoriteSquare.heading_style().font(), (30, 0));
+    let layout = ShelfLayout::FavoriteSquare(MusicGroup::Artists);
+    assert_eq!(layout.heading_style().font(), (30, 0));
     assert_eq!(ShelfLayout::FavoritePoster.heading_style().font(), (30, 0));
     assert_eq!(ShelfLayout::Poster.heading_style().font(), (theme::size::HEADLINE, 1));
-    card_row::heading_flow(ShelfLayout::FavoriteSquare.heading_style(), "Artists", "",
+    card_row::heading_flow(layout.heading_style(), "Artists", "",
         |_, _, _, _, ink| {
             assert_eq!(ink, theme::JELLYFIN_CARD_TITLE);
             1.0
         });
+}
+
+#[test]
+fn music_favorites_reserve_subtitle_space_only_for_albums_and_songs() {
+    for group in [MusicGroup::Artists, MusicGroup::Playlists] {
+        assert_eq!(music_favorite_pitch(group), 422.0);
+        assert_eq!(ShelfLayout::FavoriteSquare(group).fixed_label_band(), Some(card_row::TileLabel::height(false)));
+    }
+    for group in [MusicGroup::Albums, MusicGroup::Songs] {
+        assert_eq!(music_favorite_pitch(group), 447.0);
+        assert_eq!(ShelfLayout::FavoriteSquare(group).fixed_label_band(), Some(card_row::TileLabel::height(true)));
+    }
 }
 
 fn heading_flow(title: &str, source: &str) -> (f32, Vec<Run>) {
