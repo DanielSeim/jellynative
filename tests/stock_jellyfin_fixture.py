@@ -179,7 +179,13 @@ def run_contract(root, env_path):
     playlist = request("/Playlists", "POST", {"Name": "Fixture Playlist", "Ids": [song_ids[1], song_ids[0]],
                        "UserId": field(field(signed, "User"), "Id"), "MediaType": "Audio", "IsPublic": False},
                        token=token)
-    assert field(playlist, "Id")
+    favorites = [field(playlist, "Id"), song_ids[0], song_ids[2]]
+    for endpoint in ("/Artists?limit=1", "/Items?recursive=true&includeItemTypes=MusicAlbum&limit=1"):
+        rows = field(request(endpoint, token=token), "Items")
+        favorites.append(field(rows[0], "Id"))
+    assert all(favorites)
+    for item_id in favorites:
+        request(f"/UserFavoriteItems/{item_id}?userId={user_id}", "POST", token=token)
     print("Official Jellyfin 10.11.11 indexed two movies, one show, one episode and 63 audio tracks.")
     print("Created a private test playlist in reverse album order.")
     with env_path.open("a") as out:

@@ -94,6 +94,9 @@ impl RowStyle {
         ..Self::MY_MEDIA
     };
 
+    /// Jellyfin TV uses the same horizontal slots for square music artwork and posters.
+    pub(crate) const JELLYFIN_SQUARE: RowStyle = RowStyle { h: Self::JELLYFIN_POSTER.w, ..Self::JELLYFIN_POSTER };
+
     /// **A shelf of EPISODES: landscape stills.** Same motion as HOME — the spring magnification,
     /// the scroll, the glow ring and the heading lift are all one vocabulary — and a different
     /// aspect, because an episode is not a poster.

@@ -1,6 +1,7 @@
 //! Read-only, account-scoped browsing for Jellyfin music libraries.
 
 use super::api::Q;
+use super::favorites::{Group, MusicGroup};
 use super::signed_in::SignedIn;
 use crate::catalog::{self, ServerId};
 use crate::http::Method;
@@ -40,12 +41,14 @@ pub(crate) enum Listing {
     Albums { library: i64, filter: AlbumFilter },
     AlbumTracks(i64),
     PlaylistTracks(i64),
+    Favorites(MusicGroup),
+    ArtistAlbums(i64),
 }
 
 impl Listing {
     pub(crate) fn is_track_list(self) -> bool {
         matches!(self, Self::AlbumTracks(_) | Self::PlaylistTracks(_)
-            | Self::Category { category: Category::Tracks, .. })
+            | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs))
     }
 
     fn query(self) -> Option<Q> {
@@ -76,6 +79,9 @@ impl Listing {
                 Some(items("MusicAlbum").s("ParentId", &ids::guid_of(library)?)
                     .s(key, &ids::guid_of(id)?).s("SortBy", "SortName").s("SortOrder", "Ascending"))
             }
+            Self::ArtistAlbums(artist) => Some(items("MusicAlbum").s("ArtistIds", &ids::guid_of(artist)?)
+                .s("SortBy", "SortName").s("SortOrder", "Ascending")),
+            Self::Favorites(group) => Some(Group::Music(group).browse_query()),
             Self::AlbumTracks(album) => Some(items("Audio").s("ParentId", &ids::guid_of(album)?)
                 .s("SortBy", "ParentIndexNumber,IndexNumber,SortName").s("SortOrder", "Ascending")),
             Self::PlaylistTracks(playlist) => Some(Q::new(format!("/Playlists/{}/Items", ids::guid_of(playlist)?))),
@@ -85,12 +91,13 @@ impl Listing {
     fn accepts(self, item: &BaseItemDto) -> bool {
         match self {
             Self::Libraries => item.collection_type.as_deref() == Some("music"),
-            Self::Category { category: Category::Albums, .. } | Self::Albums { .. } => item.kind == "MusicAlbum",
+            Self::Category { category: Category::Albums, .. } | Self::Albums { .. } | Self::ArtistAlbums(_) => item.kind == "MusicAlbum",
             Self::Category { category: Category::Artists | Category::AlbumArtists, .. } => item.kind == "MusicArtist",
             Self::Category { category: Category::Tracks, .. } | Self::AlbumTracks(_) | Self::PlaylistTracks(_) => item.kind == "Audio",
             Self::Category { category: Category::Playlists, .. } => item.kind == "Playlist"
                 && item.media_type.as_deref().is_none_or(|kind| kind == "Audio"),
             Self::Category { category: Category::Genres, .. } => matches!(item.kind.as_str(), "MusicGenre" | "Genre"),
+            Self::Favorites(group) => Group::Music(group).accepts(item),
         }
     }
 }
@@ -112,7 +119,7 @@ pub(crate) struct Row {
 }
 
 impl Row {
-    fn from_item(item: BaseItemDto, position: usize) -> Option<Self> {
+    pub(crate) fn from_item(item: BaseItemDto, position: usize) -> Option<Self> {
         let id = ids::intern(&item.id);
         if id == 0 { return None; }
         let mut artwork = images::primary(&item);

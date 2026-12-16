@@ -446,7 +446,10 @@ pub(crate) struct HubsSnapshot {
     generation: u32,
     state: HubState,
     favorite_binding: Option<crate::jf::favorites::Binding>,
+    favorite_music: Option<Arc<FavoriteMusic>>,
 }
+
+type FavoriteMusic = std::collections::HashMap<i64, (crate::jf::favorites::MusicGroup, crate::jf::music::Row)>;
 
 pub(crate) fn hubs_snapshot(state: &PmsState) -> HubsSnapshot {
     HubsSnapshot {
@@ -454,6 +457,7 @@ pub(crate) fn hubs_snapshot(state: &PmsState) -> HubsSnapshot {
         generation: state.catalog_gen,
         state: hub_state(state),
         favorite_binding: None,
+        favorite_music: None,
     }
 }
 
@@ -461,13 +465,22 @@ impl HubsSnapshot {
     /// Project the favorite shelf response through the ordinary Home cards.
     pub(crate) fn favorites(sid: ServerId, generation: u32, state: HubState,
         binding: crate::jf::favorites::Binding, shelves: crate::jf::favorites::Shelves) -> Self {
-        use crate::jf::favorites::Group;
+        use crate::jf::favorites::{Group, MusicGroup};
         use nj_platform::i18n::msg;
         let mut catalog = HomeCatalog::default();
+        let mut favorite_music = FavoriteMusic::new();
         for (group, rows) in shelves {
             let start = catalog.items.len();
-            catalog.items.extend(rows.items.iter().map(|item| jf_row::row(item, sid, 0))
-                .filter(|item| !item.title.is_empty() && !item.rk.is_empty()));
+            for (position, item) in rows.items.into_iter().enumerate() {
+                let mut card = jf_row::row(&item, sid, 0);
+                if card.title.is_empty() || card.rk.is_empty() { continue; }
+                if let Group::Music(group) = group {
+                    let Some(song) = crate::jf::music::Row::from_item(item, position) else { continue };
+                    card.thumb.clone_from(&song.artwork);
+                    favorite_music.insert(song.id, (group, song));
+                }
+                catalog.items.push(card);
+            }
             let len = catalog.items.len() - start;
             if len == 0 { continue; }
             let title = match group {
@@ -475,22 +488,28 @@ impl HubsSnapshot {
                 Group::Seasons => msg::browse_kind_seasons(), Group::Episodes => msg::browse_kind_episodes(),
                 Group::Videos => msg::browse_favorites_videos(), Group::MusicVideos => msg::browse_favorites_music_videos(),
                 Group::Collections => msg::browse_kind_collections(),
+                Group::Music(MusicGroup::Artists) => msg::music_artists(),
+                Group::Music(MusicGroup::Albums) => msg::music_albums(),
+                Group::Music(MusicGroup::Songs) => msg::music_tracks(),
+                Group::Music(MusicGroup::Playlists) => msg::music_playlists(),
             };
             catalog.hubs.push(HubRow { title: title.into(), hub_id: group.shelf().into(),
                 key: String::new(), source: String::new(), total: if rows.more { 0 } else { len }, start, len });
         }
-        Self { data: Arc::new(catalog), generation, state, favorite_binding: Some(binding) }
+        Self { data: Arc::new(catalog), generation, state, favorite_binding: Some(binding),
+            favorite_music: (!favorite_music.is_empty()).then(|| Arc::new(favorite_music)) }
     }
 
     /// An explicit empty retained publication; fixture construction must not capture globals.
     #[cfg(test)]
     pub(crate) fn empty_for_test() -> Self {
-        Self { data: Arc::new(HomeCatalog::default()), generation: 0, state: HubState::Loading, favorite_binding: None }
+        Self { data: Arc::new(HomeCatalog::default()), generation: 0, state: HubState::Loading, favorite_binding: None, favorite_music: None }
     }
 
     pub(crate) fn view(&self) -> HubsView<'_> {
         HubsView { data: &self.data, generation: self.generation, state: self.state,
-            favorites: self.favorite_binding.is_some(), favorite_binding: self.favorite_binding }
+            favorites: self.favorite_binding.is_some(), favorite_binding: self.favorite_binding,
+            favorite_music: self.favorite_music.as_deref() }
     }
 }
 
@@ -503,6 +522,7 @@ pub(crate) struct HubsView<'a> {
     pub(crate) state: HubState,
     pub(crate) favorites: bool,
     favorite_binding: Option<crate::jf::favorites::Binding>,
+    favorite_music: Option<&'a FavoriteMusic>,
 }
 
 #[derive(Clone, Copy)]
@@ -560,6 +580,12 @@ pub(crate) struct HeroRef<'a> {
 }
 
 impl<'a> HubsView<'a> {
+    pub(crate) fn favorite_music(self, rk: &str) -> Option<(crate::jf::favorites::Binding,
+        crate::jf::favorites::MusicGroup, &'a crate::jf::music::Row)> {
+        let (group, row) = self.favorite_music?.get(&rk.parse::<i64>().ok()?)?;
+        Some((self.favorite_binding?, *group, row))
+    }
+
     pub(crate) fn favorite_group(self, index: usize) -> Option<crate::jf::favorites::FavoriteGroupRef> {
         let binding = self.favorite_binding?;
         let hub = self.hub(index)?;

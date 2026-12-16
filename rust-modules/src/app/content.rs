@@ -535,15 +535,18 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::MusicPlay(row) => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) != crate::jf::music::binding(sid) { continue; }
-                    let mounted = bridge::player(&app.pages).is_some();
-                    let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
+                    use crate::jf::{favorites::MusicGroup, music::Listing};
+                    use crate::screens::music::Page;
                     match page {
-                        crate::screens::music::Page::Track { source, .. } => {
-                            let page = crate::screens::music::Page::Playing(row.clone());
-                            app.bridge.music.start(sid, binding, *row, Some(source), ready);
-                            bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                        Page::Track { source, .. } => start_music(app, sid, binding, *row, source, ret),
+                        Page::List { listing: source @ Listing::Favorites(MusicGroup::Songs), .. } =>
+                            start_music(app, sid, binding, *row, source, ret),
+                        Page::Playing(_) => {
+                            let mounted = bridge::player(&app.pages).is_some();
+                            if clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
+                                app.bridge.music.restart();
+                            }
                         }
-                        crate::screens::music::Page::Playing(_) if ready => app.bridge.music.restart(),
                         _ => {}
                     }
                 }
@@ -603,6 +606,12 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     let snapshot = app.bridge.home_hubs_snapshot();
                     let hubs = snapshot.view();
                     if !(0..hubs.hub_count()).any(|row| hubs.favorite_group(row).as_ref() == Some(id)) {
+                        continue;
+                    }
+                    if let crate::jf::favorites::Group::Music(group) = id.group {
+                        let page = crate::screens::music::Page::favorites(group, id.name.clone());
+                        bridge::nav_push_with_return(&mut app.pages,
+                            AppArg::Music { sid: id.sid, page, binding: Some(id.binding) }, ret);
                         continue;
                     }
                 }
@@ -814,6 +823,7 @@ fn home_requests(app: &mut App, now: u32) {
                 activate_home_item(app, source, entry, sid, &rk, None, ret, now),
             HomeReq::ItemMenu { sid, rk } => {
                 let snapshot = app.bridge.home_hubs_snapshot();
+                if snapshot.view().favorite_music(&rk).is_some() { continue; }
                 let Some(item) = home_item(snapshot.view(), sid, &rk)
                     .filter(|item| crate::screens::item_menu::has_actions(item)) else { continue };
                 let from_deck = home_menu_from_deck(&ret);
@@ -2078,12 +2088,32 @@ fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
         HomeItemIdentity::Item { hub: HomeHubIdentity::ContinueWatching, .. }))
 }
 
+fn start_music(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
+    row: crate::jf::music::Row, source: crate::jf::music::Listing, ret: ReturnState<u32, PageMemory>) {
+    let mounted = bridge::player(&app.pages).is_some();
+    let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
+    let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
+    app.bridge.music.start(sid, binding, row, Some(source), ready);
+    bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+}
+
 #[allow(clippy::too_many_arguments)]
 fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
     sid: crate::catalog::ServerId, rk: &str, resume_ns: Option<i64>, ret: ReturnState<u32, PageMemory>, now: u32) {
     let snapshot = app.bridge.home_hubs_snapshot();
     let Some(mut item) = home_item(snapshot.view(), sid, rk)
         .filter(|item| !item.is_library_tile()).cloned() else { return };
+    if let Some((binding, group, row)) = snapshot.view().favorite_music(rk) {
+        use crate::jf::{favorites::MusicGroup, music::Listing};
+        use crate::screens::music::Page;
+        if crate::jf::music::binding(sid) != Some(binding) { return; }
+        if group == MusicGroup::Songs {
+            start_music(app, sid, binding, row.clone(), Listing::Favorites(group), ret);
+        } else if let Some(page) = Page::favorites(group, String::new()).open(row) {
+            bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+        }
+        return;
+    }
     if let Some(resume_ns) = resume_ns { item.resume_ms = resume_ns.max(0) / 1_000_000; }
     // Home is the container's ROOT and a card press is the user acting on it, so there is nothing
     // above it to spend — `Trail::reset()` stood here and was a no-op in the only case that could

@@ -5,6 +5,7 @@ use std::convert::Infallible;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::catalog::ServerId;
+use crate::jf::favorites::MusicGroup;
 use crate::jf::music::{self, AlbumFilter, Category, Listing};
 use crate::player::music::{Error as AudioError, Phase as AudioPhase, Repeat, Snapshot};
 use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, PlayerLike, BAND};
@@ -23,7 +24,7 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -46,6 +47,11 @@ fn category_title(category: Category) -> &'static str {
 }
 
 impl Page {
+    /// Favorite music belongs to the viewer and can span libraries.
+    pub(crate) fn favorites(group: MusicGroup, name: String) -> Self {
+        Self::List { library: 0, listing: Listing::Favorites(group), name }
+    }
+
     fn listing(&self) -> Option<Listing> {
         match self {
             Self::Libraries => Some(Listing::Libraries),
@@ -63,7 +69,7 @@ impl Page {
         }
     }
 
-    fn open(&self, row: &music::Row) -> Option<Self> {
+    pub(crate) fn open(&self, row: &music::Row) -> Option<Self> {
         let name = row.name.clone();
         let (library, listing) = match *self {
             Self::Libraries => return Some(Self::Categories { library: row.id, name }),
@@ -80,7 +86,12 @@ impl Page {
                 Category::Genres => album_filter(AlbumFilter::Genre(row.id)),
                 Category::Tracks => return Some(Self::Track { row: Box::new(row.clone()), source: listing }),
             },
-            Listing::Albums { .. } => Listing::AlbumTracks(row.id),
+            Listing::Albums { .. } | Listing::ArtistAlbums(_) | Listing::Favorites(MusicGroup::Albums) =>
+                Listing::AlbumTracks(row.id),
+            Listing::Favorites(MusicGroup::Artists) => Listing::ArtistAlbums(row.id),
+            Listing::Favorites(MusicGroup::Playlists) => Listing::PlaylistTracks(row.id),
+            Listing::Favorites(MusicGroup::Songs) =>
+                return Some(Self::Track { row: Box::new(row.clone()), source: listing }),
             Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) => return Some(Self::Track { row: Box::new(row.clone()), source: listing }),
             Listing::Libraries => return None,
         };
@@ -111,6 +122,8 @@ fn write_listing(c: &mut Canon, listing: Listing) {
         }
         Listing::AlbumTracks(id) => { c.u8(3).u64(id as u64); }
         Listing::PlaylistTracks(id) => { c.u8(4).u64(id as u64); }
+        Listing::Favorites(group) => { c.u8(5).u8(group as u8); }
+        Listing::ArtistAlbums(id) => { c.u8(6).u64(id as u64); }
     }
 }
 
@@ -127,7 +140,13 @@ impl LogicalState for Page {
                 Category::Playlists => "playlists",
                 Category::Genres => "genres",
             },
-            Self::List { listing: Listing::Albums { .. }, .. } => "filtered-albums",
+            Self::List { listing: Listing::Albums { .. } | Listing::ArtistAlbums(_), .. } => "filtered-albums",
+            Self::List { listing: Listing::Favorites(group), .. } => match group {
+                MusicGroup::Artists => "favorite-artists",
+                MusicGroup::Albums => "favorite-albums",
+                MusicGroup::Songs => "favorite-songs",
+                MusicGroup::Playlists => "favorite-playlists",
+            },
             Self::List { listing: Listing::AlbumTracks(_), .. } => "album-songs",
             Self::List { listing: Listing::PlaylistTracks(_), .. } => "playlist-songs",
             Self::List { listing: Listing::Libraries, .. } => "libraries",
@@ -448,8 +467,13 @@ impl MusicScreen {
                     ContentReq::Music(Page::List { library, listing: Listing::Category { library, category }, name: String::new() })
                 }
                 Some(Action::Item(index)) => {
-                    let Some(page) = self.rows.get(index).and_then(|row| self.page.open(row)) else { return; };
-                    ContentReq::Music(page)
+                    let Some(row) = self.rows.get(index) else { return; };
+                    if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
+                        ContentReq::MusicPlay(Box::new(row.clone()))
+                    } else {
+                        let Some(page) = self.page.open(row) else { return; };
+                        ContentReq::Music(page)
+                    }
                 }
                 Some(Action::More) => { self.request(fx); return; }
                 Some(Action::Play) => {
