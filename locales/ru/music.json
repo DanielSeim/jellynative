@@ -54,5 +54,9 @@
   "music.album_filters": "Фильтры",
   "music.album_filter.ratings": "Возрастные рейтинги",
   "music.album_filter.tags": "Теги",
-  "music.album_filter.years": "Годы"
+  "music.album_filter.years": "Годы",
+  "music.suggestions": "Рекомендации",
+  "music.suggestion.added": "Недавно добавленная музыка",
+  "music.suggestion.recent": "Недавно прослушанное",
+  "music.suggestion.frequent": "Часто прослушиваемое"
 }

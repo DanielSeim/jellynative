@@ -54,5 +54,9 @@
   "music.album_filters": "Filtros",
   "music.album_filter.ratings": "Clasificaciones por edad",
   "music.album_filter.tags": "Etiquetas",
-  "music.album_filter.years": "Años"
+  "music.album_filter.years": "Años",
+  "music.suggestions": "Sugerencias",
+  "music.suggestion.added": "Música añadida recientemente",
+  "music.suggestion.recent": "Reproducido recientemente",
+  "music.suggestion.frequent": "Reproducido con frecuencia"
 }

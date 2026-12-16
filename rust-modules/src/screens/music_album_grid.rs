@@ -72,15 +72,7 @@ impl AlbumGrid<'_> {
             let key = self.key(ROW_BASE + index as u32);
             let focused = f.focus.current == Some(key);
             let card = self.cell(index);
-            let art = widgets::Art::Jellyfin {
-                sid: sid.raw(), key: if show_artwork { &album.artwork } else { "" },
-                res: (SIZE as i32, SIZE as i32), title: &album.name,
-                fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
-            };
-            let scale = if focused { 1.035 } else { 1.0 };
-            widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));
-            card_row::draw_tile_labels(painter, card.scaled(scale), scale,
-                &album.name, &album.artist, true, f.measure);
+            draw_music_tile(f, painter, card, sid, album, show_artwork, focused);
             let rect = self.cell_hit(index);
             f.stop(painter, Stop { key, rect, rest_rect: rect, clip: FRAME,
                 hover: Hover::Focus, activate: Activate::Direct });
@@ -96,6 +88,19 @@ impl AlbumGrid<'_> {
                 hover: Hover::Focus, activate: Activate::Direct });
         }
     }
+}
+
+pub(super) fn draw_music_tile<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
+    card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool) {
+    let art = widgets::Art::Jellyfin {
+        sid: sid.raw(), key: if show_artwork { &row.artwork } else { "" },
+        res: (card.w as i32, card.h as i32), title: &row.name,
+        fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
+    };
+    let scale = if focused { 1.035 } else { 1.0 };
+    widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));
+    card_row::draw_tile_labels(painter, card.scaled(scale), scale,
+        &row.name, &row.artist, true, f.measure);
 }
 
 impl<H: AppLike> Focusable<H> for AlbumGrid<'_> {

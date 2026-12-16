@@ -12,7 +12,7 @@ use queue::{Advance, Queue};
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
 use crate::ff::original_pcm::{self, Input, Spec};
-use crate::jf::{favorites::MusicGroup, music::{self, Binding, Listing, Row}};
+use crate::jf::music::{self, Binding, Listing, Row};
 use nj_base::checkpoint::{Checkpoint, Flow};
 use std::sync::{Arc, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
@@ -247,7 +247,7 @@ impl Owner {
         self.queue_revision = self.queue_revision.wrapping_add(1);
         self.binding = Some((sid, binding));
         let listing = source.filter(|listing| listing.is_track_list());
-        let mix = listing == Some(Listing::Favorites(MusicGroup::Songs));
+        let mix = listing.is_some_and(Listing::uses_instant_mix);
         if !mix { self.start_current(video_clear, false); }
         let Some(listing) = listing else { return; };
         let (reply, receipt) = mpsc::channel();

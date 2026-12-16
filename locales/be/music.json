@@ -54,5 +54,9 @@
   "music.album_filters": "Фільтры",
   "music.album_filter.ratings": "Узроставыя рэйтынгі",
   "music.album_filter.tags": "Тэгі",
-  "music.album_filter.years": "Гады"
+  "music.album_filter.years": "Гады",
+  "music.suggestions": "Прапановы",
+  "music.suggestion.added": "Нядаўна дададзеная музыка",
+  "music.suggestion.recent": "Нядаўна прайгранае",
+  "music.suggestion.frequent": "Часта прайгранае"
 }

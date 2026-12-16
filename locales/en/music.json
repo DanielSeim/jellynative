@@ -227,5 +227,21 @@
   "music.album_filter.years": {
     "value": "Years",
     "description": "Heading in the album filters dialog"
+  },
+  "music.suggestions": {
+    "value": "Suggestions",
+    "description": "Label in the music suggestions view"
+  },
+  "music.suggestion.added": {
+    "value": "Recently Added Music",
+    "description": "Label in the music suggestions view"
+  },
+  "music.suggestion.recent": {
+    "value": "Recently Played",
+    "description": "Label in the music suggestions view"
+  },
+  "music.suggestion.frequent": {
+    "value": "Frequently Played",
+    "description": "Label in the music suggestions view"
   }
 }
