@@ -103,11 +103,20 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q.get("Limit") == ["200"]
                 mixes.append(track_id(0))
                 return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]]}))
+            if url.path == "/Items/Filters":
+                assert q == {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID],
+                             "IncludeItemTypes": ["MusicAlbum"]}, q
+                return self._send(200, mock_jf.json_bytes({
+                    "Genres": ["Jazz", "Instrumental"], "OfficialRatings": ["PG"],
+                    "Tags": ["A & B"], "Years": [2026],
+                }))
             if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
                 album_pages.append(q)
                 matching = [album] if q.get("Filters") == ["IsFavorite"] else albums
+                if "Genres" in q:
+                    matching = [row for row in matching if row is album and "Instrumental" in q["Genres"][0].split("|")]
                 if q.get("NameLessThan") == ["A"]:
                     matching = []
                 if q.get("NameStartsWith"):
@@ -293,8 +302,33 @@ def exercise(binary, out):
         expect(page="albums", rows=60, busy="false")
         wait_for("descending order", lambda: album_pages[-1].get("SortOrder") == ["Descending"])
         send("ck:1129,180")
-        send("ck:1010,234")
+        filters = 0x4000_0000 - 0x0080_0000
+        wait_for("the general filter heading", lambda: focus().get("key", "").endswith(f":{filters}"))
+        send("ok")
+        send("down")
+        send("ok")
         expect(page="albums", rows=1, busy="false")
+        send("down")
+        send("ok")  # Expand Genres.
+        send("down")
+        send("ok")  # Select Instrumental.
+        wait_for("the selected genre", lambda: album_pages[-1].get("Genres") == ["Instrumental"])
+        send("down")
+        send("ok")  # Add Jazz as an alternative.
+        wait_for("multiple genres", lambda: album_pages[-1].get("Genres") == ["Instrumental|Jazz"])
+        send("ck:981,468")  # Expand Parental ratings.
+        send("ck:981,548")
+        wait_for("the selected rating", lambda: album_pages[-1].get("OfficialRatings") == ["PG"])
+        send("ck:981,598")  # Expand Tags.
+        send("ck:981,660")
+        wait_for("the selected tag", lambda: album_pages[-1].get("Tags") == ["A & B"])
+        send("down")
+        send("ok")  # Expand Years.
+        send("down")
+        send("ok")  # Select a year near the bottom of the scrolling dialog.
+        wait_for("the selected year", lambda: album_pages[-1].get("Years") == ["2026"])
+        send("back")
+        wait_for("focus restored to the filter button", lambda: focus().get("key", "").endswith(f":{tools + 1}"))
         send("ck:1888,458")
         expect(page="albums", rows=0, busy="false")
         assert album_pages[-1].get("NameLessThan") == ["A"]
@@ -303,6 +337,8 @@ def exercise(binary, out):
         query = album_pages[-1]
         assert query["NameStartsWith"] == ["F"]
         assert query["Filters"] == ["IsFavorite"]
+        assert query["Genres"] == ["Instrumental|Jazz"] and query["OfficialRatings"] == ["PG"]
+        assert query["Tags"] == ["A & B"] and query["Years"] == ["2026"]
         assert query["SortBy"] == ["AlbumArtist,SortName"] and query["SortOrder"] == ["Descending"]
         assert query["StartIndex"] == ["0"] and query["userId"] == [mock_jf.USER_ID]
         send("ck:49,43")

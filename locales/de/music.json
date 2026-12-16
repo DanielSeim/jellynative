@@ -50,5 +50,9 @@
   "music.album_order.released": "Erscheinungsdatum",
   "music.album_order.ascending": "Aufsteigend",
   "music.album_order.descending": "Absteigend",
-  "music.album_order.direction": "Sortierreihenfolge"
+  "music.album_order.direction": "Sortierreihenfolge",
+  "music.album_filters": "Filter",
+  "music.album_filter.ratings": "Altersfreigaben",
+  "music.album_filter.tags": "Tags",
+  "music.album_filter.years": "Jahre"
 }

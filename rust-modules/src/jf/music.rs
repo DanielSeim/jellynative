@@ -52,12 +52,97 @@ pub(crate) enum AlbumInitial {
     Letter(char),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum AlbumFacet { Genre, Rating, Tag, Year }
+
+impl AlbumFacet {
+    const ALL: [Self; 4] = [Self::Genre, Self::Rating, Self::Tag, Self::Year];
+
+    fn query_key(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Genre => ("Genres", "|"),
+            Self::Rating => ("OfficialRatings", "|"),
+            Self::Tag => ("Tags", "|"),
+            Self::Year => ("Years", ","),
+        }
+    }
+}
+
+/// Values within one facet are alternatives and different facets are combined by Jellyfin.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AlbumFacets([Vec<String>; 4]);
+
+impl AlbumFacets {
+    pub(crate) fn values(&self, facet: AlbumFacet) -> &[String] { &self.0[facet as usize] }
+
+    pub(crate) fn active(&self) -> bool { self.0.iter().any(|values| !values.is_empty()) }
+
+    pub(crate) fn toggle(&mut self, facet: AlbumFacet, value: &str) {
+        let values = &mut self.0[facet as usize];
+        match values.binary_search_by(|entry| entry.as_str().cmp(value)) {
+            Ok(index) => { values.remove(index); }
+            Err(index) => values.insert(index, value.to_owned()),
+        }
+    }
+
+    pub(crate) fn contains(&self, facet: AlbumFacet, value: &str) -> bool {
+        self.values(facet).binary_search_by(|entry| entry.as_str().cmp(value)).is_ok()
+    }
+
+    pub(crate) fn write(&self, c: &mut nj_machine::machine::Canon) {
+        for values in &self.0 {
+            c.seq(values.len());
+            for value in values { c.str(value); }
+        }
+    }
+
+    fn apply(&self, mut query: Q) -> Q {
+        for facet in AlbumFacet::ALL {
+            let values = self.values(facet);
+            if !values.is_empty() {
+                let (key, separator) = facet.query_key();
+                query = query.s(key, &values.join(separator));
+            }
+        }
+        query
+    }
+
+    fn decode(bytes: &[u8]) -> Option<Self> {
+        #[derive(Default, serde::Deserialize)]
+        #[serde(default, rename_all = "PascalCase")]
+        struct Reply {
+            #[serde(alias = "genres")]
+            genres: Vec<String>,
+            #[serde(alias = "officialRatings")]
+            official_ratings: Vec<String>,
+            #[serde(alias = "tags")]
+            tags: Vec<String>,
+            #[serde(alias = "years")]
+            years: Vec<u16>,
+        }
+        let reply: Reply = serde_json::from_slice(bytes).ok()?;
+        let mut facets = Self([reply.genres, reply.official_ratings, reply.tags,
+            reply.years.into_iter().map(|year| year.to_string()).collect()]);
+        // The delimiter belongs to the server's query grammar. Do not present a single
+        // metadata value as a choice if the server would interpret it as multiple values.
+        for facet in AlbumFacet::ALL {
+            let values = &mut facets.0[facet as usize];
+            values.retain(|value| !value.trim().is_empty() && !value.contains(facet.query_key().1));
+            values.sort_unstable();
+            values.dedup();
+        }
+        Some(facets)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AlbumQuery {
     pub(crate) sort: AlbumSort,
     pub(crate) descending: bool,
     pub(crate) favorites: bool,
     pub(crate) initial: Option<AlbumInitial>,
+    pub(crate) facets: AlbumFacets,
 }
 
 impl AlbumQuery {
@@ -65,6 +150,7 @@ impl AlbumQuery {
         let query = query.s("SortBy", self.sort.fields())
             .s("SortOrder", if self.descending { "Descending" } else { "Ascending" });
         let query = if self.favorites { query.s("Filters", "IsFavorite") } else { query };
+        let query = self.facets.apply(query);
         match self.initial {
             Some(AlbumInitial::BeforeA) => query.s("NameLessThan", "A"),
             Some(AlbumInitial::Letter(letter)) => query.s("NameStartsWith", &letter.to_string()),
@@ -256,6 +342,12 @@ impl Session {
         self.browse(listing, start, AlbumQuery::default())
     }
 
+    pub(crate) fn album_facets(&self, library: i64) -> Option<AlbumFacets> {
+        let path = Q::new("/Items/Filters").s("userId", &self.0.user)
+            .s("ParentId", &ids::guid_of(library)?).s("IncludeItemTypes", "MusicAlbum").build();
+        AlbumFacets::decode(&self.0.send(Method::Get, &path, None).ok()?)
+    }
+
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
         read_page_with_options(listing, start, &self.0.user, album_query,
             |path| self.0.send(Method::Get, path, None).ok())
@@ -301,7 +393,7 @@ mod tests {
         let guid = "d311100000000000000000000000099";
         let listing = Listing::Category { library: ids::intern(guid), category: Category::Albums };
         let options = AlbumQuery { sort: AlbumSort::Released, descending: true,
-            favorites: true, initial: Some(AlbumInitial::BeforeA) };
+            favorites: true, initial: Some(AlbumInitial::BeforeA), ..Default::default() };
         let page = read_page_with_options(listing, 60, "listener", options, |path| {
             assert!(path.starts_with("/Items?"));
             for value in [format!("ParentId={guid}"), "IncludeItemTypes=MusicAlbum".into(),
@@ -313,6 +405,32 @@ mod tests {
             Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
         }).expect("filtered page");
         assert!(page.rows.is_empty() && page.next.is_none());
+    }
+
+    #[test]
+    fn album_facets_keep_distinct_values_and_combine_on_every_page() {
+        let catalog = AlbumFacets::decode(br#"{"Genres":["Jazz","Rhythm & Blues","Jazz","a|b"],
+            "OfficialRatings":["PG"],"Tags":["A & B",""],"Years":[2001,1999,2001]}"#).unwrap();
+        assert_eq!(catalog.values(AlbumFacet::Genre), ["Jazz", "Rhythm & Blues"]);
+        assert_eq!(catalog.values(AlbumFacet::Year), ["1999", "2001"]);
+        let mut facets = AlbumFacets::default();
+        facets.toggle(AlbumFacet::Genre, "Rhythm & Blues");
+        facets.toggle(AlbumFacet::Genre, "Jazz");
+        facets.toggle(AlbumFacet::Rating, "PG");
+        facets.toggle(AlbumFacet::Tag, "A & B");
+        facets.toggle(AlbumFacet::Year, "2001");
+        facets.toggle(AlbumFacet::Year, "1999");
+        let listing = Listing::Category { library: ids::intern("d311100000000000000000000000098"), category: Category::Albums };
+        let query = AlbumQuery { facets: facets.clone(), ..Default::default() };
+        read_page_with_options(listing, 60, "listener", query, |path| {
+            for value in ["Genres=Jazz%7CRhythm%20%26%20Blues", "OfficialRatings=PG",
+                "Tags=A%20%26%20B", "Years=1999%2C2001", "StartIndex=60"] {
+                assert!(path.contains(value), "{path} missing {value}");
+            }
+            Some(br#"{"Items":[]}"#.to_vec())
+        }).expect("faceted album page");
+        facets.toggle(AlbumFacet::Genre, "Jazz");
+        assert_eq!(facets.values(AlbumFacet::Genre), ["Rhythm & Blues"]);
     }
 
     #[test]

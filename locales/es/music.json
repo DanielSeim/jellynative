@@ -50,5 +50,9 @@
   "music.album_order.released": "Fecha de lanzamiento",
   "music.album_order.ascending": "Ascendente",
   "music.album_order.descending": "Descendente",
-  "music.album_order.direction": "Orden de clasificación"
+  "music.album_order.direction": "Orden de clasificación",
+  "music.album_filters": "Filtros",
+  "music.album_filter.ratings": "Clasificaciones por edad",
+  "music.album_filter.tags": "Etiquetas",
+  "music.album_filter.years": "Años"
 }

@@ -140,9 +140,11 @@ to the tabs. Down returns to the results, and Back returns to the library's call
 Albums use the reference TV layout's square covers and always-visible title and artist captions.
 The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
 for the visible rows only. The Load more button appends the next page without disturbing album order.
-The album toolbar supports the six stable sort orders, both directions, Favorites, and the A–Z
-rail. A query change restarts paging and retires the previous lookup. Back from a choice menu
-restores its toolbar button. Genre, rating, tag and year menus still need the dynamic filters.
+The album toolbar supports the six stable sort orders, both directions, and the A–Z rail.
+The filter dialog gets genres, parental ratings, tags and years for the current library and
+account from Jellyfin's item filters endpoint. Viewers can combine these values with Favorites
+and clear individual selections in the dialog. A query change restarts paging and retires the
+previous lookup. Back closes the dialog and restores focus to its toolbar button.
 Artist, album artist and genre filters stay scoped to the selected library. Audio playlists can span the viewer's libraries and keep their original
 [membership order](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/PlaylistsController.cs).
 The shared native focus engine handles both remote navigation and pointer selection.

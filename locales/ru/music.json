@@ -50,5 +50,9 @@
   "music.album_order.released": "Дата выпуска",
   "music.album_order.ascending": "По возрастанию",
   "music.album_order.descending": "По убыванию",
-  "music.album_order.direction": "Порядок сортировки"
+  "music.album_order.direction": "Порядок сортировки",
+  "music.album_filters": "Фильтры",
+  "music.album_filter.ratings": "Возрастные рейтинги",
+  "music.album_filter.tags": "Теги",
+  "music.album_filter.years": "Годы"
 }
