@@ -32,6 +32,8 @@ mod controls;
 mod queue_panel;
 #[path = "music_library_tabs.rs"]
 mod library_tabs;
+#[path = "music_album_grid.rs"]
+mod album_grid;
 
 pub(crate) const NAME: &str = "music";
 pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
@@ -257,6 +259,19 @@ impl MusicScreen {
         self.next = Some(0);
         self.request(fx);
         self.rebuild(None, false, fx);
+    }
+
+    fn album_grid(&self) -> Option<album_grid::AlbumGrid<'_>> {
+        if self.tabs()?.active != Category::Albums { return None; }
+        let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
+            Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))
+        } else if self.form.index_of_key(RowKey(BACK)).is_some() {
+            Some((BACK, msg::music_back()))
+        } else {
+            None
+        };
+        Some(album_grid::AlbumGrid { entry: self.entry, rows: &self.rows,
+            selected: self.form.selected_key().map(|key| key.0), footer })
     }
 
     fn now_playing(&self) -> Option<&music::Row> {
@@ -611,7 +626,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     && !library_tabs::MusicTabs::contains(key.elem));
                 self.poll(table, fx);
                 self.sync_player(cx, fx);
-                if self.now_playing().is_none() {
+                if self.now_playing().is_none() && self.album_grid().is_none() {
                     let height = self.view().table.frame.h;
                     self.form.table.update(t.dt(), height);
                 }
@@ -653,23 +668,31 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
             self.controls().groups(cx, out);
         } else {
             if let Some(tabs) = self.tabs() { tabs.groups(cx, out); }
-            self.view().groups(cx, out);
+            if let Some(grid) = self.album_grid() { grid.groups(cx, out); }
+            else { self.view().groups(cx, out); }
         }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         if self.now_playing().is_some() { return self.controls().group_of(key, cx); }
-        self.tabs().and_then(|tabs| tabs.group_of(key, cx)).or_else(|| self.view().group_of(key, cx))
+        self.tabs().and_then(|tabs| tabs.group_of(key, cx)).or_else(|| {
+            if let Some(grid) = self.album_grid() { grid.group_of(key, cx) }
+            else { self.view().group_of(key, cx) }
+        })
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
         if self.now_playing().is_some() { return self.controls().neighbour(key, dir, cx); }
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.group_of(&key.elem, cx).is_some()) {
             return tabs.neighbour(key, dir, cx);
         }
-        self.view().neighbour(key, dir, cx)
+        if let Some(grid) = self.album_grid() { grid.neighbour(key, dir, cx) }
+        else { self.view().neighbour(key, dir, cx) }
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         if self.now_playing().is_some() { return self.controls().place(key, cx, at); }
-        self.tabs().and_then(|tabs| tabs.place(key, cx, at)).or_else(|| self.view().place(key, cx, at))
+        self.tabs().and_then(|tabs| tabs.place(key, cx, at)).or_else(|| {
+            if let Some(grid) = self.album_grid() { grid.place(key, cx, at) }
+            else { self.view().place(key, cx, at) }
+        })
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if self.now_playing().is_some() { return self.controls().reconcile(want, cx); }
@@ -678,14 +701,16 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
                 return tabs.reconcile(want, cx);
             }
         }
-        self.view().reconcile(want, cx)
+        if let Some(grid) = self.album_grid() { grid.reconcile(want, cx) }
+        else { self.view().reconcile(want, cx) }
     }
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if self.now_playing().is_some() { return self.controls().seat(group, from, cx); }
         if let Some(tabs) = self.tabs().filter(|_| matches!(group, library_tabs::GROUP | library_tabs::NAV)) {
             return tabs.seat(group, from, cx);
         }
-        self.view().seat(group, from, cx)
+        if let Some(grid) = self.album_grid() { grid.seat(group, from, cx) }
+        else { self.view().seat(group, from, cx) }
     }
 }
 
@@ -715,6 +740,13 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         if let Some(row) = self.now_playing() {
             f.painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             self.draw_now_playing(f, row);
+            return;
+        }
+        if let (Some(grid), Some(tabs)) = (self.album_grid(), self.tabs()) {
+            let painter = f.painter.alpha(f.page_alpha);
+            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            grid.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());
+            tabs.draw(f, painter, self.page.title());
             return;
         }
         self.ground.draw_default(f.painter);

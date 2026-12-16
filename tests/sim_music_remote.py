@@ -58,6 +58,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
         for i in range(1, 75)
     ]]
     album = mock_jf.item("6" * 32, "MusicAlbum", "Fixture Album", AlbumArtist="Fixture Artist")
+    albums = [album, *[
+        mock_jf.item(f"{4096 + i:032x}", "MusicAlbum", f"Fixture Album {i + 1:02}",
+                     AlbumArtist="Fixture Artist", ImageTags={})
+        for i in range(1, 64)
+    ]]
     artist = mock_jf.item("7" * 32, "MusicArtist", "Fixture Artist")
     audio_playlist = mock_jf.item("8" * 32, "Playlist", "Favorite playlist", MediaType="Audio")
     track_ids = {track["Id"] for track in tracks}
@@ -117,7 +122,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
                 }))
             if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
-                return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
+                start = int(q["StartIndex"][0])
+                limit = int(q["Limit"][0])
+                return self._send(200, mock_jf.json_bytes({
+                    "Items": albums[start:start + limit], "TotalRecordCount": len(albums), "StartIndex": start,
+                }))
             if url.path == "/Items" and q.get("ArtistIds") == [artist["Id"]]:
                 return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
             if url.path == f'/Playlists/{audio_playlist["Id"]}/Items':
@@ -144,7 +153,9 @@ def exercise(binary, out):
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
     requested, offsets, opened_sections, favorite_pages, mixes = [], [], [], [], []
+    album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
+        album_art: make_backdrop(out / "album.jpg", "purple"),
         f"/Items/{mock_jf.MOVIE_ID}/Images/Backdrop": make_backdrop(out / "resume.jpg", "teal"),
         f"/Items/{mock_jf.SHOW_ID}/Images/Thumb": make_backdrop(out / "next.jpg", "navy"),
     }
@@ -218,7 +229,7 @@ def exercise(binary, out):
         expect(route="home", row=1, col=0)
         send("down")
         expect(route="home", row=2, col=0)
-        wait_for("resume backdrop and inherited series thumb", lambda: artwork.keys() <= images)
+        wait_for("resume backdrop and inherited series thumb", lambda: artwork.keys() - {album_art} <= images)
         send("right")
         expect(route="home", row=2, col=1)
         send("left")
@@ -242,7 +253,21 @@ def exercise(binary, out):
         send("right")
         expect(route="home", row=0, col=3)
         send("ok")
-        expect(route="music", page="albums", rows=1, busy="false", press=0)
+        expect(route="music", page="albums", rows=60, busy="false", press=0)
+        wait_for("the first album's square grid artwork", lambda: album_art in images)
+        send("ck:195,527")
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        send("back")
+        expect(route="music", page="albums", rows=60, selected=3, press=0)
+        send("right")
+        expect(selected=4)
+        for row in range(1, 10):
+            send("down")
+            expect(page="albums", selected=4 + 6 * row)
+        send("down")
+        expect(page="albums", selected=1)
+        send("ok")
+        expect(page="albums", rows=64, selected=63, busy="false")
         send("ck:49,43")
         expect(route="home", row=0, col=3)
         send("right")
@@ -342,7 +367,7 @@ def exercise(binary, out):
         send("ok")
         expect(route="music", page="libraries", rows=1, busy="false", selected=3, press=0)
         send("ok")
-        expect(page="albums", rows=1, busy="false", press=0)
+        expect(page="albums", rows=60, busy="false", press=0)
         # A pointer can select the tab, and the same hit target participates in remote navigation.
         send("ck:550,43")
         tab_base = 0x4000_0000 - 32

@@ -2444,12 +2444,8 @@ impl TvLibraryTabs<'_> {
         p.rrect(Rect::new(0.0, self.frame.y, Rect::FULL.w, self.frame.h), 0.0, 0.0, theme::JELLYFIN_HEADER);
         let title_right = self.tabs.first().map_or(self.frame.cx(), |(_, frame)| frame.x);
         let title_frame = Rect::new(162.0, self.frame.y, (title_right - 178.0).max(0.0), self.frame.h);
-        let title = nj_gfx::text::elide_by(self.title, title_frame.w, true, |text| {
-            measure.width_str(text, theme::size::CAPTION, false)
-        });
-        if let Ok(title) = CString::new(title) {
-            Label::new(title.as_ptr(), theme::size::CAPTION, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
-        }
+        let title = measure.fit_line(self.title, title_frame.w, theme::size::CAPTION, false);
+        Label::new(title.as_ptr(), theme::size::CAPTION, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
