@@ -26,6 +26,9 @@ use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey,
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
+#[path = "music_controls.rs"]
+mod controls;
+
 pub(crate) const NAME: &str = "music";
 pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
@@ -196,7 +199,6 @@ const APPEND: u32 = BAND - 8;
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
 const PLAYER_METER: Rect = Rect::new(436.0, 390.0, 1350.0, 4.0);
-const PLAYER_CONTROLS: Rect = Rect::new(365.0, 476.0, 680.0, 544.0);
 const PLAYER_TYPE: i32 = 20;
 
 pub(crate) struct MusicScreen {
@@ -264,16 +266,12 @@ impl MusicScreen {
     }
 
     fn view(&self) -> TableScreen<'_> {
-        if self.now_playing().is_some() {
-            return TableScreen::new(Header::new(self.layout(), None, "", ""),
-                &self.form.table, GroupId(0), self.entry).keyed(&self.form).with_frame(PLAYER_CONTROLS);
-        }
         let title = if self.changed { msg::music_title() } else { self.current_song.as_ref().map_or_else(|| self.page.title(), |song| song.name.as_str()) };
         TableScreen::new(Header::new(self.layout(), None, title, self.status()),
             &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
 
-    fn draw_now_playing<H: PlayerLike>(&self, f: &DrawFrame<'_, '_, H>, row: &music::Row) {
+    fn draw_now_playing<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, row: &music::Row) {
         let p = f.painter.alpha(f.page_alpha);
         let label = |text: &str, frame, bold, alignment| {
             let view = TextView::new(text, PLAYER_TYPE, theme::JELLYFIN_CARD_TITLE)
@@ -300,7 +298,22 @@ impl MusicScreen {
             label(&right, Rect::new(PLAYER_METER.x + PLAYER_METER.w, 383.0, 71.0, 27.0), false, HAlign::Right);
             widgets::meter(p, PLAYER_METER, fraction, theme::JELLYFIN_HEADER_ACTIVE, theme::JELLYFIN_CARD_CAPTION);
         }
-        label(self.status(), Rect::new(PLAYER_TEXT.x, 440.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
+        label(self.status(), Rect::new(PLAYER_TEXT.x, 496.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
+        let queue_status = self.playing.and_then(|state| {
+            let queue = state.queue;
+            if queue.loading { Some(Cow::Borrowed(msg::music_queue_loading())) }
+            else if queue.failed { Some(Cow::Borrowed(msg::music_queue_failed())) }
+            else if queue.len > 1 { Some(Cow::Owned(format!("{} / {}", queue.index, queue.len))) }
+            else { None }
+        });
+        if let Some(queue_status) = &queue_status {
+            label(queue_status, Rect::new(PLAYER_TEXT.x, 528.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
+        }
+        self.controls().draw(f, p);
+    }
+
+    fn controls(&self) -> controls::MusicControls<'_> {
+        controls::MusicControls::new(&self.form, self.entry, self.playing)
     }
 
     fn rows(&self) -> MusicForm {
@@ -335,13 +348,6 @@ impl MusicScreen {
                 }
                 Page::Playing(_) => {
                     if let Some(state) = self.playing {
-                        if state.queue.loading {
-                            section = section.note(msg::music_queue_loading());
-                        } else if state.queue.failed {
-                            section = section.note(msg::music_queue_failed());
-                        } else if state.queue.len > 1 {
-                            section = section.note(format!("{} / {}", state.queue.index, state.queue.len));
-                        }
                         match state.phase {
                             AudioPhase::Opening | AudioPhase::Active(_) => {
                                 let label = if state.paused { msg::music_resume() } else { msg::music_pause() };
@@ -555,8 +561,10 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let table = focus.is_none_or(|key| key.entry == self.entry && key.elem < crate::ui::dispatch::STRIP_BASE);
                 self.poll(table, fx);
                 self.sync_player(cx, fx);
-                let height = self.view().table.frame.h;
-                self.form.table.update(t.dt(), height);
+                if self.now_playing().is_none() {
+                    let height = self.view().table.frame.h;
+                    self.form.table.update(t.dt(), height);
+                }
             }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
@@ -590,15 +598,30 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
 }
 
 impl<H: AppLike> Focusable<H> for MusicScreen {
-    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) { self.view().groups(cx, out); }
-    fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> { self.view().group_of(key, cx) }
-    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> { self.view().neighbour(key, dir, cx) }
-    fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> { self.view().place(key, cx, at) }
-    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> { self.view().reconcile(want, cx) }
-    fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> { self.view().seat(group, from, cx) }
+    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        if self.now_playing().is_some() { self.controls().groups(cx, out); } else { self.view().groups(cx, out); }
+    }
+    fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        if self.now_playing().is_some() { self.controls().group_of(key, cx) } else { self.view().group_of(key, cx) }
+    }
+    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
+        if self.now_playing().is_some() { self.controls().neighbour(key, dir, cx) } else { self.view().neighbour(key, dir, cx) }
+    }
+    fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
+        if self.now_playing().is_some() { self.controls().place(key, cx, at) } else { self.view().place(key, cx, at) }
+    }
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.now_playing().is_some() { self.controls().reconcile(want, cx) } else { self.view().reconcile(want, cx) }
+    }
+    fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.now_playing().is_some() { self.controls().seat(group, from, cx) } else { self.view().seat(group, from, cx) }
+    }
 }
 
 impl<H: PlayerLike> Screen<H> for MusicScreen {
+    fn links(&self, out: &mut Vec<crate::ui::screen::Link>) {
+        if self.now_playing().is_some() { self.controls().links(out); }
+    }
     fn name(&self) -> &'static str { NAME }
     fn strip_reachable(&self) -> bool { self.root() }
     fn state(&self) -> &dyn LogicalState { self }
@@ -609,7 +632,6 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         if let Some(row) = self.now_playing() {
             f.painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             self.draw_now_playing(f, row);
-            self.view().draw(f, Rect::FULL);
             return;
         }
         self.ground.draw_default(f.painter);
