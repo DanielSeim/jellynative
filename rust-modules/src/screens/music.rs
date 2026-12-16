@@ -12,11 +12,14 @@ use crate::screens::registry::{AppFx, AppLike, ContentReq, HomeTab, PlayerLike, 
 use crate::ui::consts;
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
+use crate::ui::icons::Icon;
+use crate::ui::label::HAlign;
 use crate::ui::route_screen::{RouteGround, RouteLayout};
 use crate::ui::screen::{At, Dir, DrawFrame, Enter, FocusTarget, Focusable, GroupSpec, Part, Placed,
     RenderStrategy, Screen, ScreenEvent, Step};
 use crate::ui::table::Row;
 use crate::ui::table_screen::{Header, TableScreen};
+use crate::ui::text_view::TextView;
 use crate::ui::{theme, widgets, Rect};
 use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
     Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
@@ -190,6 +193,12 @@ const SHUFFLE: u32 = BAND - 6;
 const REPEAT: u32 = BAND - 7;
 const APPEND: u32 = BAND - 8;
 
+const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
+const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
+const PLAYER_METER: Rect = Rect::new(436.0, 390.0, 1350.0, 4.0);
+const PLAYER_CONTROLS: Rect = Rect::new(365.0, 476.0, 680.0, 544.0);
+const PLAYER_TYPE: i32 = 20;
+
 pub(crate) struct MusicScreen {
     entry: EntryId,
     instance: InstanceId,
@@ -223,11 +232,17 @@ impl MusicScreen {
 
     fn root(&self) -> bool { self.page == Page::Libraries }
 
+    fn now_playing(&self) -> Option<&music::Row> {
+        match (&self.page, self.changed) {
+            (Page::Playing(row), false) => Some(self.current_song.as_ref().unwrap_or(row)),
+            _ => None,
+        }
+    }
+
     fn artwork(&self) -> Option<&str> {
         if self.changed { return None; }
         let row = match (&self.page, self.form.selected_id()) {
             (Page::Track { row, .. }, _) => row.as_ref(),
-            (Page::Playing(row), _) => self.current_song.as_ref().unwrap_or(row),
             (_, Some(Action::Item(index))) => self.rows.get(*index)?,
             _ => return None,
         };
@@ -249,9 +264,43 @@ impl MusicScreen {
     }
 
     fn view(&self) -> TableScreen<'_> {
+        if self.now_playing().is_some() {
+            return TableScreen::new(Header::new(self.layout(), None, "", ""),
+                &self.form.table, GroupId(0), self.entry).keyed(&self.form).with_frame(PLAYER_CONTROLS);
+        }
         let title = if self.changed { msg::music_title() } else { self.current_song.as_ref().map_or_else(|| self.page.title(), |song| song.name.as_str()) };
         TableScreen::new(Header::new(self.layout(), None, title, self.status()),
             &self.form.table, GroupId(0), self.entry).keyed(&self.form)
+    }
+
+    fn draw_now_playing<H: PlayerLike>(&self, f: &DrawFrame<'_, '_, H>, row: &music::Row) {
+        let p = f.painter.alpha(f.page_alpha);
+        let label = |text: &str, frame, bold, alignment| {
+            let view = TextView::new(text, PLAYER_TYPE, theme::JELLYFIN_CARD_TITLE)
+                .with_measure(f.measure).h(alignment).max_lines(1).break_long_words();
+            let view = if bold { view.bold() } else { view };
+            view.draw(p, frame);
+        };
+        let art_key = if self.binding == music::binding(self.sid) { row.artwork.as_str() } else { "" };
+        let cover = widgets::Art::Jellyfin {
+            sid: self.sid.raw(), key: art_key, res: (287, 430), title: &row.name,
+            fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
+        };
+        widgets::card(p, PLAYER_COVER, cover, 4.0, false, 1.0, 0.0);
+        for (index, text) in [row.name.as_str(), &row.album, &row.artist].into_iter().enumerate() {
+            label(text, Rect::new(PLAYER_TEXT.x, PLAYER_TEXT.y + index as f32 * PLAYER_TEXT.h,
+                PLAYER_TEXT.w, PLAYER_TEXT.h), index == 0, HAlign::Left);
+        }
+        if let Some(duration) = u64::try_from(row.duration_ms).ok().filter(|duration| *duration != 0) {
+            let elapsed = self.playing.map_or(0, |state| state.position_ms).min(duration);
+            let fraction = elapsed as f32 / duration as f32;
+            let left = time(elapsed);
+            let right = time(duration);
+            label(&left, Rect::new(PLAYER_TEXT.x, 383.0, 70.0, 27.0), false, HAlign::Left);
+            label(&right, Rect::new(PLAYER_METER.x + PLAYER_METER.w, 383.0, 71.0, 27.0), false, HAlign::Right);
+            widgets::meter(p, PLAYER_METER, fraction, theme::JELLYFIN_HEADER_ACTIVE, theme::JELLYFIN_CARD_CAPTION);
+        }
+        label(self.status(), Rect::new(PLAYER_TEXT.x, 440.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
     }
 
     fn rows(&self) -> MusicForm {
@@ -284,16 +333,8 @@ impl MusicScreen {
                             Row::new(msg::music_add_to_queue()).value(self.queue_len.to_string()));
                     }
                 }
-                Page::Playing(row) => {
-                    let row = self.current_song.as_ref().unwrap_or(row);
-                    if !row.artist.is_empty() { section = section.note(row.artist.clone()); }
-                    if !row.album.is_empty() { section = section.note(row.album.clone()); }
+                Page::Playing(_) => {
                     if let Some(state) = self.playing {
-                        if matches!(state.phase, AudioPhase::Active(_)) && row.duration_ms > 0 {
-                            let position = time(state.position_ms.min(row.duration_ms as u64));
-                            let duration = time(row.duration_ms as u64);
-                            section = section.note(format!("{position} / {duration}"));
-                        }
                         if state.queue.loading {
                             section = section.note(msg::music_queue_loading());
                         } else if state.queue.failed {
@@ -386,8 +427,8 @@ impl MusicScreen {
             let selected = self.form.selected_id().copied();
             let rows = self.rows();
             self.form.refresh_with(rows, selected.as_ref(), Some(&Action::Play));
-            fx.invalidate(Provenance::Input);
         }
+        fx.invalidate(Provenance::Input);
     }
 
     fn request<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
@@ -514,7 +555,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let table = focus.is_none_or(|key| key.entry == self.entry && key.elem < crate::ui::dispatch::STRIP_BASE);
                 self.poll(table, fx);
                 self.sync_player(cx, fx);
-                let height = self.layout().sectioned_table().h;
+                let height = self.view().table.frame.h;
                 self.form.table.update(t.dt(), height);
             }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
@@ -564,8 +605,14 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        self.ground.draw_default(f.painter);
         self.ground_ready = f.page_alpha >= 0.995;
+        if let Some(row) = self.now_playing() {
+            f.painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            self.draw_now_playing(f, row);
+            self.view().draw(f, Rect::FULL);
+            return;
+        }
+        self.ground.draw_default(f.painter);
         self.view().draw(f, Rect::FULL);
         if let Some(key) = self.artwork().filter(|_| self.binding == music::binding(self.sid)) {
             let layout = self.layout();
@@ -627,8 +674,8 @@ fn time(ms: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn player_rows(state: Snapshot) -> (AudioPhase, bool, u64, crate::player::music::QueueView) {
-    (state.phase, state.paused, state.position_ms / 1000, state.queue)
+fn player_rows(state: Snapshot) -> (AudioPhase, bool, crate::player::music::QueueView) {
+    (state.phase, state.paused, state.queue)
 }
 
 fn phase_number(phase: AudioPhase) -> u8 {

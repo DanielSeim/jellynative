@@ -24,6 +24,7 @@ use crate::ui::frame::Budget;
 use crate::ui::hero_logo::{self, HeroLogo, LogoRung};
 use crate::ui::icons::Icon;
 use crate::ui::label::{Label, VAlign};
+use crate::jf::favorites::{Group as FavoriteGroup, MusicGroup};
 use crate::ui::linked_heading::{self, LinkedHeading};
 use crate::ui::landing_hero::{
     base_scrim_ramp, stack_top as hero_stack_top, COL_W as HERO_COL_W,
@@ -141,11 +142,11 @@ enum ShelfLayout {
     NextUp,
     FavoritePoster,
     FavoriteLandscape,
-    FavoriteSquare,
+    FavoriteSquare(MusicGroup),
 }
 
 impl ShelfLayout {
-    fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare) }
+    fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare(_)) }
 
     fn heading_style(self) -> card_row::HeadingStyle {
         if self.is_favorite() { card_row::HeadingStyle::Jellyfin } else { card_row::HeadingStyle::Standard }
@@ -170,9 +171,12 @@ impl ShelfLayout {
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
-            Some(HubIdentity::Identifier { id, .. }) if crate::jf::favorites::Group::from_shelf(id)
-                .is_some_and(|group| matches!(group, crate::jf::favorites::Group::Music(_))) => Self::FavoriteSquare,
-            Some(HubIdentity::Identifier { id, .. }) if id.starts_with("favorite.") => Self::FavoritePoster,
+            Some(HubIdentity::Identifier { id, .. }) if id.starts_with("favorite.") => {
+                match FavoriteGroup::from_shelf(id) {
+                    Some(FavoriteGroup::Music(group)) => Self::FavoriteSquare(group),
+                    _ => Self::FavoritePoster,
+                }
+            }
             _ => Self::Poster,
         }
     }
@@ -181,9 +185,21 @@ impl ShelfLayout {
         match self {
             Self::Poster => None,
             Self::Library => Some(card_row::TileLabel::height(false)),
-            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare => Some(card_row::TileLabel::height(true)),
+            Self::FavoriteSquare(group) => Some(card_row::TileLabel::height(music_favorite_has_subtitle(group))),
+            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
         }
     }
+}
+
+fn music_favorite_has_subtitle(group: MusicGroup) -> bool {
+    matches!(group, MusicGroup::Albums | MusicGroup::Songs)
+}
+
+fn music_favorite_pitch(group: MusicGroup) -> f32 {
+    // At 1080p Jellyfin reserves one 25px line for the parent title of an album or song.
+    const SINGLE_LINE_PITCH: f32 = 422.0;
+    const SUBTITLE_PITCH: f32 = 25.0;
+    SINGLE_LINE_PITCH + SUBTITLE_PITCH * f32::from(music_favorite_has_subtitle(group))
 }
 
 impl HubProjection {
@@ -191,7 +207,7 @@ impl HubProjection {
         match self.layout {
             ShelfLayout::Poster => &RowStyle::HOME,
             ShelfLayout::FavoritePoster => &RowStyle::JELLYFIN_POSTER,
-            ShelfLayout::FavoriteSquare => &RowStyle::JELLYFIN_SQUARE,
+            ShelfLayout::FavoriteSquare(_) => &RowStyle::JELLYFIN_SQUARE,
             ShelfLayout::Library | ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
             ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
         }
@@ -202,7 +218,9 @@ impl HubProjection {
     }
 
     fn pitch(&self, band: f32) -> f32 {
-        if self.layout.is_favorite() {
+        if let ShelfLayout::FavoriteSquare(group) = self.layout {
+            music_favorite_pitch(group)
+        } else if self.layout.is_favorite() {
             // The TV reference's two-line portrait shelves start 584px apart at 1080p.
             584.0 + self.style().h - RowStyle::JELLYFIN_POSTER.h
         } else {
@@ -2971,7 +2989,7 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
-        ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape | ShelfLayout::FavoriteSquare => {
+        ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape | ShelfLayout::FavoriteSquare(_) => {
             let HomeHubIdentity::Identifier { id, .. } = &row.identity else {
                 return Art::Poster(Some(tile_facts::of(item)));
             };
@@ -3019,9 +3037,8 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
 }
 
 fn home_tile_labels<'a>(view: HubsView<'a>, item: &'a PmsMovie, layout: ShelfLayout) -> (&'a str, Cow<'a, str>) {
-    use crate::jf::favorites::MusicGroup;
-    if layout == ShelfLayout::FavoriteSquare {
-        if let Some((_, group, row)) = view.favorite_music(&item.rk) {
+    if let ShelfLayout::FavoriteSquare(group) = layout {
+        if let Some((_, _, row)) = view.favorite_music(&item.rk) {
             let secondary: &str = match group {
                 MusicGroup::Albums => &row.artist,
                 MusicGroup::Songs => &row.album,

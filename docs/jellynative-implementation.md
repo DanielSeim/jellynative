@@ -87,12 +87,17 @@ Favorites shelf titles use regular 30 px text and the Dark theme's measured titl
 1920 × 1080. The linked All action uses the same title styling.
 [Jellyfin TV reference](https://github.com/DanielSeim/jellynative/actions/runs/49697912999)
 
-Music favorites show square artwork for artists, albums, songs and audio playlists. Artists open
+Music favorites show square artwork for artists, albums, songs and audio playlists. At 1080p,
+artist and playlist shelves are 422 px apart. Album and song shelves reserve another 25 px for
+the second caption. Artists open
 their albums across the viewer's libraries. Albums and playlists open their native track lists.
 Selecting a favorite song opens the fullscreen player with Jellyfin's Instant Mix in server order.
 The player requests each original audio stream. If the mix is unavailable, the player starts the
 selected original and shows that the queue could not be loaded.
 All pages reuse the same account binding and the existing paginated music reader.
+The fullscreen player's Dark presentation puts artwork, song information and elapsed time in
+the measured TV layout. Its audio format remains visible next to the controls.
+[Jellyfin TV player reference](https://github.com/DanielSeim/jellynative/actions/runs/49699939275)
 [Jellyfin TV favorite queries and song action](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/favorites.js)
 
 ## Continue Watching and Next Up
