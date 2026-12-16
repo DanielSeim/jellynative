@@ -96,7 +96,8 @@ The player requests each original audio stream. If the mix is unavailable, the p
 selected original and shows that the queue could not be loaded.
 All pages reuse the same account binding and the existing paginated music reader.
 The fullscreen player's Dark presentation puts artwork, song information and elapsed time in
-the measured TV layout. Its audio format remains visible next to the controls.
+the measured TV layout. Previous, play or pause, stop, next, shuffle and repeat are grouped
+on a horizontal row for remote or pointer input. Its audio format remains visible below the controls.
 [Jellyfin TV player reference](https://github.com/DanielSeim/jellynative/actions/runs/49699939275)
 [Jellyfin TV favorite queries and song action](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/favorites.js)
 

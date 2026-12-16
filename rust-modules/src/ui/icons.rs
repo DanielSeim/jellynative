@@ -71,6 +71,9 @@ pub enum Icon {
     Minus,
     Play,
     Pause,
+    Stop,
+    Shuffle,
+    Repeat,
     /// The transport pair — two filled triangles, pointing back and forward. Worn by ONE surface:
     /// the player HUD's transport state read-out beside the elapsed clock (`player_hud::draw_hud`,
     /// via [`crate::appkit::player_hud::transport_mark`]), where `Rewind` marks the playhead travelling
@@ -302,6 +305,9 @@ fn src(id: Icon) -> &'static str {
         Icon::Minus => include_str!("../../../assets/icons/minus.svg"),
         Icon::Play => include_str!("../../../assets/icons/play.svg"),
         Icon::Pause => include_str!("../../../assets/icons/pause.svg"),
+        Icon::Stop => include_str!("../../../assets/icons/stop.svg"),
+        Icon::Shuffle => include_str!("../../../assets/icons/shuffle.svg"),
+        Icon::Repeat => include_str!("../../../assets/icons/repeat.svg"),
         Icon::Rewind => include_str!("../../../assets/icons/rewind.svg"),
         Icon::FastForward => include_str!("../../../assets/icons/fast-forward.svg"),
         Icon::Restart => include_str!("../../../assets/icons/restart.svg"),

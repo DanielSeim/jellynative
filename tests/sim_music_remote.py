@@ -354,20 +354,30 @@ def exercise(binary, out):
                            ("playpause", "paused"), ("playpause", "playing")):
             send(key)
             expect(page="now-playing", selected=TRANSPORT, audio=phase)
-        for row in (STOP, PREVIOUS, NEXT):
-            send("down")
-            expect(selected=row)
+        send("up")
+        expect(page="now-playing", selected=2, audio="playing")
+        send("down")
+        expect(page="now-playing", selected=TRANSPORT, audio="playing")
+        send("ck:544,442")
+        expect(page="now-playing", selected=TRANSPORT, audio="paused")
+        send("ck:544,442")
+        expect(page="now-playing", selected=TRANSPORT, audio="playing")
+        send("left")
+        expect(selected=PREVIOUS)
+        for control in (TRANSPORT, STOP, NEXT):
+            send("right")
+            expect(selected=control)
         send("ok")
         expect(page="now-playing", audio="playing", queue=f"2/{TRACK_COUNT}")
         expect(page="now-playing", audio="playing", queue=f"3/{TRACK_COUNT}")
         if requested != [track_id(index) for index in range(3)]:
             raise RuntimeError(f"expected original FLAC streams in album order, got {requested}")
 
-        send("down")
+        send("right")
         expect(selected=SHUFFLE)
         send("ok")
         expect(shuffle="true", press=0)
-        send("down")
+        send("right")
         expect(selected=REPEAT)
         for repeat in ("All", "One"):
             send("ok")
