@@ -18,14 +18,29 @@ const MAX_TERM_BYTES: usize = 512;
 const FIELD_GROUP: GroupId = GroupId(0);
 const FIRST_ROW_GROUP: u32 = 8;
 const VISIBLE: usize = 6;
-const COVER: f32 = 276.0;
-const PITCH: f32 = 303.0;
-const ROW_PITCH: f32 = 418.0;
+const COVER: f32 = 241.0;
+const PITCH: f32 = 299.5;
+const ROW_PITCH: f32 = 465.5;
 const LEFT: f32 = 63.0;
-const FIRST_HEADING: f32 = 269.0;
-const SCROLLED_HEADING: f32 = 130.0;
-const FIELD_RECT: Rect = Rect::new(410.0, 167.0, 1150.0, 54.0);
-const BODY: Rect = Rect::new(0.0, 87.0, Rect::FULL.w, Rect::FULL.h - 87.0);
+const FIRST_HEADING: f32 = 342.0;
+const COVER_INSET: f32 = 13.0;
+const HEADING_TO_COVER: f32 = 100.0;
+const CAPTION_BAND: f32 = 54.0;
+const SCROLLED_HEADING: f32 = 170.0;
+const FIELD_RECT: Rect = Rect::new(218.0, 225.0, 1552.0, 66.0);
+// The TV browser reduces the layout viewport's CSS scale. These frames are the
+// measured positions in a 1920 × 1080 screenshot with TV browser classification.
+const HEADER: library_tabs::MusicHeader = library_tabs::MusicHeader {
+    frame: Rect::new(0.0, 0.0, Rect::FULL.w, 118.0),
+    controls: [
+        Rect::new(30.0, 24.0, 74.0, 70.0), Rect::new(122.0, 24.0, 72.0, 70.0),
+        Rect::new(1603.0, 24.0, 80.0, 70.0), Rect::new(1694.0, 24.0, 82.0, 70.0),
+    ],
+    clock: Rect::new(1794.0, 24.0, 106.0, 70.0),
+    icon_size: 40.0,
+    clock_size: theme::size::LABEL,
+};
+const BODY: Rect = Rect::new(0.0, HEADER.frame.h, Rect::FULL.w, Rect::FULL.h - HEADER.frame.h);
 
 fn more_key(kind: SearchKind) -> u32 { FIELD - 1 - kind as u32 }
 
@@ -207,7 +222,7 @@ impl Search {
         let shelf = &mut self.shelves[kind as usize];
         shelf.left = shelf.left.clamp(index.saturating_sub(VISIBLE - 1), index);
         let y = self.heading_y(kind);
-        if y < BODY.y || y + 60.0 + COVER + 46.0 > Rect::FULL.h {
+        if y < BODY.y || y + HEADING_TO_COVER + COVER + CAPTION_BAND > Rect::FULL.h {
             self.top = Some(kind);
         }
     }
@@ -253,19 +268,13 @@ pub(super) struct SearchView<'a> {
     pub search: &'a Search,
 }
 
-const HEADER_CONTROLS: [(u32, Rect); 4] = [
-    (library_tabs::BACK, library_tabs::NAV_BUTTONS[0].2),
-    (library_tabs::HOME, library_tabs::NAV_BUTTONS[1].2),
-    (library_tabs::SEARCH, widgets::TvLibraryChrome::SEARCH_FRAME),
-    (library_tabs::ACCOUNT, widgets::TvLibraryChrome::ACCOUNT_FRAME),
-];
-
 impl SearchView<'_> {
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
 
     fn cover(&self, kind: SearchKind, index: usize) -> Rect {
         let left = self.search.shelves[kind as usize].left;
-        Rect::new(LEFT + (index as f32 - left as f32) * PITCH, self.search.heading_y(kind) + 60.0,
+        Rect::new(LEFT + COVER_INSET + (index as f32 - left as f32) * PITCH,
+            self.search.heading_y(kind) + HEADING_TO_COVER,
             COVER, COVER)
     }
 
@@ -273,7 +282,7 @@ impl SearchView<'_> {
         let card = self.cover(kind, index);
         let shelf = &self.search.shelves[kind as usize];
         if index == shelf.rows.len() { Rect::new(card.x, card.y, card.w, 56.0) }
-        else { Rect::new(card.x, card.y, card.w, card.h + 46.0) }
+        else { Rect::new(card.x, card.y, card.w, card.h + CAPTION_BAND) }
     }
 
     pub fn links(&self, out: &mut Vec<Link>) {
@@ -307,9 +316,9 @@ impl SearchView<'_> {
         p.rrect(FIELD_RECT, 4.0, 0.0, edge);
         p.rrect(Rect::new(FIELD_RECT.x + 3.0, FIELD_RECT.y + 3.0, FIELD_RECT.w - 6.0,
             FIELD_RECT.h - 6.0), 2.0, 0.0, theme::JELLYFIN_HEADER);
-        let icon = Rect::new(FIELD_RECT.x - 46.0, FIELD_RECT.cy() - 15.0, 30.0, 30.0);
+        let icon = Rect::new(FIELD_RECT.x - 62.0, FIELD_RECT.cy() - 20.0, 40.0, 40.0);
         icons::draw(p, Icon::Search, icon, theme::JELLYFIN_CARD_CAPTION);
-        TextView::new(text, theme::size::CAPTION, theme::JELLYFIN_CARD_TITLE).with_measure(f.measure)
+        TextView::new(text, theme::size::BODY, theme::JELLYFIN_CARD_TITLE).with_measure(f.measure)
             .max_lines(1).draw(p, Rect::new(FIELD_RECT.x + 10.0, FIELD_RECT.y,
                 FIELD_RECT.w - 20.0, FIELD_RECT.h));
         self.stop(f, p, FIELD, FIELD_RECT);
@@ -317,10 +326,9 @@ impl SearchView<'_> {
 
     pub fn draw<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, sid: ServerId, bound: bool) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
-        let header = library_tabs::FRAME;
-        widgets::TvLibraryTabs { frame: header, title: msg::browse_chrome_search(),
-            tabs: &[], selected: 0, focused: None }.draw(p, f.measure);
-        library_tabs::draw_controls(f, p, self.entry, focus, H::music_chrome(f.cx));
+        widgets::draw_tv_page_header(p, f.measure, HEADER.frame, msg::browse_chrome_search(),
+            Rect::new(218.0, 0.0, 720.0, HEADER.frame.h), theme::size::HEADLINE);
+        HEADER.draw(f, p, self.entry, focus, H::music_chrome(f.cx));
         if !bound { return; }
         let _scope = f.clip(p, BODY);
         let p = p.clipped(BODY);
@@ -331,14 +339,14 @@ impl SearchView<'_> {
         }
         for kind in self.search.visible_kinds() {
             let y = self.search.heading_y(kind);
-            if y + ROW_PITCH < BODY.y || y > Rect::FULL.h { continue; }
+            if y < BODY.y || y > Rect::FULL.h { continue; }
             let (title, icon) = match kind {
                 SearchKind::Artists => (msg::music_artists(), Icon::User),
                 SearchKind::Albums => (msg::music_albums(), Icon::LibraryMusic),
                 SearchKind::Songs => (msg::music_tracks(), Icon::LibraryMusic),
             };
-            TextView::new(title, theme::JELLYFIN_SHELF_HEADING_SIZE, theme::JELLYFIN_CARD_TITLE)
-                .with_measure(f.measure).max_lines(1).draw(p, Rect::new(LEFT, y, 1100.0, 48.0));
+            TextView::new(title, theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE)
+                .with_measure(f.measure).max_lines(1).draw(p, Rect::new(LEFT, y, 1100.0, 65.0));
             let shelf = &self.search.shelves[kind as usize];
             for index in shelf.left..shelf.count().min(shelf.left + VISIBLE) {
                 let elem = self.search.key(kind, index);
@@ -363,8 +371,8 @@ impl SearchView<'_> {
 impl<H: AppLike> Focusable<H> for SearchView<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let fixed = [
-            (library_tabs::NAV, HEADER_CONTROLS[0].1.union(HEADER_CONTROLS[1].1), 2),
-            (library_tabs::PROFILE, HEADER_CONTROLS[2].1.union(HEADER_CONTROLS[3].1), 2),
+            (library_tabs::NAV, HEADER.controls[0].union(HEADER.controls[1]), 2),
+            (library_tabs::PROFILE, HEADER.controls[2].union(HEADER.controls[3]), 2),
             (FIELD_GROUP, FIELD_RECT, 1),
         ];
         let shelves = self.search.visible_kinds().map(|kind| {
@@ -408,8 +416,8 @@ impl<H: AppLike> Focusable<H> for SearchView<'_> {
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
         let (rect, clip, index) = if *elem == FIELD {
             (FIELD_RECT, BODY, None)
-        } else if let Some((index, &(_, rect))) = HEADER_CONTROLS.iter().enumerate().find(|(_, (key, _))| key == elem) {
-            (rect, library_tabs::FRAME, Some((index % 2) as u32))
+        } else if let Some(index) = library_tabs::HEADER_KEYS.iter().position(|key| key == elem) {
+            (HEADER.controls[index], HEADER.frame, Some((index % 2) as u32))
         } else {
             let (kind, index) = self.search.identify(*elem)?;
             (self.hit_rect(kind, index), BODY, Some(index as u32))
