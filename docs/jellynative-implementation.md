@@ -62,9 +62,11 @@ playlists directly. Back returns to the Home card that opened the page.
 
 The Favorites tab requests the viewer's movie, series, season, episode, video, music-video and
 collection shelves from Jellyfin using its `IsFavorite` filter. It uses the official TV preview
-limit of 20 entries per shelf. A response belongs to the server and credential generation that
-requested it. Opening a title and going Back restores the same card. The next extension covers
-the remaining media groups and the official TV view for all items of a group.
+limit of 20 visible entries per shelf and reads one extra entry to detect overflow. When
+a group exceeds that preview, its heading includes a focusable All action. The action opens
+the native grid and fetches 60 entries at a time with the same Jellyfin account and media type
+filter. Back restores focus to the heading. The grid discards its rows if the server or sign-in
+changes. The official TV client's separate All tile and favorite music groups are still pending.
 
 ## Continue Watching and Next Up
 

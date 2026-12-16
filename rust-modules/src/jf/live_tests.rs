@@ -139,13 +139,22 @@ fn live_home_detail_and_search() {
         super::store::remember(l.stored.clone());
         let binding = super::favorites::binding(server).expect("stock Jellyfin seat");
         let favorites = super::favorites::fetch(server, binding).expect("stock favorites");
-        super::store::forget_user(&l.stored.server, &l.stored.user_id);
-        let nonempty: Vec<_> = favorites.iter().filter(|(_, rows)| !rows.is_empty())
-            .map(|(kind, rows)| {
-                assert!(rows.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));
-                (*kind, rows.len())
+        let nonempty: Vec<_> = favorites.iter().filter(|(_, preview)| !preview.items.is_empty())
+            .map(|(kind, preview)| {
+                assert!(!preview.more);
+                assert!(preview.items.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));
+                (*kind, preview.items.len())
             }).collect();
-        assert_eq!(nonempty, [(super::favorites::Group::Movies, 1), (super::favorites::Group::Series, 1)]);
+        use super::favorites::{page, Group, PageError};
+        assert_eq!(nonempty, [(Group::Movies, 1), (Group::Series, 1)]);
+        let (items, got, total) = page(server, binding, Group::Movies, 0, 1).expect("first favorite page");
+        assert_eq!((items.len(), got, total), (1, 1, 1));
+        assert!(items[0].user_data.as_ref().is_some_and(|user| user.is_favorite));
+        let (items, got, _) = page(server, binding, Group::Movies, 1, 1).expect("end of favorite movies");
+        assert!(items.is_empty());
+        assert_eq!(got, 0);
+        super::store::forget_user(&l.stored.server, &l.stored.user_id);
+        assert!(matches!(page(server, binding, Group::Movies, 0, 1), Err(PageError::Changed)));
     }
     let any = shelves.iter().filter(|s| s.identifier != super::MY_MEDIA_SHELF)
         .flat_map(|s| s.items.iter()).find(|it| matches!(it.kind.as_str(), "Movie" | "Series"))

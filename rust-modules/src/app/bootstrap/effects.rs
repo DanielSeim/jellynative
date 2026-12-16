@@ -14,6 +14,7 @@ fn content(arg: &crate::screens::registry::ContentArg) -> Value {
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
         ContentArg::RecentlyAdded(id) => json!({"recently_added":[id.sid.raw(),id.section,id.episodes,id.name]}),
+        ContentArg::Favorites(id) => json!({"favorites":[id.sid.raw(),id.group.shelf(),id.binding,id.name]}),
     }
 }
 fn argument(arg: &crate::screens::registry::AppArg) -> Result<Value, &'static str> {
@@ -261,6 +262,8 @@ fn store(command: &crate::stores::StoreCmd) -> Result<Value, &'static str> {
                         json!({"open":[id.sid.raw(),id.rk,id.sec,id.tag,id.name,target.want]}),
                     crate::collection::GridSource::RecentlyAdded(id) =>
                         json!({"open_recently_added":[id.sid.raw(),id.section,id.episodes,id.name,target.want]}),
+                    crate::collection::GridSource::Favorites(id) =>
+                        json!({"open_favorites":[id.sid.raw(),id.group.shelf(),id.binding,id.name,target.want]}),
                 },
                 CollectionCmd::Close => json!("close"),
                 CollectionCmd::Reset => json!("reset"),

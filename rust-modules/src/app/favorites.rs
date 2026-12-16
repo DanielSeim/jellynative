@@ -27,7 +27,7 @@ impl FavoritesTab {
             let _ = sender.send(favorites::fetch(sid, binding));
         }).map(|_| receiver);
         let state = if result.is_some() { HubState::Loading } else { HubState::Failed };
-        let snapshot = HubsSnapshot::favorites(sid, self.generation, state, vec![]);
+        let snapshot = HubsSnapshot::favorites(sid, self.generation, state, binding, vec![]);
         self.selected = Some(Selection { sid, binding, snapshot, result });
         self.dirty = true;
     }
@@ -55,7 +55,7 @@ impl FavoritesTab {
             if let Some(answer) = result {
                 self.generation = self.generation.wrapping_add(1);
                 let state = if answer.is_some() { HubState::Ready } else { HubState::Failed };
-                selected.snapshot = HubsSnapshot::favorites(selected.sid, self.generation, state, answer.unwrap_or_default());
+                selected.snapshot = HubsSnapshot::favorites(selected.sid, self.generation, state, selected.binding, answer.unwrap_or_default());
                 selected.result = None;
                 self.dirty = true;
             }

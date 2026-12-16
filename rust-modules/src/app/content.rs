@@ -596,6 +596,16 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                         hubs.hub(row).and_then(|hub| hub.recent_section()) == Some((id.sid, id.section, id.episodes))
                     }) { continue; }
                 }
+                if let ContentArg::Favorites(id) = &arg {
+                    if app.route() != AppArg::Home || crate::jf::favorites::binding(id.sid) != Some(id.binding) {
+                        continue;
+                    }
+                    let snapshot = app.bridge.hubs_snapshot();
+                    let hubs = snapshot.view();
+                    if !(0..hubs.hub_count()).any(|row| hubs.favorite_group(row).as_ref() == Some(id)) {
+                        continue;
+                    }
+                }
                 halt_preview(app);
                 // The page's own press frame captured `ret`, so it rides the request rather than
                 // being re-read at the commit: the user can still move focus during the dip, and

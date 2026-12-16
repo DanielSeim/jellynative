@@ -738,7 +738,7 @@ impl HomeScreen {
                 _ => None,
             }.or_else(|| hub.recent_section().map(|(sid, section, episodes)| ContentArg::RecentlyAdded(
                 crate::stores::RecentLibraryRef { sid, section, episodes, name: hub.title.to_owned() },
-            )));
+            ))).or_else(|| view.favorite_group(row).map(ContentArg::Favorites));
             let cards = &hub.items[..hub.items.len().min(MAX_ITEMS)];
             if same && !duplicate && !self.projection_stale && seats.at(row).is_some_and(|old|
                 old.link == link && old.basis.len() == cards.len()
@@ -1044,7 +1044,10 @@ impl HomeScreen {
         let link = self.linked(row)?;
         let hub = self.hub(view, row)?;
         let total = if matches!(link, ContentArg::Collection(_)) { hub.total } else { 0 };
-        Some(LinkedHeading::heading(hub.title, hub.source).total(total))
+        let note = if matches!(link, ContentArg::Favorites(_)) {
+            nj_platform::i18n::msg::browse_library_all()
+        } else { hub.source };
+        Some(LinkedHeading::heading(hub.title, note).total(total))
     }
 
     /// The heading's face: its cap top rides the row exactly as an unlinked heading does.
