@@ -296,7 +296,7 @@ def exercise(binary, out):
         send("ok")
         expect(route="music", page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}")
         wait_for("the second favorites queue page and original audio", lambda:
-                 ("Audio", 60, ["true"]) in favorite_pages and requested == [track_id(0)])
+                 ("Audio", 60, 60, ["true"]) in favorite_pages and requested == [track_id(0)])
         send("stop")
         expect(route="home", favorites=1, row=5, col=0)
         requested.clear()
