@@ -568,6 +568,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicNext => app.bridge.music.next(),
+            ContentReq::MusicSelect { revision, index } => app.bridge.music.select(revision, index),
             ContentReq::MusicPrevious => app.bridge.music.previous(),
             ContentReq::MusicShuffle => app.bridge.music.shuffle(),
             ContentReq::MusicRepeat => app.bridge.music.repeat(),

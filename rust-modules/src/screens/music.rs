@@ -414,9 +414,9 @@ impl MusicScreen {
     fn sync_player<H: PlayerLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let view = H::music(cx);
         let available = view.is_some();
-        let queue_len = view.map_or(0, |(_, state)| state.queue.len);
+        let queue_len = view.map_or(0, |view| view.snapshot.queue.len);
         let (song, playing) = match (&self.page, view) {
-            (Page::Playing(_), Some((row, state))) => (Some(row), Some(state)),
+            (Page::Playing(_), Some(view)) => (Some(view.row), Some(view.snapshot)),
             _ => (None, None),
         };
         let song_changed = self.current_song.as_ref() != song;

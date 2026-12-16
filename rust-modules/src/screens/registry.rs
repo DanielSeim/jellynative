@@ -1000,6 +1000,7 @@ pub(crate) enum ContentReq {
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
     MusicNext,
+    MusicSelect { revision: u64, index: usize },
     MusicPrevious,
     MusicShuffle,
     MusicRepeat,
@@ -1212,7 +1213,7 @@ pub(crate) trait HomeLike: AppLike<Memory = PageMemory> + Sized {
 /// on this path by construction.
 pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession;
-    fn music<'a>(_: &Cx<'a, Self>) -> Option<(&'a crate::jf::music::Row, crate::player::music::Snapshot)> { None }
+    fn music<'a>(_: &Cx<'a, Self>) -> Option<crate::player::music::View<'a>> { None }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {

@@ -55,6 +55,19 @@ pub(crate) struct Snapshot {
     pub(crate) queue: QueueView,
 }
 
+/// Frame-scoped publication of the ordered queue. A selection carries the revision it was drawn from.
+#[derive(Clone, Copy)]
+pub(crate) struct View<'a> {
+    pub(crate) row: &'a Row,
+    pub(crate) snapshot: Snapshot,
+    pub(crate) revision: u64,
+    queue: &'a Queue,
+}
+
+impl View<'_> {
+    pub(crate) fn row_at(&self, index: usize) -> Option<&Row> { self.queue.row_at(index) }
+}
+
 struct Live {
     device: Option<u32>,
     phase: Phase,
@@ -189,6 +202,7 @@ pub(crate) struct Owner {
     active: Option<Result<Session, Error>>,
     binding: Option<(ServerId, Binding)>,
     queue: Option<Queue>,
+    queue_revision: u64,
     pending: Option<QueueLoad>,
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
@@ -212,12 +226,25 @@ impl Owner {
         Some((queue.current(), snapshot))
     }
 
+    pub(crate) fn view(&self) -> Option<View<'_>> {
+        let (row, snapshot) = self.snapshot()?;
+        Some(View { row, snapshot, revision: self.queue_revision, queue: self.queue.as_ref()? })
+    }
+
+    pub(crate) fn select(&mut self, revision: u64, index: usize) {
+        if self.pending.is_some() || self.queue_revision != revision || self.snapshot().is_none() {
+            return;
+        }
+        if self.queue.as_mut().is_some_and(|queue| queue.select(index)) { self.start_current(true, false); }
+    }
+
     pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: Option<Listing>, video_clear: bool) {
         self.stop();
         self.reap();
         use std::hash::{BuildHasher, RandomState};
         let seed = RandomState::new().hash_one((sid.raw(), row.id, row.position));
         self.queue = Queue::new(vec![row.clone()], 0, seed);
+        self.queue_revision = self.queue_revision.wrapping_add(1);
         self.binding = Some((sid, binding));
         let listing = source.filter(|listing| listing.is_track_list());
         let mix = listing == Some(Listing::Favorites(MusicGroup::Songs));
@@ -272,7 +299,10 @@ impl Owner {
     pub(crate) fn append(&mut self, row: Row) {
         if self.snapshot().is_none() { return; }
         if self.pending.is_some() { self.appended_while_loading.push(row.clone()); }
-        if let Some(queue) = &mut self.queue { queue.append(vec![row]); }
+        if let Some(queue) = &mut self.queue {
+            queue.append(vec![row]);
+            self.queue_revision = self.queue_revision.wrapping_add(1);
+        }
         nj_machine::idle::invalidate();
     }
 
@@ -296,7 +326,10 @@ impl Owner {
     }
 
     pub(crate) fn shuffle(&mut self) {
-        if let Some(queue) = &mut self.queue { queue.toggle_shuffle(); }
+        if let Some(queue) = &mut self.queue {
+            queue.toggle_shuffle();
+            self.queue_revision = self.queue_revision.wrapping_add(1);
+        }
         nj_machine::idle::invalidate();
     }
 
@@ -345,6 +378,7 @@ impl Owner {
         if let Some((tracks, selected)) = response {
             if let Some(queue) = &mut self.queue {
                 queue.replace(tracks, selected);
+                self.queue_revision = self.queue_revision.wrapping_add(1);
                 queue.append(std::mem::take(&mut self.appended_while_loading));
             }
         } else {

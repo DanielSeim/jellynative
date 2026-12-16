@@ -38,6 +38,16 @@ impl Queue {
     }
 
     pub(super) fn current(&self) -> &Row { &self.tracks[self.order[self.cursor]] }
+    pub(super) fn row_at(&self, index: usize) -> Option<&Row> {
+        self.tracks.get(*self.order.get(index)?)
+    }
+
+    pub(super) fn select(&mut self, index: usize) -> bool {
+        if index >= self.order.len() { return false; }
+        self.cursor = index;
+        true
+    }
+
     pub(super) fn len(&self) -> usize { self.tracks.len() }
     pub(super) fn place(&self) -> usize { self.cursor + 1 }
     pub(super) fn shuffle_enabled(&self) -> bool { self.shuffle }
