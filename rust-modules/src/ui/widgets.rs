@@ -315,6 +315,7 @@ pub(crate) enum Art<'a> {
     },
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum JellyfinCard {
     Library(crate::ui::icons::Icon),
     Media { icon: Option<crate::ui::icons::Icon>, watched: bool },
