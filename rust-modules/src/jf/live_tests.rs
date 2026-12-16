@@ -375,7 +375,19 @@ fn live_stock_fixture_music_and_series() {
     let added = session.suggestions(library, SuggestionShelf::Added).expect("recently added music");
     assert!(added.iter().any(|item| item.album && item.row.id == album.id));
     let played_key = ids::rating_key(&ids::guid_of(tracks[0].id).expect("fixture track GUID"));
-    assert!(j.scrobble(&played_key), "mark the generated fixture track as played");
+    let played_id = ids::guid_of(tracks[0].id).expect("fixture track GUID");
+    let mut report = super::models::PlaybackReport {
+        item_id: played_id.clone(), media_source_id: played_id,
+        play_session_id: "7b64c137ae4641c1860ba0782240a1aaa".into(),
+        play_method: "DirectPlay".into(), playback_start_time_ticks: Some(super::ticks::now_utc()),
+        ..Default::default()
+    };
+    use super::music::PlaybackEvent;
+    assert!(session.report_playback(PlaybackEvent::Started, &report));
+    report.position_ticks = super::ticks::from_ms(tracks[0].duration_ms / 2);
+    assert!(session.report_playback(PlaybackEvent::Progress, &report));
+    report.position_ticks = super::ticks::from_ms(tracks[0].duration_ms);
+    assert!(session.report_playback(PlaybackEvent::Stopped, &report));
     let history = [SuggestionShelf::Recent, SuggestionShelf::Frequent].map(|shelf| session.suggestions(library, shelf));
     assert!(j.unscrobble(&played_key), "clear disposable fixture playback history");
     for items in history {

@@ -141,6 +141,11 @@ Suggestions loads the library's recently added music and two account-scoped play
 shelves independently. The recently added shelf groups new tracks by album. The two played
 shelves use Jellyfin's playback date and play count, and start an Instant Mix from the
 selected song. A failed shelf can be retried while the other rows remain available.
+The native audio player updates Jellyfin history through the standard playback session reports.
+Reporting begins once the audio device consumes PCM and uses the same server and account
+as the static audio stream. Reports identify the track, playback position and direct-play
+mode. A separate worker keeps report requests off the audio and rendering threads. An
+already-open Suggestions tab retains its results for the current visit.
 Albums use the reference TV layout's square covers and always-visible title and artist captions.
 The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
 for the visible rows only. The Load more button appends the next page without disturbing album order.

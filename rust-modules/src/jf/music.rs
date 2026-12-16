@@ -352,6 +352,9 @@ pub(crate) fn original_audio(sid: ServerId, binding: Binding, track: i64) -> Opt
     Some(catalog::StreamUrl { origin: origin.root(), path: origin.api(origin.relative(&path)) })
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum PlaybackEvent { Started, Progress, Stopped }
+
 pub(crate) struct Session(SignedIn);
 
 impl Session {
@@ -393,6 +396,15 @@ impl Session {
 
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
         self.browse(listing, start, AlbumQuery::default())
+    }
+
+    pub(crate) fn report_playback(&self, event: PlaybackEvent, report: &super::models::PlaybackReport) -> bool {
+        let endpoint = match event {
+            PlaybackEvent::Started => "/Sessions/Playing",
+            PlaybackEvent::Progress => "/Sessions/Playing/Progress",
+            PlaybackEvent::Stopped => "/Sessions/Playing/Stopped",
+        };
+        serde_json::to_vec(report).is_ok_and(|body| self.0.send(Method::Post, endpoint, Some(&body)).is_ok())
     }
 
     pub(crate) fn suggestions(&self, library: i64, shelf: SuggestionShelf) -> Option<Vec<Suggestion>> {
