@@ -28,9 +28,11 @@ use nj_platform::i18n::msg;
 
 #[path = "music_controls.rs"]
 mod controls;
+#[path = "music_queue_panel.rs"]
+mod queue_panel;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64)};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -217,6 +219,7 @@ pub(crate) struct MusicScreen {
     player_available: bool,
     queue_len: usize,
     player_status: String,
+    queue_panel: queue_panel::QueuePanel,
     form: FormTable<Action, (), Infallible>,
     ground: RouteGround,
     ground_ready: bool,
@@ -228,7 +231,7 @@ impl MusicScreen {
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), form: FormTable::new(BAND),
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
 
@@ -310,10 +313,11 @@ impl MusicScreen {
             label(queue_status, Rect::new(PLAYER_TEXT.x, 528.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
         }
         self.controls().draw(f, p);
+        if self.binding == music::binding(self.sid) { self.queue_panel.draw(f, p, self.entry, self.sid); }
     }
 
     fn controls(&self) -> controls::MusicControls<'_> {
-        controls::MusicControls::new(&self.form, self.entry, self.playing)
+        controls::MusicControls::new(&self.form, self.entry, self.playing, &self.queue_panel)
     }
 
     fn rows(&self) -> MusicForm {
@@ -413,6 +417,10 @@ impl MusicScreen {
 
     fn sync_player<H: PlayerLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let view = H::music(cx);
+        let queue_focus = cx.focus.current.filter(|focus| focus.entry == self.entry)
+            .and_then(|focus| queue_panel::QueuePanel::index(focus.elem));
+        let queue_view = view.filter(|_| self.now_playing().is_some());
+        if self.queue_panel.sync(queue_view, queue_focus) { fx.invalidate(Provenance::Input); }
         let available = view.is_some();
         let queue_len = view.map_or(0, |view| view.snapshot.queue.len);
         let (song, playing) = match (&self.page, view) {
@@ -498,6 +506,12 @@ impl MusicScreen {
     }
 
     fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if self.now_playing().is_some() {
+            if let Some((revision, index)) = self.queue_panel.selection(elem) {
+                fx.push(Fx::App(AppFx::Content(ContentReq::MusicSelect { revision, index })));
+                return;
+            }
+        }
         let request = if self.root() && elem >= crate::ui::dispatch::STRIP_BASE {
             match HomeTab::from_strip_elem(elem) {
                 Some(HomeTab::Music) => return,
@@ -688,6 +702,7 @@ impl LogicalState for MusicScreen {
                 .bool(queue.loading).bool(queue.failed);
         }
         c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
+        self.queue_panel.write(c);
     }
 }
 

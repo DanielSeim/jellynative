@@ -367,3 +367,6 @@ manifest fingerprints were updated without editing recorded frames.
 
 Music's Favorites and cross-library artist albums change the fingerprint from `12810588950232647188` to `17777924202264787397`.
 The three synthetic routes never open Music. Their recorded frames are unchanged.
+
+The Music queue viewport changes the fingerprint to `17075009591909690054`. The three committed
+replays do not enter Music. Their recorded frames are unchanged.

@@ -2,6 +2,7 @@
 
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, Rect,
     Repeat, RowKey, Snapshot, BACK, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT};
+use super::queue_panel::QueuePanel;
 use crate::ui::form::FormTable;
 use crate::ui::label::HAlign;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
@@ -13,6 +14,7 @@ use nj_platform::i18n::msg;
 
 const GROUP_TRANSPORT: GroupId = GroupId(0);
 const GROUP_BACK: GroupId = GroupId(1);
+const GROUP_QUEUE: GroupId = GroupId(2);
 const BUTTON: f32 = 56.0;
 const TRANSPORT_Y: f32 = 414.0;
 const ROW: [(u32, f32); 6] = [
@@ -25,12 +27,13 @@ pub(super) struct MusicControls<'a> {
     form: &'a FormTable<super::Action, (), Infallible>,
     entry: EntryId,
     state: Option<Snapshot>,
+    queue: &'a QueuePanel,
 }
 
 impl<'a> MusicControls<'a> {
     pub(super) fn new(form: &'a FormTable<super::Action, (), Infallible>, entry: EntryId,
-        state: Option<Snapshot>) -> Self {
-        Self { form, entry, state }
+        state: Option<Snapshot>, queue: &'a QueuePanel) -> Self {
+        Self { form, entry, state, queue }
     }
 
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
@@ -67,6 +70,8 @@ impl<'a> MusicControls<'a> {
     pub(super) fn links(&self, out: &mut Vec<Link>) {
         out.push(Link { from: GROUP_TRANSPORT, dir: Dir::Up, to: GROUP_BACK });
         out.push(Link { from: GROUP_BACK, dir: Dir::Down, to: GROUP_TRANSPORT });
+        out.push(Link { from: GROUP_TRANSPORT, dir: Dir::Down, to: GROUP_QUEUE });
+        out.push(Link { from: GROUP_QUEUE, dir: Dir::Up, to: GROUP_TRANSPORT });
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
@@ -109,14 +114,23 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
                 seat: Seat::First, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
                 extent: BACK_BUTTON, len: 1, elem: ElemKind::Bare });
         }
+        if self.queue.len() > 0 {
+            out.push(GroupSpec { id: GROUP_QUEUE, kind: GroupKind::Column, seat: Seat::Remembered,
+                reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4], extent: QueuePanel::FRAME,
+                len: self.queue.len(), elem: ElemKind::Bare });
+        }
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
+        if self.queue.contains(*elem) { return Some(GROUP_QUEUE); }
         (self.enabled(*elem) && Self::rect(*elem).is_some())
             .then_some(if *elem == BACK { GROUP_BACK } else { GROUP_TRANSPORT })
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
+        if self.queue.contains(key.elem) {
+            return self.queue.neighbour(key.elem, dir).map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
+        }
         let Some(at) = ROW.iter().position(|&(elem, _)| elem == key.elem) else { return Step::Edge; };
         let next = match dir {
             Dir::Left => ROW[..at].iter().rfind(|&&(elem, _)| self.enabled(elem)),
@@ -127,17 +141,25 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
     }
 
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
+        if let Some(rect) = self.queue.place(*elem) {
+            return Some(Placed { rect, rest_rect: rect, clip: QueuePanel::FRAME,
+                index: QueuePanel::index(*elem).map(|index| index as u32) });
+        }
         if !self.enabled(*elem) { return None; }
         let rect = Self::rect(*elem)?;
         Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None })
     }
 
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.enabled(want.elem) && Self::rect(want.elem).is_some() { want }
+        if self.queue.contains(want.elem) || (self.enabled(want.elem) && Self::rect(want.elem).is_some()) { want }
         else { self.key(TRANSPORT) }
     }
 
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
-        self.key(if group == GROUP_BACK { BACK } else { TRANSPORT })
+        self.key(match group {
+            GROUP_BACK => BACK,
+            GROUP_QUEUE => self.queue.seat(),
+            _ => TRANSPORT,
+        })
     }
 }

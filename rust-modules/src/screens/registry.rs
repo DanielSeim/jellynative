@@ -2447,7 +2447,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 /// Privacy records the local-only settings page separately from reporting consent.
 /// Previous pin: 0x97c93f8ed67156da. Favorites adds the viewer-bound group to the shared grid.
 /// Previous pin: 0xec34ce8aacc7e5c3. Music gains typed favorite groups and cross-library artist albums.
-const SCREEN_SHAPES_PIN: u64 = 0xf7210302957a4b22;
+// The visible Music queue adds an ordered viewport and revision to its screen state.
+const SCREEN_SHAPES_PIN: u64 = 0xfbdcb10f591e4c07;
 
 #[cfg(test)]
 mod arg_tests {
