@@ -2242,6 +2242,14 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         }
         _ => {}
     }
+    if matches!(&page.arg, AppArg::Content(ContentArg::Favorites(_))) {
+        if let Some(grid) = cx.views.collection.current() {
+            let focused = instance.screen.as_any().downcast_ref::<crate::screens::collection::CollectionScreen>()
+                .and_then(|screen| screen.focused_item(focus, &cx));
+            let index = focused.and_then(|item| grid.items.iter().position(|row| std::ptr::eq(row, item)));
+            let _ = write!(out, " loaded={} index={}", grid.items.len(), index.map_or(-1, |i| i as i64));
+        }
+    }
     let _ = write!(out, " group={} elem={}", group.map(|g| g.0 as i64).unwrap_or(-1),
         focus.map(|f| f.elem as i64).unwrap_or(-1));
     out

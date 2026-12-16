@@ -246,11 +246,11 @@ def exercise(binary, out):
         send("ok")
         expect(route="collection")
         wait_for("the first favorites grid page", lambda: (0, 60, ["true"]) in favorite_pages)
-        for _ in range(15):
+        expect(route="collection", loaded=60, index=0)
+        for _ in range(10):
             send("down")
-            if (60, 60, ["true"]) in favorite_pages:
-                break
         wait_for("the second favorites grid page", lambda: (60, 60, ["true"]) in favorite_pages)
+        expect(route="collection", loaded=75, index=60)
         send("back")
         expect(route="home", favorites=1)
         send("ok")
