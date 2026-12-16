@@ -601,7 +601,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
                 }
             }
-            ContentReq::Account => chip_activate(&mut app.pages),
+            ContentReq::Account => {
+                if matches!(app.route(), AppArg::Music { page, .. } if page.uses_library_header()) {
+                    bridge::open_account_menu(&mut app.pages);
+                } else {
+                    chip_activate(&mut app.pages);
+                }
+            }
             ContentReq::Push(arg) => {
                 if let ContentArg::RecentlyAdded(id) = &arg {
                     if app.route() != AppArg::Home { continue; }

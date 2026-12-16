@@ -118,6 +118,7 @@ pub(crate) struct AppViews<'a> {
     pub(crate) session: &'a crate::route::PlaybackSession,
     music: Option<crate::player::music::View<'a>>,
     music_history: Option<crate::player::music::HistoryStamp>,
+    music_chrome: crate::ui::widgets::TvLibraryChrome<'a>,
 }
 
 impl Bridge {
@@ -134,7 +135,7 @@ impl Bridge {
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
-            music: self.music.view(), music_history: self.music.history_stamp() }
+            music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header() }
     }
 }
 
@@ -229,6 +230,9 @@ impl crate::screens::registry::PlayerLike for AppHost {
     }
     fn music_history(cx: &Cx<'_, Self>) -> Option<crate::player::music::HistoryStamp> {
         cx.views.music_history
+    }
+    fn music_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> {
+        Some(cx.views.music_chrome)
     }
 }
 
@@ -836,7 +840,19 @@ impl Bridge {
     fn capture_chrome(&mut self, d: &mut Dispatcher<AppHost>) {
         let route = d.top_arg().cloned().unwrap_or(AppArg::Home);
         let route = &route;
-        if Self::draws_chrome_for(route) {
+        let draws_strip = Self::draws_chrome_for(route);
+        let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_library_header());
+        if draws_strip || music_library {
+            self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
+            if let Some(io) = &self.home_io {
+                refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
+                    Some((&io.profile, &io.preferences)));
+            } else {
+                refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
+            }
+        }
+        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library);
+        if draws_strip {
             let tab = match route {
                 AppArg::Home if self.favorites.active() => HomeTab::Favorites,
                 AppArg::Search => HomeTab::Search,
@@ -846,21 +862,13 @@ impl Bridge {
                 _ => HomeTab::Home,
             };
             d.nav.tabs.strip_fallback = Some(tab.strip_elem());
-            self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
-            if let Some(io) = &self.home_io {
-                refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(),
-                    Some((&io.profile, &io.preferences)));
-            } else {
-                refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
-            }
-            self.chrome.refresh_tv_home(*route == AppArg::Home);
+
             self.chrome_selection = if *route == AppArg::Library {
                 self.directory.view().current().map(|i| self.chrome.library_selection(self.directory.view().sections()[i].kind)).unwrap_or(0)
             } else { self.chrome.position(tab).unwrap_or(0) as u32 };
             let selected = self.navigation_presentation().view_tab.unwrap_or(self.chrome_selection) as i32;
             self.chrome.members(selected, Self::home_focus(d), self.strip.scroll_pos(), &mut d.nav.tabs.strip);
         } else {
-            self.chrome.refresh_tv_home(false);
             d.nav.tabs.strip.clear();
             d.nav.tabs.strip_fallback = None;
         }
@@ -1377,7 +1385,7 @@ impl Rig<AppHost> for Bridge {
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(),
             },
             measure: &self.measure,
         }
@@ -1408,7 +1416,7 @@ impl Rig<AppHost> for Bridge {
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(),
             }, &self.measure);
             let handled = self.session.step(event, &cx, fx);
             // #132: the owner logs nothing, and the Profiles screen cannot see a read-out that

@@ -1230,6 +1230,7 @@ pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession;
     fn music<'a>(_: &Cx<'a, Self>) -> Option<crate::player::music::View<'a>> { None }
     fn music_history(_: &Cx<'_, Self>) -> Option<crate::player::music::HistoryStamp> { None }
+    fn music_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {

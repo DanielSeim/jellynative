@@ -2362,17 +2362,21 @@ impl TvHomeControl {
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
-        let frame = Self::Account.icon_frame();
-        if !data.thumb.is_empty() {
-            let (texture, width, height) = resolve_tex_wh_on(data.src, data.thumb, 64, 64, 0);
-            if texture != 0 {
-                let uv = frame.cover_uv(width, height, crate::ui::Crop::Centre);
-                p.tex_stroked(texture, uv, frame, frame.w * 0.5, theme::TINT_WHITE, f32::from(focused));
-                return;
-            }
-        }
-        Self::Account.draw_icon(p, crate::ui::icons::Icon::User, focused);
+        draw_tv_profile(p, Self::Account.icon_frame(), Some(data), focused);
     }
+}
+
+fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>, focused: bool) {
+    if let Some(data) = profile.filter(|data| !data.thumb.is_empty()) {
+        let (texture, width, height) = resolve_tex_wh_on(data.src, data.thumb, 64, 64, 0);
+        if texture != 0 {
+            let uv = frame.cover_uv(width, height, crate::ui::Crop::Centre);
+            p.tex_stroked(texture, uv, frame, frame.w * 0.5, theme::TINT_WHITE, f32::from(focused));
+            return;
+        }
+    }
+    let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    crate::ui::icons::draw(p, crate::ui::icons::Icon::User, frame, ink);
 }
 
 /// One small bundled mark, uploaded on the render thread when this header first appears.
@@ -2416,6 +2420,27 @@ impl Drop for TvHomeHeader {
     fn drop(&mut self) { nj_gfx::gfx::delete_tex(self.logo); }
 }
 
+/// Read-only account image and formatted clock for a library header.
+#[derive(Clone, Copy)]
+pub(crate) struct TvLibraryChrome<'a> {
+    pub(crate) profile: ProfileChipRead<'a>,
+    pub(crate) clock: &'a CStr,
+}
+
+impl TvLibraryChrome<'_> {
+    pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1731.0, 12.0, 62.0, 64.0);
+
+    pub(crate) fn draw(value: Option<Self>, p: Painter, focused: bool) {
+        let frame = Self::ACCOUNT_FRAME;
+        draw_tv_profile(p, Rect::new(frame.cx() - 15.0, frame.cy() - 15.0, 30.0, 30.0),
+            value.map(|chrome| chrome.profile), focused);
+        if let Some(chrome) = value {
+            Label::new(chrome.clock.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+                .h(HAlign::Right).draw(p, Rect::new(1791.0, 12.0, 97.0, 64.0));
+        }
+    }
+}
+
 /// A centered row of text tabs for a Jellyfin TV library.
 pub(crate) struct TvLibraryTabs<'a> {
     pub frame: Rect,
@@ -2428,12 +2453,18 @@ pub(crate) struct TvLibraryTabs<'a> {
 impl TvLibraryTabs<'_> {
     pub(crate) fn tab_frames<const N: usize>(frame: Rect, labels: [&str; N],
         measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
+        // The reference TV tabs give each label about 30px on either side. Reserve space
+        // for the title and the account controls even when a translated tab row is wide.
+        const PADDING: f32 = 30.0;
         let widths = labels.map(|label| {
-            measure.width_str(label, theme::size::JELLYFIN_CARD_TITLE, true) + 2.0 * theme::space::LG
+            measure.width_str(label, theme::size::JELLYFIN_CARD_TITLE, true) + 2.0 * PADDING
         });
         let total: f32 = widths.iter().sum();
-        let mut x = frame.cx() - total * 0.5;
+        let max_half = (frame.cx() - 328.0).min(TvLibraryChrome::ACCOUNT_FRAME.x - theme::space::MD - frame.cx());
+        let scale = ((2.0 * max_half) / total.max(1.0)).clamp(0.0, 1.0);
+        let mut x = frame.cx() - total * scale * 0.5;
         widths.map(|width| {
+            let width = width * scale;
             let rect = Rect::new(x, frame.y, width, frame.h);
             x += width;
             rect
@@ -2449,15 +2480,11 @@ impl TvLibraryTabs<'_> {
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
-            if focused {
-                p.rrect(frame, 0.0, 0.0, theme::JELLYFIN_CARD_TITLE);
-            }
-            let ink = if focused { theme::SURFACE_APP }
-                else if selected { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION };
-            if let Ok(label) = CString::new(label) {
-                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, ink)
-                    .h(HAlign::Center).bold().draw(p, frame);
-            }
+            let size = if focused { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
+            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE }
+                else if selected { theme::TEXT_PRIMARY } else { theme::JELLYFIN_CARD_CAPTION };
+            let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
+            Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
         }
     }
 }
