@@ -14,11 +14,11 @@ pub(super) const BACK: u32 = BASE - 2;
 pub(super) const HOME: u32 = BASE - 1;
 pub(super) const ACCOUNT: u32 = BASE - 3;
 pub(super) const SEARCH: u32 = BASE - 4;
-const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
+pub(super) const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
     (BACK, Icon::ChevronLeft, Rect::new(23.0, 15.0, 56.0, 56.0)),
     (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
 ];
-const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, TvHomeControl::HEIGHT);
+pub(super) const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, TvHomeControl::HEIGHT);
 const ORDER: [Category; 7] = [Category::Albums, Category::Suggestions, Category::AlbumArtists, Category::Artists,
     Category::Playlists, Category::Tracks, Category::Genres];
 
@@ -60,22 +60,27 @@ impl MusicTabs {
         let tabs = std::array::from_fn::<_, { ORDER.len() }, _>(|index| (labels[index], frames[index]));
         TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected: (self.active_key().elem - BASE) as usize,
             focused: focus.and_then(Self::index) }.draw(painter, f.measure);
-        for (elem, icon, rect) in NAV_BUTTONS {
-            let focused = focus == Some(elem);
-            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            icons::draw(painter, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
-            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
-                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
-        }
-        TvLibraryChrome::draw(chrome, painter, focus == Some(SEARCH), focus == Some(ACCOUNT));
-        for (elem, rect) in [(SEARCH, TvLibraryChrome::SEARCH_FRAME), (ACCOUNT, TvLibraryChrome::ACCOUNT_FRAME)] {
-            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
-                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
-        }
+        draw_controls(f, painter, self.entry, focus, chrome);
         for (index, rect) in frames.into_iter().enumerate() {
             f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
                 hover: Hover::Focus, activate: Activate::Direct });
         }
+    }
+}
+
+pub(super) fn draw_controls<H: AppLike>(f: &mut DrawFrame<'_, '_, H>, painter: Painter,
+    entry: EntryId, focus: Option<u32>, chrome: Option<TvLibraryChrome<'_>>) {
+    for (elem, icon, rect) in NAV_BUTTONS {
+        let focused = focus == Some(elem);
+        let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        icons::draw(painter, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
+        f.stop(painter, Stop { key: FocusKey { entry, elem }, rect, rest_rect: rect,
+            clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
+    }
+    TvLibraryChrome::draw(chrome, painter, focus == Some(SEARCH), focus == Some(ACCOUNT));
+    for (elem, rect) in [(SEARCH, TvLibraryChrome::SEARCH_FRAME), (ACCOUNT, TvLibraryChrome::ACCOUNT_FRAME)] {
+        f.stop(painter, Stop { key: FocusKey { entry, elem }, rect, rest_rect: rect,
+            clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
     }
 }
 
