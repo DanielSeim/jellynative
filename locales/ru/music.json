@@ -41,5 +41,14 @@
   "music.repeat_one": "Повторять песню",
   "music.queue_loading": "Загрузка очереди воспроизведения…",
   "music.queue_failed": "Не удалось загрузить остальные песни из очереди.",
-  "music.add_to_queue": "Добавить в очередь воспроизведения"
+  "music.add_to_queue": "Добавить в очередь воспроизведения",
+  "music.album_order.name": "Название",
+  "music.album_order.artist": "Исполнитель альбома",
+  "music.album_order.community": "Оценка сообщества",
+  "music.album_order.critics": "Оценка критиков",
+  "music.album_order.added": "Дата добавления",
+  "music.album_order.released": "Дата выпуска",
+  "music.album_order.ascending": "По возрастанию",
+  "music.album_order.descending": "По убыванию",
+  "music.album_order.direction": "Порядок сортировки"
 }

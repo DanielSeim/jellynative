@@ -175,5 +175,41 @@
   "music.add_to_queue": {
     "value": "Add to play queue",
     "description": "Append the song to the current music queue"
+  },
+  "music.album_order.name": {
+    "value": "Name",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.artist": {
+    "value": "Album artist",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.community": {
+    "value": "Community rating",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.critics": {
+    "value": "Critic rating",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.added": {
+    "value": "Date added",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.released": {
+    "value": "Release date",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.ascending": {
+    "value": "Ascending",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.descending": {
+    "value": "Descending",
+    "description": "Album catalog ordering choice"
+  },
+  "music.album_order.direction": {
+    "value": "Sort order",
+    "description": "Heading for the album sort direction"
   }
 }

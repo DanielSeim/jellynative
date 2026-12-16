@@ -41,5 +41,14 @@
   "music.repeat_one": "Repetir canción",
   "music.queue_loading": "Cargando la cola de reproducción…",
   "music.queue_failed": "No se pudo cargar el resto de la cola.",
-  "music.add_to_queue": "Añadir a la cola de reproducción"
+  "music.add_to_queue": "Añadir a la cola de reproducción",
+  "music.album_order.name": "Nombre",
+  "music.album_order.artist": "Artista del álbum",
+  "music.album_order.community": "Valoración de la comunidad",
+  "music.album_order.critics": "Valoración de la crítica",
+  "music.album_order.added": "Fecha de adición",
+  "music.album_order.released": "Fecha de lanzamiento",
+  "music.album_order.ascending": "Ascendente",
+  "music.album_order.descending": "Descendente",
+  "music.album_order.direction": "Orden de clasificación"
 }
