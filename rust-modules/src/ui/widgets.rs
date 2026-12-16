@@ -2428,9 +2428,14 @@ pub(crate) struct TvLibraryChrome<'a> {
 }
 
 impl TvLibraryChrome<'_> {
+    pub(crate) const SEARCH_FRAME: Rect = Rect::new(1664.0, 12.0, 62.0, 64.0);
     pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1731.0, 12.0, 62.0, 64.0);
 
-    pub(crate) fn draw(value: Option<Self>, p: Painter, focused: bool) {
+    pub(crate) fn draw(value: Option<Self>, p: Painter, search_focused: bool, focused: bool) {
+        let search = Self::SEARCH_FRAME;
+        let ink = if search_focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Search,
+            Rect::new(search.cx() - 15.0, search.cy() - 15.0, 30.0, 30.0), ink);
         let frame = Self::ACCOUNT_FRAME;
         draw_tv_profile(p, Rect::new(frame.cx() - 15.0, frame.cy() - 15.0, 30.0, 30.0),
             value.map(|chrome| chrome.profile), focused);
@@ -2460,7 +2465,7 @@ impl TvLibraryTabs<'_> {
             measure.width_str(label, theme::size::JELLYFIN_CARD_TITLE, true) + 2.0 * PADDING
         });
         let total: f32 = widths.iter().sum();
-        let max_half = (frame.cx() - 328.0).min(TvLibraryChrome::ACCOUNT_FRAME.x - theme::space::MD - frame.cx());
+        let max_half = (frame.cx() - 328.0).min(TvLibraryChrome::SEARCH_FRAME.x - theme::space::MD - frame.cx());
         let scale = ((2.0 * max_half) / total.max(1.0)).clamp(0.0, 1.0);
         let mut x = frame.cx() - total * scale * 0.5;
         widths.map(|width| {

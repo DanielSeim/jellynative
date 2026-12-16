@@ -58,5 +58,6 @@
   "music.suggestions": "Sugerencias",
   "music.suggestion.added": "Música añadida recientemente",
   "music.suggestion.recent": "Reproducido recientemente",
-  "music.suggestion.frequent": "Reproducido con frecuencia"
+  "music.suggestion.frequent": "Reproducido con frecuencia",
+  "music.search": "Buscar en la biblioteca de música"
 }

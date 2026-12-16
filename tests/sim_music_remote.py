@@ -45,7 +45,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report, music_queries):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -135,6 +135,20 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 stopped = any(path.endswith("/Stopped") for path, _ in reports)
                 items = [tracks[2], tracks[0]] if stopped else [tracks[0]]
                 return self._send(200, mock_jf.json_bytes({"Items": items}))
+            if q.get("SearchTerm") == ["Fixture"] and url.path in ("/Artists", "/Items"):
+                assert q["ParentId"] == [MUSIC_ID] and q["userId"] == [mock_jf.USER_ID], q
+                start = int(q["StartIndex"][0])
+                kind = "Artist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
+                matches = {
+                    "Artist": [mock_jf.item("8" * 32, "MusicArtist", "Fixture Artist")],
+                    "MusicAlbum": [album],
+                    "Audio": tracks,
+                }[kind]
+                music_queries.append((kind, start))
+                limit = int(q["Limit"][0])
+                return self._send(200, mock_jf.json_bytes({
+                    "Items": matches[start:start + limit], "TotalRecordCount": len(matches),
+                }))
             if url.path == "/Items/Filters":
                 assert q == {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID],
                              "IncludeItemTypes": ["MusicAlbum"]}, q
@@ -201,7 +215,7 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests, reports = ([] for _ in range(8))
+    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests, reports, music_queries = ([] for _ in range(9))
     unblock_report = Event()
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
@@ -212,7 +226,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report)
+                                favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report, music_queries)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -307,7 +321,7 @@ def exercise(binary, out):
         wait_for("the first album's square grid artwork", lambda: album_art in images)
         # Navigate across the library tabs to the account control using the remote.
         send("ck:500,43")
-        for _ in range(7):
+        for _ in range(8):
             send("right")
         account_key = 0x4000_0000 - 35
         wait_for("the music library account icon", lambda: focus().get("key", "").endswith(f":{account_key}"))
@@ -316,6 +330,29 @@ def exercise(binary, out):
         send("back")
         wait_for("account menu restores the library header focus",
                  lambda: focus().get("acct") != "1" and focus().get("key", "").endswith(f":{account_key}"))
+        # The library search opens an owned native query. Artists, albums and songs are
+        # read from the same signed-in library and results open their usual native pages.
+        send("left")
+        search_key = 0x4000_0000 - 36
+        wait_for("the library search button", lambda: focus().get("key", "").endswith(f":{search_key}"))
+        send("ok")
+        expect(page="music-search", keyboard="false")
+        send("ok")
+        expect(page="music-search", keyboard="true")
+        send("txt:Fixture")
+        expect(page="music-search", results="1/1/60", searching="false")
+        assert set(music_queries) == {("Artist", 0), ("MusicAlbum", 0), ("Audio", 0)}
+        send("ok")
+        expect(page="music-search", keyboard="false")
+        send("down")
+        send("down")
+        send("ok")
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        send("back")
+        expect(page="music-search", results="1/1/60", searching="false")
+        send("back")
+        expect(page="albums")
+        wait_for("search restores focus to its library button", lambda: focus().get("key", "").endswith(f":{search_key}"))
         send("ck:195,527")
         expect(route="music", page="album-songs", rows=60, busy="false", press=0)
         send("back")

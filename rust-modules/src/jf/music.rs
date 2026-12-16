@@ -287,6 +287,33 @@ pub(crate) struct Suggestion {
     pub(crate) row: Row,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub(crate) enum SearchKind { Artists, Albums, Songs }
+
+impl SearchKind {
+    pub(crate) const ALL: [Self; 3] = [Self::Artists, Self::Albums, Self::Songs];
+
+    fn listing(self, library: i64) -> Listing {
+        let category = match self {
+            Self::Artists => Category::Artists,
+            Self::Albums => Category::Albums,
+            Self::Songs => Category::Tracks,
+        };
+        Listing::Category { library, category }
+    }
+
+    fn read(self, library: i64, start: usize, user: &str, term: &str,
+        send: impl FnOnce(&str) -> Option<Vec<u8>>,
+    ) -> Option<Page> {
+        let term = term.trim();
+        if term.is_empty() { return None; }
+        let listing = self.listing(library);
+        let query = listing.query(AlbumQuery::default())?.s("SearchTerm", term);
+        read_items(listing, start, user, query, send)
+    }
+}
+
 fn items(kind: &str) -> Q { Q::new("/Items").b("Recursive", true).s("IncludeItemTypes", kind) }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -398,6 +425,10 @@ impl Session {
         self.browse(listing, start, AlbumQuery::default())
     }
 
+    pub(crate) fn search(&self, library: i64, kind: SearchKind, start: usize, term: &str) -> Option<Page> {
+        kind.read(library, start, &self.0.user, term, |path| self.0.send(Method::Get, path, None).ok())
+    }
+
     pub(crate) fn report_playback(&self, event: PlaybackEvent, report: &super::models::PlaybackReport) -> bool {
         let endpoint = match event {
             PlaybackEvent::Started => "/Sessions/Playing",
@@ -431,8 +462,13 @@ fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str)
 fn read_page_with_options(listing: Listing, start: usize, user: &str, album_query: AlbumQuery,
     send: impl FnOnce(&str) -> Option<Vec<u8>>,
 ) -> Option<Page> {
-    let mut query = listing.query(album_query)?.s("userId", user)
-        .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
+    read_items(listing, start, user, listing.query(album_query)?, send)
+}
+
+fn read_items(listing: Listing, start: usize, user: &str, query: Q,
+    send: impl FnOnce(&str) -> Option<Vec<u8>>,
+) -> Option<Page> {
+    let mut query = query.s("userId", user).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
     if listing != Listing::Libraries {
         query = query.i("StartIndex", i64::try_from(start).ok()?)
             .i("Limit", PAGE_SIZE as i64).b("EnableTotalRecordCount", true);
@@ -456,6 +492,32 @@ fn read_page_with_options(listing: Listing, start: usize, user: &str, album_quer
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn searching_music_keeps_scope_kind_and_term_on_later_pages() {
+        let guid = "d311100000000000000000000000099";
+        let library = ids::intern(guid);
+        for (kind, path, wanted, item_type) in [
+            (SearchKind::Artists, "/Artists?", "Audio", "MusicArtist"),
+            (SearchKind::Albums, "/Items?", "MusicAlbum", "MusicAlbum"),
+            (SearchKind::Songs, "/Items?", "Audio", "Audio"),
+        ] {
+            let page = kind.read(library, 60, "listener", "  Écho & son  ", |url| {
+                assert!(url.starts_with(path), "{url}");
+                for param in [format!("ParentId={guid}"), format!("IncludeItemTypes={wanted}"),
+                    "userId=listener".into(), "StartIndex=60".into(), "SearchTerm=%C3%89cho%20%26%20son".into()] {
+                    assert!(url.contains(&param), "{url} missing {param}");
+                }
+                serde_json::to_vec(&json!({"Items":[
+                    {"Id":"92b6231248dc43d5856992538a3d287b", "Type":item_type, "Name":"Écho"},
+                    {"Id":"2020882ef3c0462da4390b9a2c39da0c", "Type":"Movie", "Name":"Écho"}
+                ], "TotalRecordCount":80})).ok()
+            }).expect("scoped music results");
+            assert_eq!(page.rows.len(), 1);
+            assert_eq!(page.rows[0].position, 60);
+            assert_eq!(page.next, Some(62));
+        }
+    }
 
     #[test]
     fn suggestions_use_grouped_latest_and_account_scoped_play_history() {

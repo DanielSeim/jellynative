@@ -13,6 +13,7 @@ const BASE: u32 = super::BAND - 32;
 pub(super) const BACK: u32 = BASE - 2;
 pub(super) const HOME: u32 = BASE - 1;
 pub(super) const ACCOUNT: u32 = BASE - 3;
+pub(super) const SEARCH: u32 = BASE - 4;
 const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
     (BACK, Icon::ChevronLeft, Rect::new(23.0, 15.0, 56.0, 56.0)),
     (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
@@ -37,7 +38,7 @@ impl MusicTabs {
     }
 
     pub(super) fn contains(elem: u32) -> bool {
-        matches!(elem, BACK | HOME | ACCOUNT) || Self::index(elem).is_some()
+        matches!(elem, BACK | HOME | SEARCH | ACCOUNT) || Self::index(elem).is_some()
     }
 
     fn nav_rect(elem: u32) -> Option<Rect> {
@@ -66,10 +67,11 @@ impl MusicTabs {
             f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
                 clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
         }
-        TvLibraryChrome::draw(chrome, painter, focus == Some(ACCOUNT));
-        let account = TvLibraryChrome::ACCOUNT_FRAME;
-        f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem: ACCOUNT }, rect: account, rest_rect: account,
-            clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
+        TvLibraryChrome::draw(chrome, painter, focus == Some(SEARCH), focus == Some(ACCOUNT));
+        for (elem, rect) in [(SEARCH, TvLibraryChrome::SEARCH_FRAME), (ACCOUNT, TvLibraryChrome::ACCOUNT_FRAME)] {
+            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
+                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
+        }
         for (index, rect) in frames.into_iter().enumerate() {
             f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
                 hover: Hover::Focus, activate: Activate::Direct });
@@ -87,11 +89,11 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
             extent: NAV_BUTTONS[0].2.union(NAV_BUTTONS[1].2), len: NAV_BUTTONS.len(), elem: ElemKind::Bare });
         out.push(GroupSpec { id: PROFILE, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
-            extent: TvLibraryChrome::ACCOUNT_FRAME, len: 1, elem: ElemKind::Bare });
+            extent: TvLibraryChrome::SEARCH_FRAME.union(TvLibraryChrome::ACCOUNT_FRAME), len: 2, elem: ElemKind::Bare });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        if *elem == ACCOUNT { Some(PROFILE) }
+        if matches!(*elem, SEARCH | ACCOUNT) { Some(PROFILE) }
         else if Self::nav_rect(*elem).is_some() { Some(NAV) }
         else { Self::index(*elem).map(|_| GROUP) }
     }
@@ -100,6 +102,8 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
         match (key.elem, dir) {
             (BACK, Dir::Right) => return Step::Move(FocusKey { entry: self.entry, elem: HOME }),
             (HOME, Dir::Left) => return Step::Move(FocusKey { entry: self.entry, elem: BACK }),
+            (SEARCH, Dir::Right) => return Step::Move(FocusKey { entry: self.entry, elem: ACCOUNT }),
+            (ACCOUNT, Dir::Left) => return Step::Move(FocusKey { entry: self.entry, elem: SEARCH }),
             _ => {}
         }
         let Some(index) = Self::index(key.elem) else { return Step::Edge; };
@@ -114,6 +118,7 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
         let index = Self::index(*elem);
         let rect = match index {
             Some(index) => TvLibraryTabs::tab_frames(FRAME, ORDER.map(category_title), cx.measure)[index],
+            None if *elem == SEARCH => TvLibraryChrome::SEARCH_FRAME,
             None if *elem == ACCOUNT => TvLibraryChrome::ACCOUNT_FRAME,
             None => Self::nav_rect(*elem)?,
         };
@@ -127,7 +132,7 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         match group {
             NAV => FocusKey { entry: self.entry, elem: HOME },
-            PROFILE => FocusKey { entry: self.entry, elem: ACCOUNT },
+            PROFILE => FocusKey { entry: self.entry, elem: SEARCH },
             _ => self.active_key(),
         }
     }
@@ -150,7 +155,7 @@ mod tests {
                 let label = labels[index];
                 assert!(measure.width_str(label, crate::ui::theme::size::JELLYFIN_CARD_TITLE, true) < frame.w,
                     "{}: {label}", language.tag());
-                assert!(frame.x >= 328.0 && frame.x + frame.w < TvLibraryChrome::ACCOUNT_FRAME.x,
+                assert!(frame.x >= 328.0 && frame.x + frame.w < TvLibraryChrome::SEARCH_FRAME.x,
                     "{}: {label}", language.tag());
                 assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
             }

@@ -1627,6 +1627,13 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicSearch { sid, binding, library, kind, start, term, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-search", move || {
+                    let _ = reply.send(session.and_then(|session| session.search(library, kind, start, &term)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicSuggestions { sid, binding, library, shelf, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-suggestions", move || {
@@ -3265,7 +3272,9 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
             && d.top_screen().and_then(|screen| screen.as_any())
                 .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>()))
         // A family page answers to the surface, which has no way to name its type from here.
-        || (!d.surface_up() && matches!(d.top_arg(), Some(AppArg::Playlists { item: None, .. })))
+        || (!d.surface_up() && matches!(d.top_arg(),
+            Some(AppArg::Playlists { item: None, .. }
+                | AppArg::Music { page: crate::screens::music::Page::Search { .. }, .. })))
         || matches!(d.top_surface_name(), Some(crate::screens::root_back::NAME | crate::screens::playlists::ADD_NAME))
 }
 
