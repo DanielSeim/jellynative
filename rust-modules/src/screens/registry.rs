@@ -1229,6 +1229,7 @@ pub(crate) trait HomeLike: AppLike<Memory = PageMemory> + Sized {
 pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession;
     fn music<'a>(_: &Cx<'a, Self>) -> Option<crate::player::music::View<'a>> { None }
+    fn music_history(_: &Cx<'_, Self>) -> Option<crate::player::music::HistoryStamp> { None }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {
@@ -2465,7 +2466,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The visible Music queue adds an ordered viewport and revision to its screen state.
 // Music album browsing records the server query and the open choice menu.
 // Music Suggestions records the shelf responses and their viewports.
-const SCREEN_SHAPES_PIN: u64 = 0x0b97_7a3a_50b6_14c7;
+// Refreshed music history records card keys and the result generation.
+const SCREEN_SHAPES_PIN: u64 = 0x52c6_d1a5_b907_1705;
 
 #[cfg(test)]
 mod arg_tests {

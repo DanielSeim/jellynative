@@ -42,7 +42,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},album_query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]},album_menu:u8,album_facets:{available:opt<u64>,loading:bool,failed:bool,expanded:u8},suggestions:{shelves:[{left:u64,load:Idle|Loading|Failed|Ready([{album:bool,row:MusicRow}])};3],scroll:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},album_query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]},album_menu:u8,album_facets:{available:opt<u64>,loading:bool,failed:bool,expanded:u8},suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64}};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow)};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -598,7 +598,7 @@ impl MusicScreen {
         fx.invalidate(Provenance::Input);
     }
 
-    fn poll<H: AppLike>(&mut self, move_focus: bool, focus: Option<u32>, fx: &mut Effects<'_, H>) {
+    fn poll<H: AppLike>(&mut self, move_focus: bool, focus: Option<u32>, history_revision: u64, fx: &mut Effects<'_, H>) {
         if !self.changed && self.binding != music::binding(self.sid) {
             self.changed = true;
             self.album_menu = None;
@@ -610,11 +610,14 @@ impl MusicScreen {
             self.next = None;
             self.rebuild(Some(Action::Back), move_focus, fx);
         }
-        if self.suggestions.poll() {
-            if self.suggestions().is_some() {
-                if let Some(elem) = focus { self.suggestions.follow(elem); }
+        if self.suggestions.poll(history_revision) {
+            if let Some(elem) = focus.filter(|_| self.suggestions().is_some()) {
+                self.suggestions.follow(elem);
             }
             fx.invalidate(Provenance::Input);
+        }
+        if self.suggestions().is_some() {
+            for shelf in music::SuggestionShelf::ALL { self.request_suggestions(shelf, fx); }
         }
         if self.album_filters.poll() { fx.invalidate(Provenance::Input); }
         let Some(receipt) = &self.receipt else { return; };
@@ -684,6 +687,7 @@ impl MusicScreen {
                     row: Box::new(item.row.clone()), mix: shelf != music::SuggestionShelf::Added,
                 }),
                 Some(suggestions::Action::Retry(shelf)) => {
+                    self.suggestions.retry(shelf);
                     self.request_suggestions(shelf, fx);
                     if let Some(tabs) = self.tabs() { self.focus_on(tabs.active_key().elem, fx); }
                     return;
@@ -759,7 +763,11 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let table = focus.is_none_or(|key| key.entry == self.entry
                     && key.elem < crate::ui::dispatch::STRIP_BASE
                     && !library_tabs::MusicTabs::contains(key.elem) && !album_tools::AlbumTools::contains(key.elem));
-                self.poll(table, focus.filter(|key| key.entry == self.entry).map(|key| key.elem), fx);
+                let revision = H::music_history(cx)
+                    .filter(|stamp| stamp.sid == self.sid && Some(stamp.binding) == self.binding)
+                    .map_or(0, |stamp| stamp.revision);
+                let focused_elem = focus.filter(|key| key.entry == self.entry).map(|key| key.elem);
+                self.poll(table, focused_elem, revision, fx);
                 self.sync_player(cx, fx);
                 if self.now_playing().is_none() && self.album_grid().is_none() && self.suggestions().is_none() {
                     let height = self.view().table.frame.h;
@@ -857,7 +865,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         }
         if self.now_playing().is_some() { return self.controls().reconcile(want, cx); }
         if let (Some(view), Some(tabs)) = (self.suggestions(), self.tabs()) {
-            return if view.group_of(&want.elem, cx).is_some() { want } else { tabs.reconcile(want, cx) };
+            return if view.was_card(want.elem) { view.reconcile(want, cx) } else { tabs.reconcile(want, cx) };
         }
         if let Some(tabs) = self.tabs() {
             if tabs.group_of(&want.elem, cx).is_some() || self.form.index_of_key(RowKey(want.elem)).is_none() {

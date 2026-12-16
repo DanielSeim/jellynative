@@ -144,8 +144,10 @@ selected song. A failed shelf can be retried while the other rows remain availab
 The native audio player updates Jellyfin history through the standard playback session reports.
 Reporting begins once the audio device consumes PCM and uses the same server and account
 as the static audio stream. Reports identify the track, playback position and direct-play
-mode. A separate worker keeps report requests off the audio and rendering threads. An
-already-open Suggestions tab retains its results for the current visit.
+mode. A separate worker keeps report requests off the audio and rendering threads.
+After Jellyfin accepts the stop report, Suggestions refreshes the two history shelves.
+An item's focus survives a change in ordering. If a refresh fails, the shelf keeps its
+previous cards and offers a retry.
 Albums use the reference TV layout's square covers and always-visible title and artist captions.
 The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
 for the visible rows only. The Load more button appends the next page without disturbing album order.

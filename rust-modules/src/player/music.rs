@@ -11,6 +11,7 @@ mod reporting;
 mod queue;
 pub(crate) use queue::Repeat;
 use queue::{Advance, Queue};
+pub(crate) use reporting::HistoryStamp;
 
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
@@ -243,6 +244,8 @@ pub(crate) struct Owner {
 }
 
 impl Owner {
+    pub(crate) fn history_stamp(&self) -> Option<HistoryStamp> { self.reporter.history_stamp() }
+
     pub(crate) fn snapshot(&self) -> Option<(&Row, Snapshot)> {
         let queue = self.queue.as_ref()?;
         let (sid, binding) = self.binding?;

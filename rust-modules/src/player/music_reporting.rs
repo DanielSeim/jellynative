@@ -11,6 +11,13 @@ const QUEUED_TRACKS: usize = 8;
 const PROGRESS_INTERVAL_MS: u64 = 10_000;
 
 #[derive(Clone, Copy)]
+pub(crate) struct HistoryStamp {
+    pub(crate) sid: ServerId,
+    pub(crate) binding: Binding,
+    pub(crate) revision: u64,
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Reading {
     pub position_ms: u64,
     pub paused: bool,
@@ -40,14 +47,18 @@ struct Job {
 pub(super) struct Reporter {
     sender: Option<SyncSender<Job>>,
     worker: Option<JoinHandle<()>>,
+    history: Arc<Mutex<Option<HistoryStamp>>>,
 }
 
 impl Reporter {
+    pub(super) fn history_stamp(&self) -> Option<HistoryStamp> { *self.history.lock().ok()? }
+
     pub(super) fn start(&mut self, sid: ServerId, binding: Binding, track: i64, first: Reading) -> Option<Track> {
         if self.sender.is_none() {
             let (sender, receiver) = mpsc::sync_channel::<Job>(QUEUED_TRACKS);
+            let history = Arc::clone(&self.history);
             self.worker = Some(nj_base::task::spawn_small_keeping("music-reports", move || {
-                for job in receiver { job.run(); }
+                for job in receiver { job.run(&history); }
             })?);
             self.sender = Some(sender);
         }
@@ -113,7 +124,7 @@ impl Drop for Track {
 }
 
 impl Job {
-    fn run(self) {
+    fn run(self, history: &Mutex<Option<HistoryStamp>>) {
         let (Some(session), Some(item_id)) = (music::Session::capture(self.sid, self.binding), ids::guid_of(self.track))
             else { return; };
         let nonce = RandomState::new();
@@ -145,7 +156,14 @@ impl Job {
             set_reading(&mut report, reading);
             if let Some(failed) = finish {
                 report.failed = failed.then_some(true);
-                session.report_playback(PlaybackEvent::Stopped, &report);
+                let accepted = session.report_playback(PlaybackEvent::Stopped, &report);
+                if accepted && !failed {
+                    if let Ok(mut stamp) = history.lock() {
+                        let revision = stamp.map_or(1, |old| old.revision.wrapping_add(1));
+                        *stamp = Some(HistoryStamp { sid: self.sid, binding: self.binding, revision });
+                    }
+                    nj_machine::idle::invalidate();
+                }
                 return;
             }
             if started { session.report_playback(PlaybackEvent::Progress, &report); }
