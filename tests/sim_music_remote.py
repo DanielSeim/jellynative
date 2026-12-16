@@ -381,8 +381,7 @@ def exercise(binary, out):
         send("ok")
         expect(page="now-playing", audio="playing")
         assert mixes == [track_id(0)] and requested == [track_id(2)]
-        send("stop")
-        send("back")
+        send("stop")  # Stop closes the fullscreen player and restores the shelf.
         expect(page="suggestions")
         wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
         mixes.clear()

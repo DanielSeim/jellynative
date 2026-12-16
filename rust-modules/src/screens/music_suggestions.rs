@@ -178,7 +178,7 @@ impl Suggestions<'_> {
             if !self.shelves.shown(row) { continue; }
             let offset = self.row_offset(row);
             let frame = heading(offset);
-            if frame.y + ROW_HEIGHT <= CLIP.y || frame.y >= CLIP.y + CLIP.h { continue; }
+            if offset < 0.0 || frame.y >= CLIP.y + CLIP.h { continue; }
             TextView::new(label, theme::JELLYFIN_SHELF_HEADING_SIZE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(f.measure).max_lines(1).draw(p, frame);
             match &self.shelves.loads[row] {
