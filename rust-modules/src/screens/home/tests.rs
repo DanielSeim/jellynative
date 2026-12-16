@@ -100,6 +100,11 @@ fn favorite_shelves_use_the_tv_card_geometry_for_paint_and_focus() {
     let poster = place(first, At::Drawn);
     assert_eq!((poster.x, poster.y, poster.w, poster.h), (63.0, 212.0, 275.52, 413.28));
     assert!((place(second, At::Drawn).x - poster.x - 299.52).abs() < 0.01);
+    let style = page.rows[0].style();
+    let focused = page.rows[0].layout.scale_card(poster, style.focus_scale);
+    assert!((focused.y - 195.0).abs() < 1.0);
+    assert!((focused.h - 442.2).abs() < 0.1);
+    assert_eq!(page.drawn_heading_y(0), GRID_TOP_Y - TITLE_DY);
     let still = place(episode, At::Drawn);
     assert!((still.y - poster.y - 584.0).abs() < 0.01);
     assert_eq!((still.x, still.w, still.h), (63.0, 427.0, 240.0));
