@@ -1168,9 +1168,21 @@ struct Run {
 fn width_of(text: &str, size: i32, bold: i32) -> f32 {
     text.chars().count() as f32 * (size as f32 + 6.0 * bold as f32)
 }
+#[test]
+fn favorites_headings_use_the_jellyfin_tv_type_scale() {
+    assert_eq!(ShelfLayout::FavoriteSquare.heading_style().font(), (30, 0));
+    assert_eq!(ShelfLayout::FavoritePoster.heading_style().font(), (30, 0));
+    assert_eq!(ShelfLayout::Poster.heading_style().font(), (theme::size::HEADLINE, 1));
+    card_row::heading_flow(ShelfLayout::FavoriteSquare.heading_style(), "Artists", "",
+        |_, _, _, _, ink| {
+            assert_eq!(ink, theme::JELLYFIN_CARD_TITLE);
+            1.0
+        });
+}
+
 fn heading_flow(title: &str, source: &str) -> (f32, Vec<Run>) {
     let mut runs = Vec::new();
-    let width = card_row::heading_flow(title, source, |text, dx, size, bold, ink| {
+    let width = card_row::heading_flow(card_row::HeadingStyle::Standard, title, source, |text, dx, size, bold, ink| {
         runs.push(Run {
             text: text.into(),
             dx,

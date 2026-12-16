@@ -2,7 +2,7 @@
 //! preserves the filled 60px Filmography control; `Heading` is a bare card-row heading at rest
 //! and becomes that same control face on focus. The component owns no application or Plex type.
 
-use super::card_row;
+use super::card_row::{self, HeadingStyle};
 use super::icons::{self, Icon};
 use nj_machine::machine::{FocusKey, FocusRead, GroupId, Host, Measure};
 use super::screen::{
@@ -60,6 +60,7 @@ pub(crate) struct LinkedHeading<'a> {
     title: &'a str,
     count: &'a str,
     presentation: Presentation,
+    heading_style: HeadingStyle,
     /// The heading's room from its origin, chevron included — `card_row::draw_heading`'s
     /// `max_w`. `INFINITY` (the default) never elides.
     max_w: f32,
@@ -76,6 +77,7 @@ impl<'a> LinkedHeading<'a> {
             title,
             count,
             presentation: Presentation::Entry,
+            heading_style: HeadingStyle::Standard,
             max_w: f32::INFINITY,
             total: 0,
         }
@@ -86,9 +88,15 @@ impl<'a> LinkedHeading<'a> {
             title,
             count,
             presentation: Presentation::Heading,
+            heading_style: HeadingStyle::Standard,
             max_w: f32::INFINITY,
             total: 0,
         }
+    }
+
+    pub(crate) const fn styled(mut self, style: HeadingStyle) -> Self {
+        self.heading_style = style;
+        self
     }
 
     /// Bound a `Heading` to `max_w` from its origin (the Library's rail sits to the right of its
@@ -136,6 +144,7 @@ impl<'a> LinkedHeading<'a> {
             Presentation::Heading => {
                 let keep = self.max_w.is_finite();
                 card_row::bounded_heading_flow(
+                    self.heading_style,
                     self.title,
                     &note,
                     self.text_room(),
@@ -178,8 +187,8 @@ impl<'a> LinkedHeading<'a> {
                 FACE_H * scale,
             ),
             Presentation::Heading => {
-                let (cap_top, cap_bottom) =
-                    nj_gfx::text::text_cap_band(theme::size::HEADLINE, 1);
+                let (size, bold) = self.heading_style.font();
+                let (cap_top, cap_bottom) = nj_gfx::text::text_cap_band(size, bold);
                 let cy = y + (cap_top + cap_bottom) * 0.5;
                 Rect::new(
                     x - SIDE_PAD,
@@ -231,6 +240,7 @@ impl<'a> LinkedHeading<'a> {
 
         let content_x = self.content_x(face, m);
         let mut rx = content_x;
+        let title_font = self.heading_style.font();
         match self.presentation {
             Presentation::Entry => {
                 let cy = face.cy();
@@ -277,13 +287,14 @@ impl<'a> LinkedHeading<'a> {
             Presentation::Heading if !m.runs.is_empty() => {
                 let ink = |own: [f32; 4]| if focused { ACCENT_INK } else { own };
                 for r in &m.runs {
-                    draw_cap(p, &r.text, content_x + r.dx, y, r.size, r.bold != 0, ink(r.ink));
+                    draw_cap(p, &r.text, content_x + r.dx, y, (r.size, r.bold), title_font, ink(r.ink));
                 }
                 rx += m.run_w;
             }
             Presentation::Heading => {
                 let cap_y = y;
                 card_row::bounded_heading_flow(
+                    self.heading_style,
                     self.title,
                     &m.note,
                     self.text_room(),
@@ -294,8 +305,8 @@ impl<'a> LinkedHeading<'a> {
                             s,
                             content_x + dx,
                             cap_y,
-                            size,
-                            bold != 0,
+                            (size, bold),
+                            title_font,
                             if focused { ACCENT_INK } else { ink },
                         )
                     },
@@ -370,8 +381,8 @@ fn draw_cap(
     text: &str,
     x: f32,
     cap_y: f32,
-    size: i32,
-    bold: bool,
+    (size, bold): (i32, i32),
+    (title_size, title_bold): (i32, i32),
     ink: [f32; 4],
 ) -> f32 {
     let Ok(text) = std::ffi::CString::new(text) else {
@@ -380,11 +391,11 @@ fn draw_cap(
     p.text(
         text.as_ptr(),
         x,
-        nj_gfx::text::baseline_y(size, i32::from(bold), theme::size::HEADLINE, 1, cap_y),
+        nj_gfx::text::baseline_y(size, bold, title_size, title_bold, cap_y),
         size,
         ink,
         0,
-        i32::from(bold),
+        bold,
     )
 }
 
