@@ -101,6 +101,8 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
             if url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]:
                 assert q.get("userId") == [mock_jf.USER_ID]
                 kind = "MusicArtist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
+                if kind == "Season":
+                    return self._send(503, b"{}")
                 if kind == "Playlist":
                     assert q.get("MediaTypes") == ["Audio"]
                 favorites = {
@@ -253,6 +255,7 @@ def exercise(binary, out):
         send("right")
         expect(route="home", hf=-3)
         send("ok")
+        # A failed Season request must preserve the successfully fetched favorite shelves.
         expect(route="home", favorites=1, favorite_rows=6)
         send("down")
         expect(route="home", favorites=1, row=0, col=2)

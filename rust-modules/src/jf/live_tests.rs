@@ -139,7 +139,8 @@ fn live_home_detail_and_search() {
         super::store::remember(l.stored.clone());
         let binding = super::favorites::binding(server).expect("stock Jellyfin seat");
         let favorites = super::favorites::fetch(server, binding).expect("stock favorites");
-        let nonempty: Vec<_> = favorites.iter().filter(|(_, preview)| !preview.items.is_empty())
+        assert!(favorites.complete, "all favorite groups answered on stock Jellyfin");
+        let nonempty: Vec<_> = favorites.shelves.iter().filter(|(_, preview)| !preview.items.is_empty())
             .map(|(kind, preview)| {
                 assert!(!preview.more);
                 assert!(preview.items.iter().all(|item| item.user_data.as_ref().is_some_and(|user| user.is_favorite)));

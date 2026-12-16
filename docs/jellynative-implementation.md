@@ -76,7 +76,8 @@ limit of 20 visible entries per shelf and reads one extra entry to detect overfl
 a group exceeds that preview, its heading includes a focusable All action. The action opens
 the native grid and fetches 60 entries at a time with the same Jellyfin account and media type
 filter. Back restores focus to the heading. The grid discards its rows if the server or sign-in
-changes. Jellyfin Web 10.11.11's TV view rendered 20 cards and no All action when the
+changes. A failed preview request leaves the successful shelves visible. Reopening Favorites
+queries every group again. A response for an old sign-in is discarded. Jellyfin Web 10.11.11's TV view rendered 20 cards and no All action when the
 synthetic movie group had 75 favorites. JellyNative's heading gives access to the full group.
 Favorite video shelves use the reference TV poster dimensions and spacing, 16:9 stills,
 compact centered captions and Dark fallback colors. Focus enlarges the card by 7% around

@@ -2,7 +2,7 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use crate::catalog::ServerId;
 use crate::catalog_fetch::{HubState, HubsSnapshot};
-use crate::jf::favorites::{self, Binding, Shelves};
+use crate::jf::favorites::{self, Batch, Binding};
 
 #[derive(Default)]
 pub(super) struct FavoritesTab {
@@ -15,7 +15,7 @@ struct Selection {
     sid: ServerId,
     binding: Binding,
     snapshot: HubsSnapshot,
-    result: Option<Receiver<Option<Shelves>>>,
+    result: Option<Receiver<Option<Batch>>>,
 }
 
 impl FavoritesTab {
@@ -54,8 +54,11 @@ impl FavoritesTab {
             });
             if let Some(answer) = result {
                 self.generation = self.generation.wrapping_add(1);
-                let state = if answer.is_some() { HubState::Ready } else { HubState::Failed };
-                selected.snapshot = HubsSnapshot::favorites(selected.sid, self.generation, state, selected.binding, answer.unwrap_or_default());
+                let (state, shelves) = match answer {
+                    Some(batch) => (if batch.complete { HubState::Ready } else { HubState::Failed }, batch.shelves),
+                    None => (HubState::Failed, Vec::new()),
+                };
+                selected.snapshot = HubsSnapshot::favorites(selected.sid, self.generation, state, selected.binding, shelves);
                 selected.result = None;
                 self.dirty = true;
             }

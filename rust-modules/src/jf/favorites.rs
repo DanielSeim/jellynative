@@ -72,6 +72,11 @@ pub(crate) struct Preview {
 
 pub(crate) type Shelves = Vec<(Group, Preview)>;
 
+pub(crate) struct Batch {
+    pub(crate) shelves: Shelves,
+    pub(crate) complete: bool,
+}
+
 /// A favorite grid belongs to the same signed-in viewer that loaded its Home preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FavoriteGroupRef {
@@ -131,7 +136,7 @@ pub(crate) fn binding(sid: ServerId) -> Option<Binding> {
     Some((client.instance_gen(), client.token_gen()))
 }
 
-pub(crate) fn fetch(sid: ServerId, binding: Binding) -> Option<Shelves> {
+pub(crate) fn fetch(sid: ServerId, binding: Binding) -> Option<Batch> {
     let seat = SignedIn::capture(sid).ok()?;
     if seat.binding() != binding { return None; }
     std::thread::scope(|scope| {
@@ -145,6 +150,10 @@ pub(crate) fn fetch(sid: ServerId, binding: Binding) -> Option<Shelves> {
                 Some(Preview { items, more })
             }))
         }).collect();
-        asks.into_iter().map(|(group, ask)| Some((group, ask.finish()?))).collect()
+        let shelves: Shelves = asks.into_iter()
+            .filter_map(|(group, ask)| ask.finish().map(|preview| (group, preview))).collect();
+        if shelves.is_empty() || !seat.is_current() { return None; }
+        let complete = shelves.len() == Group::ALL.len();
+        Some(Batch { shelves, complete })
     })
 }
