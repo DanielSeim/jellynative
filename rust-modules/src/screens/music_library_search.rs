@@ -2,6 +2,7 @@
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, PlayerLike, Rect, ServerId, library_tabs, write_row};
 use crate::jf::music::{self, SearchKind};
+use crate::ui::label::Label;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Link, Placed, Seat, Step, Stop};
 use crate::ui::text_view::TextView;
@@ -313,14 +314,15 @@ impl SearchView<'_> {
         if self.search.editing { text.insert(self.search.draft.caret(), '│'); }
         let text = if text.is_empty() { msg::music_search() } else { text.as_str() };
         let edge = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION };
-        p.rrect(FIELD_RECT, 4.0, 0.0, edge);
-        p.rrect(Rect::new(FIELD_RECT.x + 3.0, FIELD_RECT.y + 3.0, FIELD_RECT.w - 6.0,
-            FIELD_RECT.h - 6.0), 2.0, 0.0, theme::JELLYFIN_HEADER);
+        p.rrect(FIELD_RECT, 5.0, 0.0, edge);
+        p.rrect(Rect::new(FIELD_RECT.x + 4.0, FIELD_RECT.y + 4.0, FIELD_RECT.w - 8.0,
+            FIELD_RECT.h - 8.0), 2.0, 0.0, theme::JELLYFIN_SEARCH_FIELD);
         let icon = Rect::new(FIELD_RECT.x - 62.0, FIELD_RECT.cy() - 20.0, 40.0, 40.0);
         icons::draw(p, Icon::Search, icon, theme::JELLYFIN_CARD_CAPTION);
-        TextView::new(text, theme::size::BODY, theme::JELLYFIN_CARD_TITLE).with_measure(f.measure)
-            .max_lines(1).draw(p, Rect::new(FIELD_RECT.x + 10.0, FIELD_RECT.y,
-                FIELD_RECT.w - 20.0, FIELD_RECT.h));
+        let frame = Rect::new(FIELD_RECT.x + 10.0, FIELD_RECT.y, FIELD_RECT.w - 20.0, FIELD_RECT.h);
+        let size = theme::size::BODY;
+        let label = f.measure.fit_line(text, frame.w, size, false);
+        Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, frame);
         self.stop(f, p, FIELD, FIELD_RECT);
     }
 
@@ -345,8 +347,10 @@ impl SearchView<'_> {
                 SearchKind::Albums => (msg::music_albums(), Icon::LibraryMusic),
                 SearchKind::Songs => (msg::music_tracks(), Icon::LibraryMusic),
             };
-            TextView::new(title, theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE)
-                .with_measure(f.measure).max_lines(1).draw(p, Rect::new(LEFT, y, 1100.0, 65.0));
+            let frame = Rect::new(LEFT, y, 1100.0, 65.0);
+            let size = theme::size::DISPLAY;
+            let label = f.measure.fit_line(title, frame.w, size, false);
+            Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, frame);
             let shelf = &self.search.shelves[kind as usize];
             for index in shelf.left..shelf.count().min(shelf.left + VISIBLE) {
                 let elem = self.search.key(kind, index);
