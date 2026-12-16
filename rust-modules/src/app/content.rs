@@ -538,9 +538,9 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     use crate::jf::{favorites::MusicGroup, music::Listing};
                     use crate::screens::music::Page;
                     match page {
-                        Page::Track { source, .. } => start_music(app, sid, binding, *row, source, ret),
+                        Page::Track { source, .. } => start_music(app, sid, binding, *row, Some(source), ret),
                         Page::List { listing: source @ Listing::Favorites(MusicGroup::Songs), .. } =>
-                            start_music(app, sid, binding, *row, source, ret),
+                            start_music(app, sid, binding, *row, Some(source), ret),
                         Page::Playing(_) => {
                             let mounted = bridge::player(&app.pages).is_some();
                             if clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
@@ -548,6 +548,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                             }
                         }
                         _ => {}
+                    }
+                }
+            }
+            ContentReq::MusicSuggestionPlay { row, mix } => {
+                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) {
+                        start_music(app, sid, binding, *row, mix.then_some(crate::jf::music::Listing::InstantMix), ret);
                     }
                 }
             }
@@ -2094,11 +2101,11 @@ fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
 }
 
 fn start_music(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
-    row: crate::jf::music::Row, source: crate::jf::music::Listing, ret: ReturnState<u32, PageMemory>) {
+    row: crate::jf::music::Row, source: Option<crate::jf::music::Listing>, ret: ReturnState<u32, PageMemory>) {
     let mounted = bridge::player(&app.pages).is_some();
     let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
     let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
-    app.bridge.music.start(sid, binding, row, Some(source), ready);
+    app.bridge.music.start(sid, binding, row, source, ready);
     bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
 }
 
@@ -2113,7 +2120,7 @@ fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
         use crate::screens::music::Page;
         if crate::jf::music::binding(sid) != Some(binding) { return; }
         if group == MusicGroup::Songs {
-            start_music(app, sid, binding, row.clone(), Listing::Favorites(group), ret);
+            start_music(app, sid, binding, row.clone(), Some(Listing::Favorites(group)), ret);
         } else if let Some(page) = Page::favorites(group, String::new()).open(row) {
             bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
         }

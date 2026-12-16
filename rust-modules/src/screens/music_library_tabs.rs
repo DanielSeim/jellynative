@@ -16,7 +16,7 @@ const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
     (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
 ];
 const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, TvHomeControl::HEIGHT);
-const ORDER: [Category; 6] = [Category::Albums, Category::AlbumArtists, Category::Artists,
+const ORDER: [Category; 7] = [Category::Albums, Category::Suggestions, Category::AlbumArtists, Category::Artists,
     Category::Playlists, Category::Tracks, Category::Genres];
 
 pub(super) struct MusicTabs {

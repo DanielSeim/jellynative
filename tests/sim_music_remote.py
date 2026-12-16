@@ -44,7 +44,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -103,6 +103,19 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q.get("Limit") == ["200"]
                 mixes.append(track_id(0))
                 return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]]}))
+            if url.path in ("/Items", "/Items/Latest") and q.get("ParentId") == [MUSIC_ID] and (
+                    q.get("IncludeItemTypes") == ["Audio"]) and (url.path == "/Items/Latest" or q.get("SortBy") in (["DatePlayed"], ["PlayCount"])):
+                assert q["userId"] == [mock_jf.USER_ID] and q["IncludeItemTypes"] == ["Audio"], q
+                if url.path == "/Items/Latest":
+                    assert q["GroupItems"] == ["true"], q
+                    suggestion_requests.append("latest")
+                    return self._send(200, mock_jf.json_bytes([album, tracks[0]]))
+                assert q["Recursive"] == ["true"] and q["Filters"] == ["IsPlayed"], q
+                mode = q["SortBy"][0]
+                suggestion_requests.append(mode)
+                if mode == "PlayCount" and suggestion_requests.count(mode) == 1:
+                    return self._send(503, b"{}")
+                return self._send(200, mock_jf.json_bytes({"Items": [tracks[0]]}))
             if url.path == "/Items/Filters":
                 assert q == {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID],
                              "IncludeItemTypes": ["MusicAlbum"]}, q
@@ -169,7 +182,7 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages, mixes, album_pages = [], [], [], [], [], []
+    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests = ([] for _ in range(7))
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
         album_art: make_backdrop(out / "album.jpg", "purple"),
@@ -179,7 +192,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages)
+                                favorite_pages, mixes, album_pages, suggestion_requests)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -341,6 +354,39 @@ def exercise(binary, out):
         assert query["Tags"] == ["A & B"] and query["Years"] == ["2026"]
         assert query["SortBy"] == ["AlbumArtist,SortName"] and query["SortOrder"] == ["Descending"]
         assert query["StartIndex"] == ["0"] and query["userId"] == [mock_jf.USER_ID]
+        # Select Suggestions from the music tabs. Album cards use the existing album route.
+        send("ck:500,43")
+        send("right")
+        send("ok")
+        expect(page="suggestions")
+        wait_for("all three suggestions sources", lambda: set(suggestion_requests) == {"latest", "DatePlayed", "PlayCount"})
+        suggestion_base = 0x4000_0000 - 512
+        send("down")
+        wait_for("latest music focus", lambda: focus().get("key", "").endswith(f":{suggestion_base}"))
+        send("ok")
+        expect(page="album-songs", rows=60, busy="false")
+        send("back")
+        expect(page="suggestions")
+        wait_for("album card restores focus", lambda: focus().get("key", "").endswith(f":{suggestion_base}"))
+        send("down")
+        wait_for("recently played focus", lambda: focus().get("key", "").endswith(f":{suggestion_base + 32}"))
+        send("down")
+        wait_for("failed frequently played shelf can be retried", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        send("ok")
+        wait_for("retry only the failed source", lambda: suggestion_requests.count("PlayCount") == 2)
+        assert suggestion_requests.count("DatePlayed") == suggestion_requests.count("latest") == 1
+        for _ in range(3):
+            send("down")
+        wait_for("frequently played focus", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        send("ok")
+        expect(page="now-playing", audio="playing")
+        assert mixes == [track_id(0)] and requested == [track_id(2)]
+        send("stop")
+        send("back")
+        expect(page="suggestions")
+        wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        mixes.clear()
+        requested.clear()
         send("ck:49,43")
         expect(route="home", row=0, col=3)
         send("right")
@@ -442,7 +488,7 @@ def exercise(binary, out):
         send("ok")
         expect(page="albums", rows=60, busy="false", press=0)
         # A pointer can select the tab, and the same hit target participates in remote navigation.
-        send("ck:550,43")
+        send("ck:500,43")
         tab_base = 0x4000_0000 - 32
         for index in range(1, 5):
             send("right")

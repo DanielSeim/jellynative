@@ -137,6 +137,10 @@ The sidebar's Music entry opens the library picker. Opening a library there or f
 My Media row loads its Albums tab directly, following the [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/music/musicrecommended.js).
 The horizontal tabs keep the current category outside the Back stack. Up from the results returns
 to the tabs. Down returns to the results, and Back returns to the library's caller.
+Suggestions loads the library's recently added music and two account-scoped playback history
+shelves independently. The recently added shelf groups new tracks by album. The two played
+shelves use Jellyfin's playback date and play count, and start an Instant Mix from the
+selected song. A failed shelf can be retried while the other rows remain available.
 Albums use the reference TV layout's square covers and always-visible title and artist captions.
 The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
 for the visible rows only. The Load more button appends the next page without disturbing album order.

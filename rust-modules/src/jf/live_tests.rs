@@ -268,7 +268,7 @@ fn live_stock_fixture_music_and_series() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
         return;
     }
-    use super::music::{self, AlbumFacet, AlbumFacets, AlbumFilter, AlbumInitial, AlbumQuery, AlbumSort, Category, Listing};
+    use super::music::{self, AlbumFacet, AlbumFacets, AlbumFilter, AlbumInitial, AlbumQuery, AlbumSort, Category, Listing, SuggestionShelf};
     let _guard = nj_base::testlock::serial();
     let l = need_live!();
     let c = &l.client;
@@ -372,6 +372,16 @@ fn live_stock_fixture_music_and_series() {
     let (queue, cursor) = session.queue(listing, &tracks[1], || false).expect("paged playback queue");
     assert_eq!(queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
     assert_eq!(cursor, 1);
+    let added = session.suggestions(library, SuggestionShelf::Added).expect("recently added music");
+    assert!(added.iter().any(|item| item.album && item.row.id == album.id));
+    let played_key = ids::rating_key(&ids::guid_of(tracks[0].id).expect("fixture track GUID"));
+    assert!(j.scrobble(&played_key), "mark the generated fixture track as played");
+    let history = [SuggestionShelf::Recent, SuggestionShelf::Frequent].map(|shelf| session.suggestions(library, shelf));
+    assert!(j.unscrobble(&played_key), "clear disposable fixture playback history");
+    for items in history {
+        assert!(items.expect("played music suggestions").iter().any(|item|
+            !item.album && item.row.id == tracks[0].id));
+    }
     let album_root = std::path::PathBuf::from(
         std::env::var_os("NJ_STOCK_FIXTURE_ALBUM").expect("generated FLAC originals"),
     );

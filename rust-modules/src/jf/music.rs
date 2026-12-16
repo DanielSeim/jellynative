@@ -19,6 +19,7 @@ pub(crate) enum Category {
     Tracks,
     Playlists,
     Genres,
+    Suggestions,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -175,12 +176,17 @@ pub(crate) enum Listing {
     PlaylistTracks(i64),
     Favorites(MusicGroup),
     ArtistAlbums(i64),
+    InstantMix,
 }
 
 impl Listing {
     pub(crate) fn is_track_list(self) -> bool {
         matches!(self, Self::AlbumTracks(_) | Self::PlaylistTracks(_)
-            | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs))
+            | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs) | Self::InstantMix)
+    }
+
+    pub(crate) fn uses_instant_mix(self) -> bool {
+        matches!(self, Self::InstantMix | Self::Favorites(MusicGroup::Songs))
     }
 
     fn query(self, album_query: AlbumQuery) -> Option<Q> {
@@ -189,6 +195,7 @@ impl Listing {
             Self::Category { library, category } => {
                 let library = ids::guid_of(library)?;
                 let query = match category {
+                    Category::Suggestions => return None,
                     Category::Albums => return Some(album_query.apply(items("MusicAlbum").s("ParentId", &library))),
                     Category::Artists => Q::new("/Artists").s("ParentId", &library)
                         .s("IncludeItemTypes", "Audio"),
@@ -214,6 +221,7 @@ impl Listing {
             Self::ArtistAlbums(artist) => Some(items("MusicAlbum").s("ArtistIds", &ids::guid_of(artist)?)
                 .s("SortBy", "SortName").s("SortOrder", "Ascending")),
             Self::Favorites(group) => Some(Group::Music(group).browse_query()),
+            Self::InstantMix => None,
             Self::AlbumTracks(album) => Some(items("Audio").s("ParentId", &ids::guid_of(album)?)
                 .s("SortBy", "ParentIndexNumber,IndexNumber,SortName").s("SortOrder", "Ascending")),
             Self::PlaylistTracks(playlist) => Some(Q::new(format!("/Playlists/{}/Items", ids::guid_of(playlist)?))),
@@ -230,8 +238,53 @@ impl Listing {
                 && item.media_type.as_deref().is_none_or(|kind| kind == "Audio"),
             Self::Category { category: Category::Genres, .. } => matches!(item.kind.as_str(), "MusicGenre" | "Genre"),
             Self::Favorites(group) => Group::Music(group).accepts(item),
+            Self::InstantMix | Self::Category { category: Category::Suggestions, .. } => false,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum SuggestionShelf { Added, Recent, Frequent }
+
+impl SuggestionShelf {
+    pub(crate) const ALL: [Self; 3] = [Self::Added, Self::Recent, Self::Frequent];
+
+    // The TV shows six cards per row and allows three rows' worth on the Latest rail.
+    fn limit(self) -> usize {
+        match self { Self::Added => 18, Self::Recent | Self::Frequent => 6 }
+    }
+
+    fn read(self, library: i64, user: &str, send: impl FnOnce(&str) -> Option<Vec<u8>>)
+        -> Option<Vec<Suggestion>> {
+        let parent = ids::guid_of(library)?;
+        let query = match self {
+            Self::Added => Q::new("/Items/Latest").s("IncludeItemTypes", "Audio").b("GroupItems", true),
+            Self::Recent => items("Audio").s("SortBy", "DatePlayed")
+                .s("SortOrder", "Descending").s("Filters", "IsPlayed"),
+            Self::Frequent => items("Audio").s("SortBy", "PlayCount")
+                .s("SortOrder", "Descending").s("Filters", "IsPlayed"),
+        };
+        let query = query.s("ParentId", &parent).s("userId", user).i("Limit", self.limit() as i64)
+            .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary").b("EnableTotalRecordCount", false);
+        let bytes = send(&query.build())?;
+        let items: Vec<BaseItemDto> = if self == Self::Added {
+            serde_json::from_slice(&bytes).ok()?
+        } else {
+            serde_json::from_slice::<QueryResult<BaseItemDto>>(&bytes).ok()?.items
+        };
+        Some(items.into_iter().enumerate().take(self.limit()).filter_map(|(position, item)| {
+            let album = item.kind == "MusicAlbum";
+            if !(item.kind == "Audio" || album && self == Self::Added) { return None; }
+            Some(Suggestion { album, row: Row::from_item(item, position)? })
+        }).collect())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Suggestion {
+    pub(crate) album: bool,
+    pub(crate) row: Row,
 }
 
 fn items(kind: &str) -> Q { Q::new("/Items").b("Recursive", true).s("IncludeItemTypes", kind) }
@@ -342,6 +395,10 @@ impl Session {
         self.browse(listing, start, AlbumQuery::default())
     }
 
+    pub(crate) fn suggestions(&self, library: i64, shelf: SuggestionShelf) -> Option<Vec<Suggestion>> {
+        shelf.read(library, &self.0.user, |path| self.0.send(Method::Get, path, None).ok())
+    }
+
     pub(crate) fn album_facets(&self, library: i64) -> Option<AlbumFacets> {
         let path = Q::new("/Items/Filters").s("userId", &self.0.user)
             .s("ParentId", &ids::guid_of(library)?).s("IncludeItemTypes", "MusicAlbum").build();
@@ -387,6 +444,37 @@ fn read_page_with_options(listing: Listing, start: usize, user: &str, album_quer
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn suggestions_use_grouped_latest_and_account_scoped_play_history() {
+        let guid = "d311100000000000000000000000099";
+        let library = ids::intern(guid);
+        let album = json!({"Id":"92b6231248dc43d5856992538a3d287b", "Type":"MusicAlbum", "Name":"Album"});
+        let audio = json!({"Id":"2020882ef3c0462da4390b9a2c39da0c", "Type":"Audio", "Name":"Track"});
+        for shelf in SuggestionShelf::ALL {
+            let rows = shelf.read(library, "listener", |path| {
+                for param in [format!("ParentId={guid}"), "IncludeItemTypes=Audio".into(), "userId=listener".into()] {
+                    assert!(path.contains(&param), "{path} missing {param}");
+                }
+                let fixture = if shelf == SuggestionShelf::Added {
+                    assert!(path.starts_with("/Items/Latest?") && path.contains("GroupItems=true"));
+                    json!([album, audio])
+                } else {
+                    let sort = if shelf == SuggestionShelf::Recent { "DatePlayed" } else { "PlayCount" };
+                    assert!(path.starts_with("/Items?") && path.contains("Filters=IsPlayed"));
+                    assert!(path.contains(&format!("SortBy={sort}")) && path.contains("SortOrder=Descending"));
+                    json!({"Items":[audio, album]})
+                };
+                serde_json::to_vec(&fixture).ok()
+            }).expect("suggestions response");
+            let labels: Vec<_> = rows.iter().map(|item| (item.album, item.row.name.as_str())).collect();
+            if shelf == SuggestionShelf::Added {
+                assert_eq!(labels, [(true, "Album"), (false, "Track")]);
+            } else {
+                assert_eq!(labels, [(false, "Track")]);
+            }
+        }
+    }
 
     #[test]
     fn album_options_are_scoped_to_the_library_and_stay_on_later_pages() {
