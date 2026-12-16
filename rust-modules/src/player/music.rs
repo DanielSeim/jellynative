@@ -12,7 +12,7 @@ use queue::{Advance, Queue};
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
 use crate::ff::original_pcm::{self, Input, Spec};
-use crate::jf::music::{self, Binding, Listing, Row};
+use crate::jf::{favorites::MusicGroup, music::{self, Binding, Listing, Row}};
 use nj_base::checkpoint::{Checkpoint, Flow};
 use std::sync::{Arc, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
@@ -118,12 +118,12 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn start(sid: ServerId, binding: Binding, track: i64) -> Result<Self, Error> {
+    pub(crate) fn start(sid: ServerId, binding: Binding, track: i64, paused: bool) -> Result<Self, Error> {
         let target = music::original_audio(sid, binding, track).ok_or(Error::Account)?;
         let (reservation, abort) = curlio::reserve_private_transfer().map_err(|_| Error::Network)?;
         let shared = Arc::new(Shared {
             stopped: AtomicBool::new(false),
-            live: Mutex::new(Live { device: None, phase: Phase::Opening, paused: false, position_ms: 0 }),
+            live: Mutex::new(Live { device: None, phase: Phase::Opening, paused, position_ms: 0 }),
         });
         let mut tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
         let output_tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
@@ -167,7 +167,14 @@ impl Session {
     }
 }
 
+#[derive(Clone, Copy)]
+struct DeferredStart {
+    video_clear: bool,
+    paused: bool,
+}
+
 struct QueueLoad {
+    start: Option<DeferredStart>,
     receipt: Receiver<Option<(Vec<Row>, usize)>>,
     cancelled: Arc<AtomicBool>,
 }
@@ -193,10 +200,12 @@ impl Owner {
         let queue = self.queue.as_ref()?;
         let (sid, binding) = self.binding?;
         if music::binding(sid) != Some(binding) { return None; }
-        let mut snapshot = match self.active.as_ref()? {
-            Ok(session) => session.snapshot(),
-            Err(error) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0,
+        let mut snapshot = match self.active.as_ref() {
+            Some(Ok(session)) => session.snapshot(),
+            Some(Err(error)) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0,
                 queue: QueueView::default() },
+            None => Snapshot { phase: Phase::Opening, paused: self.pending.as_ref()?.start?.paused,
+                position_ms: 0, queue: QueueView::default() },
         };
         snapshot.queue = QueueView { index: queue.place(), len: queue.len(), shuffle: queue.shuffle_enabled(),
             repeat: queue.repeat(), loading: self.pending.is_some(), failed: self.queue_failed };
@@ -210,37 +219,51 @@ impl Owner {
         let seed = RandomState::new().hash_one((sid.raw(), row.id, row.position));
         self.queue = Queue::new(vec![row.clone()], 0, seed);
         self.binding = Some((sid, binding));
-        self.start_current(video_clear);
-        let Some(listing) = source.filter(|listing| listing.is_track_list()) else { return; };
+        let listing = source.filter(|listing| listing.is_track_list());
+        let mix = listing == Some(Listing::Favorites(MusicGroup::Songs));
+        if !mix { self.start_current(video_clear, false); }
+        let Some(listing) = listing else { return; };
         let (reply, receipt) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
         if nj_base::task::spawn_small("music-queue", move || {
+            let cancelled = || worker_cancelled.load(Ordering::Acquire);
+            if cancelled() { return; }
             let rows = music::Session::capture(sid, binding).and_then(|session| {
-                session.queue(listing, &row, || worker_cancelled.load(Ordering::Acquire))
+                if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
+                else { session.queue(listing, &row, cancelled) }
             });
             let _ = reply.send(rows);
             nj_machine::idle::invalidate();
         }) {
-            self.pending = Some(QueueLoad { receipt, cancelled });
+            let start = mix.then_some(DeferredStart { video_clear, paused: false });
+            self.pending = Some(QueueLoad { receipt, cancelled, start });
         } else {
             self.queue_failed = true;
+            if mix { self.start_current(video_clear, false); }
         }
     }
 
-    fn start_current(&mut self, video_clear: bool) {
+    fn start_current(&mut self, video_clear: bool, paused: bool) {
         self.retire_session();
         self.reap();
         let (Some((sid, binding)), Some(queue)) = (self.binding, self.queue.as_ref()) else { return; };
-        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id) }
+        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id, paused) }
             else { Err(Error::OutputUnavailable) };
         self.active = Some(result);
         nj_machine::idle::invalidate();
     }
 
-    pub(crate) fn restart(&mut self) { self.start_current(true); }
+    pub(crate) fn restart(&mut self) {
+        if self.active.is_some() { self.start_current(true, false); }
+    }
 
-    pub(crate) fn pause(&self, desired: Option<bool>) {
+    pub(crate) fn pause(&mut self, desired: Option<bool>) {
+        if let Some(start) = self.pending.as_mut().and_then(|pending| pending.start.as_mut()) {
+            start.paused = desired.unwrap_or(!start.paused);
+            nj_machine::idle::invalidate();
+            return;
+        }
         if let Some(Ok(session)) = &self.active {
             if session.is_current() { session.set_paused(desired); }
         }
@@ -258,16 +281,17 @@ impl Owner {
     fn advance(&mut self, reason: Advance) {
         if self.pending.is_some() { return; }
         if self.queue.as_mut().is_some_and(|queue| queue.next(reason).is_some()) {
-            self.start_current(true);
+            self.start_current(true, false);
         }
     }
 
     pub(crate) fn previous(&mut self) {
+        if self.active.is_none() { return; }
         if let Some((_, state)) = self.snapshot() {
             if state.position_ms <= 3000 {
                 if let Some(queue) = &mut self.queue { queue.previous(); }
             }
-            self.start_current(true);
+            self.start_current(true, false);
         }
     }
 
@@ -316,6 +340,7 @@ impl Owner {
             Err(TryRecvError::Disconnected) => None,
             Err(TryRecvError::Empty) => return,
         };
+        let start = pending.start;
         self.pending = None;
         if let Some((tracks, selected)) = response {
             if let Some(queue) = &mut self.queue {
@@ -325,6 +350,9 @@ impl Owner {
         } else {
             self.appended_while_loading.clear();
             self.queue_failed = true;
+        }
+        if let Some(start) = start {
+            self.start_current(start.video_clear, start.paused);
         }
         nj_machine::idle::invalidate();
     }

@@ -193,6 +193,19 @@ impl Session {
         Some((rows, cursor))
     }
 
+    /// Jellyfin Web uses the generic item mix endpoint and starts at the server's first result.
+    pub(crate) fn instant_mix(&self, seed: i64) -> Option<Vec<Row>> {
+        let id = ids::guid_of(seed)?;
+        let path = Q::new(format!("/Items/{id}/InstantMix")).s("userId", &self.0.user)
+            .i("Limit", 200).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary").build();
+        let bytes = self.0.send(Method::Get, &path, None).ok()?;
+        let result: QueryResult<BaseItemDto> = serde_json::from_slice(&bytes).ok()?;
+        let rows: Vec<_> = result.items.into_iter().enumerate()
+            .filter(|(_, item)| item.kind == "Audio")
+            .filter_map(|(position, item)| Row::from_item(item, position)).collect();
+        (!rows.is_empty()).then_some(rows)
+    }
+
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
         read_page(listing, start, &self.0.user, |path| self.0.send(Method::Get, path, None).ok())
     }

@@ -336,6 +336,9 @@ fn live_stock_fixture_music_and_series() {
     let (queue, cursor) = session.queue(favorite_songs, &songs.rows[1], || false).expect("favorite queue");
     assert_eq!(queue, songs.rows);
     assert_eq!(cursor, 1);
+    let mix = session.instant_mix(songs.rows[0].id).expect("official Jellyfin Instant Mix");
+    assert!(mix.iter().any(|row| row.track == Some(2)), "the mix includes songs outside Favorites");
+    assert!(mix.iter().all(|row| row.album == album.name));
     let listing = Listing::AlbumTracks(album.id);
     let first = session.read(listing, 0).expect("first album page");
     assert_eq!(first.rows.len(), 60);
