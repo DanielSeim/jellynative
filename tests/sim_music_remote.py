@@ -489,7 +489,7 @@ def exercise(binary, out):
         # A pointer can select the tab, and the same hit target participates in remote navigation.
         send("ck:500,43")
         tab_base = 0x4000_0000 - 32
-        for index in range(1, 5):
+        for index in range(1, 6):
             send("right")
             wait_for(f"music tab {index}", lambda: focus().get("key", "").endswith(f":{tab_base + index}"))
         send("ok")
