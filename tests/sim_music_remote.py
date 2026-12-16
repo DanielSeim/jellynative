@@ -132,7 +132,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 suggestion_requests.append(mode)
                 if mode == "PlayCount" and suggestion_requests.count(mode) == 1:
                     return self._send(503, b"{}")
-                return self._send(200, mock_jf.json_bytes({"Items": [tracks[0]]}))
+                stopped = any(path.endswith("/Stopped") for path, _ in reports)
+                items = [tracks[2], tracks[0]] if stopped else [tracks[0]]
+                return self._send(200, mock_jf.json_bytes({"Items": items}))
             if url.path == "/Items/Filters":
                 assert q == {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID],
                              "IncludeItemTypes": ["MusicAlbum"]}, q
@@ -378,7 +380,10 @@ def exercise(binary, out):
         send("ok")
         expect(page="suggestions")
         wait_for("all three suggestions sources", lambda: set(suggestion_requests) == {"latest", "DatePlayed", "PlayCount"})
-        suggestion_base = 0x4000_0000 - 512
+        suggestion_base = 0x4000_0000 - 0x0100_0000
+        shelf_stride = 1 << 20
+        frequent_first = suggestion_base + 2 * shelf_stride
+        frequent_retry = frequent_first + shelf_stride - 1
         send("down")
         wait_for("latest music focus", lambda: focus().get("key", "").endswith(f":{suggestion_base}"))
         send("ok")
@@ -387,15 +392,15 @@ def exercise(binary, out):
         expect(page="suggestions")
         wait_for("album card restores focus", lambda: focus().get("key", "").endswith(f":{suggestion_base}"))
         send("down")
-        wait_for("recently played focus", lambda: focus().get("key", "").endswith(f":{suggestion_base + 32}"))
+        wait_for("recently played focus", lambda: focus().get("key", "").endswith(f":{suggestion_base + shelf_stride}"))
         send("down")
-        wait_for("failed frequently played shelf can be retried", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        wait_for("failed frequently played shelf can be retried", lambda: focus().get("key", "").endswith(f":{frequent_retry}"))
         send("ok")
         wait_for("retry only the failed source", lambda: suggestion_requests.count("PlayCount") == 2)
         assert suggestion_requests.count("DatePlayed") == suggestion_requests.count("latest") == 1
         for _ in range(3):
             send("down")
-        wait_for("frequently played focus", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        wait_for("frequently played focus", lambda: focus().get("key", "").endswith(f":{frequent_first}"))
         send("ok")
         expect(page="now-playing", audio="playing")
         assert mixes == [track_id(0)] and requested == [track_id(2)]
@@ -408,12 +413,23 @@ def exercise(binary, out):
         assert start_body["PlayMethod"] == "DirectPlay" and not start_body["CanSeek"]
         send("stop")  # Stop closes the fullscreen player and restores the shelf.
         expect(page="suggestions")
-        wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{suggestion_base + 64}"))
+        wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{frequent_first}"))
         wait_for("audio stop report", lambda: any(path.endswith("/Stopped") for path, _ in reports))
         stop_body = next(body for path, body in reports if path.endswith("/Stopped"))
         assert stop_body["PlaySessionId"] == start_body["PlaySessionId"]
         assert stop_body["MediaSourceId"] == start_body["ItemId"]
         assert stop_body["PositionTicks"] >= start_body["PositionTicks"] > 0
+        wait_for("both history shelves refreshed after stop", lambda:
+                 suggestion_requests.count("DatePlayed") == 2 and suggestion_requests.count("PlayCount") == 3)
+        assert suggestion_requests.count("latest") == 1, "playback does not refresh recently added music"
+        # A newly played song went into the first column. The previously focused song
+        # keeps its key as it moves right and can still be reached in both directions.
+        send("left")
+        wait_for("new track inserted left of the focused song",
+                 lambda: focus().get("key", "").endswith(f":{frequent_first + 1}"))
+        send("right")
+        wait_for("previously focused song kept its identity",
+                 lambda: focus().get("key", "").endswith(f":{frequent_first}"))
         mixes.clear()
         requested.clear()
         send("ck:49,43")

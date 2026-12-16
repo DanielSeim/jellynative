@@ -181,7 +181,8 @@ def run_contract(root, env_path):
                        token=token)
     favorites = [field(playlist, "Id"), song_ids[0], song_ids[2]]
     for endpoint in ("/Artists?limit=1", "/Items?recursive=true&includeItemTypes=MusicAlbum&limit=1"):
-        rows = field(request(endpoint, token=token), "Items")
+        rows = wait_for(lambda: field(request(endpoint, token=token), "Items"),
+                        f"the official server did not finish indexing {endpoint}")
         favorites.append(field(rows[0], "Id"))
     assert all(favorites)
     for item_id in favorites:
