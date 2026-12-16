@@ -2332,6 +2332,90 @@ pub(crate) fn hero_ground(
     p.hero_ground(tex, r, art_a, ramp, hero_ground_wedge(strength));
 }
 
+/// Focus stops shared by the Jellyfin Home header's renderer and the strip input map.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TvHomeControl { Home, Favorites, Menu, Search, Account }
+
+impl TvHomeControl {
+    pub(crate) const ORDER: [Self; 5] = [Self::Home, Self::Favorites, Self::Menu, Self::Search, Self::Account];
+    pub(crate) const HEIGHT: f32 = 87.0;
+
+    pub(crate) const fn frame(self) -> Rect {
+        let (x, width) = match self {
+            Self::Home => (822.0, 124.0),
+            Self::Favorites => (946.0, 146.0),
+            Self::Menu => (1586.0, 62.0),
+            Self::Search => (1653.0, 62.0),
+            Self::Account => (1721.0, 62.0),
+        };
+        Rect::new(x, 12.0, width, 64.0)
+    }
+
+    fn icon_frame(self) -> Rect {
+        let frame = self.frame();
+        Rect::new(frame.cx() - 15.0, frame.cy() - 15.0, 30.0, 30.0)
+    }
+
+    fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool) {
+        let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        crate::ui::icons::draw(p, icon, self.icon_frame(), ink);
+    }
+
+    fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
+        let frame = Self::Account.icon_frame();
+        if !data.thumb.is_empty() {
+            let (texture, width, height) = resolve_tex_wh_on(data.src, data.thumb, 64, 64, 0);
+            if texture != 0 {
+                let uv = frame.cover_uv(width, height, crate::ui::Crop::Centre);
+                p.tex_stroked(texture, uv, frame, frame.w * 0.5, theme::TINT_WHITE, f32::from(focused));
+                return;
+            }
+        }
+        Self::Account.draw_icon(p, crate::ui::icons::Icon::User, focused);
+    }
+}
+
+/// One small bundled mark, uploaded on the render thread when this header first appears.
+#[derive(Default)]
+pub(crate) struct TvHomeHeader { logo: u32, prepared: bool }
+
+impl TvHomeHeader {
+    pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
+        favorites: bool, focus: Option<TvHomeControl>) {
+        use crate::ui::icons::Icon;
+        if !self.prepared {
+            self.prepared = true;
+            let png = include_bytes!("../../../assets/jellynative-header-logo.png");
+            if let Some((w, h, rgba)) = nj_gfx::img::img_decode_owned(png) {
+                self.logo = nj_gfx::img::img_upload_rgba(rgba.as_ptr(), w as i32, h as i32);
+            }
+        }
+        p.rrect(Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT),
+            0.0, 0.0, theme::JELLYFIN_HEADER);
+        if self.logo != 0 {
+            p.tex(self.logo, Rect::new(24.0, 19.0, 48.0, 48.0), 0.0, theme::TINT_WHITE);
+        }
+        for (index, control) in [TvHomeControl::Home, TvHomeControl::Favorites].into_iter().enumerate() {
+            let Some(label) = chrome.labels.labels.get(index).and_then(|label| CString::new(label.as_str()).ok()) else { continue };
+            let selected = (control == TvHomeControl::Favorites) == favorites;
+            let size = if selected { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
+            let ink = if selected { theme::JELLYFIN_HEADER_ACTIVE }
+                else if focus == Some(control) { theme::TEXT_PRIMARY }
+                else { theme::JELLYFIN_CARD_CAPTION };
+            Label::new(label.as_ptr(), size, ink).bold().h(HAlign::Center).draw(p, control.frame());
+        }
+        TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu));
+        TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search));
+        TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
+        Label::new(clock.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+            .h(HAlign::Right).draw(p, Rect::new(1791.0, 12.0, 97.0, 64.0));
+    }
+}
+
+impl Drop for TvHomeHeader {
+    fn drop(&mut self) { nj_gfx::gfx::delete_tex(self.logo); }
+}
+
 pub(crate) const SIDEBAR_BUTTON_FRAME: Rect = Rect::new(
     crate::ui::consts::SCR_W - crate::ui::consts::MARGIN_X - TAB_PILL_H,
     TOP_BAR_Y, TAB_PILL_H, TAB_PILL_H,
@@ -2576,6 +2660,7 @@ pub(crate) struct ChromeRead<'a> {
     pub(crate) profile: ProfileChipRead<'a>,
     pub(crate) labels: TabLabels<'a>,
     pub(crate) chip_expand: f32,
+    pub(crate) tv_home: bool,
 }
 
 /// Measure and own the chip's two glyph runs when the application's captured profile changes.
@@ -2713,12 +2798,14 @@ pub(crate) fn profile_chip_with(p: Painter, data: ProfileChipRead<'_>, chip_expa
 /// [`Opener`]: crate::ui::popover::Opener
 pub(crate) fn redraw_profile_chip(read: crate::ui::screen::ScrimLiftRead<'_>) {
     let Some(chrome) = read.chrome else { return };
-    crate::ui::guard(|| profile_chip_with(
-        Painter::root().alpha(crate::ui::nav::chrome_alpha()),
-        chrome.profile,
-        chrome.chip_expand,
-        read.bar_material,
-    ));
+    crate::ui::guard(|| {
+        let p = Painter::root().alpha(crate::ui::nav::chrome_alpha());
+        if chrome.tv_home {
+            TvHomeControl::draw_account(p, chrome.profile, true);
+        } else {
+            profile_chip_with(p, chrome.profile, chrome.chip_expand, read.bar_material);
+        }
+    });
 }
 
 // ---- CircleButton: circular disc + centered glyph, same keyed/unkeyed ControlStyle family as
