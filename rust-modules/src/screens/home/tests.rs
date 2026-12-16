@@ -74,6 +74,42 @@ fn screen(view: HubsView<'_>) -> HomeScreen {
 }
 
 #[test]
+fn favorite_shelves_use_the_tv_card_geometry_for_paint_and_focus() {
+    use crate::jf::favorites::{Group, Preview};
+    use crate::jf::models::BaseItemDto;
+    let _guard = nj_base::testlock::serial();
+    let sid = crate::catalog::ServerId::from_raw(1);
+    let item = |n: u32, kind: &str| BaseItemDto {
+        id: format!("{n:032x}"), kind: kind.into(), name: format!("Favorite {n}"),
+        ..Default::default()
+    };
+    let view = crate::catalog_fetch::HubsSnapshot::favorites(
+        sid, 1, crate::catalog_fetch::HubState::Ready, (1, 1),
+        vec![
+            (Group::Movies, Preview { items: vec![item(1, "Movie"), item(2, "Movie")], more: true }),
+            (Group::Episodes, Preview { items: vec![item(3, "Episode")], more: false }),
+        ],
+    );
+    let hubs = view.view();
+    let page = screen(hubs);
+    let cx = cx(hubs, None);
+    let first = page.rows[0].elems[0];
+    let second = page.rows[0].elems[1];
+    let episode = page.rows[1].elems[0];
+    let place = |elem, at| Focusable::<TestHost>::place(&page, &elem, &cx, at).unwrap().rect;
+    let poster = place(first, At::Drawn);
+    assert_eq!((poster.x, poster.y, poster.w, poster.h), (63.0, 212.0, 275.52, 413.28));
+    assert!((place(second, At::Drawn).x - poster.x - 299.52).abs() < 0.01);
+    let still = place(episode, At::Drawn);
+    assert!((still.y - poster.y - 584.0).abs() < 0.01);
+    assert_eq!((still.x, still.w, still.h), (63.0, 427.0, 240.0));
+    assert!((place(episode, At::SpringTarget).y - still.y).abs() < 0.01);
+    assert!(matches!(home_art(&hubs.hub(0).unwrap().items[0], &page.rows[0]),
+        Art::Jellyfin { fallback: crate::ui::widgets::JellyfinCard::Media {
+            icon: Some(Icon::LibraryMovie), .. }, .. }));
+}
+
+#[test]
 fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     let _guard = nj_base::testlock::serial();
     let sid = crate::catalog::ServerId::from_raw(1);

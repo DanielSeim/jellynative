@@ -144,6 +144,10 @@ enum ShelfLayout {
 }
 
 impl ShelfLayout {
+    fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape) }
+
+    fn card_offset(self) -> f32 { if self.is_favorite() { 18.0 } else { CARD_DY } }
+
     fn for_hub(identity: Option<HubIdentity<'_>>, library_home: bool) -> Self {
         match identity {
             Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }) => Self::Library,
@@ -168,9 +172,23 @@ impl ShelfLayout {
 impl HubProjection {
     fn style(&self) -> &'static RowStyle {
         match self.layout {
-            ShelfLayout::Poster | ShelfLayout::FavoritePoster => &RowStyle::HOME,
-            ShelfLayout::Library => &RowStyle::MY_MEDIA,
-            ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape => &RowStyle::EPISODE,
+            ShelfLayout::Poster => &RowStyle::HOME,
+            ShelfLayout::FavoritePoster => &RowStyle::JELLYFIN_POSTER,
+            ShelfLayout::Library | ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
+            ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
+        }
+    }
+
+    fn heading_x(&self) -> f32 {
+        if self.layout.is_favorite() { self.style().margin_x } else { MARGIN_X }
+    }
+
+    fn pitch(&self, band: f32) -> f32 {
+        if self.layout.is_favorite() {
+            // The TV reference's two-line portrait shelves start 584px apart at 1080p.
+            584.0 + self.style().h - RowStyle::JELLYFIN_POSTER.h
+        } else {
+            card_row::ROW_PITCH_FIXED + self.style().h - CARD_H + band
         }
     }
 
@@ -1061,7 +1079,7 @@ impl HomeScreen {
             At::SpringTarget => GRID_TOP_Y + self.shelf_top(row, self.band_row(focus, row))
                 - self.grid.scroll_target - TITLE_DY,
         };
-        Some(heading.face_rect(MARGIN_X, y, f32::from(focused), &m))
+        Some(heading.face_rect(self.rows[row].heading_x(), y, f32::from(focused), &m))
     }
 
     fn visible_focus(&self, focus: Option<FocusKey<u32>>) -> Option<FocusKey<u32>> {
@@ -1092,7 +1110,12 @@ impl HomeScreen {
             .is_none_or(|p| p.layout.fixed_label_band().is_none()));
         let pitch_delta: f32 = self.rows.iter().take(row).filter_map(|p| {
             let band = p.layout.fixed_label_band()?;
-            Some(p.style().h - CARD_H + band - card_row::under_band(0.0))
+            let collapsed = card_row::under_band(0.0);
+            Some(if p.layout.is_favorite() {
+                p.pitch(band) - (card_row::ROW_PITCH_FIXED + collapsed)
+            } else {
+                p.style().h - CARD_H + band - collapsed
+            })
         }).sum();
         shelf_top_banded(row, band_row) + pitch_delta
     }
@@ -1107,7 +1130,7 @@ impl HomeScreen {
         let mut flow = 0.0;
         for (row, shelf) in self.rows.iter().zip(&mut self.grid.shelves) {
             shelf.base_y = top + flow - self.grid.scroll_y.pos * self.snap.pos;
-            flow += card_row::ROW_PITCH_FIXED + row.style().h - CARD_H + row.label_band(shelf);
+            flow += row.pitch(row.label_band(shelf));
         }
     }
 
@@ -1132,7 +1155,7 @@ impl HomeScreen {
         let revealed = focused.map(|(row, _)| (row, Some(row)))
             .or_else(|| self.focused_heading(cx.focus.current).map(|row| (row, None)));
         if let Some((row, band_row)) = revealed.filter(|(r, _)| *r < self.rows.len() && !self.free) {
-            let (lo, hi) = reveal_band(self.shelf_top(row, band_row), self.rows[row].style().h);
+            let (lo, hi) = reveal_band(self.shelf_top(row, band_row), self.rows[row].style().h, self.rows[row].layout.card_offset());
             self.grid.scroll_target = card_row::reveal(
                 self.grid.scroll_y.pos,
                 lo,
@@ -1717,7 +1740,7 @@ impl HomeScreen {
                 let focus_t = f32::from(heading == Some(row) && env.sp > 0.5);
                 linked.draw(
                     p.alpha(env.sp),
-                    MARGIN_X,
+                    self.rows[row].heading_x(),
                     heading_y(row_y, self.grid.shelf(row).lift()),
                     focus_t,
                     &m,
@@ -1755,7 +1778,7 @@ impl HomeScreen {
                 );
                 if projection.layout.fixed_label_band().is_some() {
                     let (title, caption) = shelf_labels(item, projection.layout);
-                    card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, measure);
+                    card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, projection.layout.is_favorite(), measure);
                 }
             }
         }
@@ -1786,7 +1809,7 @@ impl HomeScreen {
         if projection.layout.fixed_label_band().is_some() {
             let (title, caption) = shelf_labels(item, projection.layout);
             card_row::draw_tile(p, home_art(item, projection), rect, scale, style, item.resume_frac());
-            card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, measure);
+            card_row::draw_tile_labels(p, rect.scaled(1.0 / scale), title, &caption, projection.layout.is_favorite(), measure);
             return;
         }
         let cw = projection.identity == HomeHubIdentity::ContinueWatching;
@@ -1819,7 +1842,7 @@ impl HomeScreen {
         let style = self.rows.get(row).map_or(&RowStyle::HOME, HubProjection::style);
         let rect = Rect::new(
             row_card_x(style, col, self.grid.eff_scroll(row, self.snap.pos)),
-            self.grid.shelf(row).base_y + CARD_DY,
+            self.grid.shelf(row).base_y + self.rows[row].layout.card_offset(),
             style.w,
             style.h,
         )
@@ -2153,7 +2176,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 ],
                 extent: Rect::new(
                     MARGIN_X,
-                    top + CARD_DY,
+                    top + projection.layout.card_offset(),
                     SCR_W - 2.0 * MARGIN_X,
                     projection.style().h + card_row::UNDER_LABEL_H,
                 ),
@@ -2271,7 +2294,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 };
                 let base = Rect::new(
                     row_card_x(style, col, self.grid.eff_scroll(row, snap)),
-                    y + CARD_DY,
+                    y + self.rows[row].layout.card_offset(),
                     style.w,
                     style.h,
                 );
@@ -2588,7 +2611,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                                 style.w, style.gap, SCR_W - 2.0 * style.margin_x);
                             shelf.restore_scroll(scroll, count, style);
                         }
-                        let (lo, hi) = reveal_band(self.shelf_top(row, Some(row)), self.rows[row].style().h);
+                        let (lo, hi) = reveal_band(self.shelf_top(row, Some(row)), self.rows[row].style().h, self.rows[row].layout.card_offset());
                         self.grid.scroll_target = card_row::reveal(self.grid.scroll_y.pos,
                             lo, hi, self.max_shelf_scroll());
                         self.grid.scroll_y.jump(self.grid.scroll_target);
@@ -2908,7 +2931,26 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
-        ShelfLayout::Poster | ShelfLayout::FavoritePoster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape => {
+            let HomeHubIdentity::Identifier { id, .. } = &row.identity else {
+                return Art::Poster(Some(tile_facts::of(item)));
+            };
+            let icon = match id.as_ref() {
+                "favorite.movies" => Some(Icon::LibraryMovie),
+                "favorite.series" | "favorite.episodes" => Some(Icon::LibraryTv),
+                "favorite.collections" => Some(Icon::Collection),
+                _ => None,
+            };
+            let key = if row.layout == ShelfLayout::FavoriteLandscape {
+                [&item.still, &item.art].into_iter().find(|key| !key.is_empty()).unwrap_or(&item.thumb)
+            } else { &item.thumb };
+            let style = row.style();
+            return Art::Jellyfin { sid: item.sid.raw(), key, res: (style.w as i32, style.h as i32),
+                title: &item.title, fallback: crate::ui::widgets::JellyfinCard::Media {
+                    icon, watched: item.watched && item.resume_frac().is_none(),
+                } };
+        }
         ShelfLayout::Library => {
             use crate::catalog_fetch::{KIND_HOME_VIDEO_LIBRARY, KIND_MOVIE_LIBRARY, KIND_MUSIC_LIBRARY,
                 KIND_MUSIC_VIDEO_LIBRARY, KIND_PLAYLIST_LIBRARY, KIND_SERIES_LIBRARY};
@@ -2923,10 +2965,11 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
                 _ => Icon::LibraryMixed,
             };
             let style = row.style();
-            return Art::Library { sid: item.sid.raw(), key: &item.thumb,
-                res: (style.w as i32, style.h as i32), title: &item.title, icon };
+            return Art::Jellyfin { sid: item.sid.raw(), key: &item.thumb,
+                res: (style.w as i32, style.h as i32), title: &item.title,
+                fallback: crate::ui::widgets::JellyfinCard::Library(icon) };
         }
-        ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape => [&item.still, &item.art, &item.thumb]
+        ShelfLayout::Resume | ShelfLayout::NextUp => [&item.still, &item.art, &item.thumb]
             .into_iter().find(|key| !key.is_empty()).map_or("", String::as_str),
     };
     let style = row.style();
@@ -2942,7 +2985,8 @@ fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
             Cow::Borrowed(item.title.as_str())
         };
         (&item.show_title, caption)
-    } else if matches!(layout, ShelfLayout::Resume | ShelfLayout::FavoritePoster) && item.year > 0 {
+    } else if (layout == ShelfLayout::Resume
+        || (layout == ShelfLayout::FavoritePoster && matches!(item.kind, 0 | 1))) && item.year > 0 {
         (&item.title, Cow::Owned(item.year.to_string()))
     } else {
         (&item.title, Cow::Borrowed(""))
@@ -2967,8 +3011,8 @@ fn col_at(x: f32, scroll: f32, count: usize) -> Option<usize> {
 fn heading_y(row_y: f32, lift: f32) -> f32 {
     row_y - TITLE_DY - lift
 }
-fn reveal_band(top: f32, card_height: f32) -> (f32, f32) {
-    let lo = top + GRID_TOP_Y + CARD_DY + card_height + 96.0 - (SCR_H - MARGIN_Y);
+fn reveal_band(top: f32, card_height: f32, card_offset: f32) -> (f32, f32) {
+    let lo = top + GRID_TOP_Y + card_offset + card_height + 96.0 - (SCR_H - MARGIN_Y);
     (lo, top)
 }
 fn scroll_limit(height: f32) -> f32 {
@@ -2976,7 +3020,7 @@ fn scroll_limit(height: f32) -> f32 {
 }
 #[cfg(test)]
 fn row_reveal_band(top: f32) -> (f32, f32) {
-    reveal_band(top, CARD_H)
+    reveal_band(top, CARD_H, CARD_DY)
 }
 #[cfg(test)]
 fn grid_max_scroll(rows: usize) -> f32 {

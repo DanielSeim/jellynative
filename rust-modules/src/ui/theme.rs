@@ -603,11 +603,14 @@ pub const PANEL_FROST_BOT: [f32; 4] = with_a(NEUTRAL_750, 0.72);
 pub const SURFACE_QR_PLATE: [f32; 4] = COOL_0;
 /// Poster/thumb skeleton flat placeholder.
 pub const CARD_PLACEHOLDER: [f32; 4] = COOL_850;
-/// Jellyfin's Dark palette for type icons on libraries without an uploaded picture.
-pub const LIBRARY_CARD_BACKGROUNDS: [[f32; 4]; 5] = [JELLYFIN_CARD_DEEP_BLUE, JELLYFIN_CARD_SKY,
+/// Jellyfin Dark artwork backgrounds for items without a picture.
+pub const JELLYFIN_CARD_BACKGROUNDS: [[f32; 4]; 5] = [JELLYFIN_CARD_DEEP_BLUE, JELLYFIN_CARD_SKY,
     JELLYFIN_CARD_CYAN, JELLYFIN_CARD_SLATE, JELLYFIN_CARD_TEAL];
-/// Neutral artwork glyph over any of the default library colors.
-pub const LIBRARY_CARD_ICON: [f32; 4] = with_a(WHITE, 0.78);
+/// Neutral artwork glyph over any of the default Jellyfin colors.
+pub const JELLYFIN_CARD_ICON: [f32; 4] = with_a(WHITE, 0.78);
+/// Default Dark TV card title and secondary metadata colors.
+pub const JELLYFIN_CARD_TITLE: [f32; 4] = rgb8(0xcc, 0xcc, 0xcc);
+pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);
 /// A Live TV guide cell: a programme yet to start (`screens::livetv`) — a quiet overlay weight, so
 /// the schedule reads as one sheet with seams rather than as rows of controls.
 pub const GUIDE_CELL: [f32; 4] = with_a(WHITE, 0.07);

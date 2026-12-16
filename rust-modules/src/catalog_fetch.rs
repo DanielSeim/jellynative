@@ -471,7 +471,7 @@ impl HubsSnapshot {
             let len = catalog.items.len() - start;
             if len == 0 { continue; }
             let title = match group {
-                Group::Movies => msg::browse_kind_movies(), Group::Series => msg::browse_kind_tv_shows(),
+                Group::Movies => msg::browse_kind_movies(), Group::Series => msg::browse_kind_shows(),
                 Group::Seasons => msg::browse_kind_seasons(), Group::Episodes => msg::browse_kind_episodes(),
                 Group::Videos => msg::browse_favorites_videos(), Group::MusicVideos => msg::browse_favorites_music_videos(),
                 Group::Collections => msg::browse_kind_collections(),
