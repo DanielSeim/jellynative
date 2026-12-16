@@ -238,7 +238,7 @@ def exercise(binary, out):
         send("ok")
         expect(route="home", favorites=1, favorite_rows=2)
         send("down")
-        expect(route="home", favorites=1, row=0)
+        expect(route="home", favorites=1, row=0, col=2)
         move_to_column(0)
         assert (0, 21, ["false"]) in favorite_pages
         send("ok")

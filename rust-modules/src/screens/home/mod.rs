@@ -2385,7 +2385,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             })
     }
 
-    fn seat(&self, group: GroupId, from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+    fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if let Some(key) = self.plaintext_alert.seat(group, self.entry) {
             return key;
         }
@@ -2409,15 +2409,22 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             };
         };
         let style = row.style();
-        let col = card_row::column_near_x(
-            from.rect.cx(),
-            style.margin_x,
-            style.w + style.gap,
-            style.w,
-            self.grid.shelf(row_index).scroll_x(),
-            row.elems.len(),
-            from.index.unwrap_or(0) as usize,
-        );
+        let scroll = self.grid.shelf(row_index).scroll_x();
+        let overlapping = if row_index == 0 && H::tv_home_header(cx)
+            && from.rect.y + from.rect.h <= crate::ui::widgets::TvHomeControl::HEIGHT
+        {
+            // Jellyfin TV prefers an intersecting horizontal slot over center distance.
+            // The slot includes half the gap on either side. Equal seats keep browse order.
+            (0..row.elems.len()).find(|&col| {
+                let left = row_card_x(style, col, scroll) - style.gap * 0.5;
+                let right = left + style.w + style.gap;
+                left < from.rect.x + from.rect.w && right > from.rect.x
+            })
+        } else { None };
+        let col = overlapping.unwrap_or_else(|| card_row::column_near_x(
+            from.rect.cx(), style.margin_x, style.w + style.gap, style.w, scroll,
+            row.elems.len(), from.index.unwrap_or(0) as usize,
+        ));
         FocusKey {
             entry: self.entry,
             elem: row.elems.get(col).copied().unwrap_or(HERO_PLAY_ELEM),

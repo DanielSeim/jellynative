@@ -53,8 +53,9 @@ scrolling tab track. A separate device pass covers television input and the rend
 Signed-in Jellyfin Home and Favorites share an opaque Dark header with the JellyNative mark,
 two centered tabs, and a local clock. The menu, Search and profile sit to the right. Library,
 playlist, music and Live TV destinations stay accessible from the menu when the server offers
-them. The profile menu opens below its button. The first Favorites shelf accepts Down directly
-from the active tab and retains a separate All action for groups that exceed the preview.
+them. The profile menu opens below its button. Down from the active Favorites tab chooses
+the first horizontally overlapping card slot, as in the TV reference. Groups that exceed the
+preview retain a separate All action. [Reference remote trace](https://github.com/DanielSeim/jellynative/actions/runs/49687774872)
 The menu is a native destination picker. Jellyfin SyncPlay is not exposed here.
 
 ## My Media library shortcuts
