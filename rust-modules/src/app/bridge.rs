@@ -116,7 +116,7 @@ pub(crate) struct AppViews<'a> {
     /// a screen reads them here. A screen that wants to CHANGE the playback emits an effect
     /// (`AppFx::Player`, `ContentReq::Play`) — there is no `&mut` on this path by construction.
     pub(crate) session: &'a crate::route::PlaybackSession,
-    music: Option<(&'a crate::jf::music::Row, crate::player::music::Snapshot)>,
+    music: Option<crate::player::music::View<'a>>,
 }
 
 impl Bridge {
@@ -133,7 +133,7 @@ impl Bridge {
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
-            music: self.music.snapshot() }
+            music: self.music.view() }
     }
 }
 
@@ -223,7 +223,7 @@ fn execute_endpoint_outcomes_with(
 
 impl crate::screens::registry::PlayerLike for AppHost {
     fn session<'a>(cx: &Cx<'a, Self>) -> &'a crate::route::PlaybackSession { cx.views.session }
-    fn music<'a>(cx: &Cx<'a, Self>) -> Option<(&'a crate::jf::music::Row, crate::player::music::Snapshot)> {
+    fn music<'a>(cx: &Cx<'a, Self>) -> Option<crate::player::music::View<'a>> {
         cx.views.music
     }
 }
@@ -1373,7 +1373,7 @@ impl Rig<AppHost> for Bridge {
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.snapshot(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(),
             },
             measure: &self.measure,
         }
@@ -1404,7 +1404,7 @@ impl Rig<AppHost> for Bridge {
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.snapshot(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(),
             }, &self.measure);
             let handled = self.session.step(event, &cx, fx);
             // #132: the owner logs nothing, and the Profiles screen cannot see a read-out that

@@ -373,6 +373,15 @@ def exercise(binary, out):
         if requested != [track_id(index) for index in range(3)]:
             raise RuntimeError(f"expected original FLAC streams in album order, got {requested}")
 
+        queue_base = 0x0010_0000
+        send("down")
+        wait_for("the playing row in the ordered queue", lambda: focus().get("key", "").endswith(f":{queue_base + 2}"))
+        for _ in range(6):
+            send("down")
+        wait_for("the queue row beyond the initial viewport", lambda: focus().get("key", "").endswith(f":{queue_base + 8}"))
+        for _ in range(9):
+            send("up")
+        expect(selected=NEXT)
         send("right")
         expect(selected=SHUFFLE)
         send("ok")
@@ -399,6 +408,14 @@ def exercise(binary, out):
         wait_for("the reopened player clock", lambda: int(focus().get("audio_ms", 0)) > before_back)
         if len(requested) != 3:
             raise RuntimeError("reopening the fullscreen controls did not preserve the playing session")
+        send("down")
+        wait_for("the playing row in the visible queue", lambda: focus().get("key", "").endswith(f":{queue_base + 2}"))
+        send("up")
+        send("up")
+        wait_for("the first row in the playing queue", lambda: focus().get("key", "").endswith(f":{queue_base}"))
+        send("ok")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT + 1}")
+        wait_for("the selected queue row's original stream", lambda: len(requested) == 4 and requested[-1] == track_id(0))
         send("stop")
         expect(page="libraries", selected=3, press=0)
         print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop")
