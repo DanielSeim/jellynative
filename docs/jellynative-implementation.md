@@ -133,9 +133,11 @@ library’s sorting and filters alone. Back restores the heading that opened the
 
 Music uses the signed-in Jellyfin viewer's [libraries](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/UserViewsController.cs)
 and [item queries](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/ItemsController.cs).
-The music tab starts at the library picker. The next level offers albums, artists, album
-artists, songs, playlists and genres. Artist, album artist and genre filters stay scoped to the
-selected library. Audio playlists can span the viewer's libraries and keep their original
+The sidebar's Music entry opens the library picker. Opening a library there or from Home's
+My Media row loads its Albums tab directly, following the [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/music/musicrecommended.js).
+The horizontal tabs keep the current category outside the Back stack. Up from the results returns
+to the tabs. Down returns to the results, and Back returns to the library's caller.
+Artist, album artist and genre filters stay scoped to the selected library. Audio playlists can span the viewer's libraries and keep their original
 [membership order](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/PlaylistsController.cs).
 The shared native focus engine handles both remote navigation and pointer selection.
 
