@@ -2478,7 +2478,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music Suggestions records the shelf responses and their viewports.
 // Refreshed music history records card keys and the result generation.
 // Music search records the library, keyboard draft and paged result groups.
-const SCREEN_SHAPES_PIN: u64 = 0xc20a_b9a0_16c7_4256;
+// Music search records the visible range of each cover row and its vertical anchor.
+const SCREEN_SHAPES_PIN: u64 = 0x7d23_d6f1_7868_4bcc;
 
 #[cfg(test)]
 mod arg_tests {

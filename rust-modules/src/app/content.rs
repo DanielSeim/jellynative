@@ -594,7 +594,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 let route = app.route();
                 use crate::screens::music::Page;
                 let music_home = tab == HomeTab::Home
-                    && matches!(route, AppArg::Music { page: Page::Playing(_) | Page::Categories { .. }, .. });
+                    && matches!(&route, AppArg::Music { page, .. } if matches!(page, Page::Playing(_)) || page.uses_library_header());
                 if (music_home || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
                     | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {

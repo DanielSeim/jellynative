@@ -92,10 +92,16 @@ impl AlbumGrid<'_> {
 
 pub(super) fn draw_music_tile<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
     card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool) {
+    draw_music_tile_with_icon(f, painter, card, sid, row, show_artwork, focused, Icon::LibraryMusic);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn draw_music_tile_with_icon<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
+    card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool, icon: Icon) {
     let art = widgets::Art::Jellyfin {
         sid: sid.raw(), key: if show_artwork { &row.artwork } else { "" },
         res: (card.w as i32, card.h as i32), title: &row.name,
-        fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
+        fallback: widgets::JellyfinCard::Media { icon: Some(icon), watched: false },
     };
     let scale = if focused { 1.035 } else { 1.0 };
     widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));

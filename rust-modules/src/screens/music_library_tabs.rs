@@ -60,21 +60,47 @@ impl MusicTabs {
         let tabs = std::array::from_fn::<_, { ORDER.len() }, _>(|index| (labels[index], frames[index]));
         TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected: (self.active_key().elem - BASE) as usize,
             focused: focus.and_then(Self::index) }.draw(painter, f.measure);
-        for (elem, icon, rect) in NAV_BUTTONS {
-            let focused = focus == Some(elem);
-            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            icons::draw(painter, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
-            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
-                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
-        }
-        TvLibraryChrome::draw(chrome, painter, focus == Some(SEARCH), focus == Some(ACCOUNT));
-        for (elem, rect) in [(SEARCH, TvLibraryChrome::SEARCH_FRAME), (ACCOUNT, TvLibraryChrome::ACCOUNT_FRAME)] {
-            f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
-                clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
-        }
+        LIBRARY_HEADER.draw(f, painter, self.entry, focus, chrome);
         for (index, rect) in frames.into_iter().enumerate() {
             f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
                 hover: Hover::Focus, activate: Activate::Direct });
+        }
+    }
+}
+
+pub(super) struct MusicHeader {
+    pub frame: Rect,
+    pub controls: [Rect; 4],
+    pub clock: Rect,
+    pub icon_size: f32,
+    pub clock_size: i32,
+}
+
+const LIBRARY_HEADER: MusicHeader = MusicHeader {
+    frame: FRAME,
+    controls: [NAV_BUTTONS[0].2, NAV_BUTTONS[1].2, TvLibraryChrome::SEARCH_FRAME, TvLibraryChrome::ACCOUNT_FRAME],
+    clock: TvLibraryChrome::CLOCK_FRAME,
+    icon_size: 30.0,
+    clock_size: theme::size::JELLYFIN_CARD_TITLE,
+};
+
+pub(super) const HEADER_KEYS: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
+
+impl MusicHeader {
+    pub fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
+        entry: EntryId, focus: Option<u32>, chrome: Option<TvLibraryChrome<'_>>) {
+        let size = self.icon_size;
+        for (index, icon) in [Icon::ChevronLeft, Icon::Home].into_iter().enumerate() {
+            let rect = self.controls[index];
+            let ink = if focus == Some(HEADER_KEYS[index]) { theme::JELLYFIN_HEADER_ACTIVE }
+                else { theme::JELLYFIN_CARD_TITLE };
+            icons::draw(painter, icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size), ink);
+        }
+        TvLibraryChrome::draw(chrome, painter, [self.controls[2], self.controls[3], self.clock],
+            [focus == Some(SEARCH), focus == Some(ACCOUNT)], size, self.clock_size);
+        for (elem, rect) in HEADER_KEYS.into_iter().zip(self.controls) {
+            f.stop(painter, Stop { key: FocusKey { entry, elem }, rect, rest_rect: rect,
+                clip: self.frame, hover: Hover::Focus, activate: Activate::Direct });
         }
     }
 }

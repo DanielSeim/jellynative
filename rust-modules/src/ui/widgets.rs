@@ -2431,17 +2431,20 @@ impl TvLibraryChrome<'_> {
     pub(crate) const SEARCH_FRAME: Rect = Rect::new(1664.0, 12.0, 62.0, 64.0);
     pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1731.0, 12.0, 62.0, 64.0);
 
-    pub(crate) fn draw(value: Option<Self>, p: Painter, search_focused: bool, focused: bool) {
-        let search = Self::SEARCH_FRAME;
+    pub(crate) const CLOCK_FRAME: Rect = Rect::new(1791.0, 12.0, 97.0, 64.0);
+
+    pub(crate) fn draw(value: Option<Self>, p: Painter, frames: [Rect; 3], focus: [bool; 2],
+        icon_size: f32, clock_size: i32) {
+        let [search, account, clock_frame] = frames;
+        let [search_focused, account_focused] = focus;
+        let icon = |frame: Rect| Rect::new(frame.cx() - icon_size / 2.0, frame.cy() - icon_size / 2.0,
+            icon_size, icon_size);
         let ink = if search_focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-        crate::ui::icons::draw(p, crate::ui::icons::Icon::Search,
-            Rect::new(search.cx() - 15.0, search.cy() - 15.0, 30.0, 30.0), ink);
-        let frame = Self::ACCOUNT_FRAME;
-        draw_tv_profile(p, Rect::new(frame.cx() - 15.0, frame.cy() - 15.0, 30.0, 30.0),
-            value.map(|chrome| chrome.profile), focused);
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Search, icon(search), ink);
+        draw_tv_profile(p, icon(account), value.map(|chrome| chrome.profile), account_focused);
         if let Some(chrome) = value {
-            Label::new(chrome.clock.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
-                .h(HAlign::Right).draw(p, Rect::new(1791.0, 12.0, 97.0, 64.0));
+            Label::new(chrome.clock.as_ptr(), clock_size, theme::JELLYFIN_CARD_TITLE)
+                .h(HAlign::Right).draw(p, clock_frame);
         }
     }
 }
@@ -2477,11 +2480,9 @@ impl TvLibraryTabs<'_> {
     }
 
     pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure) {
-        p.rrect(Rect::new(0.0, self.frame.y, Rect::FULL.w, self.frame.h), 0.0, 0.0, theme::JELLYFIN_HEADER);
         let title_right = self.tabs.first().map_or(self.frame.cx(), |(_, frame)| frame.x);
         let title_frame = Rect::new(162.0, self.frame.y, (title_right - 178.0).max(0.0), self.frame.h);
-        let title = measure.fit_line(self.title, title_frame.w, theme::size::CAPTION, false);
-        Label::new(title.as_ptr(), theme::size::CAPTION, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
+        draw_tv_page_header(p, measure, self.frame, self.title, title_frame, theme::size::CAPTION);
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
@@ -2492,6 +2493,13 @@ impl TvLibraryTabs<'_> {
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
         }
     }
+}
+
+pub(crate) fn draw_tv_page_header(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, title: &str, title_frame: Rect, size: i32) {
+    p.rrect(frame, 0.0, 0.0, theme::JELLYFIN_HEADER);
+    let title = measure.fit_line(title, title_frame.w, size, false);
+    Label::new(title.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
 }
 
 pub(crate) const SIDEBAR_BUTTON_FRAME: Rect = Rect::new(
