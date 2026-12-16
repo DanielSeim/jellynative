@@ -89,9 +89,11 @@ Favorites shelf titles use regular 30 px text and the Dark theme's measured titl
 
 Music favorites show square artwork for artists, albums, songs and audio playlists. Artists open
 their albums across the viewer's libraries. Albums and playlists open their native track lists.
-Selecting a favorite song opens the fullscreen player with the favorite songs in listing order.
-The player reads the original audio stream. All pages reuse the same account binding and
-the existing paginated music reader. [Jellyfin TV favorite queries](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/favorites.js)
+Selecting a favorite song opens the fullscreen player with Jellyfin's Instant Mix in server order.
+The player requests each original audio stream. If the mix is unavailable, the player starts the
+selected original and shows that the queue could not be loaded.
+All pages reuse the same account binding and the existing paginated music reader.
+[Jellyfin TV favorite queries and song action](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/favorites.js)
 
 ## Continue Watching and Next Up
 

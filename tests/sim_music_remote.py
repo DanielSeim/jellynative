@@ -44,7 +44,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -93,6 +93,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == f"/Items/{track_id(0)}/InstantMix":
+                assert q.get("userId") == [mock_jf.USER_ID]
+                assert q.get("Limit") == ["200"]
+                mixes.append(track_id(0))
+                return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]]}))
             if url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]:
                 assert q.get("userId") == [mock_jf.USER_ID]
                 kind = "MusicArtist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
@@ -134,14 +139,15 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages = [], [], [], []
+    requested, offsets, opened_sections, favorite_pages, mixes = [], [], [], [], []
     artwork = {
         f"/Items/{mock_jf.MOVIE_ID}/Images/Backdrop": make_backdrop(out / "resume.jpg", "teal"),
         f"/Items/{mock_jf.SHOW_ID}/Images/Thumb": make_backdrop(out / "next.jpg", "navy"),
     }
     images = set()
     with ExitStack() as stack:
-        handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages)
+        handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
+                                favorite_pages, mixes)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -294,9 +300,9 @@ def exercise(binary, out):
         send("down")
         expect(route="home", favorites=1, row=5, col=0)
         send("ok")
-        expect(route="music", page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}")
-        wait_for("the second favorites queue page and original audio", lambda:
-                 ("Audio", 60, 60, ["true"]) in favorite_pages and requested == [track_id(0)])
+        expect(route="music", page="now-playing", audio="playing", queue="1/2")
+        assert mixes == [track_id(0)]
+        assert requested == [track_id(2)], "play the mix's first original without opening the seed early"
         send("stop")
         expect(route="home", favorites=1, row=5, col=0)
         requested.clear()
