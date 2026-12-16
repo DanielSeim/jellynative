@@ -1,5 +1,6 @@
 //! The album query's toolbar, A–Z rail and modal choices.
 
+use super::album_filters;
 use super::{AppLike, EntryId, FocusKey, GroupId, Rect};
 use crate::jf::music::{AlbumInitial, AlbumQuery, AlbumSort};
 use crate::ui::label::{HAlign, Label};
@@ -18,6 +19,7 @@ const FILTER: u32 = BASE + 1;
 const FIRST_LETTER: u32 = BASE + 2;
 const OPTION: u32 = BASE + 32;
 const DISMISS: u32 = BASE + 48;
+const PANEL_BACKGROUND: u32 = BASE + 49;
 const OPTIONS: [AlbumSort; 6] = [AlbumSort::Name, AlbumSort::Artist, AlbumSort::CommunityRating,
     AlbumSort::CriticRating, AlbumSort::Added, AlbumSort::Released];
 const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -37,13 +39,13 @@ impl Menu {
     }
 
     fn len(self) -> usize {
-        match self { Self::Sort => OPTIONS.len() + 2, Self::Filter => 2 }
+        OPTIONS.len() + 2
     }
 
     fn frame(self) -> Rect {
         match self {
             Self::Sort => Rect::new(795.0, 294.0, 330.0, 492.0),
-            Self::Filter => Rect::new(758.0, 108.0, 404.0, 181.0),
+            Self::Filter => album_filters::PANEL,
         }
     }
 
@@ -57,16 +59,21 @@ impl Menu {
     }
 }
 
-pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32) }
+pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action) }
 
-pub(super) struct AlbumTools {
+pub(super) struct AlbumTools<'a> {
     pub entry: EntryId,
-    pub query: AlbumQuery,
+    pub query: &'a AlbumQuery,
+    pub filters: &'a album_filters::Filters,
     pub menu: Option<Menu>,
 }
 
-impl AlbumTools {
-    pub(super) fn contains(elem: u32) -> bool { (BASE..=DISMISS).contains(&elem) }
+impl AlbumTools<'_> {
+    pub(super) fn contains(elem: u32) -> bool { (BASE..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+
+    fn filter_view(&self) -> album_filters::View<'_> {
+        album_filters::View { entry: self.entry, query: self.query, filters: self.filters }
+    }
 
     fn letter(elem: u32) -> Option<(&'static str, AlbumInitial)> {
         let index = elem.checked_sub(FIRST_LETTER)? as usize;
@@ -83,14 +90,15 @@ impl AlbumTools {
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
 
     pub(super) fn command(&self, elem: u32) -> Option<Command> {
-        let mut query = self.query;
         if let Some(menu) = self.menu {
             if elem == DISMISS { return Some(Command::Close); }
+            if menu == Menu::Filter { return self.filter_view().action(elem).map(Command::Filter); }
             let index = Self::option(menu, elem)?;
+            let mut query = self.query.clone();
             match menu {
                 Menu::Sort if index >= OPTIONS.len() => query.descending = index == OPTIONS.len() + 1,
                 Menu::Sort => query.sort = OPTIONS[index],
-                Menu::Filter => query.favorites = index == 1,
+                Menu::Filter => unreachable!("filter menu handled above"),
             }
             return Some(Command::Query(query, menu.opener()));
         }
@@ -99,6 +107,7 @@ impl AlbumTools {
             FILTER => Some(Command::Open(Menu::Filter)),
             _ => {
                 let (_, initial) = Self::letter(elem)?;
+                let mut query = self.query.clone();
                 query.initial = (query.initial != Some(initial)).then_some(initial);
                 Some(Command::Query(query, elem))
             }
@@ -106,15 +115,19 @@ impl AlbumTools {
     }
 
     pub(super) fn first_option(&self) -> u32 {
+        if self.menu == Some(Menu::Filter) { return self.filter_view().first(); }
         OPTION + match self.menu {
             Some(Menu::Sort) => self.query.sort as u32,
-            Some(Menu::Filter) => u32::from(self.query.favorites),
-            None => 0,
+            _ => 0,
         }
     }
 
     fn placement(&self, elem: u32) -> Option<(GroupId, usize, Rect, Rect)> {
         if let Some(menu) = self.menu {
+            if menu == Menu::Filter {
+                let placed = self.filter_view().place(elem)?;
+                return Some((POPUP, placed.index? as usize, placed.rect, placed.clip));
+            }
             let index = Self::option(menu, elem)?;
             let panel = menu.frame();
             return Some((POPUP, index, menu.row(index), panel));
@@ -132,11 +145,7 @@ impl AlbumTools {
         }
     }
 
-    fn label(&self, menu: Menu, index: usize) -> (&'static str, bool) {
-        if menu == Menu::Filter {
-            return if index == 0 { (msg::browse_library_all(), !self.query.favorites) }
-                else { (msg::browse_favorites_title(), self.query.favorites) };
-        }
+    fn label(&self, index: usize) -> (&'static str, bool) {
         let Some(&sort) = OPTIONS.get(index) else {
             return if index == OPTIONS.len() { (msg::music_album_order_ascending(), !self.query.descending) }
                 else { (msg::music_album_order_descending(), self.query.descending) };
@@ -153,11 +162,11 @@ impl AlbumTools {
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
-        let toolbar = Self { entry: self.entry, query: self.query, menu: None };
+        let toolbar = Self { entry: self.entry, query: self.query, filters: self.filters, menu: None };
         toolbar.draw_element(f, painter, SORT, msg::browse_library_sort(),
             self.menu == Some(Menu::Sort), Some(Icon::AlbumSort));
         toolbar.draw_element(f, painter, FILTER, msg::browse_library_filter(),
-            self.menu == Some(Menu::Filter) || self.query.favorites, Some(Icon::Filter));
+            self.menu == Some(Menu::Filter) || self.query.favorites || self.query.facets.active(), Some(Icon::Filter));
         for index in 0..LETTERS.len() {
             let elem = FIRST_LETTER + index as u32;
             if let Some((label, initial)) = Self::letter(elem) {
@@ -168,10 +177,17 @@ impl AlbumTools {
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::scrim(0.55));
             f.stop(painter, Stop { key: self.key(DISMISS), rect: Rect::FULL, rest_rect: Rect::FULL,
                 clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
+            let panel = menu.frame();
+            f.stop(painter, Stop { key: self.key(PANEL_BACKGROUND), rect: panel, rest_rect: panel,
+                clip: panel, hover: Hover::Ignore, activate: Activate::Direct });
+            if menu == Menu::Filter {
+                self.filter_view().draw(f, painter);
+                return;
+            }
             self.draw_menu_heading(f, painter, menu);
             for index in 0..menu.len() {
                 let elem = OPTION + index as u32;
-                let (label, selected) = self.label(menu, index);
+                let (label, selected) = self.label(index);
                 self.draw_element(f, painter, elem, label, selected, None);
             }
         }
@@ -187,13 +203,8 @@ impl AlbumTools {
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                 .draw(p, Rect::new(frame.x + MENU_INSET, y, width, 42.0));
         };
-        match menu {
-            Menu::Sort => {
-                draw(msg::browse_library_sort_by(), frame.y + 24.0);
-                draw(msg::music_album_order_direction(), 632.0);
-            }
-            Menu::Filter => draw(msg::browse_library_filter(), frame.y + 24.0),
-        }
+        draw(msg::browse_library_sort_by(), frame.y + 24.0);
+        draw(msg::music_album_order_direction(), 632.0);
     }
 
     fn draw_element<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, elem: u32,
@@ -234,12 +245,13 @@ impl AlbumTools {
     }
 }
 
-impl<H: AppLike> Focusable<H> for AlbumTools {
+impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let group = |id, kind, extent, len| GroupSpec { id, kind, extent, len, seat: Seat::RememberedFirst,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], elem: ElemKind::Bare };
         if let Some(menu) = self.menu {
-            out.push(group(POPUP, GroupKind::Column, menu.frame(), menu.len()));
+            let len = if menu == Menu::Filter { self.filter_view().len() } else { menu.len() };
+            out.push(group(POPUP, GroupKind::Column, menu.frame(), len));
         } else {
             out.push(group(TOOLBAR, GroupKind::Row { wrap: false }, SORT_FRAME.union(FILTER_FRAME), 2));
             out.push(group(RAIL, GroupKind::Column, RAIL_FRAME, LETTERS.len()));
@@ -251,6 +263,7 @@ impl<H: AppLike> Focusable<H> for AlbumTools {
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
+        if self.menu == Some(Menu::Filter) { return self.filter_view().neighbour(key, dir); }
         let Some((group, _, _, _)) = self.placement(key.elem) else { return Step::Edge; };
         let next = match (group, dir) {
             (TOOLBAR, Dir::Left) | (RAIL | POPUP, Dir::Up) => key.elem - 1,

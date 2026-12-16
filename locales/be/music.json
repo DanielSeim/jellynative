@@ -50,5 +50,9 @@
   "music.album_order.released": "Дата выпуску",
   "music.album_order.ascending": "Па ўзрастанні",
   "music.album_order.descending": "Па змяншэнні",
-  "music.album_order.direction": "Парадак сартавання"
+  "music.album_order.direction": "Парадак сартавання",
+  "music.album_filters": "Фільтры",
+  "music.album_filter.ratings": "Узроставыя рэйтынгі",
+  "music.album_filter.tags": "Тэгі",
+  "music.album_filter.years": "Гады"
 }

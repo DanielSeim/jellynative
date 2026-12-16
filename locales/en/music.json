@@ -211,5 +211,21 @@
   "music.album_order.direction": {
     "value": "Sort order",
     "description": "Heading for the album sort direction"
+  },
+  "music.album_filters": {
+    "value": "Filters",
+    "description": "Heading in the album filters dialog"
+  },
+  "music.album_filter.ratings": {
+    "value": "Parental ratings",
+    "description": "Heading in the album filters dialog"
+  },
+  "music.album_filter.tags": {
+    "value": "Tags",
+    "description": "Heading in the album filters dialog"
+  },
+  "music.album_filter.years": {
+    "value": "Years",
+    "description": "Heading in the album filters dialog"
   }
 }

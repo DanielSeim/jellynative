@@ -56,6 +56,12 @@ pub(crate) enum AppFx {
         start: usize,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
     },
+    MusicAlbumFacets {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        library: i64,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::AlbumFacets>>,
+    },
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
     LiveGuide {
         sid: crate::catalog::ServerId,
@@ -2450,7 +2456,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 /// Previous pin: 0xec34ce8aacc7e5c3. Music gains typed favorite groups and cross-library artist albums.
 // The visible Music queue adds an ordered viewport and revision to its screen state.
 // Music album browsing records the server query and the open choice menu.
-const SCREEN_SHAPES_PIN: u64 = 0xfcd2911d0854d1aa;
+const SCREEN_SHAPES_PIN: u64 = 0x886816bbee803a08;
 
 #[cfg(test)]
 mod arg_tests {

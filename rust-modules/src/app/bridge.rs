@@ -1615,6 +1615,13 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicAlbumFacets { sid, binding, library, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-album-facets", move || {
+                    let _ = reply.send(session.and_then(|session| session.album_facets(library)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveGuide { sid, reply } => {
                 nj_base::task::spawn_small("live-guide", move || {
                     let _ = reply.send(crate::jf::livetv::guide(sid));
