@@ -3,7 +3,7 @@
 use super::{AppLike, EntryId, FocusKey, GroupId, Rect, ServerId, write_row};
 use crate::jf::music::{Suggestion, SuggestionShelf};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
-    GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
+    GroupKind, GroupSpec, Hover, Link, Placed, Seat, Step, Stop};
 use crate::ui::text_view::TextView;
 use crate::ui::{theme, Painter, View};
 use nj_machine::machine::{Canon, Cx};
@@ -133,8 +133,17 @@ impl Suggestions<'_> {
         }
     }
 
-    pub fn first_group(&self) -> Option<GroupId> {
-        (0..3).find(|&row| self.count(row) != 0).map(Self::group)
+    pub fn links(&self, out: &mut Vec<Link>, tabs: GroupId, navigation: GroupId) {
+        let mut visible = (0..3).filter(|&row| self.count(row) > 0).map(Self::group);
+        let Some(mut previous) = visible.next() else { return; };
+        out.push(Link { from: tabs, dir: Dir::Down, to: previous });
+        out.push(Link { from: navigation, dir: Dir::Down, to: previous });
+        out.push(Link { from: previous, dir: Dir::Up, to: tabs });
+        for group in visible {
+            out.push(Link { from: previous, dir: Dir::Down, to: group });
+            out.push(Link { from: group, dir: Dir::Up, to: previous });
+            previous = group;
+        }
     }
 
     fn row_offset(&self, row: usize) -> f32 {
@@ -228,14 +237,6 @@ impl<H: AppLike> Focusable<H> for Suggestions<'_> {
         match dir {
             Dir::Left if col != 0 => Step::Move(self.key(row, col - 1)),
             Dir::Right if col + 1 < self.count(row) => Step::Move(self.key(row, col + 1)),
-            Dir::Up | Dir::Down => {
-                let next = if dir == Dir::Up { (0..row).rev().find(|&index| self.count(index) > 0) }
-                    else { (row + 1..3).find(|&index| self.count(index) > 0) };
-                next.map_or(Step::Edge, |next| {
-                    let column = self.shelves.left[next] + col.saturating_sub(self.shelves.left[row]);
-                    Step::Move(self.key(next, column.min(self.count(next) - 1)))
-                })
-            }
             _ => Step::Edge,
         }
     }

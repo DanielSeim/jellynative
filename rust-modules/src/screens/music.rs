@@ -893,11 +893,7 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             out.push(Link { from: GROUP, dir: Dir::Left, to: NAV });
             out.push(Link { from: NAV, dir: Dir::Right, to: GROUP });
             if let Some(view) = self.suggestions() {
-                if let Some(first) = view.first_group() {
-                    out.push(Link { from: GROUP, dir: Dir::Down, to: first });
-                    out.push(Link { from: NAV, dir: Dir::Down, to: first });
-                    out.push(Link { from: first, dir: Dir::Up, to: GROUP });
-                }
+                view.links(out, GROUP, NAV);
             } else if self.album_tools().is_some() {
                 use album_tools::{TOOLBAR, RAIL};
                 out.push(Link { from: GROUP, dir: Dir::Down, to: TOOLBAR });
