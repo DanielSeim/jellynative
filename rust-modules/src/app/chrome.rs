@@ -53,9 +53,9 @@ fn tv_clock(minute: i64, twelve_hour: bool) -> String {
 }
 
 impl ChromeSnapshot {
-    pub(crate) fn refresh_tv_home(&mut self, on_home: bool) {
+    pub(crate) fn refresh_tv_header(&mut self, on_home: bool, music_library: bool) {
         self.tv_home = on_home && self.playlist_server.is_some();
-        if !self.tv_home { return; }
+        if !self.tv_home && !music_library { return; }
         let Some(now) = nj_platform::unix_seconds() else { return };
         use nj_platform::i18n::{self, Clock};
         let locale = i18n::current();
@@ -75,6 +75,10 @@ impl ChromeSnapshot {
     pub(crate) fn tv_home(&self) -> bool { self.tv_home }
 
     pub(crate) fn clock(&self) -> &std::ffi::CStr { &self.clock }
+
+    pub(crate) fn music_header(&self) -> widgets::TvLibraryChrome<'_> {
+        widgets::TvLibraryChrome { profile: self.profile(), clock: self.clock() }
+    }
 
     pub(crate) fn tv_focus(focus: Option<FocusKey<u32>>) -> Option<TvHomeControl> {
         let elem = focus?.elem;

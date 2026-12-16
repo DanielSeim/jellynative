@@ -135,8 +135,11 @@ Music uses the signed-in Jellyfin viewer's [libraries](https://github.com/jellyf
 and [item queries](https://github.com/jellyfin/jellyfin/blob/v10.11.11/Jellyfin.Api/Controllers/ItemsController.cs).
 The sidebar's Music entry opens the library picker. Opening a library there or from Home's
 My Media row loads its Albums tab directly, following the [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/music/musicrecommended.js).
-The horizontal tabs keep the current category outside the Back stack. Up from the results returns
-to the tabs. Down returns to the results, and Back returns to the library's caller.
+The horizontal tabs keep the current category outside the Back stack. The library header follows
+the Jellyfin TV tab spacing and focus colors and shows the local clock and signed-in profile.
+The profile opens the existing account menu. Up from the results returns to the tabs. Down
+returns to the results, and Back returns to the library's caller. Library-scoped search and
+SyncPlay are pending.
 Suggestions loads the library's recently added music and two account-scoped playback history
 shelves independently. The recently added shelf groups new tracks by album. The two played
 shelves use Jellyfin's playback date and play count, and start an Instant Mix from the

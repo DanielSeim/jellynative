@@ -305,6 +305,17 @@ def exercise(binary, out):
         send("ok")
         expect(route="music", page="albums", rows=60, busy="false", press=0)
         wait_for("the first album's square grid artwork", lambda: album_art in images)
+        # Navigate across the library tabs to the account control using the remote.
+        send("ck:500,43")
+        for _ in range(7):
+            send("right")
+        account_key = 0x4000_0000 - 35
+        wait_for("the music library account icon", lambda: focus().get("key", "").endswith(f":{account_key}"))
+        send("ok")
+        expect(route="music", page="albums", acct=1)
+        send("back")
+        wait_for("account menu restores the library header focus",
+                 lambda: focus().get("acct") != "1" and focus().get("key", "").endswith(f":{account_key}"))
         send("ck:195,527")
         expect(route="music", page="album-songs", rows=60, busy="false", press=0)
         send("back")

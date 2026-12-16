@@ -3,14 +3,16 @@
 use super::{category_title, AppLike, Category};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
-use crate::ui::{icons::{self, Icon}, theme, widgets::{TvHomeControl, TvLibraryTabs}, Painter, Rect};
+use crate::ui::{icons::{self, Icon}, theme, widgets::{TvHomeControl, TvLibraryChrome, TvLibraryTabs}, Painter, Rect};
 use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId};
 
 pub(super) const GROUP: GroupId = GroupId(1);
 pub(super) const NAV: GroupId = GroupId(2);
+pub(super) const PROFILE: GroupId = GroupId(6);
 const BASE: u32 = super::BAND - 32;
 pub(super) const BACK: u32 = BASE - 2;
 pub(super) const HOME: u32 = BASE - 1;
+pub(super) const ACCOUNT: u32 = BASE - 3;
 const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
     (BACK, Icon::ChevronLeft, Rect::new(23.0, 15.0, 56.0, 56.0)),
     (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
@@ -35,7 +37,7 @@ impl MusicTabs {
     }
 
     pub(super) fn contains(elem: u32) -> bool {
-        matches!(elem, BACK | HOME) || Self::index(elem).is_some()
+        matches!(elem, BACK | HOME | ACCOUNT) || Self::index(elem).is_some()
     }
 
     fn nav_rect(elem: u32) -> Option<Rect> {
@@ -50,7 +52,7 @@ impl MusicTabs {
         FocusKey { entry: self.entry, elem: BASE + index as u32 }
     }
 
-    pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, title: &str) {
+    pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, title: &str, chrome: Option<TvLibraryChrome<'_>>) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|focus| focus.elem);
         let labels = ORDER.map(category_title);
         let frames = TvLibraryTabs::tab_frames(FRAME, labels, f.measure);
@@ -59,12 +61,15 @@ impl MusicTabs {
             focused: focus.and_then(Self::index) }.draw(painter, f.measure);
         for (elem, icon, rect) in NAV_BUTTONS {
             let focused = focus == Some(elem);
-            if focused { painter.rrect(rect, rect.w * 0.5, 0.0, theme::JELLYFIN_CARD_TITLE); }
-            let ink = if focused { theme::SURFACE_APP } else { theme::JELLYFIN_CARD_TITLE };
+            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
             icons::draw(painter, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
             f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem }, rect, rest_rect: rect,
                 clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
         }
+        TvLibraryChrome::draw(chrome, painter, focus == Some(ACCOUNT));
+        let account = TvLibraryChrome::ACCOUNT_FRAME;
+        f.stop(painter, Stop { key: FocusKey { entry: self.entry, elem: ACCOUNT }, rect: account, rest_rect: account,
+            clip: FRAME, hover: Hover::Focus, activate: Activate::Direct });
         for (index, rect) in frames.into_iter().enumerate() {
             f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
                 hover: Hover::Focus, activate: Activate::Direct });
@@ -80,10 +85,15 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
         out.push(GroupSpec { id: NAV, kind: GroupKind::Row { wrap: false }, seat: Seat::Remembered,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
             extent: NAV_BUTTONS[0].2.union(NAV_BUTTONS[1].2), len: NAV_BUTTONS.len(), elem: ElemKind::Bare });
+        out.push(GroupSpec { id: PROFILE, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
+            reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
+            extent: TvLibraryChrome::ACCOUNT_FRAME, len: 1, elem: ElemKind::Bare });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        if Self::nav_rect(*elem).is_some() { Some(NAV) } else { Self::index(*elem).map(|_| GROUP) }
+        if *elem == ACCOUNT { Some(PROFILE) }
+        else if Self::nav_rect(*elem).is_some() { Some(NAV) }
+        else { Self::index(*elem).map(|_| GROUP) }
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
@@ -104,6 +114,7 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
         let index = Self::index(*elem);
         let rect = match index {
             Some(index) => TvLibraryTabs::tab_frames(FRAME, ORDER.map(category_title), cx.measure)[index],
+            None if *elem == ACCOUNT => TvLibraryChrome::ACCOUNT_FRAME,
             None => Self::nav_rect(*elem)?,
         };
         Some(Placed { rect, rest_rect: rect, clip: FRAME, index: index.map(|index| index as u32) })
@@ -114,7 +125,11 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
     }
 
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if group == NAV { FocusKey { entry: self.entry, elem: HOME } } else { self.active_key() }
+        match group {
+            NAV => FocusKey { entry: self.entry, elem: HOME },
+            PROFILE => FocusKey { entry: self.entry, elem: ACCOUNT },
+            _ => self.active_key(),
+        }
     }
 }
 
@@ -135,7 +150,8 @@ mod tests {
                 let label = labels[index];
                 assert!(measure.width_str(label, crate::ui::theme::size::JELLYFIN_CARD_TITLE, true) < frame.w,
                     "{}: {label}", language.tag());
-                assert!(frame.x >= FRAME.x && frame.x + frame.w <= FRAME.w, "{}: {label}", language.tag());
+                assert!(frame.x >= 328.0 && frame.x + frame.w < TvLibraryChrome::ACCOUNT_FRAME.x,
+                    "{}: {label}", language.tag());
                 assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
             }
         }

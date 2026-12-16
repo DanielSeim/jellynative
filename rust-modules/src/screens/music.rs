@@ -80,6 +80,10 @@ impl Page {
         }
     }
 
+    pub(crate) fn uses_library_header(&self) -> bool {
+        matches!(self.listing(), Some(Listing::Category { .. }))
+    }
+
     fn title(&self) -> &str {
         match self {
             Self::Libraries => msg::music_title(),
@@ -699,7 +703,9 @@ impl MusicScreen {
                 return;
             }
         }
-        let request = if self.tabs().is_some() && elem == library_tabs::BACK {
+        let request = if self.tabs().is_some() && elem == library_tabs::ACCOUNT {
+            ContentReq::Account
+        } else if self.tabs().is_some() && elem == library_tabs::BACK {
             ContentReq::Back
         } else if self.tabs().is_some() && elem == library_tabs::HOME {
             ContentReq::MainTab(HomeTab::Home)
@@ -881,7 +887,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
             return tools.seat(group, from, cx);
         }
         if self.now_playing().is_some() { return self.controls().seat(group, from, cx); }
-        if let Some(tabs) = self.tabs().filter(|_| matches!(group, library_tabs::GROUP | library_tabs::NAV)) {
+        if let Some(tabs) = self.tabs().filter(|_| matches!(group, library_tabs::GROUP | library_tabs::NAV | library_tabs::PROFILE)) {
             return tabs.seat(group, from, cx);
         }
         if let Some(view) = self.suggestions() { view.seat(group, from, cx) }
@@ -897,9 +903,12 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             self.controls().links(out);
         } else if self.tabs().is_some() {
             use crate::ui::screen::Link;
-            use library_tabs::{GROUP, NAV};
+            use library_tabs::{GROUP, NAV, PROFILE};
             out.push(Link { from: GROUP, dir: Dir::Left, to: NAV });
             out.push(Link { from: NAV, dir: Dir::Right, to: GROUP });
+            out.push(Link { from: GROUP, dir: Dir::Right, to: PROFILE });
+            out.push(Link { from: PROFILE, dir: Dir::Left, to: GROUP });
+            let first_content_link = out.len();
             if let Some(view) = self.suggestions() {
                 view.links(out, GROUP, NAV);
             } else if self.album_tools().is_some() {
@@ -921,6 +930,11 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
                 out.push(Link { from: GROUP, dir: Dir::Down, to: GroupId(0) });
                 out.push(Link { from: NAV, dir: Dir::Down, to: GroupId(0) });
             }
+            if let Some(to) = out[first_content_link..].iter()
+                .find(|link| link.from == GROUP && link.dir == Dir::Down).map(|link| link.to)
+            {
+                out.push(Link { from: PROFILE, dir: Dir::Down, to });
+            }
         }
     }
     fn name(&self) -> &'static str { NAME }
@@ -939,14 +953,14 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             if self.binding == music::binding(self.sid) { view.draw(f, painter, self.sid); }
-            tabs.draw(f, painter, self.page.title());
+            tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
             return;
         }
         if let (Some(grid), Some(tabs)) = (self.album_grid(), self.tabs()) {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             grid.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());
-            tabs.draw(f, painter, self.page.title());
+            tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
             if let Some(tools) = self.album_tools() { tools.draw(f, painter); }
             return;
         }
@@ -954,7 +968,7 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         self.view().draw(f, Rect::FULL);
         if let Some(tabs) = self.tabs() {
             let painter = f.painter.alpha(f.page_alpha);
-            tabs.draw(f, painter, self.page.title());
+            tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
         }
         if let Some(key) = self.artwork().filter(|_| self.binding == music::binding(self.sid)) {
             let layout = self.layout();
