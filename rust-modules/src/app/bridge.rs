@@ -128,7 +128,7 @@ impl Bridge {
     /// [`Self::views`] reading `session` as the playback publication — what a test rig with no
     /// player of its own passes.
     pub(crate) fn views_with<'a>(&'a self, session: &'a crate::route::PlaybackSession) -> AppViews<'a> {
-        AppViews { auth: self.session.read(), hubs: self.hubs.view(), listing: self.listing.view(),
+        AppViews { auth: self.session.read(), hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(),
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
@@ -347,6 +347,7 @@ pub(crate) struct Bridge {
     /// bar's one reachable owner: the only `Rig::draw_chrome` implementation, and the only place
     /// `update_home_chrome` is called from.
     strip: crate::ui::widgets::StripRender,
+    pub(super) favorites: super::favorites::FavoritesTab,
     home_commands: std::collections::VecDeque<HomeCmd>,
     library_commands: std::collections::VecDeque<crate::screens::registry::LibraryCmd>,
     consent: ConsentMachine,
@@ -559,6 +560,7 @@ impl Bridge {
             chrome: super::chrome::ChromeSnapshot::default(),
             chrome_selection: 0,
             strip: crate::ui::widgets::StripRender::new(),
+            favorites: Default::default(),
             home_commands: std::collections::VecDeque::new(),
             library_commands: std::collections::VecDeque::new(),
             consent: ConsentMachine::from_initial(consent),
@@ -662,7 +664,7 @@ impl Bridge {
             HomeTab::Movies => self.directory.view().preferred(crate::browse::SecKind::Movie).is_some(),
             HomeTab::Shows => self.directory.view().preferred(crate::browse::SecKind::Show).is_some(),
             HomeTab::Others => self.directory.view().preferred(crate::browse::SecKind::Other).is_some(),
-            HomeTab::Playlists | HomeTab::Music => self.chrome.playlist_server().is_some(),
+            HomeTab::Playlists | HomeTab::Music | HomeTab::Favorites => self.chrome.playlist_server().is_some(),
             HomeTab::LiveTv => self.chrome.live_server().is_some(),
             _ => true,
         }
@@ -827,6 +829,7 @@ impl Bridge {
         let route = &route;
         if Self::draws_chrome_for(route) {
             let tab = match route {
+                AppArg::Home if self.favorites.active() => HomeTab::Favorites,
                 AppArg::Search => HomeTab::Search,
                 AppArg::Playlists { .. } => HomeTab::Playlists,
                 AppArg::Music { .. } => HomeTab::Music,
@@ -876,7 +879,8 @@ impl Bridge {
         let before = (self.hubs.view().generation, self.hubs.view().state);
         self.hubs = self.stores.hubs.snapshot();
         let after = (self.hubs.view().generation, self.hubs.view().state);
-        let hubs_changed = before != after;
+        let favorites_changed = self.favorites.poll();
+        let hubs_changed = favorites_changed || (before != after && !self.favorites.active());
         (browse_changed, hubs_changed, search_changed)
     }
 
@@ -1152,6 +1156,16 @@ impl Bridge {
 
     /// A fresh Hubs publication captured from this owner's store, for a caller that must not read
     /// the frame's retained `self.hubs` publication (e.g. a same-turn action after a command).
+    pub(crate) fn home_hubs_snapshot(&self) -> crate::catalog_fetch::HubsSnapshot {
+        self.favorites.snapshot().unwrap_or(&self.hubs).clone()
+    }
+
+    pub(crate) fn refresh_favorites(&mut self) {
+        if let Some(sid) = self.chrome.playlist_server() {
+            self.favorites.select(sid);
+        }
+    }
+
     pub(crate) fn hubs_snapshot(&self) -> crate::catalog_fetch::HubsSnapshot {
         self.stores.hubs.snapshot()
     }
@@ -1344,7 +1358,7 @@ impl Rig<AppHost> for Bridge {
         Split {
             mounter: &mut self.mounter,
             views: AppViews { auth: self.session.read(),
-                hubs: self.hubs.view(),
+                hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
                 section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.snapshot(),
@@ -1377,7 +1391,7 @@ impl Rig<AppHost> for Bridge {
             // field. Every other view still comes from this same Bridge frame boundary.
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { auth: publication.read(),
-                hubs: self.hubs.view(), listing: self.listing.view(), directory: self.directory.view(),
+                hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
                 section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.snapshot(),
             }, &self.measure);
             let handled = self.session.step(event, &cx, fx);
@@ -2083,6 +2097,9 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         let mut out = format!(" snapt={} snapp={} hf={hf} row={row} col={col}", grid as u8,
             (home.snap_pos() >= 0.5) as u8);
         crate::focusprobe::push_item(&mut out, if grid { home.focused_item::<AppHost>(focus, &cx) } else { home.hero_item::<AppHost>(&cx) });
+        if rig.favorites.active() {
+            let _ = write!(out, " favorites=1 favorite_rows={}", cx.views.hubs.hub_count());
+        }
         return out;
     }
     if matches!(page.arg, AppArg::Library) {
@@ -2763,6 +2780,7 @@ pub(crate) fn nav_push_with_return(
 /// `nav_tab`'s `LibraryCmd::Enter` has already aimed.
 fn pill_of_arg(arg: &AppArg, rig: &Bridge) -> Option<usize> {
     let tab = match arg {
+        AppArg::Home if rig.favorites.active() => HomeTab::Favorites,
         AppArg::Home => HomeTab::Home,
         AppArg::Search => HomeTab::Search,
         AppArg::Playlists { item: None, .. } => HomeTab::Playlists,
@@ -2805,7 +2823,16 @@ pub(crate) fn nav_tab(
             }
             return;
         }
+        HomeTab::Favorites => {
+            if !rig.favorites.active() { rig.refresh_favorites(); }
+            if !rig.favorites.active() { return; }
+            if d.top_arg() != Some(&AppArg::Home) {
+                rig.home_command(HomeCmd::FocusStrip(HomeTab::Favorites));
+            }
+            AppArg::Home
+        }
         HomeTab::Home => {
+            rig.favorites.leave();
             // Keep the pill the user was standing on under focus. An IDENTITY, not an index: a
             // pill can appear or disappear while the dip runs, and `HomeCmd::FocusStrip` is
             // delivered when Home MOUNTS, not now.

@@ -315,6 +315,7 @@ pub(crate) enum HomeReq {
     Library { sid: crate::catalog::ServerId, rk: String },
     /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
     FoldToHero,
+    RetryFavorites,
     Account,
     Tab(HomeTab),
 }
@@ -323,6 +324,7 @@ pub(crate) enum HomeReq {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum HomeTab {
     Home,
+    Favorites,
     Movies,
     Shows,
     Search,
@@ -356,6 +358,7 @@ impl HomeTab {
             Self::LiveTv => 7,
             Self::Sidebar => 8,
             Self::Music => 9,
+            Self::Favorites => 10,
         }
     }
 
@@ -363,6 +366,7 @@ impl HomeTab {
         use nj_platform::i18n::msg;
         match self {
             Self::Home => msg::browse_chrome_home(),
+            Self::Favorites => msg::browse_favorites_title(),
             Self::Movies => msg::browse_kind_movies(),
             Self::Shows => msg::browse_kind_tv_shows(),
             Self::Others => msg::browse_kind_others(),
@@ -375,7 +379,7 @@ impl HomeTab {
     }
 
     pub(crate) fn from_strip_elem(elem: u32) -> Option<Self> {
-        [Self::Home, Self::Movies, Self::Shows, Self::Search, Self::Playlists, Self::Others, Self::LiveTv, Self::Sidebar, Self::Music]
+        [Self::Home, Self::Favorites, Self::Movies, Self::Shows, Self::Search, Self::Playlists, Self::Others, Self::LiveTv, Self::Sidebar, Self::Music]
             .into_iter().find(|tab| tab.strip_elem() == elem)
     }
 }

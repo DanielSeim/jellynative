@@ -776,6 +776,8 @@ fn home_requests(app: &mut App, now: u32) {
                 app.pages.emit(MachineId::Nav, Fx::Deliver(source,
                     Delivery::Screen(ScreenEvent::Enter(crate::ui::screen::Enter::Fresh { focus }))));
             }
+            HomeReq::RetryFavorites if app.bridge.favorites.active() => app.bridge.refresh_favorites(),
+            HomeReq::RetryFavorites => {},
             HomeReq::Account => chip_activate(&mut app.pages),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The
@@ -784,7 +786,7 @@ fn home_requests(app: &mut App, now: u32) {
                 match tab {
                     // The Home pill ON Home: nothing to navigate to, but a transition queued a
                     // moment ago is still withdrawable, and that is what this press means.
-                    HomeTab::Home => { bridge::nav_cancel(&mut app.pages); }
+                    HomeTab::Home if !app.bridge.favorites.active() => { bridge::nav_cancel(&mut app.pages); }
                     other => bridge::nav_tab(&mut app.pages, &mut app.bridge, other, None, Some(ret)),
                 }
             }
@@ -801,7 +803,7 @@ fn home_requests(app: &mut App, now: u32) {
             HomeReq::Detail { sid, rk } =>
                 activate_home_item(app, source, entry, sid, &rk, None, ret, now),
             HomeReq::ItemMenu { sid, rk } => {
-                let snapshot = app.bridge.hubs_snapshot();
+                let snapshot = app.bridge.home_hubs_snapshot();
                 let Some(item) = home_item(snapshot.view(), sid, &rk)
                     .filter(|item| crate::screens::item_menu::has_actions(item)) else { continue };
                 let from_deck = home_menu_from_deck(&ret);
@@ -2069,7 +2071,7 @@ fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
 #[allow(clippy::too_many_arguments)]
 fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
     sid: crate::catalog::ServerId, rk: &str, resume_ns: Option<i64>, ret: ReturnState<u32, PageMemory>, now: u32) {
-    let snapshot = app.bridge.hubs_snapshot();
+    let snapshot = app.bridge.home_hubs_snapshot();
     let Some(mut item) = home_item(snapshot.view(), sid, rk)
         .filter(|item| !item.is_library_tile()).cloned() else { return };
     if let Some(resume_ns) = resume_ns { item.resume_ms = resume_ns.max(0) / 1_000_000; }

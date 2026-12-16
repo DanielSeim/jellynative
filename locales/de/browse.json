@@ -469,5 +469,8 @@
   "browse.clock.notice_year": "TV-Uhr wohl falsch ({year}). Die Verbindung nutzt den gespeicherten Schlüssel.",
   "browse.clock.notice": "TV-Uhr wohl falsch. Die Verbindung nutzt den gespeicherten Schlüssel.",
   "browse.clock.no_key": "Die Fernsehuhr scheint falsch eingestellt zu sein. Verbinde den Fernseher einmal mit dem Internet und versuche es erneut.",
-  "browse.clock.key_changed": "Der Serverschlüssel hat sich geändert. Verbinde den Fernseher einmal mit dem Internet, damit die App ihn erneut prüfen kann."
+  "browse.clock.key_changed": "Der Serverschlüssel hat sich geändert. Verbinde den Fernseher einmal mit dem Internet, damit die App ihn erneut prüfen kann.",
+  "browse.favorites.title": "Favoriten",
+  "browse.favorites.videos": "Videos",
+  "browse.favorites.music_videos": "Musikvideos"
 }

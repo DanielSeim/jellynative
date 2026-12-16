@@ -126,6 +126,7 @@ pub(crate) mod input;
 pub(crate) mod bridge;
 pub(crate) mod chrome;
 pub(crate) mod content;
+mod favorites;
 pub(crate) mod run;
 use self::boot::*;
 use self::events::*;

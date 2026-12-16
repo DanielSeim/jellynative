@@ -58,6 +58,14 @@ artwork is loading or unavailable. Video cards open their exact server and secti
 open that library's categories. A Playlists entry supplied by the server opens that server's
 playlists directly. Back returns to the Home card that opened the page.
 
+## Favorites on Home
+
+The Favorites tab requests the viewer's movie, series, season, episode, video, music-video and
+collection shelves from Jellyfin using its `IsFavorite` filter. It uses the official TV preview
+limit of 20 entries per shelf. A response belongs to the server and credential generation that
+requested it. Opening a title and going Back restores the same card. The next extension covers
+the remaining media groups and the official TV view for all items of a group.
+
 ## Continue Watching and Next Up
 
 Jellyfin Home puts resumed videos in Continue Watching and the next episodes in their own
