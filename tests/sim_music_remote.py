@@ -45,7 +45,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report, music_queries):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -159,8 +159,8 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     "Items": matches[start:start + limit], "TotalRecordCount": len(matches),
                 }))
             if url.path == "/Items/Filters":
-                assert q == {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID],
-                             "IncludeItemTypes": ["MusicAlbum"]}, q
+                base = {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID]}
+                assert q in (base, dict(base, IncludeItemTypes=["MusicAlbum"])), q
                 return self._send(200, mock_jf.json_bytes({
                     "Genres": ["Jazz", "Instrumental"], "OfficialRatings": ["PG"],
                     "Tags": ["A & B"], "Years": [2026],
@@ -183,7 +183,8 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 return self._send(200, mock_jf.json_bytes({
                     "Items": matching[start:start + limit], "TotalRecordCount": len(matching), "StartIndex": start,
                 }))
-            if url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]:
+            if (url.path in ("/Items", "/Artists") and q.get("Filters") == ["IsFavorite"]
+                    and not (url.path == "/Artists" and q.get("ParentId") == [MUSIC_ID])):
                 assert q.get("userId") == [mock_jf.USER_ID]
                 kind = "MusicArtist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
                 if kind == "Season":
@@ -205,6 +206,16 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q["userId"] == [mock_jf.USER_ID], q
                 assert q["StartIndex"] == ["0"], q
                 rows = genres if url.path == "/MusicGenres" else [artist, second_artist]
+                if url.path != "/MusicGenres":
+                    artist_pages.append((url.path, q))
+                    if q.get("NameLessThan") == ["A"]:
+                        rows = []
+                    if q.get("NameStartsWith"):
+                        rows = [row for row in rows if row["Name"].startswith(q["NameStartsWith"][0])]
+                    if q.get("Filters") == ["IsFavorite"]:
+                        rows = [row for row in rows if row is artist]
+                    if "Genres" in q:
+                        rows = [row for row in rows if row is artist and "Instrumental" in q["Genres"][0].split("|")]
                 return self._send(200, mock_jf.json_bytes({"Items": rows, "TotalRecordCount": len(rows)}))
             if url.path == "/Items" and q.get("IncludeItemTypes") == ["Playlist"] and "MediaTypes" in q:
                 assert q["MediaTypes"] == ["Audio"] and q["userId"] == [mock_jf.USER_ID]
@@ -237,7 +248,7 @@ def exercise(binary, out):
     runtime.mkdir(parents=True)
     regular = make_flac(out / "original.flac", 440, 80)
     short = make_flac(out / "short.flac", 550, 2.5)
-    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, suggestion_requests, reports, music_queries = ([] for _ in range(9))
+    requested, offsets, opened_sections, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, music_queries = ([] for _ in range(10))
     unblock_report = Event()
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
@@ -248,7 +259,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages, suggestion_requests, reports, unblock_report, music_queries)
+                                favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -456,6 +467,7 @@ def exercise(binary, out):
         send("right")
         send("ok")
         expect(page="album-artists", rows=2, busy="false")
+        send("down")  # Artist filter toolbar.
         send("down")
         send("right")
         expect(page="album-artists", selected=4)
@@ -465,6 +477,7 @@ def exercise(binary, out):
         send("back")
         expect(page="album-artists", selected=4)
         send("up")
+        send("up")
         send("right")
         send("ok")
         expect(page="artists", rows=2, busy="false")
@@ -473,7 +486,36 @@ def exercise(binary, out):
         assert album_pages[-1]["ArtistIds"] == ["a7" * 16]
         send("back")
         expect(page="artists", selected=4)
+        # Select F via the right-hand rail, then narrow the results to Favorites.
+        send("ck:1879,514")
+        expect(page="artists", rows=1, busy="false")
+        path, query = artist_pages[-1]
+        assert path == "/Artists" and query["NameStartsWith"] == ["F"]
+        send("ck:1051,245")
+        wait_for("artist filter dialog", lambda: focus().get("key", "").endswith(f":{filters}"))
+        send("ok")
+        send("down")
+        send("ok")
+        wait_for("artist favorite query", lambda: artist_pages[-1][1].get("Filters") == ["IsFavorite"])
+        send("down")
+        send("ok")  # Expand Genres.
+        send("down")
+        send("ok")  # Select Instrumental.
+        wait_for("artist genre query", lambda: artist_pages[-1][1].get("Genres") == ["Instrumental"])
+        send("back")
+        wait_for("artist filter focus restored", lambda: focus().get("key", "").endswith(f":{tools + 1}"))
         send("up")
+        send("left")
+        send("ok")
+        expect(page="album-artists", rows=2, busy="false")
+        assert artist_pages[-1][0] == "/Artists/AlbumArtists"
+        assert not any(key in artist_pages[-1][1] for key in ("Filters", "NameStartsWith", "Genres"))
+        send("right")
+        send("ok")
+        expect(page="artists", rows=1, busy="false")
+        assert artist_pages[-1][1]["NameStartsWith"] == ["F"]
+        assert artist_pages[-1][1]["Filters"] == ["IsFavorite"]
+        assert artist_pages[-1][1]["Genres"] == ["Instrumental"]
         send("right")
         send("ok")
         expect(page="playlists", rows=1, busy="false")

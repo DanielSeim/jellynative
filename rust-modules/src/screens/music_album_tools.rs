@@ -2,7 +2,7 @@
 
 use super::album_filters;
 use super::{AppLike, EntryId, FocusKey, GroupId, Rect};
-use crate::jf::music::{AlbumInitial, AlbumQuery, AlbumSort};
+use crate::jf::music::{AlbumInitial, AlbumQuery, AlbumSort, Category};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
@@ -26,6 +26,9 @@ const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const SORT_FRAME: Rect = Rect::new(1030.0, 154.0, 64.0, 54.0);
 const FILTER_FRAME: Rect = Rect::new(1097.0, 154.0, 64.0, 54.0);
 const RAIL_FRAME: Rect = Rect::new(1870.0, 447.0, 36.0, 621.0);
+const ARTIST_FILTER_FRAME: Rect = Rect::new(1019.0, 218.0, 64.0, 54.0);
+const ARTIST_RAIL_FRAME: Rect = Rect::new(1861.0, 339.0, 36.0, 729.0);
+const ARTIST_COUNT: Rect = Rect::new(783.0, 218.0, 172.0, 54.0);
 const MENU_ROW: f32 = 34.0;
 const MENU_INSET: f32 = 30.0;
 
@@ -63,6 +66,8 @@ pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(albu
 
 pub(super) struct AlbumTools<'a> {
     pub entry: EntryId,
+    pub category: Category,
+    pub count: Option<(usize, usize)>,
     pub query: &'a AlbumQuery,
     pub filters: &'a album_filters::Filters,
     pub menu: Option<Menu>,
@@ -70,6 +75,20 @@ pub(super) struct AlbumTools<'a> {
 
 impl AlbumTools<'_> {
     pub(super) fn contains(elem: u32) -> bool { (BASE..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+
+    fn artist(&self) -> bool { self.category.has_artist_options() }
+
+    fn filter_frame(&self) -> Rect {
+        if self.artist() { ARTIST_FILTER_FRAME } else { FILTER_FRAME }
+    }
+
+    fn rail_frame(&self) -> Rect {
+        if self.artist() { ARTIST_RAIL_FRAME } else { RAIL_FRAME }
+    }
+
+    fn first_control(&self) -> u32 {
+        if self.artist() { FILTER } else { SORT }
+    }
 
     fn filter_view(&self) -> album_filters::View<'_> {
         album_filters::View { entry: self.entry, query: self.query, filters: self.filters }
@@ -103,7 +122,7 @@ impl AlbumTools<'_> {
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
-            SORT => Some(Command::Open(Menu::Sort)),
+            SORT if !self.artist() => Some(Command::Open(Menu::Sort)),
             FILTER => Some(Command::Open(Menu::Filter)),
             _ => {
                 let (_, initial) = Self::letter(elem)?;
@@ -133,14 +152,15 @@ impl AlbumTools<'_> {
             return Some((POPUP, index, menu.row(index), panel));
         }
         match elem {
-            SORT => Some((TOOLBAR, 0, SORT_FRAME, Rect::FULL)),
-            FILTER => Some((TOOLBAR, 1, FILTER_FRAME, Rect::FULL)),
+            SORT if !self.artist() => Some((TOOLBAR, 0, SORT_FRAME, Rect::FULL)),
+            FILTER => Some((TOOLBAR, usize::from(!self.artist()), self.filter_frame(), Rect::FULL)),
             _ => {
                 Self::letter(elem)?;
                 let index = (elem - FIRST_LETTER) as usize;
-                let pitch = RAIL_FRAME.h / LETTERS.len() as f32;
-                let rect = Rect::new(RAIL_FRAME.x, RAIL_FRAME.y + index as f32 * pitch, RAIL_FRAME.w, pitch);
-                Some((RAIL, index, rect, RAIL_FRAME))
+                let frame = self.rail_frame();
+                let pitch = frame.h / LETTERS.len() as f32;
+                let rect = Rect::new(frame.x, frame.y + index as f32 * pitch, frame.w, pitch);
+                Some((RAIL, index, rect, frame))
             }
         }
     }
@@ -162,9 +182,19 @@ impl AlbumTools<'_> {
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
-        let toolbar = Self { entry: self.entry, query: self.query, filters: self.filters, menu: None };
-        toolbar.draw_element(f, painter, SORT, msg::browse_library_sort(),
-            self.menu == Some(Menu::Sort), Some(Icon::AlbumSort));
+        let toolbar = Self { menu: None, ..*self };
+        if self.artist() {
+            if let Some((loaded, total)) = self.count {
+                let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
+                let size = theme::size::JELLYFIN_CARD_TITLE;
+                let label = f.measure.fit_line(&count, ARTIST_COUNT.w, size, false);
+                Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
+                    .h(HAlign::Center).draw(painter, ARTIST_COUNT);
+            }
+        } else {
+            toolbar.draw_element(f, painter, SORT, msg::browse_library_sort(),
+                self.menu == Some(Menu::Sort), Some(Icon::AlbumSort));
+        }
         toolbar.draw_element(f, painter, FILTER, msg::browse_library_filter(),
             self.menu == Some(Menu::Filter) || self.query.favorites || self.query.facets.active(), Some(Icon::Filter));
         for index in 0..LETTERS.len() {
@@ -222,7 +252,7 @@ impl AlbumTools<'_> {
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
                 Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_TITLE)
-                    .h(HAlign::Center).draw(p, Rect::new(rect.cx() - 74.0, 209.0, 148.0, 19.0));
+                    .h(HAlign::Center).draw(p, Rect::new(rect.cx() - 74.0, rect.y + rect.h + 1.0, 148.0, 19.0));
             }
         } else if group == POPUP {
             if focused { p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER); }
@@ -253,8 +283,10 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
             let len = if menu == Menu::Filter { self.filter_view().len() } else { menu.len() };
             out.push(group(POPUP, GroupKind::Column, menu.frame(), len));
         } else {
-            out.push(group(TOOLBAR, GroupKind::Row { wrap: false }, SORT_FRAME.union(FILTER_FRAME), 2));
-            out.push(group(RAIL, GroupKind::Column, RAIL_FRAME, LETTERS.len()));
+            let frame = self.filter_frame();
+            let (extent, len) = if self.artist() { (frame, 1) } else { (SORT_FRAME.union(frame), 2) };
+            out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, len) });
+            out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len()));
         }
     }
 
@@ -284,18 +316,19 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
 
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
         if self.placement(want.elem).is_some() { want }
-        else { self.key(if self.menu.is_some() { self.first_option() } else { SORT }) }
+        else { self.key(if self.menu.is_some() { self.first_option() } else { self.first_control() }) }
     }
 
     fn seat(&self, group: GroupId, from: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         match group {
             POPUP => self.key(self.first_option()),
             RAIL => {
-                let index = (((from.rect.cy() - RAIL_FRAME.y) / (RAIL_FRAME.h / LETTERS.len() as f32))
+                let frame = self.rail_frame();
+                let index = (((from.rect.cy() - frame.y) / (frame.h / LETTERS.len() as f32))
                     as usize).min(LETTERS.len() - 1);
                 self.key(FIRST_LETTER + index as u32)
             }
-            _ => self.key(SORT),
+            _ => self.key(self.first_control()),
         }
     }
 }

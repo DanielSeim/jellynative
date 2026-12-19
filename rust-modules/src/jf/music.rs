@@ -22,6 +22,12 @@ pub(crate) enum Category {
     Suggestions,
 }
 
+impl Category {
+    pub(crate) fn has_artist_options(self) -> bool {
+        matches!(self, Self::Artists | Self::AlbumArtists)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
 pub(crate) enum AlbumSort {
@@ -197,10 +203,10 @@ impl Listing {
                 let query = match category {
                     Category::Suggestions => return None,
                     Category::Albums => return Some(album_query.apply(items("MusicAlbum").s("ParentId", &library))),
-                    Category::Artists => Q::new("/Artists").s("ParentId", &library)
-                        .s("IncludeItemTypes", "Audio"),
-                    Category::AlbumArtists => Q::new("/Artists/AlbumArtists").s("ParentId", &library)
-                        .s("IncludeItemTypes", "MusicAlbum"),
+                    Category::Artists => return Some(album_query.apply(Q::new("/Artists").s("ParentId", &library)
+                        .s("IncludeItemTypes", "Audio"))),
+                    Category::AlbumArtists => return Some(album_query.apply(Q::new("/Artists/AlbumArtists").s("ParentId", &library)
+                        .s("IncludeItemTypes", "MusicAlbum"))),
                     Category::Tracks => items("Audio").s("ParentId", &library),
                     // Audio playlists belong to the viewer and may span several music libraries.
                     Category::Playlists => items("Playlist").s("MediaTypes", "Audio"),
@@ -370,6 +376,7 @@ pub(crate) struct SearchRow {
 pub(crate) struct Page<T = Row> {
     pub(crate) rows: Vec<T>,
     pub(crate) next: Option<usize>,
+    pub(crate) total: usize,
 }
 
 /// Lets a mounted screen discard all rows as soon as its sign-in changes.
@@ -457,10 +464,15 @@ impl Session {
         shelf.read(library, &self.0.user, |path| self.0.send(Method::Get, path, None).ok())
     }
 
-    pub(crate) fn album_facets(&self, library: i64) -> Option<AlbumFacets> {
-        let path = Q::new("/Items/Filters").s("userId", &self.0.user)
-            .s("ParentId", &ids::guid_of(library)?).s("IncludeItemTypes", "MusicAlbum").build();
-        AlbumFacets::decode(&self.0.send(Method::Get, &path, None).ok()?)
+    pub(crate) fn category_facets(&self, library: i64, category: Category) -> Option<AlbumFacets> {
+        let query = Q::new("/Items/Filters").s("userId", &self.0.user)
+            .s("ParentId", &ids::guid_of(library)?);
+        let query = match category {
+            Category::Albums => query.s("IncludeItemTypes", "MusicAlbum"),
+            Category::Artists | Category::AlbumArtists => query,
+            _ => return None,
+        };
+        AlbumFacets::decode(&self.0.send(Method::Get, &query.build(), None).ok()?)
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
@@ -501,7 +513,7 @@ fn read_items<T>(listing: Listing, start: usize, user: &str, query: Q,
     let next = (!items.is_empty() && end < total).then_some(end);
     let rows = items.into_iter().enumerate().filter(|(_, item)| listing.accepts(item))
         .filter_map(|(index, item)| convert(item, start + index)).collect();
-    Some(Page { rows, next })
+    Some(Page { rows, next, total })
 }
 
 #[cfg(test)]
@@ -589,6 +601,30 @@ mod tests {
             Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
         }).expect("filtered page");
         assert!(page.rows.is_empty() && page.next.is_none());
+    }
+
+    #[test]
+    fn artist_filters_and_initial_use_their_own_library_endpoint_on_every_page() {
+        let guid = "d311100000000000000000000000099";
+        let mut facets = AlbumFacets::default();
+        facets.toggle(AlbumFacet::Genre, "Jazz");
+        let query = AlbumQuery { favorites: true, initial: Some(AlbumInitial::Letter('S')),
+            facets, ..Default::default() };
+        for (category, endpoint, kind) in [(Category::Artists, "/Artists?", "Audio"),
+            (Category::AlbumArtists, "/Artists/AlbumArtists?", "MusicAlbum")] {
+            let listing = Listing::Category { library: ids::intern(guid), category };
+            let page = read_page_with_options(listing, 60, "listener", query.clone(), |path| {
+                assert!(path.starts_with(endpoint), "{path}");
+                for value in [format!("ParentId={guid}"), format!("IncludeItemTypes={kind}"),
+                    "Filters=IsFavorite".into(), "NameStartsWith=S".into(), "Genres=Jazz".into(),
+                    "userId=listener".into(), "StartIndex=60".into()] {
+                    assert!(path.contains(&value), "{path} missing {value}");
+                }
+                Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
+            }).expect("filtered artist page");
+            assert!(page.rows.is_empty() && page.next.is_none());
+            assert_eq!(page.total, 60);
+        }
     }
 
     #[test]

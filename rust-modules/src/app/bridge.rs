@@ -1641,10 +1641,10 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::MusicAlbumFacets { sid, binding, library, reply } => {
+            AppFx::MusicCategoryFacets { sid, binding, library, category, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
-                nj_base::task::spawn_small("music-album-facets", move || {
-                    let _ = reply.send(session.and_then(|session| session.album_facets(library)));
+                nj_base::task::spawn_small("music-category-facets", move || {
+                    let _ = reply.send(session.and_then(|session| session.category_facets(library, category)));
                     nj_machine::idle::invalidate();
                 });
             }

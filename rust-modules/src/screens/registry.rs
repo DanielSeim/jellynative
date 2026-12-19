@@ -72,10 +72,11 @@ pub(crate) enum AppFx {
         shelf: crate::jf::music::SuggestionShelf,
         reply: std::sync::mpsc::Sender<Option<Vec<crate::jf::music::Suggestion>>>,
     },
-    MusicAlbumFacets {
+    MusicCategoryFacets {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
         library: i64,
+        category: crate::jf::music::Category,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::AlbumFacets>>,
     },
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
