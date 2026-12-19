@@ -297,10 +297,17 @@ fn live_stock_fixture_music_and_series() {
     let libraries = session.read(Listing::Libraries, 0).expect("music libraries");
     assert_eq!(libraries.rows.len(), 1);
     let library = libraries.rows[0].id;
-    for (kind, expected) in [(SearchKind::Artists, 1), (SearchKind::Albums, 1), (SearchKind::Songs, 60)] {
+    // The viewer's private playlist is listed on the Playlists tab. The stock server
+    // keeps it outside this music library, so the scoped search cannot return it.
+    for (kind, expected) in [(SearchKind::Playlists, 0), (SearchKind::Artists, 1),
+        (SearchKind::Albums, 1), (SearchKind::Songs, 60)] {
         let result = session.search(library, kind, 0, "Fixture").expect("stock scoped music search");
         assert_eq!(result.rows.len(), expected, "{kind:?}");
-        assert!(result.rows.iter().all(|row| row.name.starts_with("Fixture")));
+        assert!(result.rows.iter().all(|hit| hit.row.name.starts_with("Fixture")));
+        if kind == SearchKind::Albums {
+            assert!(result.rows[0].aspect.is_some_and(|aspect| aspect < 0.8),
+                "album search should request the fixture's portrait cover aspect");
+        }
         assert!(session.search(library, kind, 0, "an absent fixture title")
             .expect("stock empty music search").rows.is_empty());
     }

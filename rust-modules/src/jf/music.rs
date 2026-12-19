@@ -289,13 +289,14 @@ pub(crate) struct Suggestion {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(u8)]
-pub(crate) enum SearchKind { Artists, Albums, Songs }
+pub(crate) enum SearchKind { Playlists, Artists, Albums, Songs }
 
 impl SearchKind {
-    pub(crate) const ALL: [Self; 3] = [Self::Artists, Self::Albums, Self::Songs];
+    pub(crate) const ALL: [Self; 4] = [Self::Playlists, Self::Artists, Self::Albums, Self::Songs];
 
     fn listing(self, library: i64) -> Listing {
         let category = match self {
+            Self::Playlists => Category::Playlists,
             Self::Artists => Category::Artists,
             Self::Albums => Category::Albums,
             Self::Songs => Category::Tracks,
@@ -305,12 +306,19 @@ impl SearchKind {
 
     fn read(self, library: i64, start: usize, user: &str, term: &str,
         send: impl FnOnce(&str) -> Option<Vec<u8>>,
-    ) -> Option<Page> {
+    ) -> Option<Page<SearchRow>> {
         let term = term.trim();
         if term.is_empty() { return None; }
         let listing = self.listing(library);
-        let query = listing.query(AlbumQuery::default())?.s("SearchTerm", term);
-        read_items(listing, start, user, query, send)
+        let mut query = listing.query(AlbumQuery::default())?.s("SearchTerm", term)
+            .s("Fields", "PrimaryImageAspectRatio");
+        // The Playlists tab can span libraries. Search follows the selected library's scope.
+        if self == Self::Playlists { query = query.s("ParentId", &ids::guid_of(library)?); }
+        read_items(listing, start, user, query, send, |item, position| {
+            let aspect = item.primary_image_aspect_ratio.filter(|ratio| ratio.is_finite() && *ratio > 0.0);
+            let year = item.production_year.filter(|year| *year > 0);
+            Row::from_item(item, position).map(|row| SearchRow { row, aspect, year })
+        })
     }
 }
 
@@ -352,8 +360,15 @@ impl Row {
 }
 
 #[derive(Debug)]
-pub(crate) struct Page {
-    pub(crate) rows: Vec<Row>,
+pub(crate) struct SearchRow {
+    pub(crate) row: Row,
+    pub(crate) aspect: Option<f64>,
+    pub(crate) year: Option<i64>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Page<T = Row> {
+    pub(crate) rows: Vec<T>,
     pub(crate) next: Option<usize>,
 }
 
@@ -425,7 +440,7 @@ impl Session {
         self.browse(listing, start, AlbumQuery::default())
     }
 
-    pub(crate) fn search(&self, library: i64, kind: SearchKind, start: usize, term: &str) -> Option<Page> {
+    pub(crate) fn search(&self, library: i64, kind: SearchKind, start: usize, term: &str) -> Option<Page<SearchRow>> {
         kind.read(library, start, &self.0.user, term, |path| self.0.send(Method::Get, path, None).ok())
     }
 
@@ -462,12 +477,13 @@ fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str)
 fn read_page_with_options(listing: Listing, start: usize, user: &str, album_query: AlbumQuery,
     send: impl FnOnce(&str) -> Option<Vec<u8>>,
 ) -> Option<Page> {
-    read_items(listing, start, user, listing.query(album_query)?, send)
+    read_items(listing, start, user, listing.query(album_query)?, send, Row::from_item)
 }
 
-fn read_items(listing: Listing, start: usize, user: &str, query: Q,
+fn read_items<T>(listing: Listing, start: usize, user: &str, query: Q,
     send: impl FnOnce(&str) -> Option<Vec<u8>>,
-) -> Option<Page> {
+    convert: impl Fn(BaseItemDto, usize) -> Option<T>,
+) -> Option<Page<T>> {
     let mut query = query.s("userId", user).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
     if listing != Listing::Libraries {
         query = query.i("StartIndex", i64::try_from(start).ok()?)
@@ -484,7 +500,7 @@ fn read_items(listing: Listing, start: usize, user: &str, query: Q,
     let end = start.checked_add(items.len())?;
     let next = (!items.is_empty() && end < total).then_some(end);
     let rows = items.into_iter().enumerate().filter(|(_, item)| listing.accepts(item))
-        .filter_map(|(index, item)| Row::from_item(item, start + index)).collect();
+        .filter_map(|(index, item)| convert(item, start + index)).collect();
     Some(Page { rows, next })
 }
 
@@ -498,6 +514,7 @@ mod tests {
         let guid = "d311100000000000000000000000099";
         let library = ids::intern(guid);
         for (kind, path, wanted, item_type) in [
+            (SearchKind::Playlists, "/Items?", "Playlist", "Playlist"),
             (SearchKind::Artists, "/Artists?", "Audio", "MusicArtist"),
             (SearchKind::Albums, "/Items?", "MusicAlbum", "MusicAlbum"),
             (SearchKind::Songs, "/Items?", "Audio", "Audio"),
@@ -505,16 +522,21 @@ mod tests {
             let page = kind.read(library, 60, "listener", "  Écho & son  ", |url| {
                 assert!(url.starts_with(path), "{url}");
                 for param in [format!("ParentId={guid}"), format!("IncludeItemTypes={wanted}"),
-                    "userId=listener".into(), "StartIndex=60".into(), "SearchTerm=%C3%89cho%20%26%20son".into()] {
+                    "userId=listener".into(), "StartIndex=60".into(), "SearchTerm=%C3%89cho%20%26%20son".into(),
+                    "Fields=PrimaryImageAspectRatio".into()] {
                     assert!(url.contains(&param), "{url} missing {param}");
                 }
+                if kind == SearchKind::Playlists { assert!(url.contains("MediaTypes=Audio"), "{url}"); }
                 serde_json::to_vec(&json!({"Items":[
-                    {"Id":"92b6231248dc43d5856992538a3d287b", "Type":item_type, "Name":"Écho"},
+                    {"Id":"92b6231248dc43d5856992538a3d287b", "Type":item_type, "Name":"Écho",
+                        "PrimaryImageAspectRatio":0.67, "ProductionYear":2026},
                     {"Id":"2020882ef3c0462da4390b9a2c39da0c", "Type":"Movie", "Name":"Écho"}
                 ], "TotalRecordCount":80})).ok()
             }).expect("scoped music results");
             assert_eq!(page.rows.len(), 1);
-            assert_eq!(page.rows[0].position, 60);
+            assert_eq!(page.rows[0].row.position, 60);
+            assert_eq!(page.rows[0].aspect, Some(0.67));
+            assert_eq!(page.rows[0].year, Some(2026));
             assert_eq!(page.next, Some(62));
         }
     }

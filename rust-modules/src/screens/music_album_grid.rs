@@ -92,21 +92,29 @@ impl AlbumGrid<'_> {
 
 pub(super) fn draw_music_tile<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
     card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool) {
-    draw_music_tile_with_icon(f, painter, card, sid, row, show_artwork, focused, Icon::LibraryMusic);
+    MusicTile { row, subtitle: &row.artist, icon: Icon::LibraryMusic }
+        .draw(f, painter, card, sid, show_artwork, focused);
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(super) fn draw_music_tile_with_icon<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
-    card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool, icon: Icon) {
-    let art = widgets::Art::Jellyfin {
-        sid: sid.raw(), key: if show_artwork { &row.artwork } else { "" },
-        res: (card.w as i32, card.h as i32), title: &row.name,
-        fallback: widgets::JellyfinCard::Media { icon: Some(icon), watched: false },
-    };
-    let scale = if focused { 1.035 } else { 1.0 };
-    widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));
-    card_row::draw_tile_labels(painter, card.scaled(scale), scale,
-        &row.name, &row.artist, true, f.measure);
+pub(super) struct MusicTile<'a> {
+    pub row: &'a music::Row,
+    pub subtitle: &'a str,
+    pub icon: Icon,
+}
+
+impl MusicTile<'_> {
+    pub fn draw<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
+        sid: ServerId, show_artwork: bool, focused: bool) {
+        let art = widgets::Art::Jellyfin {
+            sid: sid.raw(), key: if show_artwork { &self.row.artwork } else { "" },
+            res: (card.w as i32, card.h as i32), title: &self.row.name,
+            fallback: widgets::JellyfinCard::Media { icon: Some(self.icon), watched: false },
+        };
+        let scale = if focused { 1.035 } else { 1.0 };
+        widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));
+        card_row::draw_tile_labels(painter, card.scaled(scale), scale,
+            &self.row.name, self.subtitle, true, f.measure);
+    }
 }
 
 impl<H: AppLike> Focusable<H> for AlbumGrid<'_> {

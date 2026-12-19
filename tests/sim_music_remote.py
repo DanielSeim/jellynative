@@ -58,14 +58,14 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
         mock_jf.item(f"{i + 512:032x}", "Movie", f"Favorite Movie {i:02}", ImageTags={})
         for i in range(1, 75)
     ]]
-    album = mock_jf.item("6" * 32, "MusicAlbum", "Fixture Album", AlbumArtist="Fixture Artist")
+    album = mock_jf.item("6" * 32, "MusicAlbum", "Fixture Album", AlbumArtist="Fixture Artist", PrimaryImageAspectRatio=0.67, ProductionYear=2026)
     albums = [album, *[
         mock_jf.item(f"{4096 + i:032x}", "MusicAlbum", f"Fixture Album {i + 1:02}",
                      AlbumArtist="Fixture Artist", ImageTags={})
         for i in range(1, 64)
     ]]
     artist = mock_jf.item("7" * 32, "MusicArtist", "Fixture Artist")
-    audio_playlist = mock_jf.item("8" * 32, "Playlist", "Favorite playlist", MediaType="Audio")
+    audio_playlist = mock_jf.item("8" * 32, "Playlist", "Fixture Playlist", MediaType="Audio")
     track_ids = {track["Id"] for track in tracks}
     resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
                   BackdropImageTags=["resume-backdrop"])
@@ -139,7 +139,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q["ParentId"] == [MUSIC_ID] and q["userId"] == [mock_jf.USER_ID], q
                 start = int(q["StartIndex"][0])
                 kind = "Artist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
+                assert q["Fields"] == ["PrimaryImageAspectRatio"], q
+                if kind == "Playlist":
+                    assert q["MediaTypes"] == ["Audio"], q
                 matches = {
+                    "Playlist": [audio_playlist],
                     "Artist": [mock_jf.item("8" * 32, "MusicArtist", "Fixture Artist")],
                     "MusicAlbum": [album],
                     "Audio": tracks,
@@ -340,16 +344,21 @@ def exercise(binary, out):
         send("ok")
         expect(page="music-search", keyboard="true")
         send("txt:Fixture")
-        expect(page="music-search", results="1/1/60", searching="false")
-        assert set(music_queries) == {("Artist", 0), ("MusicAlbum", 0), ("Audio", 0)}
+        expect(page="music-search", results="1/1/1/60", searching="false")
+        assert set(music_queries) == {("Playlist", 0), ("Artist", 0), ("MusicAlbum", 0), ("Audio", 0)}
         send("ok")
         expect(page="music-search", keyboard="false")
+        send("down")
+        send("ok")
+        expect(route="music", page="playlist-songs", rows=2, busy="false", press=0)
+        send("back")
+        expect(page="music-search", results="1/1/1/60", searching="false")
         send("down")
         send("down")
         send("ok")
         expect(route="music", page="album-songs", rows=60, busy="false", press=0)
         send("back")
-        expect(page="music-search", results="1/1/60", searching="false")
+        expect(page="music-search", results="1/1/1/60", searching="false")
         send("back")
         expect(page="albums")
         wait_for("search restores focus to its library button", lambda: focus().get("key", "").endswith(f":{search_key}"))

@@ -140,10 +140,14 @@ the Jellyfin TV tab spacing and focus colors and shows the local clock and signe
 The profile opens the existing account menu. Up from the results returns to the tabs. Down
 returns to the results, and Back returns to the library's caller. The search button opens a
 native search page for that library. It uses the TV-style header, a centered field backed by
-the system keyboard, and horizontal cover rows for artists, albums and songs. Each row pages
-independently. A paging request keeps its control focused while it loads and advances to the
-first new cover if the viewer stays on that control. Albums and artists open their music pages,
-and choosing a song opens the fullscreen player. Back restores focus to the library search
+the system keyboard, and horizontal cover rows for playlists, artists, albums and songs.
+The search sends the active library ID for every group. The Playlists tab can also show the
+viewer's playlists outside that library. Artist, album and playlist rows pick a cover shape from
+the first page's median artwork ratio and retain it while loading more. Songs use square artwork.
+Album captions show the production year when Jellyfin provides one. A paging request keeps its
+control focused while it loads and advances to the first new cover if the viewer stays on that
+control. Playlist results open in their saved track order, albums and artists open their music
+pages, and choosing a song opens the fullscreen player. Back restores focus to the library search
 button. SyncPlay is pending.
 Suggestions loads the library's recently added music and two account-scoped playback history
 shelves independently. The recently added shelf groups new tracks by album. The two played

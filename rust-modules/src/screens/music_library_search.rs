@@ -1,6 +1,7 @@
 //! Search state for one mounted music library.
 
-use super::{AppLike, EntryId, FocusKey, GroupId, Icon, PlayerLike, Rect, ServerId, library_tabs, write_row};
+use super::{AppLike, EntryId, FocusKey, GroupId, Icon, PlayerLike, Rect, ServerId,
+    album_grid::MusicTile, library_tabs, write_row};
 use crate::jf::music::{self, SearchKind};
 use crate::ui::label::Label;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
@@ -18,9 +19,8 @@ const DEBOUNCE_US: u32 = 250_000;
 const MAX_TERM_BYTES: usize = 512;
 const FIELD_GROUP: GroupId = GroupId(0);
 const FIRST_ROW_GROUP: u32 = 8;
-const VISIBLE: usize = 6;
 const COVER: f32 = 241.0;
-const PITCH: f32 = 299.5;
+const CARD_GAP: f32 = 58.5;
 const ROW_PITCH: f32 = 465.5;
 const LEFT: f32 = 63.0;
 const FIRST_HEADING: f32 = 342.0;
@@ -47,18 +47,65 @@ fn more_key(kind: SearchKind) -> u32 { FIELD - 1 - kind as u32 }
 
 fn group(kind: SearchKind) -> GroupId { GroupId(FIRST_ROW_GROUP + kind as u32) }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+enum CoverShape {
+    #[default]
+    Square,
+    Portrait,
+    Backdrop,
+    Banner,
+}
+
+impl CoverShape {
+    fn for_results(kind: SearchKind, rows: &[music::SearchRow]) -> Self {
+        if kind == SearchKind::Songs { return Self::Square; }
+        let mut ratios: Vec<_> = rows.iter().filter_map(|row| row.aspect).collect();
+        if ratios.is_empty() { return Self::Square; }
+        ratios.sort_unstable_by(f64::total_cmp);
+        let mid = ratios.len() / 2;
+        let median = if ratios.len().is_multiple_of(2) { ratios[mid - 1] / 2.0 + ratios[mid] / 2.0 }
+            else { ratios[mid] };
+        // The reference chooses a single shape for the entire shelf from the median image.
+        let ratio = [(2.0 / 3.0, 0.15, 2.0 / 3.0), (16.0 / 9.0, 0.2, 16.0 / 9.0),
+            (1.0, 0.15, 1.0), (4.0 / 3.0, 0.15, 2.0 / 3.0)]
+            .into_iter().find(|&(target, tolerance, _)| (median - target).abs() <= tolerance)
+            .map_or(median, |(_, _, snapped)| snapped);
+        if ratio >= 3.0 { Self::Banner }
+        else if ratio >= 1.33 { Self::Backdrop }
+        else if ratio > 0.8 { Self::Square }
+        else { Self::Portrait }
+    }
+
+    fn dimensions(self) -> (f32, f32) {
+        match self {
+            Self::Square => (COVER, COVER),
+            Self::Portrait => (COVER, COVER * 1.5),
+            Self::Backdrop => (393.0, 393.0 * 9.0 / 16.0),
+            Self::Banner => (580.0, 145.0),
+        }
+    }
+
+    fn visible(self) -> usize {
+        let available = Rect::FULL.w - LEFT - COVER_INSET;
+        let width = self.dimensions().0;
+        (1.0 + (available - width) / (width + CARD_GAP)).floor() as usize
+    }
+}
+
 struct Hit {
     key: u32,
-    row: music::Row,
+    item: music::SearchRow,
 }
 
 #[derive(Default)]
 struct Results {
     rows: Vec<Hit>,
     next: Option<usize>,
-    receipt: Option<Receiver<Option<music::Page>>>,
+    receipt: Option<Receiver<Option<music::Page<music::SearchRow>>>>,
     failed: bool,
     left: usize,
+    shape: CoverShape,
 }
 
 impl Results {
@@ -82,7 +129,7 @@ pub(super) struct Search {
     term: String,
     delay: u32,
     editing: bool,
-    shelves: [Results; 3],
+    shelves: [Results; SearchKind::ALL.len()],
     next_key: u32,
     top: Option<SearchKind>,
 }
@@ -127,7 +174,7 @@ impl Search {
         if shelf.receipt.is_some() { None } else { shelf.next }
     }
 
-    pub fn requesting(&mut self, kind: SearchKind, receipt: Receiver<Option<music::Page>>) {
+    pub fn requesting(&mut self, kind: SearchKind, receipt: Receiver<Option<music::Page<music::SearchRow>>>) {
         let shelf = &mut self.shelves[kind as usize];
         shelf.receipt = Some(receipt);
     }
@@ -150,8 +197,11 @@ impl Search {
             if let Some(page) = page {
                 shelf.next = page.next;
                 shelf.failed = false;
-                for row in page.rows {
-                    if shelf.rows.iter().any(|hit| hit.row.id == row.id) { continue; }
+                if shelf.rows.is_empty() {
+                    shelf.shape = CoverShape::for_results(kind, &page.rows);
+                }
+                for item in page.rows {
+                    if shelf.rows.iter().any(|hit| hit.item.row.id == item.row.id) { continue; }
                     if self.next_key >= super::BAND - 128 {
                         shelf.next = None;
                         break;
@@ -161,7 +211,7 @@ impl Search {
                     if selected == Some(more_key(kind)) && first_new.is_none() {
                         first_new = Some(key);
                     }
-                    shelf.rows.push(Hit { key, row });
+                    shelf.rows.push(Hit { key, item });
                 }
             } else {
                 shelf.failed = true;
@@ -169,7 +219,7 @@ impl Search {
             if selected == Some(more_key(kind)) && first_new.is_none() && shelf.next.is_none() {
                 first_new = Some(shelf.rows.last().map_or(FIELD, |hit| hit.key));
             }
-            shelf.left = shelf.left.min(shelf.count().saturating_sub(VISIBLE));
+            shelf.left = shelf.left.min(shelf.count().saturating_sub(shelf.shape.visible()));
             changed = true;
         }
         if changed {
@@ -179,7 +229,7 @@ impl Search {
     }
 
     pub fn row(&self, kind: SearchKind, key: u32) -> Option<&music::Row> {
-        self.shelves[kind as usize].rows.iter().find(|hit| hit.key == key).map(|hit| &hit.row)
+        self.shelves[kind as usize].rows.iter().find(|hit| hit.key == key).map(|hit| &hit.item.row)
     }
 
     pub fn status(&self) -> &'static str {
@@ -193,13 +243,17 @@ impl Search {
         SearchKind::ALL.into_iter().filter(|kind| self.shelves[*kind as usize].count() != 0)
     }
 
-    fn position(&self, kind: SearchKind) -> usize {
-        self.visible_kinds().take_while(|earlier| (*earlier as u8) < kind as u8).count()
+    fn offset(&self, kind: SearchKind) -> f32 {
+        self.visible_kinds().take_while(|earlier| (*earlier as u8) < kind as u8).map(|earlier| {
+            let shape = self.shelves[earlier as usize].shape;
+            let caption_gap = if earlier == SearchKind::Albums || earlier == SearchKind::Songs { 34.0 } else { 0.0 };
+            ROW_PITCH + shape.dimensions().1 - COVER + caption_gap
+        }).sum()
     }
 
     fn heading_y(&self, kind: SearchKind) -> f32 {
-        let (origin, top) = self.top.map_or((FIRST_HEADING, 0), |top| (SCROLLED_HEADING, self.position(top)));
-        origin + (self.position(kind) as f32 - top as f32) * ROW_PITCH
+        let (origin, top) = self.top.map_or((FIRST_HEADING, 0.0), |top| (SCROLLED_HEADING, self.offset(top)));
+        origin + self.offset(kind) - top
     }
 
     fn identify(&self, elem: u32) -> Option<(SearchKind, usize)> {
@@ -221,9 +275,10 @@ impl Search {
         if elem == FIELD { self.top = None; }
         let Some((kind, index)) = self.identify(elem) else { return; };
         let shelf = &mut self.shelves[kind as usize];
-        shelf.left = shelf.left.clamp(index.saturating_sub(VISIBLE - 1), index);
+        shelf.left = shelf.left.clamp(index.saturating_sub(shelf.shape.visible() - 1), index);
+        let height = shelf.shape.dimensions().1;
         let y = self.heading_y(kind);
-        if y < BODY.y || y + HEADING_TO_COVER + COVER + CAPTION_BAND > Rect::FULL.h {
+        if y < BODY.y || y + HEADING_TO_COVER + height + CAPTION_BAND > Rect::FULL.h {
             self.top = Some(kind);
         }
     }
@@ -244,8 +299,8 @@ impl Search {
 
     pub fn probe(&self, out: &mut String) {
         use std::fmt::Write as _;
-        let _ = write!(out, " results={}/{}/{} keyboard={} searching={}",
-            self.shelves[0].rows.len(), self.shelves[1].rows.len(), self.shelves[2].rows.len(),
+        let [playlists, artists, albums, songs] = self.shelves.each_ref().map(|shelf| shelf.rows.len());
+        let _ = write!(out, " results={playlists}/{artists}/{albums}/{songs} keyboard={} searching={}",
             self.editing, self.delay != 0 || self.shelves.iter().any(|shelf| shelf.receipt.is_some()));
     }
 
@@ -255,10 +310,13 @@ impl Search {
             .u8(self.top.map_or(0, |kind| kind as u8 + 1));
         for shelf in &self.shelves {
             c.u64(shelf.next.map_or(u64::MAX, |position| position as u64))
-                .bool(shelf.receipt.is_some()).bool(shelf.failed).u64(shelf.left as u64).seq(shelf.rows.len());
+                .bool(shelf.receipt.is_some()).bool(shelf.failed).u64(shelf.left as u64)
+                .u8(shelf.shape as u8).seq(shelf.rows.len());
             for hit in &shelf.rows {
                 c.u32(hit.key);
-                write_row(c, &hit.row);
+                write_row(c, &hit.item.row);
+                c.option(hit.item.aspect, |c, aspect| { c.u64(aspect.to_bits()); });
+                c.option(hit.item.year, |c, year| { c.u64(year as u64); });
             }
         }
     }
@@ -273,10 +331,10 @@ impl SearchView<'_> {
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
 
     fn cover(&self, kind: SearchKind, index: usize) -> Rect {
-        let left = self.search.shelves[kind as usize].left;
-        Rect::new(LEFT + COVER_INSET + (index as f32 - left as f32) * PITCH,
-            self.search.heading_y(kind) + HEADING_TO_COVER,
-            COVER, COVER)
+        let shelf = &self.search.shelves[kind as usize];
+        let (width, height) = shelf.shape.dimensions();
+        Rect::new(LEFT + COVER_INSET + (index as f32 - shelf.left as f32) * (width + CARD_GAP),
+            self.search.heading_y(kind) + HEADING_TO_COVER, width, height)
     }
 
     fn hit_rect(&self, kind: SearchKind, index: usize) -> Rect {
@@ -343,6 +401,7 @@ impl SearchView<'_> {
             let y = self.search.heading_y(kind);
             if y < BODY.y || y > Rect::FULL.h { continue; }
             let (title, icon) = match kind {
+                SearchKind::Playlists => (msg::music_playlists(), Icon::LibraryPlaylists),
                 SearchKind::Artists => (msg::music_artists(), Icon::User),
                 SearchKind::Albums => (msg::music_albums(), Icon::LibraryMusic),
                 SearchKind::Songs => (msg::music_tracks(), Icon::LibraryMusic),
@@ -352,12 +411,22 @@ impl SearchView<'_> {
             let label = f.measure.fit_line(title, frame.w, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, frame);
             let shelf = &self.search.shelves[kind as usize];
-            for index in shelf.left..shelf.count().min(shelf.left + VISIBLE) {
+            for index in shelf.left..shelf.count().min(shelf.left + shelf.shape.visible() + 1) {
+                if self.cover(kind, index).x >= Rect::FULL.w { break; }
                 let elem = self.search.key(kind, index);
                 let focused = focus == Some(elem);
                 if let Some(hit) = shelf.rows.get(index) {
-                    super::album_grid::draw_music_tile_with_icon(f, p, self.cover(kind, index), sid,
-                        &hit.row, true, focused, icon);
+                    let row = &hit.item.row;
+                    let year;
+                    let subtitle = match kind {
+                        SearchKind::Albums => {
+                            year = hit.item.year.map_or_else(String::new, |year| year.to_string());
+                            &year
+                        }
+                        SearchKind::Songs => &row.artist,
+                        SearchKind::Artists | SearchKind::Playlists => "",
+                    };
+                    MusicTile { row, subtitle, icon }.draw(f, p, self.cover(kind, index), sid, true, focused);
                 } else {
                     let label = if shelf.receipt.is_some() { msg::music_loading() }
                         else if shelf.failed { msg::music_retry() } else { msg::music_load_more() };
@@ -449,17 +518,40 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
 
-    fn request(search: &mut Search, kind: SearchKind) -> mpsc::Sender<Option<music::Page>> {
+    fn request(search: &mut Search, kind: SearchKind) -> mpsc::Sender<Option<music::Page<music::SearchRow>>> {
         let (tx, rx) = mpsc::channel();
         search.requesting(kind, rx);
         tx
     }
 
-    fn page(ids: std::ops::Range<i64>, next: Option<usize>) -> Option<music::Page> {
-        Some(music::Page { next, rows: ids.map(|id| music::Row {
+    fn result(id: i64, aspect: Option<f64>) -> music::SearchRow {
+        music::SearchRow { aspect, year: None, row: music::Row {
             id, position: 0, name: format!("Track {id}"), artwork: String::new(), artist: String::new(),
             album: String::new(), duration_ms: 0, disc: None, track: None,
-        }).collect() })
+        } }
+    }
+
+    fn page(ids: std::ops::Range<i64>, next: Option<usize>) -> Option<music::Page<music::SearchRow>> {
+        Some(music::Page { next, rows: ids.map(|id| result(id, None)).collect() })
+    }
+
+    #[test]
+    fn search_shelves_pick_the_median_cover_shape_and_keep_it_when_appending() {
+        let kind = SearchKind::Albums;
+        assert_eq!(CoverShape::for_results(kind, &[result(1, Some(4.0))]), CoverShape::Banner);
+        assert_eq!(CoverShape::for_results(kind, &[result(1, Some(1.7))]), CoverShape::Backdrop);
+        assert_eq!(CoverShape::for_results(kind, &[result(1, Some(0.9))]), CoverShape::Square);
+        assert_eq!(CoverShape::for_results(kind, &[result(1, Some(4.0 / 3.0))]), CoverShape::Portrait);
+        assert_eq!(CoverShape::for_results(SearchKind::Songs, &[result(1, Some(0.68))]), CoverShape::Square);
+        let mut search = Search::default();
+        let rows = vec![result(1, Some(0.3)), result(2, None), result(3, Some(0.68)), result(4, Some(1.6))];
+        request(&mut search, kind).send(Some(music::Page { rows, next: Some(4) })).unwrap();
+        search.poll(Some(FIELD));
+        assert_eq!(search.shelves[kind as usize].shape, CoverShape::Portrait);
+        let rows = (5..10).map(|id| result(id, Some(1.7))).collect();
+        request(&mut search, kind).send(Some(music::Page { rows, next: None })).unwrap();
+        search.poll(Some(FIELD));
+        assert_eq!(search.shelves[kind as usize].shape, CoverShape::Portrait);
     }
 
     #[test]
