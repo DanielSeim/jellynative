@@ -347,8 +347,8 @@ impl MusicScreen {
         true
     }
 
-    fn album_grid(&self) -> Option<album_grid::AlbumGrid<'_>> {
-        if self.tabs()?.active != Category::Albums { return None; }
+    fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
+        let kind = album_grid::Kind::from_category(self.tabs()?.active)?;
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
             Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))
         } else if self.form.index_of_key(RowKey(BACK)).is_some() {
@@ -356,7 +356,7 @@ impl MusicScreen {
         } else {
             None
         };
-        Some(album_grid::AlbumGrid { entry: self.entry, rows: &self.rows,
+        Some(album_grid::MusicGrid { entry: self.entry, kind, rows: &self.rows,
             selected: self.form.selected_key().map(|key| key.0), footer })
     }
 
@@ -887,7 +887,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 self.poll(table, focused_elem, revision, fx);
                 self.poll_search(t.dt_us, focused_elem, fx);
                 self.sync_player(cx, fx);
-                if self.search.is_none() && self.now_playing().is_none() && self.album_grid().is_none() && self.suggestions().is_none() {
+                if self.search.is_none() && self.now_playing().is_none() && self.category_grid().is_none() && self.suggestions().is_none() {
                     let height = self.view().table.frame.h;
                     self.form.table.update(t.dt(), height);
                 }
@@ -945,7 +945,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
             if let Some(tools) = self.album_tools() { tools.groups(cx, out); }
             if let Some(tabs) = self.tabs() { tabs.groups(cx, out); }
             if let Some(view) = self.suggestions() { view.groups(cx, out); }
-            else if let Some(grid) = self.album_grid() { grid.groups(cx, out); }
+            else if let Some(grid) = self.category_grid() { grid.groups(cx, out); }
             else { self.view().groups(cx, out); }
         }
     }
@@ -958,7 +958,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         if self.now_playing().is_some() { return self.controls().group_of(key, cx); }
         self.tabs().and_then(|tabs| tabs.group_of(key, cx)).or_else(|| {
             if let Some(view) = self.suggestions() { view.group_of(key, cx) }
-            else if let Some(grid) = self.album_grid() { grid.group_of(key, cx) }
+            else if let Some(grid) = self.category_grid() { grid.group_of(key, cx) }
             else { self.view().group_of(key, cx) }
         })
     }
@@ -972,7 +972,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
             return tabs.neighbour(key, dir, cx);
         }
         if let Some(view) = self.suggestions() { view.neighbour(key, dir, cx) }
-        else if let Some(grid) = self.album_grid() { grid.neighbour(key, dir, cx) }
+        else if let Some(grid) = self.category_grid() { grid.neighbour(key, dir, cx) }
         else { self.view().neighbour(key, dir, cx) }
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
@@ -984,7 +984,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         if self.now_playing().is_some() { return self.controls().place(key, cx, at); }
         self.tabs().and_then(|tabs| tabs.place(key, cx, at)).or_else(|| {
             if let Some(view) = self.suggestions() { view.place(key, cx, at) }
-            else if let Some(grid) = self.album_grid() { grid.place(key, cx, at) }
+            else if let Some(grid) = self.category_grid() { grid.place(key, cx, at) }
             else { self.view().place(key, cx, at) }
         })
     }
@@ -1002,7 +1002,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
                 return tabs.reconcile(want, cx);
             }
         }
-        if let Some(grid) = self.album_grid() { grid.reconcile(want, cx) }
+        if let Some(grid) = self.category_grid() { grid.reconcile(want, cx) }
         else { self.view().reconcile(want, cx) }
     }
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
@@ -1016,7 +1016,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
             return tabs.seat(group, from, cx);
         }
         if let Some(view) = self.suggestions() { view.seat(group, from, cx) }
-        else if let Some(grid) = self.album_grid() { grid.seat(group, from, cx) }
+        else if let Some(grid) = self.category_grid() { grid.seat(group, from, cx) }
         else { self.view().seat(group, from, cx) }
     }
 }
@@ -1088,7 +1088,7 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
             return;
         }
-        if let (Some(grid), Some(tabs)) = (self.album_grid(), self.tabs()) {
+        if let (Some(grid), Some(tabs)) = (self.category_grid(), self.tabs()) {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             grid.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());

@@ -65,6 +65,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
         for i in range(1, 64)
     ]]
     artist = mock_jf.item("7" * 32, "MusicArtist", "Fixture Artist")
+    second_artist = mock_jf.item("a7" * 16, "MusicArtist", "Second Artist", ImageTags={})
+    genres = [
+        mock_jf.item("a8" * 16, "MusicGenre", "Instrumental"),
+        mock_jf.item("a9" * 16, "MusicGenre", "Jazz", ImageTags={}),
+    ]
     audio_playlist = mock_jf.item("8" * 32, "Playlist", "Fixture Playlist", MediaType="Audio")
     track_ids = {track["Id"] for track in tracks}
     resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
@@ -160,7 +165,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     "Genres": ["Jazz", "Instrumental"], "OfficialRatings": ["PG"],
                     "Tags": ["A & B"], "Years": [2026],
                 }))
-            if url.path == "/Items" and q.get("ParentId") == [MUSIC_ID] and q.get("IncludeItemTypes") == ["MusicAlbum"]:
+            if (url.path == "/Items" and q.get("ParentId") == [MUSIC_ID]
+                    and q.get("IncludeItemTypes") == ["MusicAlbum"]
+                    and not any(key in q for key in ("ArtistIds", "AlbumArtistIds", "GenreIds"))):
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
                 album_pages.append(q)
@@ -194,7 +201,18 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 return self._send(200, mock_jf.json_bytes({
                     "Items": favorites[start:start + limit], "TotalRecordCount": len(favorites), "StartIndex": start,
                 }))
-            if url.path == "/Items" and q.get("ArtistIds") == [artist["Id"]]:
+            if url.path in ("/Artists", "/Artists/AlbumArtists", "/MusicGenres") and q.get("ParentId") == [MUSIC_ID]:
+                assert q["userId"] == [mock_jf.USER_ID], q
+                assert q["StartIndex"] == ["0"], q
+                rows = genres if url.path == "/MusicGenres" else [artist, second_artist]
+                return self._send(200, mock_jf.json_bytes({"Items": rows, "TotalRecordCount": len(rows)}))
+            if url.path == "/Items" and q.get("IncludeItemTypes") == ["Playlist"] and "MediaTypes" in q:
+                assert q["MediaTypes"] == ["Audio"] and q["userId"] == [mock_jf.USER_ID]
+                return self._send(200, mock_jf.json_bytes({"Items": [audio_playlist], "TotalRecordCount": 1}))
+            if url.path == "/Items" and any(key in q for key in ("ArtistIds", "AlbumArtistIds", "GenreIds")):
+                if q.get("ParentId"):
+                    assert q["ParentId"] == [MUSIC_ID], q
+                    album_pages.append(q)
                 return self._send(200, mock_jf.json_bytes({"Items": [album], "TotalRecordCount": 1}))
             if url.path == f'/Playlists/{audio_playlist["Id"]}/Items':
                 return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]], "TotalRecordCount": 2}))
@@ -431,6 +449,52 @@ def exercise(binary, out):
         assert query["Tags"] == ["A & B"] and query["Years"] == ["2026"]
         assert query["SortBy"] == ["AlbumArtist,SortName"] and query["SortOrder"] == ["Descending"]
         assert query["StartIndex"] == ["0"] and query["userId"] == [mock_jf.USER_ID]
+        # The artwork grids share the library's remote group. Navigate across a row and
+        # verify that each card still opens its specific library-bound catalog route.
+        send("ck:500,43")
+        send("right")
+        send("right")
+        send("ok")
+        expect(page="album-artists", rows=2, busy="false")
+        send("down")
+        send("right")
+        expect(page="album-artists", selected=4)
+        send("ok")
+        expect(page="filtered-albums", rows=1, busy="false")
+        assert album_pages[-1]["AlbumArtistIds"] == ["a7" * 16]
+        send("back")
+        expect(page="album-artists", selected=4)
+        send("up")
+        send("right")
+        send("ok")
+        expect(page="artists", rows=2, busy="false")
+        send("ck:500,360")
+        expect(page="filtered-albums", rows=1, busy="false")
+        assert album_pages[-1]["ArtistIds"] == ["a7" * 16]
+        send("back")
+        expect(page="artists", selected=4)
+        send("up")
+        send("right")
+        send("ok")
+        expect(page="playlists", rows=1, busy="false")
+        send("down")
+        send("ok")
+        expect(page="playlist-songs", rows=2, busy="false")
+        send("back")
+        expect(page="playlists")
+        send("up")
+        send("right")
+        send("right")
+        send("ok")
+        expect(page="genres", rows=2, busy="false")
+        send("down")
+        send("right")
+        send("ok")
+        expect(page="filtered-albums", rows=1, busy="false")
+        assert album_pages[-1]["GenreIds"] == ["a9" * 16]
+        send("back")
+        expect(page="genres", selected=4)
+
         # Select Suggestions from the music tabs. Album cards use the existing album route.
         send("ck:500,43")
         send("right")

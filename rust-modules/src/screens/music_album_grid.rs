@@ -1,7 +1,7 @@
-//! Square artwork results for the music library's Albums tab.
+//! Cover grids for the music library's browsable categories.
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ROW_BASE};
-use crate::jf::music;
+use crate::jf::music::{self, Category};
 use crate::ui::label::HAlign;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
@@ -15,18 +15,71 @@ const SIZE: f32 = 279.0;
 const PITCH_X: f32 = 307.0;
 const PITCH_Y: f32 = 356.0;
 const FRAME: Rect = Rect::new(54.0, 231.0, SIZE + (COLS - 1) as f32 * PITCH_X, 2.0 * PITCH_Y);
+
+struct GridGeometry {
+    x: f32,
+    y: f32,
+    size: f32,
+    pitch_x: f32,
+    pitch_y: f32,
+}
+
+impl GridGeometry {
+    fn frame(&self) -> Rect {
+        Rect::new(self.x, self.y, self.size + (COLS - 1) as f32 * self.pitch_x,
+            VISIBLE_ROWS as f32 * self.pitch_y)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind { Album, Artist, Playlist, Genre }
+
+impl Kind {
+    pub fn from_category(category: Category) -> Option<Self> {
+        match category {
+            Category::Albums => Some(Self::Album),
+            Category::AlbumArtists | Category::Artists => Some(Self::Artist),
+            Category::Playlists => Some(Self::Playlist),
+            Category::Genres => Some(Self::Genre),
+            Category::Suggestions | Category::Tracks => None,
+        }
+    }
+
+    fn geometry(self) -> GridGeometry {
+        // Measured on Jellyfin 10.11.11 with the TV browser layout at 1920 × 1080.
+        match self {
+            Self::Album => GridGeometry { x: FRAME.x, y: FRAME.y, size: SIZE,
+                pitch_x: PITCH_X, pitch_y: PITCH_Y },
+            Self::Artist => GridGeometry { x: 76.0, y: 334.0, size: 227.0,
+                pitch_x: 285.5, pitch_y: 352.0 },
+            Self::Playlist | Self::Genre => GridGeometry { x: 76.0, y: 232.0, size: 240.5,
+                pitch_x: 299.0, pitch_y: 365.0 },
+        }
+    }
+
+    fn tile(self, row: &music::Row) -> MusicTile<'_> {
+        let icon = match self {
+            Self::Artist => Icon::User,
+            Self::Playlist => Icon::LibraryPlaylists,
+            Self::Album | Self::Genre => Icon::LibraryMusic,
+        };
+        MusicTile { row, subtitle: if self == Self::Album { &row.artist } else { "" }, icon }
+    }
+}
+
 const FOOTER: Rect = Rect::new(790.0, 975.0, 340.0, 55.0);
 const STATUS: Rect = Rect::new(280.0, 163.0, 560.0, 42.0);
 const CONTENT: GroupId = GroupId(0);
 
-pub(super) struct AlbumGrid<'a> {
+pub(super) struct MusicGrid<'a> {
     pub entry: EntryId,
+    pub kind: Kind,
     pub rows: &'a [music::Row],
     pub selected: Option<u32>,
     pub footer: Option<(u32, &'a str)>,
 }
 
-impl AlbumGrid<'_> {
+impl MusicGrid<'_> {
     fn index(&self, elem: u32) -> Option<usize> {
         let index = elem.checked_sub(ROW_BASE)? as usize;
         (index < self.rows.len()).then_some(index)
@@ -52,13 +105,19 @@ impl AlbumGrid<'_> {
     fn cell(&self, index: usize) -> Rect {
         let col = index % COLS;
         let row = index / COLS;
-        Rect::new(FRAME.x + col as f32 * PITCH_X,
-            FRAME.y + (row as f32 - self.first_row() as f32) * PITCH_Y, SIZE, SIZE)
+        let geometry = self.kind.geometry();
+        let row_len = self.rows.len().saturating_sub(row * COLS).min(COLS);
+        let leading = if self.kind == Kind::Playlist {
+            (COLS - row_len) as f32 * geometry.pitch_x / 2.0
+        } else { 0.0 };
+        Rect::new(geometry.x + leading + col as f32 * geometry.pitch_x,
+            geometry.y + (row as f32 - self.first_row() as f32) * geometry.pitch_y,
+            geometry.size, geometry.size)
     }
 
     fn cell_hit(&self, index: usize) -> Rect {
         let card = self.cell(index);
-        Rect::new(card.x, card.y, card.w, PITCH_Y - 15.0)
+        Rect::new(card.x, card.y, card.w, self.kind.geometry().pitch_y - 15.0)
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
@@ -68,13 +127,13 @@ impl AlbumGrid<'_> {
         let first = self.first_row() * COLS;
         let last = (first + VISIBLE_ROWS * COLS).min(self.rows.len());
         for index in first..last {
-            let album = &self.rows[index];
+            let row = &self.rows[index];
             let key = self.key(ROW_BASE + index as u32);
             let focused = f.focus.current == Some(key);
             let card = self.cell(index);
-            draw_music_tile(f, painter, card, sid, album, show_artwork, focused);
+            self.kind.tile(row).draw(f, painter, card, sid, show_artwork, focused);
             let rect = self.cell_hit(index);
-            f.stop(painter, Stop { key, rect, rest_rect: rect, clip: FRAME,
+            f.stop(painter, Stop { key, rect, rest_rect: rect, clip: self.kind.geometry().frame(),
                 hover: Hover::Focus, activate: Activate::Direct });
         }
         if let Some((elem, label)) = self.footer {
@@ -92,8 +151,7 @@ impl AlbumGrid<'_> {
 
 pub(super) fn draw_music_tile<H: AppLike>(f: &DrawFrame<'_, '_, H>, painter: Painter,
     card: Rect, sid: ServerId, row: &music::Row, show_artwork: bool, focused: bool) {
-    MusicTile { row, subtitle: &row.artist, icon: Icon::LibraryMusic }
-        .draw(f, painter, card, sid, show_artwork, focused);
+    Kind::Album.tile(row).draw(f, painter, card, sid, show_artwork, focused);
 }
 
 pub(super) struct MusicTile<'a> {
@@ -117,13 +175,13 @@ impl MusicTile<'_> {
     }
 }
 
-impl<H: AppLike> Focusable<H> for AlbumGrid<'_> {
+impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let len = self.rows.len() + usize::from(self.footer.is_some());
         if len == 0 { return; }
         out.push(GroupSpec { id: CONTENT, kind: GroupKind::Grid { cols: COLS, holes: &[] },
             seat: Seat::RememberedFirst, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
-            extent: FRAME, len, elem: ElemKind::Bare });
+            extent: self.kind.geometry().frame(), len, elem: ElemKind::Bare });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
@@ -149,7 +207,7 @@ impl<H: AppLike> Focusable<H> for AlbumGrid<'_> {
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
         if let Some(index) = self.index(*elem) {
             let rect = self.cell_hit(index);
-            return Some(Placed { rect, rest_rect: rect, clip: FRAME, index: Some(index as u32) });
+            return Some(Placed { rect, rest_rect: rect, clip: self.kind.geometry().frame(), index: Some(index as u32) });
         }
         self.footer.filter(|(key, _)| key == elem).map(|_| Placed {
             rect: FOOTER, rest_rect: FOOTER, clip: Rect::FULL, index: Some(self.rows.len() as u32),
@@ -172,11 +230,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_same_grid_positions_artists_genres_and_centered_playlists() {
+        let row = music::Row { id: 1, name: String::new(), artwork: String::new(),
+            artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
+        let rows = [row];
+        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Artist, rows: &rows,
+            selected: Some(ROW_BASE), footer: None };
+        assert_eq!(grid.cell(0), Rect::new(76.0, 334.0, 227.0, 227.0));
+        grid.kind = Kind::Genre;
+        assert_eq!(grid.cell(0), Rect::new(76.0, 232.0, 240.5, 240.5));
+        grid.kind = Kind::Playlist;
+        assert_eq!(grid.cell(0), Rect::new(823.5, 232.0, 240.5, 240.5));
+    }
+
+    #[test]
     fn the_grid_shows_the_selected_card_and_preserves_a_full_preceding_row() {
         let row = music::Row { id: 1, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
         let rows = vec![row; 17];
-        let mut grid = AlbumGrid { entry: EntryId(1), rows: &rows, selected: Some(ROW_BASE), footer: None };
+        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Album, rows: &rows, selected: Some(ROW_BASE), footer: None };
         assert_eq!(grid.cell(0), Rect::new(54.0, 231.0, 279.0, 279.0));
         assert_eq!(grid.cell(5).x + SIZE, FRAME.x + FRAME.w);
         assert_eq!(grid.cell(6).y, FRAME.y + PITCH_Y);
