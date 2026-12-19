@@ -256,5 +256,21 @@
       "total": "str"
     },
     "description": "Loaded artist range and total result count"
+  },
+  "music.artist.view": {
+    "value": "Select view",
+    "description": "Artist library display option"
+  },
+  "music.artist.view.list": {
+    "value": "List",
+    "description": "Artist library display option"
+  },
+  "music.artist.view.poster": {
+    "value": "Poster",
+    "description": "Artist library display option"
+  },
+  "music.artist.view.card": {
+    "value": "Poster Card",
+    "description": "Artist library display option"
   }
 }

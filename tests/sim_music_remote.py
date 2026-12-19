@@ -480,7 +480,23 @@ def exercise(binary, out):
         send("up")
         send("right")
         send("ok")
-        expect(page="artists", rows=2, busy="false")
+        expect(page="artists", rows=2, busy="false", artist_view=1)
+        send("ck:961,245")  # The view action sheet opens on the selected Poster option.
+        wait_for("poster view choice", lambda: focus().get("key", "").endswith(f":{tools + 33}"))
+        send("up")
+        send("ok")
+        expect(page="artists", artist_view=0)
+        send("down")
+        send("down")  # List mode changes vertical navigation to the next artist.
+        expect(page="artists", selected=4)
+        send("ok")
+        expect(page="filtered-albums", rows=1, busy="false")
+        assert album_pages[-1]["ArtistIds"] == ["a7" * 16]
+        send("back")
+        expect(page="artists", selected=4, artist_view=0)
+        send("ck:961,245")
+        send("ck:960,617")  # Poster Card.
+        expect(page="artists", artist_view=2)
         send("ck:500,360")
         expect(page="filtered-albums", rows=1, busy="false")
         assert album_pages[-1]["ArtistIds"] == ["a7" * 16]
@@ -507,12 +523,12 @@ def exercise(binary, out):
         send("up")
         send("left")
         send("ok")
-        expect(page="album-artists", rows=2, busy="false")
+        expect(page="album-artists", rows=2, busy="false", artist_view=1)
         assert artist_pages[-1][0] == "/Artists/AlbumArtists"
         assert not any(key in artist_pages[-1][1] for key in ("Filters", "NameStartsWith", "Genres"))
         send("right")
         send("ok")
-        expect(page="artists", rows=1, busy="false")
+        expect(page="artists", rows=1, busy="false", artist_view=2)
         assert artist_pages[-1][1]["NameStartsWith"] == ["F"]
         assert artist_pages[-1][1]["Filters"] == ["IsFavorite"]
         assert artist_pages[-1][1]["Genres"] == ["Instrumental"]

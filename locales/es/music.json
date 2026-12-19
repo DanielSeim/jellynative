@@ -60,5 +60,9 @@
   "music.suggestion.recent": "Reproducido recientemente",
   "music.suggestion.frequent": "Reproducido con frecuencia",
   "music.search": "Buscar en la biblioteca de música",
-  "music.artist_range": "{first}-{last} de {total}"
+  "music.artist_range": "{first}-{last} de {total}",
+  "music.artist.view": "Seleccionar vista",
+  "music.artist.view.list": "Lista",
+  "music.artist.view.poster": "Póster",
+  "music.artist.view.card": "Tarjeta de póster"
 }

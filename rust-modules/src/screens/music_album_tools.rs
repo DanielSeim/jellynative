@@ -1,6 +1,7 @@
 //! The album query's toolbar, A–Z rail and modal choices.
 
 use super::album_filters;
+use super::album_grid::ArtistView;
 use super::{AppLike, EntryId, FocusKey, GroupId, Rect};
 use crate::jf::music::{AlbumInitial, AlbumQuery, AlbumSort, Category};
 use crate::ui::label::{HAlign, Label};
@@ -26,6 +27,7 @@ const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const SORT_FRAME: Rect = Rect::new(1030.0, 154.0, 64.0, 54.0);
 const FILTER_FRAME: Rect = Rect::new(1097.0, 154.0, 64.0, 54.0);
 const RAIL_FRAME: Rect = Rect::new(1870.0, 447.0, 36.0, 621.0);
+const ARTIST_VIEW_FRAME: Rect = Rect::new(929.0, 218.0, 64.0, 54.0);
 const ARTIST_FILTER_FRAME: Rect = Rect::new(1019.0, 218.0, 64.0, 54.0);
 const ARTIST_RAIL_FRAME: Rect = Rect::new(1861.0, 339.0, 36.0, 729.0);
 const ARTIST_COUNT: Rect = Rect::new(783.0, 218.0, 172.0, 54.0);
@@ -34,26 +36,28 @@ const MENU_INSET: f32 = 30.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
-pub(super) enum Menu { Sort = 1, Filter = 2 }
+pub(super) enum Menu { Sort = 1, Filter = 2, View = 3 }
 
 impl Menu {
     pub(super) fn opener(self) -> u32 {
-        match self { Self::Sort => SORT, Self::Filter => FILTER }
+        match self { Self::Sort | Self::View => SORT, Self::Filter => FILTER }
     }
 
     fn len(self) -> usize {
-        OPTIONS.len() + 2
+        if self == Self::View { ArtistView::ALL.len() } else { OPTIONS.len() + 2 }
     }
 
     fn frame(self) -> Rect {
         match self {
             Self::Sort => Rect::new(795.0, 294.0, 330.0, 492.0),
             Self::Filter => album_filters::PANEL,
+            Self::View => Rect::new(814.0, 425.0, 292.0, 231.0),
         }
     }
 
     fn row(self, index: usize) -> Rect {
         let panel = self.frame();
+        if self == Self::View { return Rect::new(panel.x, panel.y + index as f32 * 77.0, panel.w, 77.0); }
         let y = match self {
             Self::Sort if index >= OPTIONS.len() => 683.0 + (index - OPTIONS.len()) as f32 * MENU_ROW,
             _ => panel.y + 75.0 + index as f32 * MENU_ROW,
@@ -62,12 +66,13 @@ impl Menu {
     }
 }
 
-pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action) }
+pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action), View(ArtistView) }
 
 pub(super) struct AlbumTools<'a> {
     pub entry: EntryId,
     pub category: Category,
     pub count: Option<(usize, usize)>,
+    pub artist_view: ArtistView,
     pub query: &'a AlbumQuery,
     pub filters: &'a album_filters::Filters,
     pub menu: Option<Menu>,
@@ -87,7 +92,7 @@ impl AlbumTools<'_> {
     }
 
     fn first_control(&self) -> u32 {
-        if self.artist() { FILTER } else { SORT }
+        SORT
     }
 
     fn filter_view(&self) -> album_filters::View<'_> {
@@ -113,16 +118,17 @@ impl AlbumTools<'_> {
             if elem == DISMISS { return Some(Command::Close); }
             if menu == Menu::Filter { return self.filter_view().action(elem).map(Command::Filter); }
             let index = Self::option(menu, elem)?;
+            if menu == Menu::View { return Some(Command::View(ArtistView::ALL[index])); }
             let mut query = self.query.clone();
             match menu {
                 Menu::Sort if index >= OPTIONS.len() => query.descending = index == OPTIONS.len() + 1,
                 Menu::Sort => query.sort = OPTIONS[index],
-                Menu::Filter => unreachable!("filter menu handled above"),
+                Menu::Filter | Menu::View => unreachable!("menu handled above"),
             }
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
-            SORT if !self.artist() => Some(Command::Open(Menu::Sort)),
+            SORT => Some(Command::Open(if self.artist() { Menu::View } else { Menu::Sort })),
             FILTER => Some(Command::Open(Menu::Filter)),
             _ => {
                 let (_, initial) = Self::letter(elem)?;
@@ -137,6 +143,7 @@ impl AlbumTools<'_> {
         if self.menu == Some(Menu::Filter) { return self.filter_view().first(); }
         OPTION + match self.menu {
             Some(Menu::Sort) => self.query.sort as u32,
+            Some(Menu::View) => self.artist_view as u32,
             _ => 0,
         }
     }
@@ -152,8 +159,8 @@ impl AlbumTools<'_> {
             return Some((POPUP, index, menu.row(index), panel));
         }
         match elem {
-            SORT if !self.artist() => Some((TOOLBAR, 0, SORT_FRAME, Rect::FULL)),
-            FILTER => Some((TOOLBAR, usize::from(!self.artist()), self.filter_frame(), Rect::FULL)),
+            SORT => Some((TOOLBAR, 0, if self.artist() { ARTIST_VIEW_FRAME } else { SORT_FRAME }, Rect::FULL)),
+            FILTER => Some((TOOLBAR, 1, self.filter_frame(), Rect::FULL)),
             _ => {
                 Self::letter(elem)?;
                 let index = (elem - FIRST_LETTER) as usize;
@@ -182,8 +189,10 @@ impl AlbumTools<'_> {
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
+        if self.menu == Some(Menu::View) { self.draw_view_menu(f, painter); return; }
         let toolbar = Self { menu: None, ..*self };
         if self.artist() {
+            toolbar.draw_element(f, painter, SORT, msg::music_artist_view(), false, Some(Icon::MusicGrid));
             if let Some((loaded, total)) = self.count {
                 let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
                 let size = theme::size::JELLYFIN_CARD_TITLE;
@@ -220,6 +229,29 @@ impl AlbumTools<'_> {
                 let (label, selected) = self.label(index);
                 self.draw_element(f, painter, elem, label, selected, None);
             }
+        }
+    }
+
+    fn draw_view_menu<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
+        p.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+        let back = Rect::new(30.0, 29.0, 56.0, 56.0);
+        icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+        f.stop(p, Stop { key: self.key(DISMISS), rect: back, rest_rect: back, clip: Rect::FULL,
+            hover: Hover::Ignore, activate: Activate::Direct });
+        for (index, view) in ArtistView::ALL.into_iter().enumerate() {
+            let key = self.key(OPTION + index as u32);
+            let rect = Menu::View.row(index);
+            let focused = f.focus.current == Some(key);
+            if focused { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
+            if view == self.artist_view {
+                icons::draw(p, Icon::Check, Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), theme::JELLYFIN_CARD_TITLE);
+            }
+            let text = match view { ArtistView::List => msg::music_artist_view_list(),
+                ArtistView::Poster => msg::music_artist_view_poster(), ArtistView::PosterCard => msg::music_artist_view_card() };
+            let label = f.measure.fit_line(text, rect.w - 120.0, theme::size::JELLYFIN_CARD_TITLE, false);
+            Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+                .draw(p, Rect::new(rect.x + 114.0, rect.y, rect.w - 120.0, rect.h));
+            f.stop(p, Stop { key, rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct });
         }
     }
 
@@ -284,8 +316,8 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
             out.push(group(POPUP, GroupKind::Column, menu.frame(), len));
         } else {
             let frame = self.filter_frame();
-            let (extent, len) = if self.artist() { (frame, 1) } else { (SORT_FRAME.union(frame), 2) };
-            out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, len) });
+            let extent = if self.artist() { ARTIST_VIEW_FRAME.union(frame) } else { SORT_FRAME.union(frame) };
+            out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, 2) });
             out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len()));
         }
     }
