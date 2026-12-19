@@ -2481,7 +2481,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music search records the library, keyboard draft and paged result groups.
 // Music search records the visible range of each cover row and its vertical anchor.
 // Music search records playlist results and the fixed cover shape for each shelf.
-const SCREEN_SHAPES_PIN: u64 = 0xe856_49f0_7845_dbec;
+// The artist tabs retain independent query and facet state plus their server result count.
+const SCREEN_SHAPES_PIN: u64 = 0xbf5c_76d2_953e_5279;
 
 #[cfg(test)]
 mod arg_tests {
