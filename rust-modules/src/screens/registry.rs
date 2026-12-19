@@ -63,7 +63,7 @@ pub(crate) enum AppFx {
         kind: crate::jf::music::SearchKind,
         start: usize,
         term: String,
-        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page<crate::jf::music::SearchRow>>>,
     },
     MusicSuggestions {
         sid: crate::catalog::ServerId,
@@ -2479,7 +2479,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Refreshed music history records card keys and the result generation.
 // Music search records the library, keyboard draft and paged result groups.
 // Music search records the visible range of each cover row and its vertical anchor.
-const SCREEN_SHAPES_PIN: u64 = 0x7d23_d6f1_7868_4bcc;
+// Music search records playlist results and the fixed cover shape for each shelf.
+const SCREEN_SHAPES_PIN: u64 = 0xe856_49f0_7845_dbec;
 
 #[cfg(test)]
 mod arg_tests {
