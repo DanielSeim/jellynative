@@ -370,3 +370,9 @@ The three synthetic routes never open Music. Their recorded frames are unchanged
 
 The Music queue viewport changes the fingerprint to `17075009591909690054`. The three committed
 replays do not enter Music. Their recorded frames are unchanged.
+
+Music category browsing now records independent artist queries, filter responses and result totals.
+The state fingerprint changes from 2384383990139574171 to 15698341900403258232.
+The old three anchors were refused before playback. All three were recorded again with
+tests/focusfp.sh --rec --only 1,6,12 against the synthetic loopback server and imported with
+tools/nativejelly-rec rerecord. Their original anchor flags are preserved.

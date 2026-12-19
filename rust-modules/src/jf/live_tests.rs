@@ -321,6 +321,20 @@ fn live_stock_fixture_music_and_series() {
             .unwrap_or_else(|| panic!("read {category:?} from the official server")).rows;
         assert_eq!(rows.len(), count, "{category:?}");
     }
+    for category in [Category::Artists, Category::AlbumArtists] {
+        let listing = Listing::Category { library, category };
+        let query = AlbumQuery { initial: Some(AlbumInitial::Letter('F')), favorites: true, ..Default::default() };
+        let page = session.browse(listing, 0, query).expect("stock artist initial and favorites");
+        assert_eq!(page.total, 1, "{category:?}");
+        assert_eq!(page.rows[0].name, "Fixture Artist");
+        let query = AlbumQuery { initial: Some(AlbumInitial::BeforeA), ..Default::default() };
+        let page = session.browse(listing, 0, query).expect("stock artist before A");
+        assert!(page.rows.is_empty() && page.total == 0, "{category:?}");
+        let query = AlbumQuery { initial: Some(AlbumInitial::Letter('Z')), ..Default::default() };
+        assert!(session.browse(listing, 0, query).expect("stock absent artist initial").rows.is_empty());
+        let facets = session.category_facets(library, category).expect("stock artist dynamic filters");
+        assert!(facets.contains(AlbumFacet::Genre, "Instrumental"));
+    }
     let albums = session.read(Listing::Category { library, category: Category::Albums }, 0).unwrap();
     let album = &albums.rows[0];
     let listing = Listing::Category { library, category: Category::Albums };
@@ -331,7 +345,7 @@ fn live_stock_fixture_music_and_series() {
         let page = session.browse(listing, 0, query).unwrap_or_else(|| panic!("album query: {sort:?}"));
         assert_eq!(page.rows.iter().map(|row| row.id).collect::<Vec<_>>(), [album.id], "{sort:?}");
     }
-    let available = session.album_facets(library).expect("stock Jellyfin music album filters");
+    let available = session.category_facets(library, Category::Albums).expect("stock Jellyfin music album filters");
     assert!(available.contains(AlbumFacet::Genre, "Instrumental"));
     let mut facets = AlbumFacets::default();
     facets.toggle(AlbumFacet::Genre, "Instrumental");

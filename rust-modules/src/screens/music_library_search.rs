@@ -532,7 +532,7 @@ mod tests {
     }
 
     fn page(ids: std::ops::Range<i64>, next: Option<usize>) -> Option<music::Page<music::SearchRow>> {
-        Some(music::Page { next, rows: ids.map(|id| result(id, None)).collect() })
+        Some(music::Page { next, total: (ids.end - ids.start) as usize, rows: ids.map(|id| result(id, None)).collect() })
     }
 
     #[test]
@@ -545,11 +545,11 @@ mod tests {
         assert_eq!(CoverShape::for_results(SearchKind::Songs, &[result(1, Some(0.68))]), CoverShape::Square);
         let mut search = Search::default();
         let rows = vec![result(1, Some(0.3)), result(2, None), result(3, Some(0.68)), result(4, Some(1.6))];
-        request(&mut search, kind).send(Some(music::Page { rows, next: Some(4) })).unwrap();
+        request(&mut search, kind).send(Some(music::Page { rows, next: Some(4), total: 9 })).unwrap();
         search.poll(Some(FIELD));
         assert_eq!(search.shelves[kind as usize].shape, CoverShape::Portrait);
         let rows = (5..10).map(|id| result(id, Some(1.7))).collect();
-        request(&mut search, kind).send(Some(music::Page { rows, next: None })).unwrap();
+        request(&mut search, kind).send(Some(music::Page { rows, next: None, total: 9 })).unwrap();
         search.poll(Some(FIELD));
         assert_eq!(search.shelves[kind as usize].shape, CoverShape::Portrait);
     }

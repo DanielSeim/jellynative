@@ -247,5 +247,14 @@
   "music.search": {
     "value": "Search music library",
     "description": "Field that searches the active music library"
+  },
+  "music.artist_range": {
+    "value": "{first}-{last} of {total}",
+    "args": {
+      "first": "str",
+      "last": "str",
+      "total": "str"
+    },
+    "description": "Loaded artist range and total result count"
   }
 }

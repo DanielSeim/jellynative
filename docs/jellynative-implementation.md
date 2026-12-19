@@ -160,7 +160,7 @@ mode. A separate worker keeps report requests off the audio and rendering thread
 After Jellyfin accepts the stop report, Suggestions refreshes the two history shelves.
 An item's focus survives a change in ordering. If a refresh fails, the shelf keeps its
 previous cards and offers a retry.
-The Albums, Album Artists, Artists, Playlists and Genres tabs use cover grids with always-visible titles. Album cards also show the artist. The two artist tabs still need their own display and filter controls and alphabetical rail.
+The Albums, Album Artists, Artists, Playlists and Genres tabs use cover grids with always-visible titles. Album cards also show the artist. Both artist tabs have independent library-scoped filter settings, result counts, and alphabetical rails. Their view-style menu remains open.
 The album grid shares focus and hit geometry across the remote and pointer. It requests artwork
 for the visible rows only. The Load more button appends the next page without disturbing album order.
 The album toolbar supports the six stable sort orders, both directions, and the A–Z rail.

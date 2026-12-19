@@ -72,10 +72,11 @@ pub(crate) enum AppFx {
         shelf: crate::jf::music::SuggestionShelf,
         reply: std::sync::mpsc::Sender<Option<Vec<crate::jf::music::Suggestion>>>,
     },
-    MusicAlbumFacets {
+    MusicCategoryFacets {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
         library: i64,
+        category: crate::jf::music::Category,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::AlbumFacets>>,
     },
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
@@ -2480,7 +2481,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music search records the library, keyboard draft and paged result groups.
 // Music search records the visible range of each cover row and its vertical anchor.
 // Music search records playlist results and the fixed cover shape for each shelf.
-const SCREEN_SHAPES_PIN: u64 = 0xe856_49f0_7845_dbec;
+// The artist tabs retain independent query and facet state plus their server result count.
+const SCREEN_SHAPES_PIN: u64 = 0xbf5c_76d2_953e_5279;
 
 #[cfg(test)]
 mod arg_tests {
