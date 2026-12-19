@@ -180,7 +180,9 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
         let len = self.rows.len() + usize::from(self.footer.is_some());
         if len == 0 { return; }
         out.push(GroupSpec { id: CONTENT, kind: GroupKind::Grid { cols: COLS, holes: &[] },
-            seat: Seat::RememberedFirst, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
+            // The form already retains the selected card. The focus engine remembers the same
+            // group across category changes, where an old card or footer key may be invalid.
+            seat: Seat::First, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
             extent: self.kind.geometry().frame(), len, elem: ElemKind::Bare });
     }
 
