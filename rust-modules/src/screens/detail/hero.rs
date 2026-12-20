@@ -44,7 +44,8 @@ pub(crate) const ELEM_VERSION: u32 = 6;
 pub(crate) const ELEM_TRACKS: u32 = 7;
 pub(crate) const ELEM_PLAYLIST: u32 = 8;
 pub(crate) const ELEM_SUBTITLES: u32 = 9;
-const MAX_CONTROLS: usize = 9;
+pub(crate) const ELEM_FAVORITE: u32 = 10;
+const MAX_CONTROLS: usize = 10;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
@@ -107,6 +108,7 @@ pub(crate) enum HeroCtl {
     /// (`Detail::has_track_choice`)
     Tracks,
     Subtitles,
+    Favorite,
     AddToPlaylist,
     /// the *Also available* pill, present only while a second pinned source holds this item
     Alt,
@@ -127,6 +129,7 @@ impl HeroCtl {
             HeroCtl::Version => ELEM_VERSION,
             HeroCtl::Tracks => ELEM_TRACKS,
             HeroCtl::Subtitles => ELEM_SUBTITLES,
+            HeroCtl::Favorite => ELEM_FAVORITE,
             HeroCtl::AddToPlaylist => ELEM_PLAYLIST,
             HeroCtl::Alt => ELEM_ALT,
             HeroCtl::MarkWatched => ELEM_MARK_WATCHED,
@@ -144,6 +147,7 @@ impl HeroCtl {
             ELEM_VERSION => Some(HeroCtl::Version),
             ELEM_TRACKS => Some(HeroCtl::Tracks),
             ELEM_SUBTITLES => Some(HeroCtl::Subtitles),
+            ELEM_FAVORITE => Some(HeroCtl::Favorite),
             ELEM_PLAYLIST => Some(HeroCtl::AddToPlaylist),
             ELEM_ALT => Some(HeroCtl::Alt),
             ELEM_MARK_WATCHED => Some(HeroCtl::MarkWatched),
@@ -167,6 +171,7 @@ pub(crate) struct HeroSet {
     /// the *Audio & Subtitles* pill
     pub(crate) tracks: bool,
     pub(crate) subtitles: bool,
+    pub(crate) favorite: bool,
     pub(crate) playlist: bool,
     pub(crate) alt: bool,
     pub(crate) mark: PosterMark,
@@ -184,6 +189,7 @@ pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CONTROLS], usize) {
     if set.stock_movie {
         v[n] = watch;
         n += 1;
+        if set.favorite { v[n] = HeroCtl::Favorite; n += 1; }
     }
     if set.playlist {
         v[n] = HeroCtl::AddToPlaylist;
@@ -450,6 +456,7 @@ pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -
             HeroCtl::Play => cw.pill,
             HeroCtl::Version => cw.version,
             HeroCtl::Tracks | HeroCtl::Subtitles => cw.tracks,
+            HeroCtl::Favorite => CD,
             HeroCtl::AddToPlaylist => cw.playlist,
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],
@@ -908,6 +915,7 @@ mod tests {
         HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart,
             trailer,
             version: false,
@@ -1326,6 +1334,7 @@ mod tests {
         let set = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1346,6 +1355,7 @@ mod tests {
         let without = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: false,
             trailer: false,
             version: false,
@@ -1373,6 +1383,7 @@ mod tests {
                     let set = HeroSet {
                         stock_movie: false,
                         subtitles: false,
+                        favorite: false,
                         restart: true,
                         trailer,
                         version: false,
@@ -1501,6 +1512,7 @@ mod tests {
         let compact = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: false,
             trailer: false,
             version: false,
@@ -1512,6 +1524,7 @@ mod tests {
         let wide = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1530,6 +1543,7 @@ mod tests {
         let set = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1617,6 +1631,7 @@ mod tests {
         let wide = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,
@@ -1648,6 +1663,7 @@ mod tests {
         let roomy = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: false,
             trailer: true,
             version: false,
@@ -1690,6 +1706,7 @@ mod tests {
         let set = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,
@@ -1734,6 +1751,7 @@ mod tests {
         let set = HeroSet {
             stock_movie: false,
             subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,

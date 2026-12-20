@@ -11,6 +11,42 @@ pub(crate) mod track_label;
 pub(crate) mod track_names;
 use std::panic::catch_unwind;
 
+fn request_favorite(state: &mut MetadataState, sid: crate::catalog::ServerId, rk: String, on: bool) -> bool {
+    if state.favorite_jobs.iter().any(|job| job.sid == sid && job.rk == rk)
+        || !state.current.as_ref().is_some_and(|detail| detail.sid == sid && detail.rk == rk && detail.favorite.is_some_and(|value| value != on)) {
+        return false;
+    }
+    let Some((binding, result)) = crate::jf::favorites::begin_write(sid, &rk, on) else { return false };
+    state.favorite_jobs.push(FavoriteJob { sid, rk, binding, on, result });
+    true
+}
+
+/// Returns a terminal publication and whether the active account favorite shelf needs updating.
+pub(crate) fn pump_favorites(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAdapter>) -> (bool, bool) {
+    let mut changed = false;
+    let mut saved = false;
+    state.favorite_jobs.retain(|job| {
+        use std::sync::mpsc::TryRecvError;
+        let result = match job.result.try_recv() {
+            Ok(value) => value,
+            Err(TryRecvError::Disconnected) => false,
+            Err(TryRecvError::Empty) => return true,
+        };
+        changed = true;
+        if result && crate::jf::favorites::binding(job.sid) == Some(job.binding) {
+            saved = true;
+            if let Some(detail) = state.current.as_mut().filter(|detail| detail.sid == job.sid && detail.rk == job.rk) {
+                detail.favorite = Some(job.on);
+                if detail_request_status(adapter, job.sid, &job.rk) == Some(true) {
+                    request_detail(adapter, job.sid, &job.rk);
+                }
+            }
+        }
+        false
+    });
+    (changed, saved)
+}
+
 /// **Stage B of the store-ownership migration** (`docs/stores-as-machines.md`, D4): a borrowed
 /// handle onto this layer's read surface, shaped like `crate::person::PersonView`. Every method
 /// reads straight off the owning `MetadataStore`'s own `MetadataState`/`MetadataAdapter` — there is
@@ -30,6 +66,9 @@ impl<'a> MetadataView<'a> {
     }
     pub(crate) fn current(&self) -> Option<&'a Detail> {
         self.state.current.as_ref()
+    }
+    pub(crate) fn favorite_pending(&self, sid: crate::catalog::ServerId, rk: &str) -> bool {
+        self.state.favorite_jobs.iter().any(|job| job.sid == sid && job.rk == rk)
     }
     pub(crate) fn now_playing(&self) -> Option<&'a NowPlaying> {
         self.state.now.as_ref()
@@ -114,6 +153,15 @@ pub(crate) struct MetadataState {
     /// doc.
     skipped: Vec<(MarkerKind, i64)>,
     alt: AltStore,
+    favorite_jobs: Vec<FavoriteJob>,
+}
+
+struct FavoriteJob {
+    sid: crate::catalog::ServerId,
+    rk: String,
+    binding: crate::jf::favorites::Binding,
+    on: bool,
+    result: std::sync::mpsc::Receiver<bool>,
 }
 
 /// The `Arc`'d worker half of one Metadata owner: the detail/season/alt-sources landing mailboxes,
@@ -1485,6 +1533,8 @@ pub(crate) struct Detail {
     pub(crate) dur_ms: i64,
     pub(crate) resume_ms: i64, // viewOffset (0 = not partially watched) — the resume position
     pub(crate) watched: bool,  // movie: viewCount ≥ 1; show: viewedLeafCount ≥ leafCount
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) favorite: Option<bool>,
     pub(crate) part: String,   // Media[0].Part[0].key for a leaf (movie/episode); empty for a show
     pub(crate) vcodec: String, // Media[0].videoCodec (drives the direct-play/transcode decision)
     pub(crate) acodec: String, // Media[0].audioCodec
@@ -1971,6 +2021,7 @@ fn reset(state: &mut MetadataState, adapter: &MetadataAdapter) {
     state.now = None;
     state.playing = None;
     state.skipped.clear();
+    state.favorite_jobs.clear();
     alt_clear(state);
 }
 
@@ -2164,6 +2215,7 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
         } else {
             it.view_count > 0
         },
+        favorite: it.favorite,
         // empty for a show (no Media on the show container)
         part: it.first_part().map(|p| p.key.clone()).unwrap_or_default(),
         vcodec: media0.map(|m| m.video_codec.clone()).unwrap_or_default(),
@@ -3634,6 +3686,7 @@ pub(crate) fn run(state: &mut MetadataState, adapter: &std::sync::Arc<MetadataAd
             true
         }
         MetadataCmd::SetWatchedLocal { sid, rk, on } => set_watched_local(state, sid, &rk, on),
+        MetadataCmd::SetFavorite { sid, rk, on } => request_favorite(state, sid, rk, on),
         MetadataCmd::SelectVersion { sid, rk, part } => state
             .current
             .as_mut()

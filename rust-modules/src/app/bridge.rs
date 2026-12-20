@@ -1210,6 +1210,12 @@ impl Bridge {
         self.stores.metadata.pump_detail_with_gate(&self.stores.landgate)
     }
 
+    pub(crate) fn metadata_pump_favorites(&mut self) -> bool {
+        let (changed, saved) = self.stores.metadata.pump_favorites();
+        if saved && self.favorites.active() { self.refresh_favorites(); }
+        changed
+    }
+
     /// The `MetadataStore`'s own async season landing — `app/run.rs`'s route-unconditional pump.
     pub(crate) fn metadata_pump_season(&mut self) -> bool {
         self.stores.metadata.pump_season_with_gate(&self.stores.landgate)

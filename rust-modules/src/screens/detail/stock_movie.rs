@@ -115,13 +115,13 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
     }, 6.0, false, 1.0, 0.0);
     let primary = theme::JELLYFIN_CARD_TITLE;
     let secondary = theme::JELLYFIN_CARD_CAPTION;
-    line(p, measure, &detail.title, Rect::new(X, 113.0, W, 66.0), 48, true, primary);
+    line(p, measure, &detail.title, Rect::new(X, 129.0, W, 66.0), 48, true, primary);
     let meta = [
         (detail.year > 0).then(|| detail.year.to_string()),
-        (detail.dur_ms > 0).then(|| crate::ui::fmt::dur_short(detail.dur_ms)),
+        (detail.dur_ms > 0).then(|| crate::ui::fmt::dur_short(detail.dur_ms.saturating_add(30_000).max(60_000))),
         (!detail.rating.is_empty()).then(|| detail.rating.clone()),
     ].into_iter().flatten().collect::<Vec<_>>().join("    ");
-    line(p, measure, &meta, Rect::new(X, 179.0, W, 36.0), 27, false, primary);
+    line(p, measure, &meta, Rect::new(X, 187.0, W, 36.0), 27, false, primary);
     let video = if detail.height > 0 && !detail.vcodec.is_empty() {
         format!("{}p {} {}", detail.height, detail.vcodec.to_ascii_uppercase(), if detail.hdr { "HDR" } else { "SDR" })
     } else { detail.vcodec.to_ascii_uppercase() };
@@ -135,18 +135,18 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
         (msg::widgets_tracks_audio(), audio),
         (msg::widgets_tracks_subtitles(), subtitle),
     ].into_iter().enumerate() {
-        let y = 401.0 + index as f32 * 55.0;
+        let y = 414.0 + index as f32 * 55.0;
         line(p, measure, heading, Rect::new(X, y, 174.0, 47.0), 27, false, primary);
         line(p, measure, &value, Rect::new(X + 174.0, y, W - 174.0, 47.0), 27, false, secondary);
     }
     if !detail.genres.is_empty() {
-        line(p, measure, msg::browse_library_genre(), Rect::new(X, 622.0, 184.0, 48.0), 27, false, primary);
-        line(p, measure, &detail.genres.join(" · "), Rect::new(X + 184.0, 622.0, W - 184.0, 48.0), 27, true, primary);
+        line(p, measure, msg::browse_library_genre(), Rect::new(X, 635.0, 184.0, 48.0), 27, false, primary);
+        line(p, measure, &detail.genres.join(" · "), Rect::new(X + 184.0, 635.0, W - 184.0, 48.0), 27, true, primary);
     }
     overview(detail, measure).draw(p, Rect::new(X, OVERVIEW_Y, W, 0.0));
 }
 
-pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, set: HeroSet, selected: Option<u32>, y: f32, widths: HeroWidths) {
+pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, set: HeroSet, selected: Option<u32>, y: f32, widths: HeroWidths, favorite_pending: bool) {
     let (controls, count) = hero::hero_ctls(set);
     for (index, control) in controls[..count].iter().copied().enumerate() {
         let rect = hero::hero_btn_rect_at(set, index, y, widths);
@@ -174,13 +174,15 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
             HeroCtl::Play => (Icon::Play, theme::TINT_WHITE),
             HeroCtl::Restart => (Icon::Restart, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Trailer => (Icon::Trailer, theme::JELLYFIN_CARD_TITLE),
+            HeroCtl::Favorite => (Icon::FavoriteHeart, if detail.favorite == Some(true) { theme::DANGER } else { theme::JELLYFIN_CARD_TITLE }),
             HeroCtl::MarkWatched => (Icon::Check, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::MarkUnwatched => (Icon::Check, theme::JELLYFIN_HEADER_ACTIVE),
             HeroCtl::AddToPlaylist => (Icon::PlaylistAdd, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Tracks | HeroCtl::Subtitles => (Icon::Audio, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Version | HeroCtl::Alt => (Icon::ChevronDown, theme::JELLYFIN_CARD_TITLE),
         };
-        let ink = if focused { theme::TINT_WHITE } else { ink };
+        let ink = if focused && !(control == HeroCtl::Favorite && detail.favorite == Some(true)) { theme::TINT_WHITE } else { ink };
+        let p = if control == HeroCtl::Favorite && favorite_pending { p.alpha(0.5) } else { p };
         icons::draw(p, icon, Rect::new(rect.cx() - 21.0, rect.cy() - 21.0, 42.0, 42.0), ink);
     }
 }

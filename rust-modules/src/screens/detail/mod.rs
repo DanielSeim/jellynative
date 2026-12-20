@@ -2712,7 +2712,7 @@ impl DetailScreen {
         );
         let current = cx.focus.current.map(|k| k.elem);
         if set.stock_movie {
-            if let Some(detail) = self.detail(meta) { stock_movie::draw_actions(p, detail, cx.measure, set, current, y, widths); }
+            if let Some(detail) = self.detail(meta) { stock_movie::draw_actions(p, detail, cx.measure, set, current, y, widths, meta.favorite_pending(detail.sid, &detail.rk)); }
             return;
         }
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
@@ -3851,6 +3851,7 @@ impl DetailScreen {
         hero::HeroSet {
             stock_movie: self.detail(meta).is_some_and(stock_movie::applies),
             subtitles: self.detail(meta).is_some_and(|d| stock_movie::applies(d) && !d.subs.is_empty()),
+            favorite: self.detail(meta).is_some_and(|d| stock_movie::applies(d) && d.favorite.is_some()),
             restart,
             trailer: false,
             version,
@@ -4059,6 +4060,14 @@ impl DetailScreen {
                         } },
                     };
                     self.content(fx, ContentReq::Panel(panel));
+                }
+            }
+            hero::HeroCtl::Favorite => {
+                if let Some(d) = self.detail(meta).filter(|d| stock_movie::applies(d)) {
+                    if let Some(favorite) = d.favorite.filter(|_| !meta.favorite_pending(d.sid, &d.rk)) {
+                        fx.push(Fx::App(AppFx::Store(StoreId::Metadata, StoreCmd::Metadata(
+                            MetadataCmd::SetFavorite { sid: d.sid, rk: d.rk.clone(), on: !favorite }))));
+                    }
                 }
             }
             hero::HeroCtl::MarkWatched | hero::HeroCtl::MarkUnwatched => {

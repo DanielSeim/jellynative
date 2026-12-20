@@ -1048,6 +1048,7 @@ fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
     let before = hero::HeroSet {
         stock_movie: false,
         subtitles: false,
+        favorite: false,
         restart: true,
         trailer: false,
         version: false,
@@ -1215,6 +1216,7 @@ fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let set = hero::HeroSet {
         stock_movie: false,
         subtitles: false,
+        favorite: false,
         restart: true,
         trailer: false,
         version: false,
