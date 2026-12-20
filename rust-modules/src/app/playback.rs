@@ -589,19 +589,22 @@ pub(crate) fn player_requests(
             // The fall-through a surface cannot perform (`screens::player::overlay`'s module doc):
             // the same toggle the bare transport reaches, with the panel left untouched.
             PlayerReq::Transport(play) => {
-                set_transport_paused(pa, super::lifecycle::transport_target(play, super::lifecycle::viewer_paused()));
+                let pause = super::lifecycle::transport_target(play, super::lifecycle::viewer_paused());
+                let kind = if pause { crate::jf::syncplay::CommandKind::Pause } else { crate::jf::syncplay::CommandKind::Unpause };
+                if !bridge.syncplay.transport(kind, None) { set_transport_paused(pa, pause); }
                 if let Some(player) = super::bridge::player_mut(pages) {
                     player.hud.extend(now, HUD_LINGER_MS);
                     player.publish();
                 }
             }
             PlayerReq::SeekTo(ns) => {
-                request_seek(ns);
-                resume_if_paused(pa);
+                if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) {
+                    request_seek(ns); resume_if_paused(pa);
+                }
             }
             // …and its twin, which does NOT resume: the scrub bar is how a paused film is moved.
             // `repause_at` is an `App` field, which is exactly why this is a request.
-            PlayerReq::CommitSeek(ns) => commit_seek(ns, repause_at),
+            PlayerReq::CommitSeek(ns) => { if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) { commit_seek(ns, repause_at); } },
             PlayerReq::More(action) => apply_more_action(ps, pa, bridge, action),
             PlayerReq::CommitTrack(commit) => commit_track(ps, commit),
             PlayerReq::UseDownloadedSubtitle { target, stream_id } => {
@@ -656,7 +659,7 @@ pub(crate) fn player_requests(
             // The STOP key, a BACK with nothing else open and the failure read-out's own BACK
             // escape all reach the same ritual.
             PlayerReq::Exit => {
-                exit_player(ps, pa, refresh_hubs_at, pages);
+                if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Stop, None) { exit_player(ps, pa, refresh_hubs_at, pages); }
             }
             PlayerReq::Tune { up } => {
                 if let Some(row) = crate::route::adjacent_channel(ps, up) {
@@ -799,6 +802,7 @@ pub(crate) fn finish_playback(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
+    if bridge.syncplay.advance(false) { return true; }
     if (crate::route::explicit_queue_active(ps) || crate::route::next_episode_mode() != crate::route::NextEpisodeMode::Off)
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
@@ -858,8 +862,7 @@ pub(crate) fn activate_ctrl_row(
                     // is usually still inside it, so without this the button comes straight back
                     // (see `metadata::mark_skipped`).
                     bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::MarkSkipped(pr.marker));
-                    request_seek(ns);
-                    resume_if_paused(pa);
+                    if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) { request_seek(ns); resume_if_paused(pa); }
                     false
                 }
                 // a `final` credits segment: skipping it IS finishing the item
@@ -893,6 +896,7 @@ pub(crate) fn play_up_next(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
+    if bridge.syncplay.advance(false) { return true; }
     // clone off the `&'static` store BEFORE anything can replace it (see `Countdown::take`)
     let Some(u) = super::bridge::player_mut(pages).and_then(|player| player.up_next.take(ps)) else {
         return false;
@@ -992,6 +996,7 @@ pub(super) fn play_item_now_with<R: PlaybackResources>(
     } else {
         crate::metadata::resume_ns(mm.resume_ms, mm.dur_ns / 1_000_000)
     };
+    if bridge.syncplay.play(mm.sid, &mm.rk, resume) { return; }
     if !resources.request_movie(ps, bridge.metadata_mut(), mm, resume) {
         return;
     }
@@ -1138,8 +1143,9 @@ pub(crate) unsafe fn activate_player_row(
         let current = crate::appkit::player_hud::slot(ps, bridge.metadata_view());
         if !current.is_discs() || !current.enabled(btn) { return; }
         if !forward && crate::player::intended_pos_ns(ps) >= 5_000_000_000 {
-            request_seek(0);
-            resume_if_paused(pa);
+            if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(0)) { request_seek(0); resume_if_paused(pa); }
+        } else if bridge.syncplay.advance(!forward) {
+            return;
         } else if let Some(u) = crate::route::adjacent_episode(ps, forward) {
             let _ = play_queue_episode(ps, pa, HUD_LINGER_MS, pages, bridge, u);
         }

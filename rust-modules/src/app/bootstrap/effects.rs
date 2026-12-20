@@ -172,6 +172,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
         ContentReq::VideoShuffle => return Err("unsupported controlled video shuffle"),
+        ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
         ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShufflePlaylist { .. } | ContentReq::MusicPlayArtist { .. } | ContentReq::MusicShow
         | ContentReq::MusicPause(_) | ContentReq::MusicSeekRelative(_) | ContentReq::MusicSeekTo(_) | ContentReq::MusicSeekLyric { .. } | ContentReq::MusicStop | ContentReq::MusicClearQueue { .. } | ContentReq::MusicMixCurrent { .. } | ContentReq::MusicSaveQueue | ContentReq::MusicAppend(_) | ContentReq::MusicQueueTrackList { .. } | ContentReq::MusicNext
         | ContentReq::MusicSelect { .. }

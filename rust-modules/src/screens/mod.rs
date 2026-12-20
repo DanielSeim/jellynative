@@ -15,6 +15,7 @@
 pub(crate) mod about_panel;
 pub(crate) mod account_menu;
 pub(crate) mod navigation_sidebar;
+pub(crate) mod syncplay_menu;
 pub(crate) mod alt_sources;
 pub(crate) mod tracks_panel;
 pub(crate) mod versions;

@@ -1062,6 +1062,7 @@ pub(crate) enum MusicArtistPlay { All, Shuffle, Mix }
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
     VideoShuffle,
+    SyncPlayAction(crate::screens::syncplay_menu::Action),
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
     MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
@@ -1287,6 +1288,10 @@ pub(crate) trait CollectionLike: AppLike + Sized {
 /// A host publishing the Metadata layer's read surface borrowed from its concrete store owner
 /// for this frame — the same shape [`PersonLike`] gives Person, for a screen generic over `H`
 /// that needs `crate::metadata::MetadataView` rather than the app-concrete `Bridge`.
+pub(crate) trait SyncPlayLike: AppLike + Sized {
+    fn syncplay<'a>(cx: &Cx<'a, Self>) -> crate::jf::syncplay::View<'a>;
+}
+
 pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
     fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
@@ -1755,6 +1760,7 @@ pub(crate) enum AppArg {
     /// was presented over, which the container already knows and does not replace, so there is
     /// neither a host to name nor a destination to "close back to".
     AccountMenu,
+    SyncPlayMenu,
     NavigationSidebar { tabs: Vec<HomeTab>, selected: HomeTab },
     Playlists { sid: crate::catalog::ServerId, item: Option<String> },
     Music {
@@ -1837,7 +1843,7 @@ pub(crate) enum AppArg {
 pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,NavigationSidebar{tabs:[u32],selected:u32},\
+     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -1869,6 +1875,7 @@ impl LogicalState for AppArg {
             Self::LiveTv { sid } => { c.u32(37).u32(u32::from(sid.raw())); }
             Self::Music { sid, page, .. } => { c.u32(40).u32(u32::from(sid.raw())); page.write(c); }
             Self::AccountMenu => { c.u32(8); }
+            Self::SyncPlayMenu => { c.u32(42); }
             Self::NavigationSidebar { tabs, selected } => {
                 c.u32(38).seq(tabs.len());
                 for tab in tabs { c.u32(tab.strip_elem()); }
@@ -1915,6 +1922,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::LibraryMenu(_)
             | AppArg::Playlists { item: Some(_), .. }
             | AppArg::AccountMenu
+            | AppArg::SyncPlayMenu
             | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::PlayerOverlay(_)
@@ -1951,6 +1959,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Music { .. } => 40,
             AppArg::LiveTv { .. } => 37,
             AppArg::AccountMenu => 19,
+            AppArg::SyncPlayMenu => 42,
             AppArg::NavigationSidebar { .. } => 38,
             // One id for all three entry points (a card, an episode still, a season tab): they are
             // three row sets of ONE screen, and `same_instance` must never let the container think
@@ -2065,7 +2074,7 @@ pub(crate) struct AppMounter {
 /// it for its own host exactly as the dispatcher instantiates everything else.
 impl<H> Mounter<H> for AppMounter
 where
-    H: nj_machine::machine::Host<Arg = AppArg> + HomeLike + LibraryLike + SearchLike + PlayerLike + AuthLike + PersonLike + CollectionLike + MetadataLike,
+    H: nj_machine::machine::Host<Arg = AppArg> + HomeLike + LibraryLike + SearchLike + PlayerLike + AuthLike + PersonLike + CollectionLike + MetadataLike + SyncPlayLike,
 {
     fn mount(
         &mut self,
@@ -2094,6 +2103,7 @@ where
             AppArg::NavigationSidebar { tabs, selected } => Box::new(
                 crate::screens::navigation_sidebar::NavigationSidebar::new(entry, tabs, *selected)),
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
+            AppArg::SyncPlayMenu => Box::new(crate::screens::syncplay_menu::SyncPlayMenu::new(entry, id)),
             AppArg::ItemMenu(arg) => Box::new(crate::screens::item_menu::ItemMenuScreen::new(entry, arg.clone())),
             AppArg::PlayerOverlay(arg) => Box::new(
                 crate::screens::player::overlay::PlayerOverlayScreen::new(H::session(cx), H::metadata(cx), entry, arg.kind),
@@ -2270,6 +2280,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         }),
         AppArg::Playlists { sid: crate::catalog::ServerId::UNSET, item: Some("1".into()) },
         AppArg::AccountMenu,
+        AppArg::SyncPlayMenu,
         AppArg::NavigationSidebar { tabs: vec![HomeTab::Home], selected: HomeTab::Home },
         AppArg::ItemMenu(ItemMenuArg {
             sid: crate::catalog::ServerId::UNSET,
@@ -2320,6 +2331,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             AppArg::LibraryMenu(_)
             | AppArg::Playlists { item: Some(_), .. }
             | AppArg::AccountMenu
+            | AppArg::SyncPlayMenu
             | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::AltSources(_)
@@ -2410,6 +2422,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::music::SHAPE,
     crate::screens::livetv::SHAPE,
     crate::screens::navigation_sidebar::SHAPE,
+    crate::screens::syncplay_menu::SHAPE,
     crate::screens::music::lyrics::SHAPE,
     crate::screens::music::queue_menu::SHAPE,
 ];
@@ -2575,7 +2588,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xbb9f_57b3_a896_1349;
+const SCREEN_SHAPES_PIN: u64 = 0xd235_80e1_d9ef_4207;
 
 #[cfg(test)]
 mod arg_tests {

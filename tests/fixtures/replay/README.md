@@ -436,3 +436,8 @@ from 5580801077360325925 to 9721581174999781586. All three anchors were rerecord
 Native television movie details and separate audio and subtitle selection update the controlled
 playback shape fingerprint from 9721581174999781586 to 61650820324954022. All three anchors were
 rerecorded in [run 50602770480](https://github.com/DanielSeim/jellynative/actions/runs/50602770480).
+
+The native SyncPlay group menu changes the controlled playback shape fingerprint from
+61650820324954022 to 1578686315741654484. The three synthetic anchor recordings were refreshed
+in isolated Linux run 50611220966 and each passed the recording vocabulary check. The separate
+stock-server two-client proof 50607428243 exercised actual native group video transport.

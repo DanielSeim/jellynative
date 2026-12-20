@@ -253,6 +253,7 @@ pub enum Icon {
     /// A five-point star — a favourite Live TV channel (`screens::livetv`).
     Star,
     Navigation,
+    SyncPlayGroup,
     AlbumSort,
     MusicGrid,
     Filter,
@@ -374,6 +375,7 @@ fn src(id: Icon) -> &'static str {
         Icon::LockOpen => include_str!("../../../assets/icons/lock-open.svg"),
         Icon::Star => include_str!("../../../assets/icons/star.svg"),
         Icon::Navigation => include_str!("../../../assets/icons/navigation.svg"),
+        Icon::SyncPlayGroup => include_str!("../../../assets/icons/syncplay-group.svg"),
         Icon::AlbumSort => include_str!("../../../assets/icons/album-sort.svg"),
         Icon::MusicGrid => include_str!("../../../assets/icons/music-grid.svg"),
         Icon::Filter => include_str!("../../../assets/icons/filter.svg"),

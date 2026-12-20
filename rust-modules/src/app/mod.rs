@@ -120,6 +120,7 @@ mod window_activity;
 pub(crate) mod events;
 pub(crate) mod lifecycle;
 pub(crate) mod playback;
+mod syncplay;
 mod preferences;
 mod jf_login;
 pub(crate) mod input;
