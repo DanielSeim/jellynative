@@ -96,6 +96,7 @@ fn an_optimistic_watch_flip_reaches_the_item_its_episodes_and_the_season_tabs_co
         cur_season: 1,
         seasons: vec![
             Season {
+                thumb: String::new(),
                 rk: "sk1".into(),
                 index: 1,
                 title: "S1".into(),
@@ -103,6 +104,7 @@ fn an_optimistic_watch_flip_reaches_the_item_its_episodes_and_the_season_tabs_co
                 viewed_leaf_count: 3,
             },
             Season {
+                thumb: String::new(),
                 rk: "sk2".into(),
                 index: 2,
                 title: "S2".into(),
@@ -430,6 +432,7 @@ fn a_track_choice_belongs_to_one_version_and_survives_a_refresh() {
 #[test]
 fn a_season_is_watched_only_when_the_server_counted_episodes_and_all_of_them_are_seen() {
     let season = |leaf: i64, viewed: i64| Season {
+        thumb: String::new(),
         rk: String::new(),
         index: 0,
         title: String::new(),

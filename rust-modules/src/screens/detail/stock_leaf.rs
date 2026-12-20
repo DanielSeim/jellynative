@@ -24,9 +24,9 @@ pub(super) const MENU_BACK_KEY: u32 = 24;
 pub(super) const MENU_KEYS: [u32; 5] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY];
 pub(super) const MENU_BACK: Rect = Rect::new(29.0, 29.0, 60.0, 60.0);
 pub(super) fn menu_items(detail: &Detail, playlist: bool) -> Vec<u32> {
-    [Some(MENU_INFO), playlist.then_some(MENU_PLAYLIST),
+    [detail.has_own_file().then_some(MENU_INFO), playlist.then_some(MENU_PLAYLIST),
         hero::trailer_play(detail).is_some().then_some(MENU_TRAILER),
-        (!detail.summary.is_empty()).then_some(MENU_ABOUT)].into_iter().flatten().collect()
+        (!detail.summary.is_empty() || !detail.has_own_file()).then_some(MENU_ABOUT)].into_iter().flatten().collect()
 }
 
 pub(super) fn menu_rect(index: usize, count: usize) -> Rect {
@@ -263,7 +263,7 @@ mod tests {
         assert!(applies(&detail));
         let chain = chain(&detail);
         assert_eq!(chain.btn_y, 298.0);
-        let set = HeroSet { stock_leaf: true, tracks: true, ..Default::default() };
+        let set = HeroSet { stock_detail: true, tracks: true, ..Default::default() };
         let widths = hero::hero_widths(&FixtureMeasure, set, false, [0.0; 3], false);
         let audio = hero::index_of(set, HeroCtl::Tracks).unwrap();
         assert_eq!(hero::hero_btn_rect_at(set, audio, chain.btn_y, widths).y, 511.0);
@@ -278,7 +278,7 @@ mod tests {
         assert!(applies(&detail));
         assert_eq!(chain(&detail).btn_y, 245.0);
         assert!(content_top(&detail, &FixtureMeasure) > POSTER.y + POSTER.h);
-        let set = HeroSet { stock_leaf: true, tracks: true, subtitles: true, playlist: true, ..Default::default() };
+        let set = HeroSet { stock_detail: true, tracks: true, subtitles: true, playlist: true, ..Default::default() };
         let widths = hero::hero_widths(&FixtureMeasure, set, false, [0.0; 3], false);
         let play = hero::hero_btn_rect_at(set, 0, chain(&detail).btn_y, widths);
         let watch = hero::hero_btn_rect_at(set, 1, chain(&detail).btn_y, widths);

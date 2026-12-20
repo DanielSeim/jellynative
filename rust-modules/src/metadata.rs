@@ -1080,6 +1080,8 @@ pub(crate) fn extras_wanted(kind: &str) -> bool {
 #[derive(Clone)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Season {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) thumb: String,
     pub(crate) rk: String,
     pub(crate) index: i64,
     pub(crate) title: String,
@@ -2202,9 +2204,9 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
         guid: it.guid.clone(),
         is_show: it.kind == "show",
         kind: it.kind.clone(),
-        show_title: it.grandparent_title.clone(),
-        show_rk: it.grandparent_rating_key.clone(),
-        season: it.parent_index,
+        show_title: if it.kind == "season" { it.parent_title.clone() } else { it.grandparent_title.clone() },
+        show_rk: if it.kind == "season" { it.parent_rating_key.clone() } else { it.grandparent_rating_key.clone() },
+        season: if it.kind == "season" { it.index } else { it.parent_index },
         index: it.index,
         title: it.title.clone(),
         year: it.year,
@@ -3056,6 +3058,7 @@ fn fetch_seasons(sid: crate::catalog::ServerId, rk: &str) -> Vec<Season> {
         .iter()
         .filter(|x| x.kind == "season")
         .map(|x| Season {
+            thumb: x.thumb.clone(),
             rk: x.rating_key.clone(),
             index: x.index,
             title: x.title.clone(),
@@ -3416,7 +3419,13 @@ fn fetch_full(sid: crate::catalog::ServerId, rk: &str) -> Option<Detail> {
                 }
                 d.seasons = seasons.finish();
             });
-            if let Some(s0) = d.seasons.first() {
+            let jellyfin = crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some());
+            if jellyfin {
+                if let Some(index) = d.on_deck.as_ref().and_then(|episode| d.seasons.iter().position(|season| season.index == episode.season)) {
+                    d.cur_season = index;
+                }
+            }
+            if let Some(s0) = d.seasons.get(d.cur_season) {
                 // a first-season failure is not worth failing the whole page over — the hero, cast
                 // and Related still load, and there is no previous list here to protect. It is still
                 // named, because the `eps=` below cannot tell it from a season with no episodes.
@@ -3442,6 +3451,9 @@ fn fetch_full(sid: crate::catalog::ServerId, rk: &str) -> Option<Detail> {
                 // (`ui::detail::draw_play_mode`), which is also the only place that knows which
                 // episode the button would start.
             }
+        }
+        if d.kind == "season" && crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some()) {
+            d.episodes = fetch_episodes(sid, rk).unwrap_or_default();
         }
         // Movie/show: the extras GET overlaps `/related`, already in flight. Episode/season pages never
         // show the Trailer control, so they must not pay extras I/O. A refused thread asks on this one.

@@ -1385,6 +1385,7 @@ mod library_publication_tests {
             is_show: true,
             kind: "show".into(),
             seasons: vec![crate::metadata::Season {
+                thumb: String::new(),
                 rk: "season-2".into(),
                 index: 2,
                 title: "Season 2".into(),

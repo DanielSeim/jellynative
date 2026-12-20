@@ -12,6 +12,9 @@ mod episodes;
 mod extras;
 mod hero;
 mod stock_leaf;
+mod stock_series;
+
+fn stock_detail(detail: &Detail) -> bool { stock_leaf::applies(detail) || stock_series::applies(detail) }
 mod related;
 mod season;
 mod section;
@@ -356,7 +359,7 @@ impl LayoutStamp {
         if !d.ratings.is_empty() {
             flags |= 2;
         }
-        if stock_leaf::applies(d) {
+        if stock_detail(d) {
             flags |= 4;
         }
         Self {
@@ -693,6 +696,7 @@ impl DetailScreen {
         let meta = H::metadata(f.cx);
         let measure = f.cx.measure;
         let Some(d) = self.detail(meta) else { return };
+        if stock_series::applies(d) { return; }
         match focus.and_then(|k| self.locate(k.elem, meta)) {
             Some(Located::Season(i)) => season::draw(
                 f.painter
@@ -770,6 +774,7 @@ impl DetailScreen {
         d: Option<&Detail>,
         measure: &dyn nj_machine::machine::Measure,
     ) -> crate::ui::detail_layout::HeroChain {
+        if let Some(detail) = d.filter(|detail| stock_series::applies(detail)) { return stock_series::chain(detail); }
         if let Some(detail) = d.filter(|detail| stock_leaf::applies(detail)) {
             return stock_leaf::chain(detail);
         }
@@ -824,6 +829,7 @@ impl DetailScreen {
         d: &Detail,
         measure: &dyn nj_machine::machine::Measure,
     ) -> f32 {
+        if stock_series::applies(d) && matches!(section, 1 | 2) { return stock_series::block_height(d, section); }
         match section {
             1 => season::ROW_H,
             2 => episodes::block_h(d, measure),
@@ -886,7 +892,7 @@ impl DetailScreen {
         stamp: LayoutStamp,
     ) -> LayoutCache {
         let chain = self.compute_hero_chain(Some(d), measure);
-        let content_top = if stock_leaf::applies(d) {
+        let content_top = if stock_series::applies(d) { stock_series::content_top(d) } else if stock_leaf::applies(d) {
             stock_leaf::content_top(d, measure)
         } else {
             chain.btn_y + hero::CD + theme::space::XL
@@ -932,13 +938,20 @@ impl DetailScreen {
         let mut out = [0; section::SLOTS];
         let mut n = 1;
         if let Some(d) = d {
-            if d.is_show && !d.seasons.is_empty() {
-                out[n] = section::SectionId::Season.raw();
-                n += 1;
-            }
-            if d.is_show && !d.episodes.is_empty() {
-                out[n] = section::SectionId::Episode.raw();
-                n += 1;
+            if stock_series::applies(d) {
+                if !stock_series::episode_indices(d).is_empty() {
+                    out[n] = section::SectionId::Episode.raw(); n += 1;
+                }
+                if d.is_show && !d.seasons.is_empty() {
+                    out[n] = section::SectionId::Season.raw(); n += 1;
+                }
+            } else {
+                if d.is_show && !d.seasons.is_empty() {
+                    out[n] = section::SectionId::Season.raw(); n += 1;
+                }
+                if d.is_show && !d.episodes.is_empty() {
+                    out[n] = section::SectionId::Episode.raw(); n += 1;
+                }
             }
             if d.credits_len() > 0 {
                 out[n] = section::SectionId::Cast.raw();
@@ -1099,7 +1112,7 @@ impl DetailScreen {
         }
         let clamp = |col: i32, len: usize| (col.max(0) as usize).min(len.saturating_sub(1));
         let local = match intent.spot.section {
-            0 if intent.spot.col < 0 && stock_leaf::applies(d) => {
+            0 if intent.spot.col < 0 && stock_detail(d) => {
                 stock_leaf::HEADER_KEYS.get((-1 - intent.spot.col) as usize).copied()
             }
             0 => {
@@ -1192,14 +1205,14 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 hero_first.x,
                 hero_y - self.scroll_target,
                 hero_last.x + hero_last.w - hero_first.x,
-                if set.stock_leaf { (hero_last.y + hero_last.h - hero_y).max(hero_first.h) } else { hero_first.h },
+                if set.stock_detail { (hero_last.y + hero_last.h - hero_y).max(hero_first.h) } else { hero_first.h },
             ),
             len: hero_n,
             elem: ElemKind::Control,
         });
 
         let Some(d) = self.detail(meta) else { return };
-        if set.stock_leaf && !self.full_trailer() {
+        if set.stock_detail && !self.full_trailer() {
             out.push(GroupSpec { id: stock_leaf::HEADER_GROUP, kind: GroupKind::Row { wrap: false },
                 seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
                 extent: Rect::new(0.0, -self.scroll_target, Rect::FULL.w, 113.0),
@@ -1219,17 +1232,16 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                         crate::ui::consts::MARGIN_X,
                         top,
                         crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
-                        season::ROW_H,
+                        self.block_h(1, d, measure),
                     ),
                     len: d.seasons.len().min(64),
                     elem: ElemKind::Card,
                 }),
                 2 => out.push(GroupSpec {
                     id: episodes::EPISODES_GROUP,
-                    kind: GroupKind::Grid {
-                        cols: d.episodes.len().min(episodes::MAX_ITEMS).max(1),
-                        holes: &[],
-                    },
+                    kind: if stock_series::applies(d) { GroupKind::Column } else { GroupKind::Grid {
+                        cols: d.episodes.len().min(episodes::MAX_ITEMS).max(1), holes: &[],
+                    } },
                     seat: Seat::Nearest,
                     reachable: AxisMask::BOTH,
                     edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
@@ -1239,7 +1251,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                         crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
                         self.block_h(2, d, measure),
                     ),
-                    len: d.episodes.len().min(episodes::MAX_ITEMS) * 2,
+                    len: if stock_series::applies(d) { stock_series::episode_indices(d).len() } else { d.episodes.len().min(episodes::MAX_ITEMS) * 2 },
                     elem: ElemKind::Card,
                 }),
                 6 => out.push(GroupSpec {
@@ -1353,7 +1365,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             return Step::Edge;
         };
         let moved = match located {
-            Located::Menu(stock_leaf::MENU_BACK_KEY) => if dir == Dir::Down { Some(stock_leaf::MENU_INFO) } else { None },
+            Located::Menu(stock_leaf::MENU_BACK_KEY) => if dir == Dir::Down { self.detail(meta).and_then(|d| stock_leaf::menu_items(d, self.hero_set(meta).playlist).first().copied()) } else { None },
             Located::Menu(menu_key) => {
                 let Some(detail) = self.detail(meta) else { return Step::Edge };
                 let items = stock_leaf::menu_items(detail, self.hero_set(meta).playlist);
@@ -1371,7 +1383,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     return Step::Edge;
                 };
                 let (controls, n) = hero::hero_ctls(set);
-                if set.stock_leaf {
+                if set.stock_detail {
                     return stock_leaf::neighbour(&controls[..n], i, dir).map_or(Step::Edge, |elem| {
                         Step::Move(FocusKey { entry: key.entry, elem })
                     });
@@ -1389,6 +1401,13 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             Located::Season(i) => {
                 row_move(i, self.detail(meta).map(|d| d.seasons.len()).unwrap_or(0), dir)
                     .and_then(season::elem)
+            }
+            Located::Episode(i, _) if self.detail(meta).is_some_and(stock_series::applies) => {
+                let detail = self.detail(meta).unwrap();
+                let items = stock_series::episode_indices(detail);
+                let at = items.clone().position(|index| index == i);
+                at.and_then(|at| match dir { Dir::Up => at.checked_sub(1), Dir::Down if at + 1 < items.len() => Some(at + 1), _ => None })
+                    .and_then(|at| episodes::elem(items.start + at, episodes::Row::Text))
             }
             Located::Episode(i, row) => match dir {
                 Dir::Left if i > 0 => episodes::elem(i - 1, row),
@@ -1457,7 +1476,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 );
                 let base =
                     hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y - vertical, widths);
-                if set.stock_leaf {
+                if set.stock_detail {
                     (base, base, Some(i as u32))
                 } else {
                     (base.scaled(self.ctl_pop.scale(i)),
@@ -1476,6 +1495,10 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 rect.y -= vertical;
                 (rect, rect, Some(i as u32))
             }
+            Located::Season(i) if d.is_some_and(stock_series::applies) => {
+                let rect = stock_series::season_rect(i, self.section_top_at(1, d?, measure, at) - vertical, self.tab_scroll.pos);
+                (rect, rect, Some(i as u32))
+            }
             Located::Season(i) => {
                 let base = self.season_metrics.rect(
                     i,
@@ -1487,6 +1510,13 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE),
                     Some(i as u32),
                 )
+            }
+            Located::Episode(i, row) if d.is_some_and(stock_series::applies) => {
+                let detail = d?;
+                if row != episodes::Row::Text { return None; }
+                let index = stock_series::episode_indices(detail).position(|item| item == i)?;
+                let rect = stock_series::episode_rect(detail, i, self.section_top_at(2, detail, measure, at) - vertical);
+                (rect, rect, Some(index as u32))
             }
             Located::Episode(i, row) => {
                 let d = d?;
@@ -1576,7 +1606,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let meta = H::metadata(cx);
         if self.movie_more {
             if self.locate(want.elem, meta).is_some_and(|located| self.valid(located, meta)) { return want; }
-            return FocusKey { entry: want.entry, elem: stock_leaf::MENU_INFO };
+            return FocusKey { entry: want.entry, elem: self.detail(meta).and_then(|d| stock_leaf::menu_items(d, self.hero_set(meta).playlist).first().copied()).unwrap_or(stock_leaf::MENU_BACK_KEY) };
         }
         if stock_leaf::MENU_KEYS.contains(&want.elem) { return FocusKey { entry: want.entry, elem: hero::ELEM_MORE }; }
         // Full-trailer mode narrows the hero row to its Play anchor, and this must be the
@@ -1779,10 +1809,10 @@ impl DetailScreen {
             Located::Hero(c) => {
                 hero::focusable(c, self.full_trailer()) && hero::index_of(self.hero_set(meta), c).is_some()
             }
-            Located::Header(i) => !self.full_trailer() && d.is_some_and(stock_leaf::applies) && i < stock_leaf::HEADER_KEYS.len(),
+            Located::Header(i) => !self.full_trailer() && d.is_some_and(stock_detail) && i < stock_leaf::HEADER_KEYS.len(),
             Located::Season(i) => d.is_some_and(|d| i < d.seasons.len().min(64)),
-            Located::Episode(i, _) => {
-                d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
+            Located::Episode(i, row) => {
+                d.is_some_and(|d| if stock_series::applies(d) { row == episodes::Row::Text && stock_series::episode_indices(d).contains(&i) } else { i < d.episodes.len().min(episodes::MAX_ITEMS) })
             }
             Located::Related(i) => d.is_some_and(|d| i < d.related.len().min(512)),
             Located::Extras(i) => d.is_some_and(|d| i < extras::len(d)),
@@ -1895,7 +1925,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 }
                 if let Some(located) = self.locate(to.elem, meta) {
                     if let Located::Season(i) = located {
-                        if matches!(by, By::Dir | By::Pointer) {
+                        if matches!(by, By::Dir | By::Pointer) && !self.detail(meta).is_some_and(stock_series::applies) {
                             self.pending_season = Some(i);
                             self.season_settle = 0.0;
                         }
@@ -2269,7 +2299,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 return;
             }
         }
-        let stock = d.filter(|detail| stock_leaf::applies(detail));
+        let stock = d.filter(|detail| stock_detail(detail));
         let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
         if let Some(detail) = stock {
             if !preview.picture {
@@ -2278,8 +2308,13 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
             let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
             stock_leaf::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem), H::detail_chrome(f.cx));
             let ends = (detail.dur_ms > 0).then(|| H::detail_end_time(f.cx, detail.dur_ms.saturating_sub(detail.resume_ms))).flatten();
-            stock_leaf::draw(hero, detail, measure, ends.as_deref());
-            self.draw_buttons(hero, f, stock_leaf::chain(detail).btn_y, nav_page_alpha);
+            if stock_series::applies(detail) {
+                stock_series::draw_hero(hero, detail, measure);
+                self.draw_buttons(hero, f, stock_series::chain(detail).btn_y, nav_page_alpha);
+            } else {
+                stock_leaf::draw(hero, detail, measure, ends.as_deref());
+                self.draw_buttons(hero, f, stock_leaf::chain(detail).btn_y, nav_page_alpha);
+            }
         } else {
             self.draw_backdrop(p, d, f.measure, preview, meta);
             if hero_vis > 0.01 {
@@ -2307,6 +2342,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                     continue;
                 }
                 match section {
+                    1 if stock_series::applies(d) => stock_series::draw_seasons(below_hero, d, measure, top, self.tab_scroll.pos,
+                        match focus { Some(Located::Season(i)) => Some(i), _ => None }),
+                    2 if stock_series::applies(d) => stock_series::draw_episodes(below_hero, d, measure, top,
+                        match focus { Some(Located::Episode(i, _)) => Some(i), _ => None },
+                        |episode| H::detail_end_time(f.cx, episode.dur_ms.saturating_sub(episode.resume_ms))),
                     1 => season::draw(
                         below_hero.translate(0.0, top),
                         &self.season_metrics,
@@ -2784,7 +2824,7 @@ impl DetailScreen {
             self.named_show(meta),
         );
         let current = cx.focus.current.map(|k| k.elem);
-        if set.stock_leaf {
+        if set.stock_detail {
             if let Some(detail) = self.detail(meta) { stock_leaf::draw_actions(p, detail, cx.measure, set, current, y, widths, meta.favorite_pending(detail.sid, &detail.rk)); }
             return;
         }
@@ -2937,7 +2977,7 @@ impl DetailScreen {
         if !self.full_trailer() {
             let (controls, n) = hero::hero_ctls(set);
             elems.extend(controls[..n].iter().map(|c| (c.elem(), Activate::Press)));
-            if set.stock_leaf { elems.extend(stock_leaf::HEADER_KEYS.into_iter().map(|key| (key, Activate::Press))); }
+            if set.stock_detail { elems.extend(stock_leaf::HEADER_KEYS.into_iter().map(|key| (key, Activate::Press))); }
         }
         if let Some(d) = self.detail(meta) {
             elems.extend(
@@ -3367,6 +3407,17 @@ impl DetailScreen {
         if self.return_waiting(meta) { return; }
         let Some(located) = focus.filter(|key| key.entry == self.entry).and_then(|key| self.locate(key.elem, meta)) else { return };
         let Some(detail) = self.detail(meta) else { return };
+        if stock_series::applies(detail) {
+            let frame = match located {
+                Located::Season(i) => Some(stock_series::season_rect(i, self.section_top_settled(1, detail, measure), self.tab_scroll.pos)),
+                Located::Episode(i, _) => Some(stock_series::episode_rect(detail, i, self.section_top_settled(2, detail, measure))),
+                _ => None,
+            };
+            if let Some(frame) = frame {
+                self.scroll_target = crate::ui::card_row::reveal(self.scroll_target, frame.y + frame.h + 73.0 - 1080.0, frame.y - 113.0, f32::MAX);
+                return;
+            }
+        }
         self.scroll_target = if located.section() == 0 { 0.0 } else {
             (self.section_top_settled(located.section(), detail, measure)
                 - crate::ui::detail_layout::TOP_MARGIN)
@@ -3539,7 +3590,7 @@ impl DetailScreen {
             if let Some(i) = match focused {
                 Some(Located::Episode(i, _)) => Some(i),
                 _ => None,
-            }.filter(|_| !self.episode_free) {
+            }.filter(|_| !self.episode_free && !stock_series::applies(d)) {
                 let target = card_row::scroll_into_view(
                     self.episode_scroll.pos,
                     i,
@@ -3555,7 +3606,7 @@ impl DetailScreen {
                 _ => None,
             };
             if let Some(i) = tab_focus {
-                let target = self.season_metrics.scroll_target(self.tab_scroll.pos, i);
+                let target = if stock_series::applies(d) { stock_series::season_scroll(self.tab_scroll.pos, i, d.seasons.len()) } else { self.season_metrics.scroll_target(self.tab_scroll.pos, i) };
                 self.tab_scroll.step(target, K_STRIP_SCROLL, dt);
             }
             season::update_tabs(
@@ -3663,7 +3714,7 @@ impl DetailScreen {
         let blocked = crate::player::preview::blocked(self.sid, &self.preview_cache_rk(meta));
         let already_played = preview_already_played(self.preview_played_for.as_deref(), &self.preview_cache_rk(meta));
         let can_dwell = hero_active
-            && !self.detail(meta).is_some_and(stock_leaf::applies)
+            && !self.detail(meta).is_some_and(stock_detail)
             && !self.preview_promoted
             && !view.playing
             && !crate::player::preview::occupies()
@@ -3914,7 +3965,7 @@ impl DetailScreen {
                     d.has_track_choice(),
                     // A Jellyfin file identifies its own server format. Movies without a file
                     // can also go in a playlist, using the page's registered server.
-                    d.kind == "movie"
+                    matches!(d.kind.as_str(), "movie" | "episode")
                         && (crate::jf::convert::media_source_id(&d.part).is_some()
                             || (d.part.is_empty() && crate::catalog::client_for(d.sid).is_some_and(|c| c.jf().is_some()))),
                 )
@@ -3926,13 +3977,13 @@ impl DetailScreen {
         // `!hero_set().trailer` and then drive `ELEM_TRAILER` directly to prove `activate_hero`'s
         // handling stays correct even though the disc itself is never shown.)
         hero::HeroSet {
-            stock_leaf: self.detail(meta).is_some_and(stock_leaf::applies),
+            stock_detail: self.detail(meta).is_some_and(stock_detail),
             subtitles: self.detail(meta).is_some_and(|d| stock_leaf::applies(d) && !d.subs.is_empty()),
-            favorite: self.detail(meta).is_some_and(|d| stock_leaf::applies(d) && d.favorite.is_some()),
+            favorite: self.detail(meta).is_some_and(|d| stock_detail(d) && d.favorite.is_some()),
             restart,
             trailer: false,
             version,
-            tracks: if self.detail(meta).is_some_and(stock_leaf::applies) { self.detail(meta).is_some_and(|d| !d.audio.is_empty()) } else { tracks },
+            tracks: if self.detail(meta).is_some_and(stock_detail) { self.detail(meta).is_some_and(|d| stock_leaf::applies(d) && !d.audio.is_empty()) } else { tracks },
             playlist,
             alt: self.alt_available(meta),
             mark,
@@ -4001,6 +4052,11 @@ impl DetailScreen {
                     3 => self.content(fx, ContentReq::Account),
                     _ => {}
                 }
+            }
+            Some(Located::Season(i)) if self.detail(meta).is_some_and(stock_series::applies) => {
+                if let Some(d) = self.detail(meta) { if let Some(season) = d.seasons.get(i) {
+                    self.content(fx, ContentReq::Push(ContentArg::Detail { sid: d.sid, rk: season.rk.clone() }));
+                } }
             }
             Some(Located::Season(i)) => {
                 // A direct press skips the dwell entirely — pre-loading `season_settle` past the
@@ -4099,10 +4155,10 @@ impl DetailScreen {
                 self.play_hero(false, fx, meta);
             }
             hero::HeroCtl::More => {
-                if self.hero_set(meta).stock_leaf { self.movie_more = true; fx.invalidate(Provenance::Input); }
+                if self.hero_set(meta).stock_detail { self.movie_more = true; fx.invalidate(Provenance::Input); }
             }
             hero::HeroCtl::AddToPlaylist => {
-                if self.hero_set(meta).playlist && !self.hero_set(meta).stock_leaf {
+                if self.hero_set(meta).playlist && !self.hero_set(meta).stock_detail {
                     self.content(fx, ContentReq::Panel(ContentPanel::AddToPlaylist));
                 }
             }
@@ -4147,7 +4203,7 @@ impl DetailScreen {
                         hero::HeroCtl::Version => ContentPanel::Versions { anchor },
                         _ => ContentPanel::TrackChoice { anchor, filter: match ctl {
                             hero::HeroCtl::Subtitles => crate::screens::registry::TrackChoiceFilter::Subtitles,
-                            _ if set.stock_leaf => crate::screens::registry::TrackChoiceFilter::Audio,
+                            _ if set.stock_detail => crate::screens::registry::TrackChoiceFilter::Audio,
                             _ => crate::screens::registry::TrackChoiceFilter::Both,
                         } },
                     };
@@ -4155,7 +4211,7 @@ impl DetailScreen {
                 }
             }
             hero::HeroCtl::Favorite => {
-                if let Some(d) = self.detail(meta).filter(|d| stock_leaf::applies(d)) {
+                if let Some(d) = self.detail(meta).filter(|d| stock_detail(d)) {
                     if let Some(favorite) = d.favorite.filter(|_| !meta.favorite_pending(d.sid, &d.rk)) {
                         fx.push(Fx::App(AppFx::Store(StoreId::Metadata, StoreCmd::Metadata(
                             MetadataCmd::SetFavorite { sid: d.sid, rk: d.rk.clone(), on: !favorite }))));
@@ -4189,7 +4245,7 @@ impl DetailScreen {
 
     fn play_hero<H: ContentLike>(&mut self, from_start: bool, fx: &mut Effects<'_, H>, meta: crate::metadata::MetadataView<'_>) -> bool {
         let Some(d) = self.detail(meta) else { return false };
-        if d.is_show {
+        if d.is_show || (d.kind == "season" && stock_series::applies(d)) {
             let i = hero::hero_episode(d).and_then(|ep| {
                 d.episodes
                     .iter()
@@ -4198,7 +4254,7 @@ impl DetailScreen {
             match i {
                 Some(i) => self.play_episode_at(i, from_start, fx, meta),
                 None => self.play_episode_value(
-                    hero::hero_episode(d).or_else(|| d.episodes.first()),
+                    hero::hero_episode(d).or_else(|| stock_series::applies(d).then(|| d.episodes.iter().find(|episode| !episode.watched)).flatten()).or_else(|| d.episodes.first()),
                     d,
                     from_start,
                     fx,
@@ -4276,12 +4332,13 @@ impl DetailScreen {
         } else {
             ep.title.clone()
         };
-        let context = format!("{}  \u{b7}  {}", d.title, crate::ui::fmt::episode_ordinal(ep.season, ep.index));
+        let show_title = if d.kind == "season" && !d.show_title.is_empty() { &d.show_title } else { &d.title };
+        let context = format!("{}  \u{b7}  {}", show_title, crate::ui::fmt::episode_ordinal(ep.season, ep.index));
         let resume_ns = play_resume_ns(from_start, ep.resume_ms, ep.dur_ms);
         let now_playing = crate::metadata::NowPlaying {
             is_episode: true,
             is_real_episode: true,
-            title: d.title.clone(),
+            title: show_title.clone(),
             ep_title: ep.title.clone(),
             season: ep.season,
             index: ep.index,
