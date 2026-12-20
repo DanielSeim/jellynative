@@ -90,6 +90,17 @@ fn read_home_orientation<'de, D: serde::Deserializer<'de>>(deserializer: D) -> R
     Ok(serde_json::from_value(value).ok())
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct LibraryLanding {
+    pub library: String,
+    pub choice: super::home_preferences::Landing,
+}
+
+fn read_library_landing<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<LibraryLanding>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stored {
     #[serde(default)]
@@ -125,6 +136,8 @@ pub struct Stored {
     pub(crate) home_layout: Option<super::home_preferences::Layout>,
     #[serde(default, deserialize_with = "read_home_orientation", skip_serializing_if = "Option::is_none")]
     pub(crate) home_orientation: Option<super::home_preferences::Orientation>,
+    #[serde(default, deserialize_with = "read_library_landing", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) library_landing: Vec<LibraryLanding>,
     #[serde(default, deserialize_with = "read_video_channels", skip_serializing_if = "Option::is_none")]
     pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
 }
@@ -151,6 +164,7 @@ impl Stored {
             music_browse: Vec::new(),
             home_layout: None,
             home_orientation: None,
+            library_landing: Vec::new(),
             video_audio_channels: None,
         }
     }
@@ -257,6 +271,7 @@ impl Roster {
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
             if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
             if s.home_orientation.is_none() { s.home_orientation = old.home_orientation; }
+            if s.library_landing.is_empty() { s.library_landing = old.library_landing.clone(); }
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
         }
         self.users.retain(|u| !u.same_user(&s));
@@ -550,6 +565,34 @@ pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: su
         roster.users[index].video_audio_channels = Some(channels);
         if persist(roster) { true } else {
             roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
+}
+
+pub(crate) fn current_library_landing(library: &str) -> Option<super::home_preferences::Landing> {
+    let key = super::ids::normalize(library);
+    with_roster(|roster| roster.current().and_then(|user| user.library_landing.iter()
+        .find(|entry| super::ids::normalize(&entry.library) == key).map(|entry| entry.choice)))
+}
+
+pub(crate) fn set_library_landing(server: &str, user_id: &str, library: &str, choice: Option<super::home_preferences::Landing>) -> bool {
+    let key = super::ids::normalize(library);
+    with_roster(|roster| {
+        let Some(index) = roster.users.iter().position(|user| user.server == server
+            && super::ids::normalize(&user.user_id) == super::ids::normalize(user_id)) else { return false; };
+        let Some(user) = roster.current() else { return false; };
+        if !user.same_user(&roster.users[index]) { return false; }
+        let old = roster.users[index].library_landing.clone();
+        let previous = old.iter().find(|entry| super::ids::normalize(&entry.library) == key).map(|entry| entry.choice);
+        if previous == choice { return true; }
+        let mut next = old.clone();
+        next.retain(|entry| super::ids::normalize(&entry.library) != key);
+        if let Some(choice) = choice { next.push(LibraryLanding { library: key.clone(), choice }); }
+        if next == old { return true; }
+        roster.users[index].library_landing = next;
+        if persist(roster) { true } else {
+            roster.users[index].library_landing = old;
             false
         }
     })
@@ -874,6 +917,29 @@ mod tests {
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn library_landing_is_per_account_and_full_library_identity() {
+        use super::super::home_preferences::Landing;
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.library_landing = vec![
+            LibraryLanding { library: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into(), choice: Landing::Genres },
+            LibraryLanding { library: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".into(), choice: Landing::Songs },
+        ];
+        let saved = first.library_landing.clone();
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert!(roster.current().unwrap().library_landing.is_empty());
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().library_landing, saved);
+        let value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.library_landing, saved);
+        let mut malformed = value;
+        malformed["library_landing"] = serde_json::json!([{"library":"abc","choice":"Unknown"}]);
+        assert!(serde_json::from_value::<Stored>(malformed).unwrap().library_landing.is_empty());
     }
 
     #[test]

@@ -146,7 +146,9 @@ pub(crate) struct PreferenceRequest {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HomeLibrary {
     pub id: String,
+    pub key: i64,
     pub name: String,
+    pub landing_kind: Option<super::home_preferences::LandingKind>,
     pub supports_latest: bool,
     pub supports_media: bool,
 }
@@ -246,11 +248,12 @@ impl PreferenceRequest {
                 .filter(|item| !item.id.is_empty() && !item.name.is_empty())
                 .map(|item| {
                     let collection = item.collection_type.as_deref().unwrap_or_default();
-                    HomeLibrary { id: item.id, name: item.name,
+                    HomeLibrary { key: super::ids::intern(&item.id), id: item.id, name: item.name,
+                        landing_kind: super::home_preferences::LandingKind::from_collection(collection),
                         supports_latest: !matches!(collection, "playlists" | "livetv" | "boxsets" | "channels"),
                         supports_media: item.kind == "Channel" || matches!(collection, "boxsets" | "playlists"),
                     }
-                }).filter(|library| library.supports_latest || library.supports_media).collect());
+                }).filter(|library| library.key != 0 && (library.supports_latest || library.supports_media || library.landing_kind.is_some())).collect());
             Ok(snapshot)
         })
     }

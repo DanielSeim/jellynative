@@ -104,6 +104,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::LibraryLanding { target, choice, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::jf::home_preferences::change_landing(target, choice));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::HomeOrientation { orientation, reply } => {
             let sid = crate::catalog::current_server();
             let binding = crate::jf::music::binding(sid);

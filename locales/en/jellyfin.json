@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.library_landing": {
+    "value": "Default screen",
+    "description": "Default screen for a television library"
+  },
   "jellyfin.user.home_orientation": {
     "value": "TV mode home screen",
     "description": "Television Home orientation setting"

@@ -158,7 +158,7 @@ fn a_home_library_update_preserves_every_other_exclusion_and_rejects_unknown_vie
     original["LatestItemsExcludes"] = json!([movies]);
     let mut server = Server::new(original.clone());
     let mut base = load(&mut server).unwrap();
-    base.home_libraries = Arc::new(vec![HomeLibrary { id: music.into(), name: "Music".into(), supports_latest: true, supports_media: false }]);
+    base.home_libraries = Arc::new(vec![HomeLibrary { id: music.into(), key: 1, name: "Music".into(), landing_kind: Some(super::super::home_preferences::LandingKind::Music), supports_latest: true, supports_media: false }]);
     assert!(base.preferences.library_in_home(music));
     let unknown = PreferenceUpdate { latest_library: Some((movies.into(), true)), ..Default::default() };
     assert!(matches!(save(&mut server, &base, unknown), Err(PreferenceError::InvalidPreference)));
@@ -180,7 +180,7 @@ fn my_media_visibility_uses_its_own_array_and_rejects_the_wrong_view_type() {
     let mut server = Server::new(original.clone());
     let mut base = load(&mut server).unwrap();
     base.home_libraries = Arc::new(vec![HomeLibrary {
-        id: playlists.into(), name: "Playlists".into(), supports_latest: false, supports_media: true,
+        id: playlists.into(), key: 2, name: "Playlists".into(), landing_kind: None, supports_latest: false, supports_media: true,
     }]);
     let wrong = PreferenceUpdate { latest_library: Some((playlists.into(), false)), ..Default::default() };
     assert!(matches!(save(&mut server, &base, wrong), Err(PreferenceError::InvalidPreference)));
