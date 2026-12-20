@@ -867,7 +867,7 @@ impl Bridge {
         // The restored page resolves its saved header key in the navigation commit, before
         // the next capture. Prepare the returning strip during the outgoing transition as
         // well, so the shared chrome is already available when the focus engine enters it.
-        let route = if matches!(visible, AppArg::Content(ContentArg::UserPreferences(_))) {
+        let route = if matches!(visible, AppArg::Content(ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_))) {
             d.nav.tabs.stack.pending_dest().filter(|arg| Self::draws_chrome_for(arg))
                 .cloned().unwrap_or(visible)
         } else { visible };
