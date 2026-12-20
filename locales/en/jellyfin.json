@@ -1097,5 +1097,13 @@
   "jellyfin.livetv.hold_to_remove": {
     "value": "Hold OK to remove from Favourites",
     "description": "Live TV channel list: hint under the selected channel's details, which is a favourite; holding the remote's OK button unmarks it"
+  },
+  "jellyfin.user.skip_forward": {
+    "value": "Skip forward length",
+    "description": "Length of a forward playback jump in Jellyfin settings"
+  },
+  "jellyfin.user.skip_back": {
+    "value": "Skip back length",
+    "description": "Length of a backward playback jump in Jellyfin settings"
   }
 }

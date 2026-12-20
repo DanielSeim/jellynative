@@ -119,6 +119,7 @@ pub(crate) enum PickerKind {
     VideoAudioChannels,
     HomeOrientation,
     LibraryLanding(crate::jf::home_preferences::LandingTarget),
+    PlaybackSkip(crate::jf::video_preferences::SkipTarget),
 }
 
 impl SettingsPage {
@@ -145,12 +146,13 @@ impl PickerKind {
             Self::VideoAudioChannels=>25,
             Self::HomeOrientation=>26,
             Self::LibraryLanding(_)=>27,
+            Self::PlaybackSkip(_)=>28,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
         }
@@ -219,6 +221,9 @@ impl LogicalState for SettingsPage {
             SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => kind.code(),
         });
         if let SettingsPage::Picker(PickerKind::LibraryLanding(target)) | SettingsPage::NativePicker(PickerKind::LibraryLanding(target)) = self {
+            target.write(w);
+        }
+        if let SettingsPage::Picker(PickerKind::PlaybackSkip(target)) | SettingsPage::NativePicker(PickerKind::PlaybackSkip(target)) = self {
             target.write(w);
         }
     }

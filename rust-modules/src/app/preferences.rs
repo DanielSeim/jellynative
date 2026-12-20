@@ -95,6 +95,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::PlaybackSkip { target, length, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(target.change(length));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::VideoAudioChannels { channels, reply } => {
             let sid = crate::catalog::current_server();
             let binding = crate::jf::music::binding(sid);

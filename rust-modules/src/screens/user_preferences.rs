@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -265,6 +265,16 @@ impl PreferencesScreen {
                     Icon::Play,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::Quality)),
                 ),
+                row(msg::jellyfin_user_skip_forward(), Icon::FastForward,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::PlaybackSkip(crate::jf::video_preferences::SkipTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding,
+                        direction: crate::jf::video_preferences::SkipDirection::Forward,
+                    })))),
+                row(msg::jellyfin_user_skip_back(), Icon::Rewind,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::PlaybackSkip(crate::jf::video_preferences::SkipTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding,
+                        direction: crate::jf::video_preferences::SkipDirection::Back,
+                    })))),
                 row(
                     msg::settings_playback_direct_play(),
                     Icon::Play,
@@ -603,6 +613,7 @@ impl PreferencesScreen {
             Action::HomeLanding(_, target) => target.current().label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
+                PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
                     crate::jf::store::current_home_orientation().map_or_else(String::new, |value| value.label().into()),
                 PickerKind::LibraryLanding(target) => target.current().label().into(),
@@ -853,6 +864,9 @@ impl LogicalState for PreferencesScreen {
                 PendingHomeFocus::Group { id } => { c.u8(1).str(id); }
             }
         });
+        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_skip_lengths), |c, lengths| {
+            c.u8(lengths.forward as u8).u8(lengths.back as u8);
+        });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -865,6 +879,8 @@ impl LogicalState for PreferencesScreen {
         );
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
+            let skip = crate::jf::store::current_skip_lengths();
+            let _ = write!(out, " skip_forward={} skip_back={}", skip.forward.seconds(), skip.back.seconds());
         }
         if self.account_page() {
             let _ = write!(

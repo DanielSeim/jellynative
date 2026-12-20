@@ -75,6 +75,11 @@ pub struct DeckHide {
     pub seen: String,
 }
 
+fn read_skip_lengths<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::video_preferences::SkipLengths>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 fn read_video_channels<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::video_preferences::AudioChannels>, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).ok())
@@ -140,6 +145,8 @@ pub struct Stored {
     pub(crate) library_landing: Vec<LibraryLanding>,
     #[serde(default, deserialize_with = "read_video_channels", skip_serializing_if = "Option::is_none")]
     pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
+    #[serde(default, deserialize_with = "read_skip_lengths", skip_serializing_if = "Option::is_none")]
+    pub(crate) playback_skip_lengths: Option<super::video_preferences::SkipLengths>,
 }
 
 impl Stored {
@@ -166,6 +173,7 @@ impl Stored {
             home_orientation: None,
             library_landing: Vec::new(),
             video_audio_channels: None,
+            playback_skip_lengths: None,
         }
     }
 
@@ -273,6 +281,7 @@ impl Roster {
             if s.home_orientation.is_none() { s.home_orientation = old.home_orientation; }
             if s.library_landing.is_empty() { s.library_landing = old.library_landing.clone(); }
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
+            if s.playback_skip_lengths.is_none() { s.playback_skip_lengths = old.playback_skip_lengths; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -565,6 +574,32 @@ pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: su
         roster.users[index].video_audio_channels = Some(channels);
         if persist(roster) { true } else {
             roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
+}
+
+pub(crate) fn active_skip_lengths() -> Option<super::video_preferences::SkipLengths> {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().map(|user| user.playback_skip_lengths.unwrap_or_default())
+}
+
+pub(crate) fn current_skip_lengths() -> super::video_preferences::SkipLengths {
+    active_skip_lengths().unwrap_or_default()
+}
+
+pub(crate) fn set_skip_length(server: &str, user_id: &str, direction: super::video_preferences::SkipDirection,
+    length: super::video_preferences::SkipLength) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false };
+        let Some(user) = roster.users.get(index) else { return false };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.playback_skip_lengths;
+        let updated = old.unwrap_or_default().with(direction, length);
+        if old.unwrap_or_default() == updated { return true; }
+        roster.users[index].playback_skip_lengths = Some(updated);
+        if persist(roster) { true } else {
+            roster.users[index].playback_skip_lengths = old;
             false
         }
     })
