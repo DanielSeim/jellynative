@@ -1,7 +1,7 @@
 //! The album query's toolbar, A–Z rail and modal choices.
 
 use super::album_filters;
-use super::album_grid::ArtistView;
+use crate::jf::music::ArtistView;
 use super::{AppLike, EntryId, FocusKey, GroupId, Rect};
 use crate::jf::music::{AlbumInitial, AlbumQuery, AlbumSort, Category};
 use crate::ui::label::{HAlign, Label};

@@ -248,7 +248,7 @@ pub(crate) struct MusicScreen {
     player_status: String,
     queue_panel: queue_panel::QueuePanel,
     category_queries: [music::AlbumQuery; 3],
-    artist_views: [album_grid::ArtistView; 3],
+    artist_views: [music::ArtistView; 3],
     album_menu: Option<album_tools::Menu>,
     category_filters: [album_filters::Filters; 3],
     suggestions: suggestions::Shelves,
@@ -263,9 +263,14 @@ impl MusicScreen {
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);
+        let preferences = match (page.listing(), binding) {
+            (Some(Listing::Category { library, .. }), Some(binding)) if !changed =>
+                music::browse_preferences(sid, binding, library),
+            _ => music::BrowsePreferences::default(),
+        };
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, total: None, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: Default::default(), artist_views: Default::default(), album_menu: None,
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: preferences.queries, artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
             form: FormTable::new(BAND),
@@ -327,6 +332,12 @@ impl MusicScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    fn retain_browse_preferences<H: AppLike>(&self, fx: &mut Effects<'_, H>) {
+        let (Some(Listing::Category { library, .. }), Some(binding)) = (self.page.listing(), self.binding) else { return; };
+        fx.push(Fx::App(AppFx::MusicSavePreferences { sid: self.sid, binding, library,
+            preferences: music::BrowsePreferences { queries: self.category_queries.clone(), artist_views: self.artist_views } }));
+    }
+
     fn album_action<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) -> bool {
         let Some(tools) = self.album_tools() else { return false; };
         let index = Self::category_option_index(tools.category).expect("category toolbar");
@@ -343,12 +354,16 @@ impl MusicScreen {
                 self.album_menu = None;
                 if query != self.category_queries[index] {
                     self.category_queries[index] = query;
+                    self.retain_browse_preferences(fx);
                     self.reload(fx);
                 }
                 self.focus_on(elem, fx);
             }
             Some(album_tools::Command::View(view)) => {
-                self.artist_views[index] = view;
+                if self.artist_views[index] != view {
+                    self.artist_views[index] = view;
+                    self.retain_browse_preferences(fx);
+                }
                 self.album_menu = None;
                 self.focus_on(album_tools::Menu::View.opener(), fx);
             }
@@ -357,6 +372,7 @@ impl MusicScreen {
                     self.request_album_facets(fx);
                     if let Some(tools) = self.album_tools() { self.focus_on(tools.first_option(), fx); }
                 } else if self.category_filters[index].apply(action, &mut self.category_queries[index]) {
+                    self.retain_browse_preferences(fx);
                     self.reload(fx);
                 } else {
                     fx.invalidate(Provenance::Input);
@@ -370,7 +386,7 @@ impl MusicScreen {
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
         let category = self.tabs()?.active;
         let kind = if category.has_artist_options() {
-            self.artist_views[Self::category_option_index(category)?].kind()
+            album_grid::Kind::from_artist_view(self.artist_views[Self::category_option_index(category)?])
         } else { album_grid::Kind::from_category(category)? };
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
             Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))

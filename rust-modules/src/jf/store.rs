@@ -38,6 +38,31 @@ pub const MAX_USERS: usize = 12;
 
 /// At most this many Continue Watching removals are kept per user; past it the oldest goes.
 const MAX_DECK_HIDDEN: usize = 32;
+/// Keep the most recently adjusted music libraries, avoiding unbounded local account data.
+const MAX_MUSIC_LIBRARIES: usize = 32;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct MusicBrowse {
+    library: String,
+    preferences: super::music::BrowsePreferences,
+}
+
+/// Invalid or future optional preference entries must never invalidate a usable sign-in.
+fn read_music_browse<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<MusicBrowse>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let Some(entries) = value.as_array() else { return Ok(Vec::new()); };
+    let mut result = Vec::new();
+    for entry in entries.iter().rev() {
+        let Ok(mut entry) = serde_json::from_value::<MusicBrowse>(entry.clone()) else { continue; };
+        entry.library = super::ids::normalize(&entry.library);
+        if entry.library.len() != 32 || result.iter().any(|old: &MusicBrowse| old.library == entry.library) { continue; }
+        entry.preferences.normalize();
+        if entry.preferences != super::music::BrowsePreferences::default() { result.push(entry); }
+        if result.len() >= MAX_MUSIC_LIBRARIES { break; }
+    }
+    result.reverse();
+    Ok(result)
+}
 
 /// **One card taken off Continue Watching on this television** — Jellyfin has no hide flag, so the
 /// removal is kept here. `key` is the series (for an episode) or the item, normalized; `seen` is
@@ -79,6 +104,8 @@ pub struct Stored {
     /// Cards this user removed from Continue Watching ([`DeckHide`]). Not written while empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deck_hidden: Vec<DeckHide>,
+    #[serde(default, deserialize_with = "read_music_browse", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) music_browse: Vec<MusicBrowse>,
 }
 
 impl Stored {
@@ -100,6 +127,7 @@ impl Stored {
             device_user: s.device_user.clone(),
             image_tag: s.image_tag.clone(),
             deck_hidden: Vec::new(),
+            music_browse: Vec::new(),
         }
     }
 
@@ -202,6 +230,7 @@ impl Roster {
             if s.deck_hidden.is_empty() {
                 s.deck_hidden = old.deck_hidden.clone();
             }
+            if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -262,6 +291,27 @@ impl Roster {
         u.deck_hidden.push(hide);
         let over = u.deck_hidden.len().saturating_sub(MAX_DECK_HIDDEN);
         u.deck_hidden.drain(..over);
+        true
+    }
+
+    fn music_preferences(&self, server: &str, user_id: &str, library: &str) -> super::music::BrowsePreferences {
+        self.current().filter(|user| user.server == server && user.user_id == user_id)
+            .and_then(|user| user.music_browse.iter().find(|entry| entry.library == library))
+            .map(|entry| entry.preferences.clone()).unwrap_or_default()
+    }
+
+    fn remember_music_preferences(&mut self, server: &str, user_id: &str, library: &str,
+        mut preferences: super::music::BrowsePreferences) -> bool {
+        let Some(user) = self.active.and_then(|index| self.users.get_mut(index)) else { return false; };
+        if user.server != server || user.user_id != user_id || library.len() != 32 { return false; }
+        preferences.normalize();
+        let old = user.music_browse.iter().position(|entry| entry.library == library);
+        if old.is_some_and(|index| user.music_browse[index].preferences == preferences) { return false; }
+        if let Some(index) = old { user.music_browse.remove(index); }
+        if preferences == super::music::BrowsePreferences::default() { return old.is_some(); }
+        user.music_browse.push(MusicBrowse { library: library.to_owned(), preferences });
+        let over = user.music_browse.len().saturating_sub(MAX_MUSIC_LIBRARIES);
+        user.music_browse.drain(..over);
         true
     }
 
@@ -428,6 +478,15 @@ pub fn unhide_on_deck(server: &str, user_id: &str, key: &str) -> bool {
 /// The user's Continue Watching removals.
 pub fn deck_hidden(server: &str, user_id: &str) -> Vec<DeckHide> {
     with_roster(|r| r.user_mut(server, user_id).map(|u| u.deck_hidden.clone()).unwrap_or_default())
+}
+
+pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> super::music::BrowsePreferences {
+    with_roster(|roster| roster.music_preferences(server, user_id, library))
+}
+
+pub(crate) fn remember_music_preferences(server: &str, user_id: &str, library: &str,
+    preferences: super::music::BrowsePreferences) -> bool {
+    with_roster(|roster| roster.remember_music_preferences(server, user_id, library, preferences))
 }
 
 /// Stop keeping the user `user_id` on `server`. Memory only; [`persist`] writes the result.
@@ -660,6 +719,54 @@ mod tests {
             device_user: id.into(),
             ..Stored::new(&Origin::parse("http://10.0.0.2:8096").unwrap(), &signed_in())
         }
+    }
+
+    #[test]
+    fn music_browsing_preferences_roundtrip_by_active_account_and_library() {
+        use crate::jf::music::{AlbumInitial, AlbumSort, ArtistView, BrowsePreferences};
+        let server = "http://10.0.0.2:8096";
+        let other_server = "http://10.0.0.3:8096";
+        let first = "a".repeat(32);
+        let second = "b".repeat(32);
+        let mut roster = Roster::default();
+        roster.remember(user("a", "one"));
+        let mut prefs = BrowsePreferences::default();
+        prefs.queries[0].sort = AlbumSort::Artist;
+        prefs.queries[0].favorites = true;
+        prefs.queries[2].initial = Some(AlbumInitial::Letter('F'));
+        prefs.artist_views[2] = ArtistView::PosterCard;
+        assert!(roster.remember_music_preferences(server, "a", &first, prefs.clone()));
+        assert!(!roster.remember_music_preferences(server, "a", &first, prefs.clone()));
+        assert_eq!(roster.music_preferences(server, "a", &second), BrowsePreferences::default());
+        roster.remember(user("b", "two"));
+        assert!(!roster.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
+        assert_eq!(roster.music_preferences(server, "b", &first), BrowsePreferences::default());
+        let mut b = user("a", "other");
+        b.server = other_server.into();
+        roster.remember(b);
+        assert_eq!(roster.music_preferences(other_server, "a", &first), BrowsePreferences::default());
+        roster.remember(user("a", "fresh"));
+        let value = roster.to_value().unwrap();
+        let mut restored = Roster::from_value(&value).unwrap();
+        assert_eq!(restored.music_preferences(server, "a", &first), prefs);
+        assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
+        assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn invalid_optional_music_preferences_do_not_discard_the_account() {
+        let mut value = serde_json::to_value(user("a", "one")).unwrap();
+        value["music_browse"] = serde_json::json!([
+            {"library":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","preferences":{"artist_views":["Poster", "Poster", "Future"]}},
+            {"library":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","preferences":{"artist_views":["Poster", "List", "PosterCard"]}}
+        ]);
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.token, "one");
+        assert_eq!(restored.music_browse.len(), 1);
+        value["music_browse"] = serde_json::json!("bad optional field");
+        let restored: Stored = serde_json::from_value(value).unwrap();
+        assert!(restored.music_browse.is_empty());
+        assert_eq!(restored.user_id, "a");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Cover grids for the music library's browsable categories.
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ROW_BASE};
-use crate::jf::music::{self, Category};
+use crate::jf::music::{self, ArtistView, Category};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
@@ -36,19 +36,11 @@ impl GridGeometry {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind { Album, Artist, ArtistCard, ArtistList, Playlist, Genre }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-#[repr(u8)]
-pub(super) enum ArtistView { List = 0, #[default] Poster = 1, PosterCard = 2 }
-
-impl ArtistView {
-    pub const ALL: [Self; 3] = [Self::List, Self::Poster, Self::PosterCard];
-
-    pub fn kind(self) -> Kind {
-        match self { Self::List => Kind::ArtistList, Self::Poster => Kind::Artist, Self::PosterCard => Kind::ArtistCard }
-    }
-}
-
 impl Kind {
+    pub fn from_artist_view(view: ArtistView) -> Self {
+        match view { ArtistView::List => Self::ArtistList, ArtistView::Poster => Self::Artist, ArtistView::PosterCard => Self::ArtistCard }
+    }
+
     pub fn from_category(category: Category) -> Option<Self> {
         match category {
             Category::Albums => Some(Self::Album),
@@ -318,9 +310,9 @@ mod tests {
         let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Artist, rows: &rows,
             selected: Some(ROW_BASE), footer: None, artist_count: None };
         assert_eq!(grid.cell(0), Rect::new(76.0, 334.0, 227.0, 227.0));
-        grid.kind = ArtistView::PosterCard.kind();
+        grid.kind = Kind::from_artist_view(ArtistView::PosterCard);
         assert_eq!(grid.cell_hit(0), Rect::new(63.0, 321.0, 253.0, 314.0));
-        grid.kind = ArtistView::List.kind();
+        grid.kind = Kind::from_artist_view(ArtistView::List);
         assert_eq!(grid.cell(0), Rect::new(63.0, 310.0, 1713.0, 121.5));
         assert_eq!(grid.cell(1).y, 431.5);
         grid.kind = Kind::Genre;
