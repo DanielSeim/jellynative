@@ -153,6 +153,8 @@ pub enum Icon {
     /// A horizontal ellipsis — "more options". The player transport's third control disc, which
     /// opens the overflow popover (`appkit/more_menu.rs`). Overflow, so it sits at the END of the row.
     More,
+    /// A vertical ellipsis for Jellyfin music detail actions.
+    MoreVertical,
     /// The magnifier — the only pill in the shared top strip that is a MARK instead of a word
     /// (`ui_kits/tv-app/SearchScreen.jsx`). Drawn at 1.15× the strip's own type rung, inked exactly as a
     /// label would be, so it reads as one of the row rather than as an ornament on it.
@@ -333,6 +335,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Previous => include_str!("../../../assets/icons/previous.svg"),
         Icon::Next => include_str!("../../../assets/icons/next.svg"),
         Icon::More => include_str!("../../../assets/icons/more.svg"),
+        Icon::MoreVertical => include_str!("../../../assets/icons/more-vertical.svg"),
         Icon::Search => include_str!("../../../assets/icons/search.svg"),
         Icon::Tomato => include_str!("../../../assets/icons/tomato.svg"),
         Icon::TomatoCalyx => include_str!("../../../assets/icons/tomato-calyx.svg"),

@@ -606,10 +606,15 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicPause(paused) => app.bridge.music.pause(paused),
-            ContentReq::MusicQueueAlbum { album, next } => {
+            ContentReq::MusicQueueTrackList { listing, next } => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
-                    if Some(binding) == crate::jf::music::binding(sid) && page.album_root() == Some(album) {
-                        app.bridge.music.queue_album(sid, binding, album, next);
+                    let same_list = match listing {
+                        crate::jf::music::Listing::AlbumTracks(id) => page.album_root() == Some(id),
+                        crate::jf::music::Listing::PlaylistTracks(id) => page.playlist_root() == Some(id),
+                        _ => false,
+                    };
+                    if Some(binding) == crate::jf::music::binding(sid) && same_list {
+                        app.bridge.music.queue_track_list(sid, binding, listing, next);
                     }
                 }
             }
