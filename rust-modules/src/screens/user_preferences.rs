@@ -695,6 +695,9 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if self.preferences.page == Page::Playback {
+            let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
+        }
         if self.account_page() {
             let _ = write!(
                 out,
