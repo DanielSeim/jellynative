@@ -2506,6 +2506,9 @@ mod beside_tests {
     const B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
     fn answer(path: &str) -> String {
+        if path.starts_with("/Users/Me") {
+            return r#"{"Id":"user-rendezvous","Configuration":{}}"#.into();
+        }
         if path.starts_with("/UserViews") {
             return format!(
                 r#"{{"Items":[{{"Id":"{A}","Name":"Films","Type":"CollectionFolder","CollectionType":"movies"}},{{"Id":"{B}","Name":"Shows","Type":"CollectionFolder","CollectionType":"tvshows"}},{{"Id":"99999999999999999999999999999999","Name":"Music","Type":"CollectionFolder","CollectionType":"music"}}],"TotalRecordCount":3}}"#
@@ -2527,7 +2530,8 @@ mod beside_tests {
         fn partial(path: &str) -> String {
             if path.contains(B) { unanswered(path) } else { answer(path) }
         }
-        fn no_libraries(_: &str) -> String {
+        fn no_libraries(path: &str) -> String {
+            if path.starts_with("/Users/Me") { return answer(path); }
             r#"{"Items":[],"TotalRecordCount":0}"#.into()
         }
         let cases: [(fn(&str) -> String, bool); 4] = [
@@ -2647,7 +2651,7 @@ mod beside_tests {
         let _g = nj_base::testlock::serial();
         assert!(nj_net::net::global_init());
         let server = Rendezvous::start(
-            &[("/UserItems/Resume", "/UserViews"), ("/Shows/NextUp", "/UserViews"),
+            &[("/UserItems/Resume", "/UserViews"), ("/Shows/NextUp", "/UserViews"), ("/Users/Me", "/UserViews"),
               ("ParentId=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "ParentId=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")],
             answer,
         );
