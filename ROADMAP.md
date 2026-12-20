@@ -55,4 +55,6 @@ Phase 1.0 requires acceptance of the same stable candidate on hardware before pu
 
 The [branded 1.0.0 candidate](https://github.com/DanielSeim/jellynative/actions/runs/49648011400) includes the JellyNative jellyfish in the launcher and on startup. It passed the ARM package, matching source and promotion rehearsal checks. Its [device acceptance](docs/jellynative-install.md#candidate-with-the-jellynative-logo) remains open.
 
+The account Display preference for episode images on Continue Watching and Next Up is implemented. Native proof 50692618573 verified both real Home shelves render their series images by default and individual episode artwork when enabled, with durable signed-account selection. Stock reference 50692477940 verified the corresponding official image owners.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.
