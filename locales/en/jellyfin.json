@@ -131,6 +131,29 @@
     "value": "The request could not be completed.",
     "description": "Native Jellyfin user preferences"
   },
+  "jellyfin.user.home_section": {
+    "value": "Home screen section",
+    "description": "Television Home preference section title or selector option"
+  },
+  "jellyfin.user.home_section_number": {
+    "value": "Home screen section {number}",
+    "description": "Television Home preference section title or selector option",
+    "args": {
+      "number": "i64"
+    }
+  },
+  "jellyfin.user.home_listening": {
+    "value": "Continue Listening",
+    "description": "Television Home preference section title or selector option"
+  },
+  "jellyfin.user.home_recent": {
+    "value": "Recently Added Media",
+    "description": "Television Home preference section title or selector option"
+  },
+  "jellyfin.user.home_none": {
+    "value": "None",
+    "description": "Television Home preference section title or selector option"
+  },
   "jellyfin.user.heading": {
     "value": "User",
     "description": "Native Jellyfin user preferences"

@@ -75,6 +75,11 @@ pub struct DeckHide {
     pub seen: String,
 }
 
+fn read_home_layout<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::home_preferences::Layout>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stored {
     #[serde(default)]
@@ -106,6 +111,8 @@ pub struct Stored {
     pub deck_hidden: Vec<DeckHide>,
     #[serde(default, deserialize_with = "read_music_browse", skip_serializing_if = "Vec::is_empty")]
     pub(crate) music_browse: Vec<MusicBrowse>,
+    #[serde(default, deserialize_with = "read_home_layout", skip_serializing_if = "Option::is_none")]
+    pub(crate) home_layout: Option<super::home_preferences::Layout>,
 }
 
 impl Stored {
@@ -128,6 +135,7 @@ impl Stored {
             image_tag: s.image_tag.clone(),
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
+            home_layout: None,
         }
     }
 
@@ -231,6 +239,7 @@ impl Roster {
                 s.deck_hidden = old.deck_hidden.clone();
             }
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
+            if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -500,6 +509,33 @@ pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> s
 pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &str,
     category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
     with_roster(|roster| roster.update_music_preferences(server, user_id, library, category, query, view))
+}
+
+/// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
+pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.home_layout.clone())
+}
+
+/// The storage worker calls this with the account captured by the picker. Publish the layout
+/// only after the account's existing private roster persistence accepts it.
+pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
+    section: super::home_preferences::Section) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false };
+        let Some(user) = roster.users.get(index) else { return false };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.home_layout.clone();
+        let mut layout = old.clone().unwrap_or_default();
+        let Some(choice) = layout.0.get_mut(slot) else { return false; };
+        if *choice == section { return true; }
+        *choice = section;
+        roster.users[index].home_layout = Some(layout);
+        if persist(roster) { true } else {
+            roster.users[index].home_layout = old;
+            false
+        }
+    })
 }
 
 /// Stop keeping the user `user_id` on `server`. Memory only; [`persist`] writes the result.
@@ -774,6 +810,27 @@ mod tests {
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn home_layout_is_private_to_the_account_and_survives_reauthentication() {
+        use super::super::home_preferences::{Layout, Section};
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        let mut layout = Layout::default();
+        layout.0[0] = Section::RecentlyAdded;
+        first.home_layout = Some(layout.clone());
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().home_layout, None);
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().home_layout, Some(layout.clone()));
+        let value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.home_layout, Some(layout));
+        let mut malformed = value;
+        malformed["home_layout"] = serde_json::json!(["invalid"]);
+        assert_eq!(serde_json::from_value::<Stored>(malformed).unwrap().home_layout, None);
     }
 
     #[test]

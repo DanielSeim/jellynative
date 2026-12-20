@@ -29,6 +29,7 @@ pub(crate) mod music;
 pub(crate) mod video_queue;
 pub(crate) mod video_library;
 pub(crate) mod user_preferences;
+pub(crate) mod home_preferences;
 pub(crate) mod global_search;
 pub(crate) mod playback;
 pub mod plaintext;
