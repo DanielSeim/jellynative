@@ -876,6 +876,20 @@ fn live_stock_video_library_tabs_and_account_binding() {
     assert_eq!(page.rows[0].title, "Fixture Aurora");
     let reversed = super::video_library::page(&movies, &Query { sort: Sort::Name, descending: true, ..Default::default() }, 0).expect("reversed");
     assert_eq!(reversed.rows[0].title, "Fixture Rapids");
+    for (library, sorts, total) in [(&movies, &Sort::MOVIES[..], 2), (&series, &Sort::SERIES[..], 1)] {
+        for &sort in sorts {
+            let query = Query { sort, random_seed: 5317, ..Default::default() };
+            let page = super::video_library::page(library, &query, 0).unwrap_or_else(|| panic!("stock sort {sort:?}"));
+            assert_eq!(page.total, total);
+            assert_eq!(page.rows.len(), total);
+        }
+    }
+    let random_query = Query { sort: Sort::Random, random_seed: 5317, ..Default::default() };
+    let random = super::video_library::page(&movies, &random_query, 0).expect("seeded video order");
+    let queue = super::video_library::complete_queue(&movies, &random_query, None).expect("same seeded video queue");
+    assert_eq!(random.rows.iter().map(|row| row.rating_key.as_str()).collect::<Vec<_>>(), queue.iter().map(|row| row.rk.as_str()).collect::<Vec<_>>());
+    let opposite = super::video_library::page(&movies, &Query { descending: true, ..random_query }, 0).expect("reverse seeded order");
+    assert_eq!(random.rows.iter().rev().map(|row| row.rating_key.as_str()).collect::<Vec<_>>(), opposite.rows.iter().map(|row| row.rating_key.as_str()).collect::<Vec<_>>());
     let genres = super::video_library::page(&movies, &Query { tab: Tab::Genres, ..Default::default() }, 0).expect("genre grid");
     let drama = genres.rows.iter().find(|row| row.title == "Drama").expect("fixture genre");
     let filtered = super::video_library::page(&movies, &Query { tab: Tab::Genres, facet: Some((Tab::Genres, drama.rating_key.clone())), ..Default::default() }, 0).expect("genre members");

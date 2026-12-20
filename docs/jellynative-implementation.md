@@ -576,3 +576,18 @@ four routes using both pointer and remote activation, the same advancing 63-trac
 queue, exact Player focus on Back and Search focus on Stop. The shared focused native glyph
 measured 29 by 43.5 logical pixels against about 28 by 43 on the stock detail. Physical remote
 and on-device rendering remain pending.
+
+### Native television video library sorting
+
+Movie and series libraries expose the respective ten and eight stock sort choices, with
+independent Ascending and Descending radio controls. The Jellyfin sort fields use the stock
+secondary title and year ordering. Random takes one stable full library listing and a captured
+seed so the grid, reverse ordering and Play All queue share the same item permutation.
+The official NativeShell reference [50664248630](https://github.com/DanielSeim/jellynative/actions/runs/50664248630)
+captured both dialogs. Stock server contract [50665209169](https://github.com/DanielSeim/jellynative/actions/runs/50665209169)
+exercised every sort option and verified the seeded queue order. Native proof
+[50666072451](https://github.com/DanielSeim/jellynative/actions/runs/50666072451) exercised
+selection, independent direction, outside dismissal, reference focus, movie reversal and
+actual series episode-added ordering. The movie radio ring measured x828–855.5, y263.5–291.5,
+compared with stock x828–856, y264–292. The series ring measured x816–843.5, y306.5–334,
+compared with stock x816–844, y306–334. Physical television input remains pending.

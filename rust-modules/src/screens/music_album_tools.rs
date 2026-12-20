@@ -367,24 +367,22 @@ impl AlbumTools<'_> {
                 Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_TITLE)
                     .h(HAlign::Center).draw(p, Rect::new(rect.cx() - 74.0, rect.y + rect.h + 1.0, 148.0, 19.0));
             }
+        } else if group == POPUP && self.menu == Some(Menu::SongSort) {
+            crate::ui::widgets::draw_tv_sort_radio(p, f.measure, rect, text, focused, selected);
         } else if group == POPUP {
-            let large = self.menu == Some(Menu::SongSort);
-            let radius = if large { 14.0 } else { 10.0 };
+            let radius = 10.0;
             let ring = Rect::new(rect.x + 10.0, rect.cy() - radius, radius * 2.0, radius * 2.0);
             if focused {
-                if large {
-                    let halo = Rect::new(ring.cx() - 26.0, ring.cy() - 26.0, 52.0, 52.0);
-                    p.rrect(halo, 26.0, 26.0, theme::JELLYFIN_DIALOG_FOCUS);
-                } else { p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER); }
+                p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER);
             }
             let mark = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            p.rring(ring, radius, if large { 3.5 } else { 2.0 }, mark);
+            p.rring(ring, radius, 2.0, mark);
             if selected {
-                let dot_radius = if large { 7.0 } else { 4.0 };
+                let dot_radius = 4.0;
                 let dot = ring.inset(radius - dot_radius);
                 p.rrect(dot, dot_radius, dot_radius, mark);
             }
-            let left = if large { 54.0 } else { 42.0 };
+            let left = 42.0;
             let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 8.0, rect.h);
             let label = f.measure.fit_line(text, label_frame.w, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);

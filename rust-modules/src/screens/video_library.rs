@@ -9,7 +9,7 @@ use nj_machine::machine::{Canon, Cx, Effects, Delivery, Edge, EntryId, FocusKey,
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,unwatched:bool,facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,list:bool,menu:u8}";
+pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,random_seed:u64,unwatched:bool,facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,list:bool,menu:u8}";
 const HEADER: GroupId = GroupId(1);
 const TOOLS: GroupId = GroupId(2);
 const GRID: GroupId = GroupId(3);
@@ -31,15 +31,16 @@ const FILTER: u32 = 34;
 const RETRY: u32 = 35;
 const LETTER: u32 = 64;
 const OPTION: u32 = 128;
+const DISMISS: u32 = 160;
+const PANEL_BACKGROUND: u32 = 161;
 const HEADING: u32 = 2048;
 const CARD: u32 = 4096;
 const HEADER_RECT: Rect = Rect::new(0.0, 0.0, 1920.0, 117.0);
 const TAB_TRACK: Rect = Rect::new(451.0, 0.0, 1024.0, 117.0);
 const CARDS_CLIP: Rect = Rect::new(0.0, 300.0, 1850.0, 780.0);
 const LETTERS: &[u8] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SORTS: [Sort; 5] = [Sort::Name, Sort::DateAdded, Sort::PremiereDate, Sort::Rating, Sort::Runtime];
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Menu { Closed, Sort, Filter, View }
 
 struct ShelfView {
@@ -163,10 +164,48 @@ impl LibraryScreen {
         if crate::jf::video_library::playable(&self.library, &self.query) && !self.rows.is_empty() { keys.extend([PLAY, SHUFFLE]); }
         keys.extend([VIEW, SORT, FILTER]); keys
     }
-    fn menu_len(&self) -> usize { match self.menu { Menu::Closed => 0, Menu::Sort => 6, Menu::Filter => 2, Menu::View => 2 } }
+    fn series_sort(&self) -> bool {
+        self.library.series && !matches!(self.query.tab, Tab::Episodes | Tab::Upcoming)
+    }
+
+    fn sort_options(&self) -> &'static [Sort] {
+        if self.series_sort() { &Sort::SERIES } else { &Sort::MOVIES }
+    }
+
+    fn sort_panel(&self) -> Rect {
+        if self.series_sort() { Rect::new(774.0, 187.0, 372.0, 706.0) }
+        else { Rect::new(786.0, 144.0, 348.0, 792.0) }
+    }
+
+    fn sort_row(&self, index: usize) -> Rect {
+        let panel = self.sort_panel();
+        let count = self.sort_options().len();
+        let shift = if self.series_sort() { 42.75 } else { 0.0 };
+        let y = if index < count { 256.4 + shift + index as f32 * 42.65 }
+            else { 808.0 - shift + (index-count) as f32 * 42.65 };
+        Rect::new(panel.x + 32.0, y, panel.w - 64.0, 42.65)
+    }
+
+    fn menu_len(&self) -> usize { match self.menu { Menu::Closed => 0, Menu::Sort => self.sort_options().len() + 2, Menu::Filter => 2, Menu::View => 2 } }
     fn menu_label(&self, index: usize) -> &'static str {
         match self.menu {
-            Menu::Sort => [msg::browse_library_title(), msg::jellyfin_library_date_added(), msg::jellyfin_library_premiere(), msg::jellyfin_library_rating(), msg::jellyfin_library_runtime(), msg::jellyfin_library_reverse()][index],
+            Menu::Sort => if let Some(sort) = self.sort_options().get(index) {
+                match sort {
+                    Sort::Name => msg::music_album_order_name(),
+                    Sort::Random => msg::music_song_order_random(),
+                    Sort::Rating => msg::jellyfin_library_rating(),
+                    Sort::Critics => msg::jellyfin_library_critics_rating(),
+                    Sort::DateAdded if self.series_sort() => msg::jellyfin_library_show_added(),
+                    Sort::DateAdded => msg::jellyfin_library_date_added(),
+                    Sort::EpisodeAdded => msg::jellyfin_library_episode_added(),
+                    Sort::DatePlayed => msg::music_song_order_date_played(),
+                    Sort::ParentalRating => msg::jellyfin_library_parental_rating(),
+                    Sort::PlayCount => msg::music_song_order_play_count(),
+                    Sort::PremiereDate => msg::jellyfin_library_premiere(),
+                    Sort::Runtime => msg::jellyfin_library_runtime(),
+                }
+            } else if index == self.sort_options().len() { msg::music_album_order_ascending() }
+                else { msg::music_album_order_descending() },
             Menu::Filter => [msg::browse_library_all(), msg::browse_library_unwatched()][index],
             Menu::View => [msg::jellyfin_library_posters(), msg::jellyfin_library_list()][index],
             Menu::Closed => "",
@@ -176,7 +215,8 @@ impl LibraryScreen {
     fn rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
         if self.menu != Menu::Closed {
             let index = elem.checked_sub(OPTION)? as usize;
-            return (index < self.menu_len()).then(|| Rect::new(738.0, 540.0 - self.menu_len() as f32 * 41.0 + index as f32 * 82.0, 444.0, 82.0));
+            return (index < self.menu_len()).then(|| if self.menu == Menu::Sort { self.sort_row(index) }
+                else { Rect::new(738.0, 540.0 - self.menu_len() as f32 * 41.0 + index as f32 * 82.0, 444.0, 82.0) });
         }
         match elem {
             BACK => Some(Rect::new(29.0, 22.0, 75.0, 75.0)), HOME => Some(Rect::new(120.0, 22.0, 75.0, 75.0)),
@@ -212,18 +252,30 @@ impl LibraryScreen {
 
     fn content<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) { fx.push(Fx::App(AppFx::Content(req))); }
 
+    fn close_menu<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>, changed: bool) {
+        let anchor = match self.menu { Menu::Sort => SORT, Menu::Filter => FILTER, Menu::View => VIEW, Menu::Closed => return };
+        self.menu = Menu::Closed;
+        if changed && anchor != VIEW { self.reload(fx); }
+        fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(anchor)) }))));
+        fx.remember(TOOLS, anchor);
+        fx.invalidate(Provenance::Input);
+    }
+
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         if self.menu != Menu::Closed {
+            if elem == DISMISS { self.close_menu(fx, false); return; }
             let Some(index) = elem.checked_sub(OPTION).filter(|i| (*i as usize) < self.menu_len()) else { return };
-            let anchor = match self.menu {
-                Menu::Sort => { if let Some(sort) = SORTS.get(index as usize) { self.query.sort = *sort; } else { self.query.descending = !self.query.descending; } SORT },
-                Menu::Filter => { self.query.unwatched = index == 1; FILTER },
-                Menu::View => { self.list = index == 1; self.top = 0; VIEW }, Menu::Closed => return,
-            };
-            self.menu = Menu::Closed;
-            if anchor != VIEW { self.reload(fx); }
-            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(anchor)) }))));
-            fx.remember(TOOLS, anchor); fx.invalidate(Provenance::Input); return;
+            match self.menu {
+                Menu::Sort => {
+                    if let Some(&sort) = self.sort_options().get(index as usize) { self.query.choose_sort(sort); }
+                    else { self.query.descending = index as usize == self.sort_options().len() + 1; }
+                }
+                Menu::Filter => self.query.unwatched = index == 1,
+                Menu::View => { self.list = index == 1; self.top = 0; }
+                Menu::Closed => return,
+            }
+            self.close_menu(fx, true);
+            return;
         }
         match elem {
             BACK => { if self.query.facet.take().is_some() { self.reload(fx); } else { self.content(fx, ContentReq::Back); } },
@@ -232,7 +284,19 @@ impl LibraryScreen {
             SEARCH => self.content(fx, ContentReq::MainTab(HomeTab::Search)), ACCOUNT => self.content(fx, ContentReq::Account),
             RETRY => self.request(fx),
             PLAY | SHUFFLE => self.content(fx, ContentReq::VideoLibraryQueue { library: self.library.clone(), query: self.query.clone(), shuffle: elem == SHUFFLE }),
-            VIEW | SORT | FILTER => { self.menu = if elem == VIEW { Menu::View } else if elem == SORT { Menu::Sort } else { Menu::Filter }; fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(OPTION)) })))); fx.remember(MENU, OPTION); fx.invalidate(Provenance::Input); }
+            VIEW | SORT | FILTER => {
+                self.menu = if elem == VIEW { Menu::View } else if elem == SORT { Menu::Sort } else { Menu::Filter };
+                let selected = match self.menu {
+                    Menu::Sort => self.sort_options().iter().position(|sort| *sort == self.query.sort).unwrap_or(0),
+                    Menu::View => usize::from(self.list),
+                    Menu::Filter => usize::from(self.query.unwatched),
+                    Menu::Closed => 0,
+                };
+                let target = OPTION + selected as u32;
+                fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(target)) }))));
+                fx.remember(MENU, target);
+                fx.invalidate(Provenance::Input);
+            }
             elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => {
                 self.query = Query { tab: self.tabs()[(elem - TAB) as usize], ..Default::default() }; self.reload(fx);
             }
@@ -255,7 +319,7 @@ impl LibraryScreen {
 
 impl LogicalState for LibraryScreen {
     fn write(&self, c: &mut Canon) {
-        c.u32(self.entry.0).u32(self.instance.0); self.library.write(c); c.u32(self.query.tab as u32).u32(self.query.sort as u32).bool(self.query.descending).bool(self.query.unwatched);
+        c.u32(self.entry.0).u32(self.instance.0); self.library.write(c); c.u32(self.query.tab as u32).u32(self.query.sort as u32).bool(self.query.descending).u64(self.query.random_seed).bool(self.query.unwatched);
         c.bool(self.query.facet.is_some()); if let Some((tab, key)) = &self.query.facet { c.u32(*tab as u32).str(key); }
         c.bool(self.query.initial.is_some()); if let Some(initial) = self.query.initial { c.u32(initial as u32); }
         c.seq(self.rows.len()); for row in &self.rows { c.str(&row.rating_key); }
@@ -268,7 +332,7 @@ impl LogicalState for LibraryScreen {
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
-        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed);
+        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={} sort={:?} descending={} menu={:?}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed, self.query.sort, self.query.descending, self.menu);
     }
 }
 
@@ -318,7 +382,7 @@ impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
             },
             ScreenEvent::Activate(elem) => self.activate(*elem, fx),
             ScreenEvent::Input(input) if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
-                if self.menu != Menu::Closed { self.menu = Menu::Closed; fx.invalidate(Provenance::Input); }
+                if self.menu != Menu::Closed { self.close_menu(fx, false); }
                 else { self.activate(BACK, fx); }
             }
             _ => return Handled::No,
@@ -477,10 +541,33 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             keys.extend(self.shelves.iter().enumerate().skip(self.top).take(2).filter(|(_, shelf)| shelf.facet.is_some()).map(|(index,_)| HEADING+index as u32)); keys
         } else {
             p.rrect(Rect::FULL,0.0,0.0,theme::scrim_black(0.65));
-            for index in 0..self.menu_len() {
-                let elem=OPTION+index as u32; let rect=self.rect(elem,f.cx).unwrap();
-                p.rrect(rect,5.0,5.0,if focused==Some(elem) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_HEADER });
-                text(p,f.measure,rect,self.menu_label(index),theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
+            if self.menu == Menu::Sort {
+                let panel = self.sort_panel();
+                p.rrect(panel, 4.0, 4.0, theme::JELLYFIN_ACTION_BACKGROUND);
+                f.stop(p, Stop { key: self.key(DISMISS), rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL,
+                    hover: Hover::Ignore, activate: Activate::Direct });
+                f.stop(p, Stop { key: self.key(PANEL_BACKGROUND), rect:panel, rest_rect:panel, clip:panel,
+                    hover: Hover::Ignore, activate:Activate::Direct });
+                let headings = [(msg::music_album_order_sort_by(), panel.y + 46.0),
+                    (msg::music_album_order_direction(), self.sort_row(self.sort_options().len()).y - 70.0)];
+                for (title, y) in headings {
+                    let frame = Rect::new(panel.x + 40.0, y, panel.w - 52.0, 42.0);
+                    let size = [theme::size::DISPLAY, theme::size::TITLE, theme::size::HEADLINE, theme::size::BODY]
+                        .into_iter().find(|&size| f.measure.width_str(title, size, false) <= frame.w).unwrap_or(theme::size::LABEL);
+                    text(p, f.measure, frame, title, size, theme::JELLYFIN_CARD_TITLE, false);
+                }
+                for index in 0..self.menu_len() {
+                    let selected = self.sort_options().get(index).map_or_else(
+                        || self.query.descending == (index == self.sort_options().len() + 1), |sort| *sort == self.query.sort);
+                    widgets::draw_tv_sort_radio(p, f.measure, self.sort_row(index), self.menu_label(index),
+                        focused == Some(OPTION + index as u32), selected);
+                }
+            } else {
+                for index in 0..self.menu_len() {
+                    let elem=OPTION+index as u32; let rect=self.rect(elem,f.cx).unwrap();
+                    p.rrect(rect,5.0,5.0,if focused==Some(elem) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_HEADER });
+                    text(p,f.measure,rect,self.menu_label(index),theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
+                }
             }
             (OPTION..OPTION+self.menu_len() as u32).collect()
         };

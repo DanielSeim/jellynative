@@ -493,15 +493,31 @@
     "description": "Native Jellyfin video library control"
   },
   "jellyfin.library.date_added": {
-    "value": "Date added",
+    "value": "Date Added",
     "description": "Native Jellyfin video library control"
   },
+  "jellyfin.library.show_added": {
+    "value": "Date Show Added",
+    "description": "Native Jellyfin video library sorting choice"
+  },
+  "jellyfin.library.episode_added": {
+    "value": "Date Episode Added",
+    "description": "Native Jellyfin video library sorting choice"
+  },
+  "jellyfin.library.critics_rating": {
+    "value": "Critics Rating",
+    "description": "Native Jellyfin video library sorting choice"
+  },
+  "jellyfin.library.parental_rating": {
+    "value": "Parental Rating",
+    "description": "Native Jellyfin video library sorting choice"
+  },
   "jellyfin.library.premiere": {
-    "value": "Release date",
+    "value": "Release Date",
     "description": "Native Jellyfin video library control"
   },
   "jellyfin.library.rating": {
-    "value": "Community rating",
+    "value": "Community Rating",
     "description": "Native Jellyfin video library control"
   },
   "jellyfin.library.runtime": {
