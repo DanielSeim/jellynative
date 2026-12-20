@@ -565,3 +565,53 @@ fn live_series_shuffle_contains_complete_account_bound_episode_scope() {
     }
     super::store::forget_user(&l.stored.server, &l.stored.user_id);
 }
+
+#[test]
+#[ignore]
+fn live_syncplay_clock_queue_and_transport() {
+    use super::syncplay::{CommandKind, Event, Seat};
+    use std::time::{Duration, Instant};
+    if std::env::var_os("NJ_STOCK_FIXTURE").is_none() { return; }
+    let _serial = nj_base::testlock::serial();
+    assert!(nj_net::net::global_init(), "libcurl for the native WebSocket");
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("Jellyfin seat");
+    let movies = first_section(c, "movie").expect("fixture movie library");
+    let page = j.section_page(&SectionQuery { section_key: movies, sort: "titleSort", filters: &[], start: 0, size: 1, include_meta: false }).expect("fixture movie");
+    let movie = page.items[0].id.clone();
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let binding = super::favorites::binding(server).expect("binding");
+    let seat = || Seat::capture(server, binding).expect("current seat");
+    let mut connection = seat().open().expect("native WebSocket handshake");
+    let group = connection.create("JellyNative contract fixture").expect("create group");
+    assert!(seat().list().expect("group list").iter().any(|g| g.group_id == group.group_id));
+    fn until(connection: &mut super::syncplay::Connection, pred: impl Fn(&Event) -> bool) -> Event {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        while Instant::now() < deadline {
+            if let Some(event) = connection.poll(Duration::from_millis(250)).expect("stock event") {
+                if pred(&event) { return event; }
+            }
+        }
+        panic!("stock SyncPlay event deadline");
+    }
+    until(&mut connection, |event| matches!(event, Event::Joined(g) if g.group_id == group.group_id));
+    let clock = connection.sync_clock().expect("server time and native ping");
+    assert!(clock.now_ms() > 0);
+    connection.set_new_queue(&[movie.clone(), movie.clone()], 1, 0).expect("set repeated queue");
+    let Event::Queue { queue, .. } = until(&mut connection, |event| matches!(event, Event::Queue { queue, .. } if queue.playlist.len() == 2)) else { unreachable!() };
+    assert_eq!(queue.playlist[0].item_id, queue.playlist[1].item_id);
+    assert_ne!(queue.playlist[0].playlist_item_id, queue.playlist[1].playlist_item_id);
+    let current = queue.current().expect("current occurrence");
+    assert_eq!(queue.playing_item_index, 1);
+    connection.readiness(false, &current.playlist_item_id, 0, false).expect("ready current occurrence");
+    until(&mut connection, |event| matches!(event, Event::Command(cmd) if cmd.command == CommandKind::Unpause));
+    connection.transport(CommandKind::Pause, None).expect("group pause");
+    until(&mut connection, |event| matches!(event, Event::Command(cmd) if cmd.command == CommandKind::Pause));
+    connection.leave().expect("leave group");
+    until(&mut connection, |event| matches!(event, Event::Left { group_id } if group_id == &group.group_id));
+    assert!(!seat().list().expect("group list after leave").iter().any(|g| g.group_id == group.group_id));
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
