@@ -1,7 +1,7 @@
 //! The persistent socket, all blocking HTTP operations, and group heartbeat live on one worker.
 //! Its bounded channels keep the GPU thread responsive even if a server stops answering.
-use super::{Access, Binding, Clock, CommandKind, Connection, Error, Event, Group, Seat};
-use crate::catalog::{Metadata, ServerId};
+use super::{Access, Binding, Clock, CommandKind, Connection, Error, Event, Group, MediaItem, QueueItem, Seat};
+use crate::catalog::ServerId;
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -19,6 +19,12 @@ pub(crate) enum Request {
     Readiness { buffering: bool, occurrence: String, position_ticks: i64, playing: bool },
     Advance { occurrence: String, previous: bool },
     Describe { occurrence: String, item_id: String },
+    DescribeAudioQueue(Vec<QueueItem>),
+    Select(String),
+    Enqueue { items: Vec<String>, next: bool },
+    ClearQueue,
+    Shuffle(bool),
+    Repeat(&'static str),
 }
 
 pub(crate) enum Update {
@@ -26,7 +32,8 @@ pub(crate) enum Update {
     Groups(Vec<Group>),
     Clock(Clock),
     Event(Event),
-    Item { occurrence: String, item: Box<Metadata> },
+    Item { occurrence: String, item: MediaItem },
+    AudioRows { playlist: Vec<QueueItem>, rows: Vec<crate::jf::music::Row> },
     Refused(Error),
     Disconnected(Error),
 }
@@ -77,7 +84,13 @@ fn request(connection: &mut Connection, value: Request, out: &SyncSender<Update>
         Request::Transport { kind, position_ticks } => connection.transport(kind, position_ticks),
         Request::Readiness { buffering, occurrence, position_ticks, playing } => connection.readiness(buffering, &occurrence, position_ticks, playing),
         Request::Advance { occurrence, previous } => connection.advance(&occurrence, previous),
-        Request::Describe { occurrence, item_id } => publish(out, Update::Item { occurrence, item: Box::new(connection.item(&item_id)?) }),
+        Request::Describe { occurrence, item_id } => publish(out, Update::Item { occurrence, item: connection.item(&item_id)? }),
+        Request::DescribeAudioQueue(playlist) => { let rows = connection.audio_rows(&playlist)?; publish(out,Update::AudioRows{playlist,rows}) },
+        Request::Select(occurrence) => connection.select_occurrence(&occurrence),
+        Request::Enqueue {items,next} => connection.enqueue(&items,next),
+        Request::ClearQueue => connection.clear_queue(),
+        Request::Shuffle(enabled) => connection.shuffle_mode(enabled),
+        Request::Repeat(mode) => connection.repeat_mode(mode),
     }
 }
 

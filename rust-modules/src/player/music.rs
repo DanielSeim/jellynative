@@ -271,6 +271,7 @@ pub(crate) struct Owner {
     deferred_queue: Option<DeferredQueue>,
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
+    group_owned: bool,
     retiring: Vec<JoinHandle<()>>,
     reporter: reporting::Reporter,
 }
@@ -348,6 +349,41 @@ impl Owner {
             self.queue_failed = true;
             if deferred { self.start_current(video_clear, false); }
         }
+    }
+
+    /// The group owns EOS and occurrence advancement. Start the native original PCM output
+    /// paused and hold it at the requested position until the shared clock schedules playback.
+    pub(crate) fn start_group(&mut self, sid: ServerId, binding: Binding, row: Row, video_clear: bool) {
+        self.stop();
+        self.reap();
+        self.queue = Queue::new(vec![row], 0, 0);
+        self.queue_revision = self.queue_revision.wrapping_add(1);
+        self.binding = Some((sid, binding));
+        self.group_owned = true;
+        self.start_current(video_clear, true);
+    }
+
+    pub(crate) fn project_group_queue(&mut self, rows: Vec<Row>, selected: usize, shuffle: bool, repeat: Repeat) -> bool {
+        if !self.group_owned { return false; }
+        let Some(mut queue) = Queue::new(rows,selected,0) else { return false };
+        if self.queue.as_ref().is_none_or(|current| current.current().id != queue.current().id) { return false; }
+        queue.group_modes(shuffle,repeat);
+        self.queue=Some(queue);
+        self.queue_revision=self.queue_revision.wrapping_add(1);
+        nj_machine::idle::invalidate();
+        true
+    }
+
+    pub(crate) fn stop_group(&mut self) -> bool {
+        if !self.group_owned { return false; }
+        self.stop();
+        true
+    }
+
+    pub(crate) fn group_ready(&self) -> bool {
+        let Some(Ok(session)) = &self.active else { return false; };
+        let live = session.shared.lock();
+        matches!(live.phase, Phase::Active(_)) && live.seek.is_none() && live.seeking.is_none()
     }
 
     fn start_current(&mut self, video_clear: bool, paused: bool) {
@@ -511,6 +547,7 @@ impl Owner {
     pub(crate) fn stop(&mut self) {
         if self.queue.take().is_none() { return; }
         self.binding = None;
+        self.group_owned = false;
         self.pending = None;
         self.additions.clear();
         self.deferred_queue = None;
@@ -528,7 +565,7 @@ impl Owner {
         self.receive_queue();
         self.receive_additions();
         if let Some(Ok(session)) = &mut self.active { session.report(&mut self.reporter, false); }
-        if self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
+        if !self.group_owned && self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
             self.advance(Advance::Ended);
         }
     }

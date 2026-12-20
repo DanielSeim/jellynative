@@ -9,6 +9,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+/// Account-validated media with the original audio metadata preserved for the PCM path.
+pub(crate) enum MediaItem {
+    Video(Box<crate::catalog::Metadata>),
+    Audio(super::music::Row),
+}
+
 pub(crate) mod worker;
 
 pub(crate) type Binding = (u32, u32);
@@ -265,7 +271,7 @@ impl Connection {
         serde_json::from_slice(&data).map_err(|_| Error::Protocol)
     }
 
-    pub(crate) fn item(&self, guid: &str) -> Result<crate::catalog::Metadata, Error> {
+    pub(crate) fn item(&self, guid: &str) -> Result<MediaItem, Error> {
         if !guid.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') { return Err(Error::Protocol); }
         let guid = super::ids::normalize(guid);
         if guid.len() != 32 { return Err(Error::Protocol); }
@@ -273,7 +279,53 @@ impl Connection {
         let data = self.seat.send(Method::Get, &path, None)?;
         let item: super::models::BaseItemDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
         if super::ids::normalize(&item.id) != guid { return Err(Error::Protocol); }
-        Ok(super::convert::item(&item, 0))
+        if item.kind == "Audio" {
+            super::music::Row::from_item(item, 0).map(MediaItem::Audio).ok_or(Error::Protocol)
+        } else {
+            Ok(MediaItem::Video(Box::new(super::convert::item(&item, 0))))
+        }
+    }
+
+    pub(crate) fn audio_rows(&self, playlist: &[QueueItem]) -> Result<Vec<super::music::Row>, Error> {
+        let mut items = std::collections::HashMap::new();
+        for chunk in playlist.chunks(60) {
+            let ids = chunk.iter().map(|item| super::ids::normalize(&item.item_id)).collect::<Vec<_>>();
+            if ids.iter().any(|id| id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit())) { return Err(Error::Protocol); }
+            let path = super::api::Q::new("/Items").s("UserId", &self.seat.user).s("Ids", &ids.join(","))
+                .s("IncludeItemTypes", "Audio").b("Recursive", true).s("Fields", "MediaSources,PrimaryImageAspectRatio").build();
+            let data = self.seat.send(Method::Get, &path, None)?;
+            let page: super::models::QueryResult<super::models::BaseItemDto> = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
+            for item in page.items.into_iter().filter(|item| item.kind == "Audio") {
+                let id = super::ids::normalize(&item.id);
+                if ids.contains(&id) { items.insert(id, item); }
+            }
+        }
+        playlist.iter().enumerate().map(|(index,item)| {
+            let row = items.get(&super::ids::normalize(&item.item_id)).cloned().ok_or(Error::Denied)?;
+            super::music::Row::from_item(row,index).ok_or(Error::Protocol)
+        }).collect()
+    }
+
+    pub(crate) fn select_occurrence(&self, occurrence: &str) -> Result<(), Error> {
+        self.post("/SyncPlay/SetPlaylistItem", Some(json!({"PlaylistItemId":occurrence}))).map(|_| ())
+    }
+
+    pub(crate) fn enqueue(&self, items: &[String], next: bool) -> Result<(), Error> {
+        if items.is_empty() { return Err(Error::Protocol); }
+        self.post("/SyncPlay/Queue", Some(json!({"ItemIds":items,"Mode":if next {"QueueNext"} else {"Queue"}}))).map(|_| ())
+    }
+
+    pub(crate) fn clear_queue(&self) -> Result<(), Error> {
+        self.post("/SyncPlay/RemoveFromPlaylist", Some(json!({"PlaylistItemIds":[],"ClearPlaylist":true,"ClearPlayingItem":false}))).map(|_| ())
+    }
+
+    pub(crate) fn shuffle_mode(&self, enabled: bool) -> Result<(), Error> {
+        self.post("/SyncPlay/SetShuffleMode", Some(json!({"Mode":if enabled {"Shuffle"} else {"Sorted"}}))).map(|_| ())
+    }
+
+    pub(crate) fn repeat_mode(&self, mode: &str) -> Result<(), Error> {
+        if !matches!(mode,"RepeatNone"|"RepeatAll"|"RepeatOne") { return Err(Error::Protocol); }
+        self.post("/SyncPlay/SetRepeatMode", Some(json!({"Mode":mode}))).map(|_| ())
     }
 
     pub(crate) fn ignore_wait(&self, ignore: bool) -> Result<(), Error> {
