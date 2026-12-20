@@ -45,7 +45,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -117,6 +117,7 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 if q.get("static") != ["true"] or q.get("ApiKey") != [mock_jf.TOKEN]:
                     return self._send(400, b"{}")
                 if item not in track_ids:
+                    invalid_streams.append(item)
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
@@ -231,6 +232,8 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 matching = tracks
                 if q.get("ParentId") == [MUSIC_ID]:
                     song_queries.append(q)
+                    if fail_whole_library.is_set():
+                        return self._send(503, b"{}")
                     assert q["SortBy"] in (["Album,SortName"], ["Name"]), q
                     if q.get("Genres") == ["Jazz"]:
                         matching = []
@@ -258,6 +261,8 @@ def exercise(binary, out):
     short = make_flac(out / "short.flac", 550, 2.5)
     requested, offsets, opened_sections, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, music_queries, song_queries = ([] for _ in range(11))
     unblock_report = Event()
+    fail_whole_library = Event()
+    invalid_streams = []
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
         album_art: make_backdrop(out / "album.jpg", "purple"),
@@ -267,7 +272,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries)
+                                favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -951,7 +956,35 @@ def exercise(binary, out):
         assert song_queries[-1]["SortBy"] == ["Album,SortName"] and "Genres" not in song_queries[-1]
         send("stop")
         expect(page="songs", rows=TRACK_COUNT)
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting and whole-library Shuffle")
+        # Albums Play All and Shuffle operate on the entire collection, independent
+        # of its album filter. A failed queue fetch must never stream the library ID.
+        focus_album_tab()
+        send("ok")
+        expect(page="albums", busy="false")
+        send("ck:1096,245")
+        send("ck:960,590")  # Random album ordering retains the current album filters.
+        expect(page="albums", rows=1, busy="false")
+        wait_for("persisted random album sort", lambda: retained_music_preferences()["queries"][0].get("sort") == "AlbumRandom")
+        assert album_pages[-1]["SortBy"] == ["SortName"] and album_pages[-1]["Filters"] == ["IsFavorite"]
+        before = len(requested)
+        fail_whole_library.set()
+        send("ck:824,245")
+        expect(page="now-playing", audio="failed")
+        assert len(requested) == before and not invalid_streams
+        fail_whole_library.clear()
+        send("play")  # Reissue the whole-library request.
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}", shuffle="false")
+        wait_for("Play All original track", lambda: len(requested) > before and requested[before] == track_id(0))
+        assert song_queries[-1]["SortBy"] == ["Album,SortName"] and "Genres" not in song_queries[-1]
+        send("stop")
+        expect(page="albums", busy="false")
+        send("ck:915,245")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}", shuffle="true")
+        assert song_queries[-1]["StartIndex"] == ["60"] and "Genres" not in song_queries[-1]
+        send("stop")
+        expect(page="albums", busy="false")
+        assert not invalid_streams
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting and whole-library Play All and Shuffle with retry")
 
 
 if __name__ == "__main__":

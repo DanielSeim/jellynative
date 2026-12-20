@@ -362,12 +362,14 @@ impl MusicScreen {
                 }
                 self.focus_on(elem, fx);
             }
-            Some(album_tools::Command::Shuffle) => {
-                if let Some(library) = self.page.song_library() {
-                    let seed = music::AlbumQuery::random().random_seed;
-                    if let Some(row) = self.rows.get((seed % self.rows.len().max(1) as u64) as usize) {
-                        fx.push(Fx::App(AppFx::Content(ContentReq::MusicShuffleLibrary { library, row: Box::new(row.clone()) })));
-                    }
+            Some(album_tools::Command::WholeLibrary { shuffle }) => {
+                if let Some(library) = self.page.library_root() {
+                    let placeholder = music::Row { id: library, name: self.page.title().to_owned(),
+                        artwork: String::new(), artist: String::new(), album: String::new(), duration_ms: 0,
+                        disc: None, track: None, position: 0 };
+                    fx.push(Fx::App(AppFx::Content(ContentReq::MusicPlayWholeLibrary {
+                        library, row: Box::new(placeholder), shuffle,
+                    })));
                 }
             }
             Some(album_tools::Command::View(view)) => {

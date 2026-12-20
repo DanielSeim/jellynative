@@ -15,6 +15,7 @@ pub(super) const TOOLBAR: GroupId = GroupId(3);
 pub(super) const RAIL: GroupId = GroupId(4);
 const POPUP: GroupId = GroupId(5);
 const BASE: u32 = super::BAND - 128;
+const PLAY: u32 = BASE - 3;
 const VIEW: u32 = BASE - 2;
 const SHUFFLE: u32 = BASE - 1;
 const SORT: u32 = BASE;
@@ -23,9 +24,9 @@ const FIRST_LETTER: u32 = BASE + 2;
 const OPTION: u32 = BASE + 32;
 const DISMISS: u32 = BASE + 48;
 const PANEL_BACKGROUND: u32 = BASE + 49;
-const OPTIONS: [AlbumSort; 6] = [AlbumSort::Name, AlbumSort::Artist, AlbumSort::CommunityRating,
-    AlbumSort::CriticRating, AlbumSort::Added, AlbumSort::Released];
 const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const ALBUM_PLAY_FRAME: Rect = Rect::new(792.0, 218.0, 64.0, 54.0);
+const ALBUM_SHUFFLE_FRAME: Rect = Rect::new(883.0, 218.0, 64.0, 54.0);
 const ALBUM_VIEW_FRAME: Rect = Rect::new(973.0, 218.0, 64.0, 54.0);
 const SORT_FRAME: Rect = Rect::new(1064.0, 218.0, 64.0, 54.0);
 const FILTER_FRAME: Rect = Rect::new(1155.0, 218.0, 64.0, 54.0);
@@ -52,7 +53,7 @@ impl Menu {
     fn is_view(self) -> bool { matches!(self, Self::View | Self::AlbumView) }
 
     fn options(self) -> &'static [AlbumSort] {
-        if self == Self::SongSort { &AlbumSort::SONGS } else { &OPTIONS }
+        if self == Self::SongSort { &AlbumSort::SONGS } else { &AlbumSort::ALBUMS }
     }
 
     fn len(self) -> usize {
@@ -78,14 +79,14 @@ impl Menu {
             return Rect::new(panel.x + 30.0, y, panel.w - 60.0, 42.75);
         }
         let y = match self {
-            Self::Sort if index >= OPTIONS.len() => 683.0 + (index - OPTIONS.len()) as f32 * MENU_ROW,
+            Self::Sort if index >= AlbumSort::ALBUMS.len() => 683.0 + (index - AlbumSort::ALBUMS.len()) as f32 * MENU_ROW,
             _ => panel.y + 75.0 + index as f32 * MENU_ROW,
         };
         Rect::new(panel.x + MENU_INSET - 10.0, y, panel.w - (MENU_INSET - 10.0) * 2.0, MENU_ROW)
     }
 }
 
-pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action), View(ArtistView), Shuffle }
+pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action), View(ArtistView), WholeLibrary { shuffle: bool } }
 
 pub(super) struct AlbumTools<'a> {
     pub entry: EntryId,
@@ -98,7 +99,7 @@ pub(super) struct AlbumTools<'a> {
 }
 
 impl AlbumTools<'_> {
-    pub(super) fn contains(elem: u32) -> bool { (VIEW..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+    pub(super) fn contains(elem: u32) -> bool { (PLAY..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
 
     fn albums(&self) -> bool { self.category == Category::Albums }
 
@@ -119,11 +120,11 @@ impl AlbumTools<'_> {
     }
 
     fn has_shuffle(&self) -> bool {
-        self.songs() && self.count.is_some_and(|(loaded, _)| loaded > 0)
+        self.songs() || self.albums()
     }
 
     fn toolbar_controls(&self) -> &'static [u32] {
-        if self.albums() { &[VIEW, SORT, FILTER] }
+        if self.albums() { &[PLAY, SHUFFLE, VIEW, SORT, FILTER] }
         else if self.has_shuffle() { &[SHUFFLE, SORT, FILTER] }
         else { &[SORT, FILTER] }
     }
@@ -164,8 +165,9 @@ impl AlbumTools<'_> {
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
+            PLAY if self.albums() => Some(Command::WholeLibrary { shuffle: false }),
             VIEW if self.albums() => Some(Command::Open(Menu::AlbumView)),
-            SHUFFLE if self.has_shuffle() => Some(Command::Shuffle),
+            SHUFFLE if self.has_shuffle() => Some(Command::WholeLibrary { shuffle: true }),
             SORT => Some(Command::Open(if self.artist() { Menu::View } else if self.songs() { Menu::SongSort } else { Menu::Sort })),
             FILTER => Some(Command::Open(Menu::Filter)),
             _ if !self.songs() => {
@@ -199,8 +201,9 @@ impl AlbumTools<'_> {
         }
         if let Some(index) = self.toolbar_controls().iter().position(|&control| control == elem) {
             let frame = match elem {
+                PLAY => ALBUM_PLAY_FRAME,
                 VIEW => ALBUM_VIEW_FRAME,
-                SHUFFLE => SONG_SHUFFLE_FRAME,
+                SHUFFLE => if self.albums() { ALBUM_SHUFFLE_FRAME } else { SONG_SHUFFLE_FRAME },
                 SORT => self.sort_frame(),
                 FILTER => self.filter_frame(),
                 _ => unreachable!(),
@@ -241,7 +244,7 @@ impl AlbumTools<'_> {
             AlbumSort::SongPlayCount => msg::music_song_order_play_count(),
             AlbumSort::SongReleased => msg::music_album_order_released(),
             AlbumSort::SongRuntime => msg::music_song_order_runtime(),
-            AlbumSort::SongRandom => msg::music_song_order_random(),
+            AlbumSort::SongRandom | AlbumSort::AlbumRandom => msg::music_song_order_random(),
         };
         (label, self.query.sort == sort)
     }
@@ -249,16 +252,19 @@ impl AlbumTools<'_> {
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
         if self.menu.is_some_and(Menu::is_view) { self.draw_view_menu(f, painter); return; }
         let toolbar = Self { menu: None, ..*self };
+        if self.albums() {
+            toolbar.draw_element(f, painter, PLAY, msg::music_play_all(), false, Some(Icon::Play));
+        }
         if self.has_shuffle() {
             toolbar.draw_element(f, painter, SHUFFLE, msg::music_shuffle_library(), false, Some(Icon::Shuffle));
         }
         if self.albums() || self.artist() {
             let view = if self.albums() { VIEW } else { SORT };
-            toolbar.draw_element(f, painter, view, msg::music_artist_view(), false, Some(Icon::MusicGrid));
+            toolbar.draw_element(f, painter, view, msg::music_artist_view(), self.albums(), Some(Icon::MusicGrid));
             if let Some((loaded, total)) = self.count {
                 let frame = if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
                 let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
-                let size = theme::size::JELLYFIN_CARD_TITLE;
+                let size = if self.albums() { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
                 let label = f.measure.fit_line(&count, frame.w, size, false);
                 Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                     .h(HAlign::Center).draw(painter, frame);
@@ -347,13 +353,14 @@ impl AlbumTools<'_> {
         let focused = f.focus.current == Some(key);
         let ink = if focused { theme::SURFACE_APP } else if selected {
             theme::JELLYFIN_HEADER_ACTIVE
-        } else { theme::JELLYFIN_CARD_TITLE };
-        let size = if group == RAIL { theme::size::JELLYFIN_CARD_CAPTION }
+        } else if group == RAIL && self.albums() { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE };
+        let size = if group == RAIL { if self.albums() { theme::size::CAPTION } else { theme::size::JELLYFIN_CARD_CAPTION } }
             else if group == POPUP && self.menu == Some(Menu::SongSort) { theme::size::LABEL }
             else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
             if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
-            let icon_size = if self.songs() || self.albums() { 40.0 } else { 30.0 };
+            let icon_size = if self.albums() && elem == VIEW { 48.0 }
+                else if self.songs() || self.albums() { 40.0 } else { 30.0 };
             icons::draw(p, icon, Rect::new(rect.cx() - icon_size / 2.0, rect.cy() - icon_size / 2.0, icon_size, icon_size), ink);
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
