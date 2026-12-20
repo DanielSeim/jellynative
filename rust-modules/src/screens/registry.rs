@@ -2482,7 +2482,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music search records the visible range of each cover row and its vertical anchor.
 // Music search records playlist results and the fixed cover shape for each shelf.
 // The artist tabs retain independent query and facet state plus their server result count.
-const SCREEN_SHAPES_PIN: u64 = 0xbf5c_76d2_953e_5279;
+// Artist view style is recorded independently per category.
+const SCREEN_SHAPES_PIN: u64 = 0x116d_d6ed_c4a8_5f5e;
 
 #[cfg(test)]
 mod arg_tests {
