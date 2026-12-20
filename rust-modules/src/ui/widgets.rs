@@ -2366,8 +2366,12 @@ impl TvHomeControl {
     fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool, player_available: bool) {
         let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
         let frame = self.frame_active(player_available);
-        let size = if focused && self == Self::Player { 38.0 * 1.3 } else { 38.0 };
-        crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
+        if self == Self::Player {
+            TvLibraryChrome::draw_audio_player(p, frame, focused);
+        } else {
+            let size = 38.0;
+            crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
+        }
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
@@ -2454,7 +2458,7 @@ impl TvLibraryChrome<'_> {
 
     /// Active audio remains reachable from any signed-in television page.
     pub(crate) fn draw_audio_player(p: Painter, frame: Rect, focused: bool) {
-        let size = if focused { 38.0 * 1.3 } else { 38.0 };
+        let size = if focused { 45.0 * 1.3 } else { 45.0 };
         let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
         crate::ui::icons::draw(p, crate::ui::icons::Icon::LibraryMusic,
             Rect::new(frame.cx() - size / 2.0, frame.cy() - size / 2.0, size, size), ink);
