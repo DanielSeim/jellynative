@@ -123,6 +123,7 @@
   "jellyfin.library.date_added": "Fecha de añadido",
   "jellyfin.library.show_added": "Fecha de adición de serie",
   "jellyfin.library.episode_added": "Fecha de adición de episodio",
+  "jellyfin.library.critics_rating": "Valoración de la crítica",
   "jellyfin.library.parental_rating": "Clasificación parental",
   "jellyfin.library.premiere": "Fecha de estreno",
   "jellyfin.library.rating": "Valoración de la comunidad",

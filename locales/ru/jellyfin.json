@@ -123,6 +123,7 @@
   "jellyfin.library.date_added": "Дата добавления",
   "jellyfin.library.show_added": "Дата добавления сериала",
   "jellyfin.library.episode_added": "Дата добавления эпизода",
+  "jellyfin.library.critics_rating": "Оценка критиков",
   "jellyfin.library.parental_rating": "Возрастной рейтинг",
   "jellyfin.library.premiere": "Дата выхода",
   "jellyfin.library.rating": "Оценка сообщества",

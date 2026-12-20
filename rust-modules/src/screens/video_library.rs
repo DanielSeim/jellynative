@@ -194,7 +194,7 @@ impl LibraryScreen {
                     Sort::Name => msg::music_album_order_name(),
                     Sort::Random => msg::music_song_order_random(),
                     Sort::Rating => msg::jellyfin_library_rating(),
-                    Sort::Critics => msg::music_album_order_critics(),
+                    Sort::Critics => msg::jellyfin_library_critics_rating(),
                     Sort::DateAdded if self.series_sort() => msg::jellyfin_library_show_added(),
                     Sort::DateAdded => msg::jellyfin_library_date_added(),
                     Sort::EpisodeAdded => msg::jellyfin_library_episode_added(),
