@@ -467,3 +467,7 @@ check in isolated Linux run 50624052350.
 The native Home hide-played account field changes the combined fingerprint from
 15354474847458097335 to 12643740338463240041. All three anchors passed the recording vocabulary
 check in isolated Linux run 50630535107.
+
+Native context menu actions and captured shelf queues change the combined fingerprint from
+12643740338463240041 to 12080901931341899645. All three anchors passed the recording vocabulary
+check in isolated Linux run 50633186349.
