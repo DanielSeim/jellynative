@@ -136,6 +136,7 @@ impl PickerPage {
         let y=(412.0-(count-5.0)*38.5_f32).max(266.0);
         let width=match self.state.field {
             PickerKind::SubtitleMode=>294.0,
+            PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
             _=>480.0,
         };
