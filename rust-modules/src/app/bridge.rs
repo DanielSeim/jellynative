@@ -3297,7 +3297,7 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }
-                | AppArg::Music { page: crate::screens::music::Page::Search { .. }, .. })))
+                | AppArg::Music { page: crate::screens::music::Page::Search { .. } | crate::screens::music::Page::PlaylistEditor(_), .. })))
         || matches!(d.top_surface_name(), Some(crate::screens::root_back::NAME | crate::screens::playlists::ADD_NAME))
 }
 

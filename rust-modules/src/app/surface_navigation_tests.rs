@@ -418,6 +418,21 @@ fn the_back_on_home_page_owns_committed_text_and_the_rest_of_settings_does_not()
     assert!(text_field_owns_input(&d), "typed text must reach the row");
 }
 
+/// Audio playlist text belongs to the mounted editor, including simulator keyboard commits.
+#[test]
+fn the_audio_playlist_editor_owns_committed_text() {
+    let _g = nj_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    let route = AppArg::Music {
+        sid: crate::catalog::ServerId::UNSET,
+        binding: Some((0, 0)),
+        page: crate::screens::music::Page::PlaylistEditor(crate::jf::playlists::AudioIntent::Add { song: 1 }),
+    };
+    frame(&mut d, &mut rig, route, tick(0), vec![]);
+    assert!(text_field_owns_input(&d));
+}
+
 /// Phase 5b: the Settings surface is PRESENTED on the tree, owns input from its first frame,
 /// names the heartbeat word of its top page, walks its own stack on BACK (root → Legal →
 /// back → root) and only then lets the container dismiss it — with the app's page untouched.
