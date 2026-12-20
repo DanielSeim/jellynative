@@ -28,6 +28,7 @@ pub(crate) struct ChromeSnapshot {
     name_w: f32,
     tv_home: bool,
     clock_key: Option<(i64, bool)>,
+    clock_now: Option<i64>,
     clock: std::ffi::CString,
 }
 
@@ -41,7 +42,7 @@ fn tv_key(control: TvHomeControl) -> u32 {
     }
 }
 
-fn tv_clock(minute: i64, twelve_hour: bool) -> String {
+pub(super) fn tv_clock(minute: i64, twelve_hour: bool) -> String {
     let (h, m) = (minute.div_euclid(60).rem_euclid(24), minute.rem_euclid(60));
     if twelve_hour {
         let suffix = if h < 12 { "AM" } else { "PM" };
@@ -57,6 +58,7 @@ impl ChromeSnapshot {
         self.tv_home = on_home && self.playlist_server.is_some();
         if !self.tv_home && !music_library { return; }
         let Some(now) = nj_platform::unix_seconds() else { return };
+        self.clock_now = Some(now);
         use nj_platform::i18n::{self, Clock};
         let locale = i18n::current();
         let twelve_hour = match locale.clock() {
@@ -71,6 +73,8 @@ impl ChromeSnapshot {
         self.clock_key = Some((minute, twelve_hour));
         nj_machine::idle::invalidate();
     }
+
+    pub(super) fn detail_clock(&self) -> Option<(i64, bool)> { Some((self.clock_now?, self.clock_key?.1)) }
 
     pub(crate) fn tv_home(&self) -> bool { self.tv_home }
 

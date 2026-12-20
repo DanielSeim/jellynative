@@ -57,20 +57,25 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
 pub(super) const HEADER_KEYS: [u32; 4] = [16, 17, 18, 19];
 const HEADER_RECTS: [Rect; 4] = [
     Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
-    Rect::new(1680.0, 22.0, 75.0, 75.0), Rect::new(1773.0, 22.0, 75.0, 75.0),
+    Rect::new(1582.0, 22.0, 75.0, 75.0), Rect::new(1673.0, 22.0, 75.0, 75.0),
 ];
 pub(super) fn header_rect(index: usize) -> Rect { HEADER_RECTS[index] }
 
-pub(super) fn draw_header(p: Painter, selected: Option<u32>) {
-    for (index, icon) in [Icon::BackArrow, Icon::Home, Icon::Search, Icon::User].into_iter().enumerate() {
+pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widgets::TvLibraryChrome<'_>>) {
+    for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
         let rect = header_rect(index);
         let focused = selected == Some(HEADER_KEYS[index]);
         if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
         icons::draw(p, icon, Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
             if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
     }
+    for index in 2..4 {
+        if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index), 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    }
+    widgets::TvLibraryChrome::draw(chrome, p,
+        [header_rect(2), header_rect(3), Rect::new(1758.0, 22.0, 119.0, 75.0)],
+        [selected == Some(HEADER_KEYS[2]), selected == Some(HEADER_KEYS[3])], 38.0, 27);
 }
-
 
 pub(super) fn applies(detail: &Detail) -> bool {
     detail.kind == "movie"
@@ -104,13 +109,15 @@ fn stream_name(stream: &Stream) -> String {
         n if n > 2 => if stream.layout.is_empty() { n.to_string() } else { stream.layout.clone() },
         _ => String::new(),
     };
-    [lang.to_owned(), stream.codec.to_ascii_uppercase(), channels,
+    [lang.to_owned(), match stream.codec.as_str() { "srt" => "SUBRIP".to_owned(), _ => stream.codec.to_ascii_uppercase() }, channels,
+        if stream.default { msg::jellyfin_detail_default_track().to_owned() } else { String::new() },
         if stream.external { msg::widgets_tracks_external().to_owned() } else { String::new() }]
         .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" - ")
 }
 
 fn audio_value(detail: &Detail) -> String {
     detail.tracks.audio.and_then(|id| detail.audio.iter().find(|stream| stream.id == id))
+        .or_else(|| detail.audio.iter().find(|stream| stream.selected))
         .map(stream_name).unwrap_or_else(|| msg::browse_detail_tracks_automatic().to_owned())
 }
 
@@ -120,7 +127,8 @@ fn subtitle_value(detail: &Detail) -> String {
         Some(id) => detail.subs.iter().find(|stream| stream.id == id).map(stream_name)
             .unwrap_or_else(|| msg::browse_detail_tracks_automatic().to_owned()),
         None if detail.subs.is_empty() => msg::widgets_tracks_off().to_owned(),
-        None => msg::browse_detail_tracks_automatic().to_owned(),
+        None => detail.subs.iter().find(|stream| stream.selected).map(stream_name)
+            .unwrap_or_else(|| msg::browse_detail_tracks_automatic().to_owned()),
     }
 }
 
@@ -147,7 +155,7 @@ pub(super) fn neighbour(controls: &[HeroCtl], index: usize, dir: Dir) -> Option<
     }
 }
 
-pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
+pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure, ends: Option<&str>) {
     widgets::card(p, POSTER, widgets::Art::Jellyfin {
         sid: detail.sid.raw(), key: &detail.thumb, res: (480, 720), title: &detail.title,
         fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMovie), watched: false },
@@ -158,6 +166,7 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
     let meta = [
         (detail.year > 0).then(|| detail.year.to_string()),
         (detail.dur_ms > 0).then(|| crate::ui::fmt::dur_short(detail.dur_ms.saturating_add(30_000).max(60_000))),
+        ends.map(msg::jellyfin_detail_ends_at),
         (!detail.rating.is_empty()).then(|| detail.rating.clone()),
     ].into_iter().flatten().collect::<Vec<_>>().join("    ");
     line(p, measure, &meta, Rect::new(X, 187.0, W, 36.0), 27, false, primary);

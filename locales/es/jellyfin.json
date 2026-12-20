@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.default_track": "Predeterminado", "jellyfin.detail.ends_at": "Termina a las {time}",
   "jellyfin.detail.media_info": "Información multimedia",
   "jellyfin.detail.video": "Vídeo",
   "jellyfin.subtitles.indexing": "Esperando a que Jellyfin muestre el nuevo subtítulo…",

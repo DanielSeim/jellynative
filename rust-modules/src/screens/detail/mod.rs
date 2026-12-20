@@ -2276,8 +2276,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
             }
             let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
-            stock_movie::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem));
-            stock_movie::draw(hero, detail, measure);
+            stock_movie::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem), H::detail_chrome(f.cx));
+            let ends = (detail.dur_ms > 0).then(|| H::detail_end_time(f.cx, detail.dur_ms.saturating_sub(detail.resume_ms))).flatten();
+            stock_movie::draw(hero, detail, measure, ends.as_deref());
             self.draw_buttons(hero, f, stock_movie::chain().btn_y, nav_page_alpha);
         } else {
             self.draw_backdrop(p, d, f.measure, preview, meta);
@@ -4228,7 +4229,13 @@ impl DetailScreen {
             );
             let resume_ns = play_resume_ns(from_start, d.resume_ms, d.dur_ms);
             // The tracks chosen on this page (`track_choice`), for the version it describes.
-            let tracks = Some(d.tracks).filter(|t| !t.is_unset());
+            let choice = if stock_movie::applies(d) {
+                crate::metadata::TrackChoice {
+                    audio: d.tracks.audio.or_else(|| d.audio.iter().find(|stream| stream.selected).map(|stream| stream.id)),
+                    subtitle: d.tracks.subtitle.or_else(|| d.subs.iter().find(|stream| stream.selected).map(|stream| stream.id)),
+                }
+            } else { d.tracks };
+            let tracks = Some(choice).filter(|t| !t.is_unset());
             self.content(fx, ContentReq::Play { play, resume_ns, tracks });
             true
         }

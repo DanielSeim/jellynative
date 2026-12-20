@@ -1288,6 +1288,8 @@ pub(crate) trait CollectionLike: AppLike + Sized {
 /// that needs `crate::metadata::MetadataView` rather than the app-concrete `Bridge`.
 pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
+    fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
+    fn detail_end_time(_: &Cx<'_, Self>, _: i64) -> Option<String> { None }
 }
 
 /// A host that publishes Home's retained catalog view. The view is borrowed from the rig-owned

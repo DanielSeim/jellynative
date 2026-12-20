@@ -511,3 +511,27 @@ fn live_stock_fixture_music_and_series() {
     }
     eprintln!("Verified native series and music catalog, queue order and byte-identical original FLAC delivery.");
 }
+
+#[test]
+#[ignore]
+fn live_detail_stream_defaults_match_playback_info() {
+    if std::env::var_os("NJ_STOCK_FIXTURE").is_none() { return; }
+    let l = need_live!();
+    let client = &l.client;
+    let movies = first_section(client, "movie").expect("fixture movie library");
+    let jellyfin = client.jf().expect("Jellyfin seat");
+    let query = SectionQuery { section_key: movies, sort: "titleSort", filters: &[], start: 0, size: 2, include_meta: false };
+    let page = jellyfin.section_page(&query).expect("movies");
+    let mut verified = 0;
+    for row in page.items {
+        let key = ids::rating_key(&row.id);
+        let mut item = jellyfin.metadata(&key).expect("fixture detail");
+        jellyfin.detail_stream_defaults(&key, &mut item);
+        for part in item.media.iter().flat_map(|media| &media.part) {
+            assert_eq!(part.stream.iter().filter(|s| s.stream_type == 2 && s.selected != 0).count(), 1);
+            assert!(part.stream.iter().filter(|s| s.stream_type == 3 && s.selected != 0).count() <= 1);
+            verified += 1;
+        }
+    }
+    assert!(verified > 0);
+}

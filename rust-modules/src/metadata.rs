@@ -2187,7 +2187,11 @@ fn dev_source() -> Option<&'static str> {
 }
 
 fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, String)> {
-    let it = crate::catalog::client_for(sid)?.metadata(rk)?;
+    let client = crate::catalog::client_for(sid)?;
+    let mut it = client.metadata(rk)?;
+    if matches!(it.kind.as_str(), "movie" | "episode") {
+        if let Some(jellyfin) = client.jf() { jellyfin.detail_stream_defaults(rk, &mut it); }
+    }
     let media0 = it.primary_media();
     // one read, both fields (see `Detail::blur`)
     let blur = it.ultra_blur_colors.and_then(|u| u.corners());
