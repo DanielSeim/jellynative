@@ -15,6 +15,7 @@ pub(super) const TOOLBAR: GroupId = GroupId(3);
 pub(super) const RAIL: GroupId = GroupId(4);
 const POPUP: GroupId = GroupId(5);
 const BASE: u32 = super::BAND - 128;
+const VIEW: u32 = BASE - 2;
 const SHUFFLE: u32 = BASE - 1;
 const SORT: u32 = BASE;
 const FILTER: u32 = BASE + 1;
@@ -25,34 +26,37 @@ const PANEL_BACKGROUND: u32 = BASE + 49;
 const OPTIONS: [AlbumSort; 6] = [AlbumSort::Name, AlbumSort::Artist, AlbumSort::CommunityRating,
     AlbumSort::CriticRating, AlbumSort::Added, AlbumSort::Released];
 const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const SORT_FRAME: Rect = Rect::new(1030.0, 154.0, 64.0, 54.0);
-const FILTER_FRAME: Rect = Rect::new(1097.0, 154.0, 64.0, 54.0);
+const ALBUM_VIEW_FRAME: Rect = Rect::new(973.0, 218.0, 64.0, 54.0);
+const SORT_FRAME: Rect = Rect::new(1064.0, 218.0, 64.0, 54.0);
+const FILTER_FRAME: Rect = Rect::new(1155.0, 218.0, 64.0, 54.0);
 const SONG_SHUFFLE_FRAME: Rect = Rect::new(898.0, 218.0, 64.0, 54.0);
 const SONG_SORT_FRAME: Rect = Rect::new(989.0, 218.0, 64.0, 54.0);
 const SONG_FILTER_FRAME: Rect = Rect::new(1079.0, 218.0, 64.0, 54.0);
-const RAIL_FRAME: Rect = Rect::new(1870.0, 447.0, 36.0, 621.0);
 const ARTIST_VIEW_FRAME: Rect = Rect::new(929.0, 218.0, 64.0, 54.0);
 const ARTIST_FILTER_FRAME: Rect = Rect::new(1019.0, 218.0, 64.0, 54.0);
 const ARTIST_RAIL_FRAME: Rect = Rect::new(1861.0, 339.0, 36.0, 729.0);
+const ALBUM_COUNT: Rect = Rect::new(665.0, 218.0, 136.0, 54.0);
 const ARTIST_COUNT: Rect = Rect::new(783.0, 218.0, 172.0, 54.0);
 const MENU_ROW: f32 = 34.0;
 const MENU_INSET: f32 = 30.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
-pub(super) enum Menu { Sort = 1, Filter = 2, View = 3, SongSort = 4 }
+pub(super) enum Menu { Sort = 1, Filter = 2, View = 3, SongSort = 4, AlbumView = 5 }
 
 impl Menu {
     pub(super) fn opener(self) -> u32 {
-        match self { Self::Sort | Self::View | Self::SongSort => SORT, Self::Filter => FILTER }
+        match self { Self::Sort | Self::View | Self::SongSort => SORT, Self::Filter => FILTER, Self::AlbumView => VIEW }
     }
+
+    fn is_view(self) -> bool { matches!(self, Self::View | Self::AlbumView) }
 
     fn options(self) -> &'static [AlbumSort] {
         if self == Self::SongSort { &AlbumSort::SONGS } else { &OPTIONS }
     }
 
     fn len(self) -> usize {
-        if self == Self::View { ArtistView::ALL.len() } else { self.options().len() + 2 }
+        if self.is_view() { ArtistView::ALL.len() } else { self.options().len() + 2 }
     }
 
     fn frame(self) -> Rect {
@@ -60,13 +64,13 @@ impl Menu {
             Self::Sort => Rect::new(795.0, 294.0, 330.0, 492.0),
             Self::SongSort => Rect::new(806.0, 140.0, 308.0, 801.0),
             Self::Filter => album_filters::PANEL,
-            Self::View => Rect::new(814.0, 425.0, 292.0, 231.0),
+            Self::View | Self::AlbumView => Rect::new(814.0, 425.0, 292.0, 231.0),
         }
     }
 
     fn row(self, index: usize) -> Rect {
         let panel = self.frame();
-        if self == Self::View { return Rect::new(panel.x, panel.y + index as f32 * 77.0, panel.w, 77.0); }
+        if self.is_view() { return Rect::new(panel.x, panel.y + index as f32 * 77.0, panel.w, 77.0); }
         if self == Self::SongSort {
             let count = self.options().len();
             let y = if index < count { 257.0 + index as f32 * 42.75 }
@@ -94,7 +98,9 @@ pub(super) struct AlbumTools<'a> {
 }
 
 impl AlbumTools<'_> {
-    pub(super) fn contains(elem: u32) -> bool { (SHUFFLE..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+    pub(super) fn contains(elem: u32) -> bool { (VIEW..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+
+    fn albums(&self) -> bool { self.category == Category::Albums }
 
     fn artist(&self) -> bool { self.category.has_artist_options() }
 
@@ -109,16 +115,20 @@ impl AlbumTools<'_> {
     }
 
     fn rail_frame(&self) -> Rect {
-        if self.artist() { ARTIST_RAIL_FRAME } else { RAIL_FRAME }
+        ARTIST_RAIL_FRAME
     }
 
     fn has_shuffle(&self) -> bool {
         self.songs() && self.count.is_some_and(|(loaded, _)| loaded > 0)
     }
 
-    fn first_control(&self) -> u32 {
-        if self.has_shuffle() { SHUFFLE } else { SORT }
+    fn toolbar_controls(&self) -> &'static [u32] {
+        if self.albums() { &[VIEW, SORT, FILTER] }
+        else if self.has_shuffle() { &[SHUFFLE, SORT, FILTER] }
+        else { &[SORT, FILTER] }
     }
+
+    fn first_control(&self) -> u32 { self.toolbar_controls()[0] }
 
     fn filter_view(&self) -> album_filters::View<'_> {
         album_filters::View { entry: self.entry, query: self.query, filters: self.filters }
@@ -143,17 +153,18 @@ impl AlbumTools<'_> {
             if elem == DISMISS { return Some(Command::Close); }
             if menu == Menu::Filter { return self.filter_view().action(elem).map(Command::Filter); }
             let index = Self::option(menu, elem)?;
-            if menu == Menu::View { return Some(Command::View(ArtistView::ALL[index])); }
+            if menu.is_view() { return Some(Command::View(ArtistView::ALL[index])); }
             let mut query = self.query.clone();
             match menu {
                 Menu::Sort | Menu::SongSort if index >= menu.options().len() =>
                     query.descending = index == menu.options().len() + 1,
                 Menu::Sort | Menu::SongSort => query.choose_sort(menu.options()[index]),
-                Menu::Filter | Menu::View => unreachable!("menu handled above"),
+                Menu::Filter | Menu::View | Menu::AlbumView => unreachable!("menu handled above"),
             }
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
+            VIEW if self.albums() => Some(Command::Open(Menu::AlbumView)),
             SHUFFLE if self.has_shuffle() => Some(Command::Shuffle),
             SORT => Some(Command::Open(if self.artist() { Menu::View } else if self.songs() { Menu::SongSort } else { Menu::Sort })),
             FILTER => Some(Command::Open(Menu::Filter)),
@@ -171,7 +182,7 @@ impl AlbumTools<'_> {
         if self.menu == Some(Menu::Filter) { return self.filter_view().first(); }
         OPTION + match self.menu {
             Some(menu @ (Menu::Sort | Menu::SongSort)) => menu.options().iter().position(|sort| *sort == self.query.sort).unwrap_or(0) as u32,
-            Some(Menu::View) => self.artist_view as u32,
+            Some(Menu::View | Menu::AlbumView) => self.artist_view as u32,
             _ => 0,
         }
     }
@@ -186,11 +197,17 @@ impl AlbumTools<'_> {
             let panel = menu.frame();
             return Some((POPUP, index, menu.row(index), panel));
         }
-        let offset = usize::from(self.has_shuffle());
+        if let Some(index) = self.toolbar_controls().iter().position(|&control| control == elem) {
+            let frame = match elem {
+                VIEW => ALBUM_VIEW_FRAME,
+                SHUFFLE => SONG_SHUFFLE_FRAME,
+                SORT => self.sort_frame(),
+                FILTER => self.filter_frame(),
+                _ => unreachable!(),
+            };
+            return Some((TOOLBAR, index, frame, Rect::FULL));
+        }
         match elem {
-            SHUFFLE if self.has_shuffle() => Some((TOOLBAR, 0, SONG_SHUFFLE_FRAME, Rect::FULL)),
-            SORT => Some((TOOLBAR, offset, self.sort_frame(), Rect::FULL)),
-            FILTER => Some((TOOLBAR, offset + 1, self.filter_frame(), Rect::FULL)),
             _ if !self.songs() => {
                 Self::letter(elem)?;
                 let index = (elem - FIRST_LETTER) as usize;
@@ -230,21 +247,24 @@ impl AlbumTools<'_> {
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
-        if self.menu == Some(Menu::View) { self.draw_view_menu(f, painter); return; }
+        if self.menu.is_some_and(Menu::is_view) { self.draw_view_menu(f, painter); return; }
         let toolbar = Self { menu: None, ..*self };
         if self.has_shuffle() {
             toolbar.draw_element(f, painter, SHUFFLE, msg::music_shuffle_library(), false, Some(Icon::Shuffle));
         }
-        if self.artist() {
-            toolbar.draw_element(f, painter, SORT, msg::music_artist_view(), false, Some(Icon::MusicGrid));
+        if self.albums() || self.artist() {
+            let view = if self.albums() { VIEW } else { SORT };
+            toolbar.draw_element(f, painter, view, msg::music_artist_view(), false, Some(Icon::MusicGrid));
             if let Some((loaded, total)) = self.count {
+                let frame = if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
                 let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
                 let size = theme::size::JELLYFIN_CARD_TITLE;
-                let label = f.measure.fit_line(&count, ARTIST_COUNT.w, size, false);
+                let label = f.measure.fit_line(&count, frame.w, size, false);
                 Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
-                    .h(HAlign::Center).draw(painter, ARTIST_COUNT);
+                    .h(HAlign::Center).draw(painter, frame);
             }
-        } else {
+        }
+        if !self.artist() {
             toolbar.draw_element(f, painter, SORT, msg::browse_library_sort(),
                 matches!(self.menu, Some(Menu::Sort | Menu::SongSort)), Some(Icon::AlbumSort));
         }
@@ -333,7 +353,7 @@ impl AlbumTools<'_> {
             else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
             if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
-            let icon_size = if self.songs() { 40.0 } else { 30.0 };
+            let icon_size = if self.songs() || self.albums() { 40.0 } else { 30.0 };
             icons::draw(p, icon, Rect::new(rect.cx() - icon_size / 2.0, rect.cy() - icon_size / 2.0, icon_size, icon_size), ink);
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
@@ -378,10 +398,10 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
             let len = if menu == Menu::Filter { self.filter_view().len() } else { menu.len() };
             out.push(group(POPUP, GroupKind::Column, menu.frame(), len));
         } else {
-            let frame = self.filter_frame();
-            let extent = self.sort_frame().union(frame);
-            let extent = if self.has_shuffle() { extent.union(SONG_SHUFFLE_FRAME) } else { extent };
-            out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, 2 + usize::from(self.has_shuffle())) });
+            let controls = self.toolbar_controls();
+            let extent = controls.iter().filter_map(|&elem| self.placement(elem).map(|(_, _, rect, _)| rect))
+                .reduce(|first, second| first.union(second)).expect("toolbar controls");
+            out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, controls.len()) });
             if !self.songs() { out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len())); }
         }
     }
@@ -393,9 +413,15 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         if self.menu == Some(Menu::Filter) { return self.filter_view().neighbour(key, dir); }
         let Some((group, _, _, _)) = self.placement(key.elem) else { return Step::Edge; };
+        if group == TOOLBAR {
+            let controls = self.toolbar_controls();
+            let Some(index) = controls.iter().position(|&elem| elem == key.elem) else { return Step::Edge; };
+            let next = match dir { Dir::Left => index.checked_sub(1), Dir::Right => Some(index + 1), _ => None };
+            return next.and_then(|index| controls.get(index)).map_or(Step::Edge, |&elem| Step::Move(self.key(elem)));
+        }
         let next = match (group, dir) {
-            (TOOLBAR, Dir::Left) | (RAIL | POPUP, Dir::Up) => key.elem - 1,
-            (TOOLBAR, Dir::Right) | (RAIL | POPUP, Dir::Down) => key.elem + 1,
+            (RAIL | POPUP, Dir::Up) => key.elem - 1,
+            (RAIL | POPUP, Dir::Down) => key.elem + 1,
             _ => return Step::Edge,
         };
         if self.placement(next).is_some_and(|(next_group, _, _, _)| next_group == group) {

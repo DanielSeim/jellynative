@@ -479,7 +479,6 @@ impl BrowsePreferences {
         self.songs.normalize();
         self.songs.initial = None;
         if !AlbumSort::SONGS.contains(&self.songs.sort) { self.songs.sort = AlbumSort::Name; }
-        self.artist_views[0] = ArtistView::Poster;
         for query in &mut self.queries[1..] {
             query.choose_sort(AlbumSort::Name);
             query.descending = false;
