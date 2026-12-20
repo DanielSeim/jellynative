@@ -297,6 +297,11 @@
     "value": "Random",
     "description": "Songs library toolbar option"
   },
+  "music.album_track_count": {
+    "value": "{count} tracks",
+    "args": { "count": "str" },
+    "description": "Number of tracks on an album"
+  },
   "music.play_all": {
     "value": "Play All",
     "description": "Play the whole music library in its default order"

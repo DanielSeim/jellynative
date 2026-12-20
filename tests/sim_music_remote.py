@@ -988,7 +988,21 @@ def exercise(binary, out):
         send("stop")
         expect(page="albums", busy="false")
         assert not invalid_streams
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting and whole-library Play All and Shuffle with retry")
+        # The album detail has the ordered native track list. Right opens the
+        # existing metadata page, while OK or a pointer click starts that album queue.
+        send("ck:195,527")
+        expect(page="album-songs", rows=60, busy="false", album_detail=1, selected=TRANSPORT)
+        send("down")
+        expect(page="album-songs", selected=3)
+        send("right")
+        expect(page="song-info", selected=TRANSPORT)
+        send("back")
+        expect(page="album-songs", selected=3)
+        send("ck:800,675")
+        expect(page="now-playing", audio="playing", queue=f"2/{TRACK_COUNT}")
+        send("stop")
+        expect(page="album-songs", selected=4)
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail")
 
 
 if __name__ == "__main__":

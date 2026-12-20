@@ -36,6 +36,8 @@ mod library_tabs;
 mod library_search;
 #[path = "music_album_grid.rs"]
 mod album_grid;
+#[path = "music_album_detail.rs"]
+mod album_detail;
 #[path = "music_album_tools.rs"]
 mod album_tools;
 #[path = "music_album_filters.rs"]
@@ -214,7 +216,7 @@ impl LogicalState for Page {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Item(usize), More, Back, Play, Pause, Stop, OpenPlayer,
+    Item(usize), More, Back, Play, PlayAlbum, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home,
 }
 
@@ -396,6 +398,19 @@ impl MusicScreen {
         true
     }
 
+    fn is_album_detail(&self) -> bool {
+        !self.changed && matches!(self.page.listing(), Some(Listing::AlbumTracks(_)))
+    }
+
+    fn detail_view(&self) -> Option<album_detail::DetailView<'_>> {
+        if !self.is_album_detail() { return None; }
+        let footer = self.form.index_of_key(RowKey(MORE)).map(|_| (MORE,
+            if self.failed { msg::music_retry() } else { msg::music_load_more() }));
+        Some(album_detail::DetailView { entry: self.entry, name: self.page.title(),
+            detail: self.album_detail.as_ref(), rows: &self.rows, total: self.total,
+            selected: self.form.selected_key().map(|key| key.0), footer })
+    }
+
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
         let category = self.tabs()?.active;
         let kind = if category == Category::Albums {
@@ -568,9 +583,8 @@ impl MusicScreen {
                     }
                 }
                 _ => {
-                    if let Some(detail) = &self.album_detail {
-                        if !detail.row.artist.is_empty() { section = section.note(detail.row.artist.clone()); }
-                        if !detail.genres.is_empty() { section = section.note(detail.genres.join(" · ")); }
+                    if self.is_album_detail() && !self.rows.is_empty() {
+                        section = button(section, Action::PlayAlbum, TRANSPORT, Row::new(msg::music_play()));
                     }
                     if self.root() && self.player_available {
                         section = button(section, Action::OpenPlayer, NOW_PLAYING, Row::new(msg::music_now_playing()).chevron(true));
@@ -586,10 +600,10 @@ impl MusicScreen {
                 }
             }
         }
-        if self.now_playing().is_some() {
+        if self.now_playing().is_some() || self.is_album_detail() {
             section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
         }
-        if self.changed || matches!(self.page, Page::Track { .. } | Page::Playing(_))
+        if self.changed || self.is_album_detail() || matches!(self.page, Page::Track { .. } | Page::Playing(_))
             || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
         {
             section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
@@ -721,7 +735,9 @@ impl MusicScreen {
             if let Some(detail) = reply.album { self.album_detail = Some(detail); }
             let page = reply.page;
             if !page.rows.is_empty() && (self.rows.is_empty() || previous == Some(Action::More)) {
-                prefer = Some(Action::Item(self.rows.len()));
+                prefer = if self.rows.is_empty() && self.is_album_detail() {
+                    Some(Action::PlayAlbum)
+                } else { Some(Action::Item(self.rows.len())) };
             }
             self.rows.extend(page.rows);
             self.next = page.next;
@@ -912,7 +928,7 @@ impl MusicScreen {
                     let Some(row) = self.rows.get(index) else { return; };
                     if let Some(library) = self.page.song_library() {
                         ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()), query: self.category_queries[3].clone() }
-                    } else if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
+                    } else if self.is_album_detail() || self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
                         ContentReq::MusicPlay(Box::new(row.clone()))
                     } else {
                         let Some(page) = self.page.open(row) else { return; };
@@ -920,6 +936,10 @@ impl MusicScreen {
                     }
                 }
                 Some(Action::More) => { self.request(fx); return; }
+                Some(Action::PlayAlbum) => {
+                    let Some(row) = self.rows.first() else { return; };
+                    ContentReq::MusicPlay(Box::new(row.clone()))
+                }
                 Some(Action::Play) => {
                     let (Page::Track { row, .. } | Page::Playing(row)) = &self.page else { return; };
                     ContentReq::MusicPlay(row.clone())
@@ -969,7 +989,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 self.poll(table, focused_elem, revision, fx);
                 self.poll_search(t.dt_us, focused_elem, fx);
                 self.sync_player(cx, fx);
-                if self.search.is_none() && self.now_playing().is_none() && self.category_grid().is_none() && self.suggestions().is_none() {
+                if self.search.is_none() && self.now_playing().is_none() && self.category_grid().is_none() && self.suggestions().is_none() && self.detail_view().is_none() {
                     let height = self.view().table.frame.h;
                     self.form.table.update(t.dt(), height);
                 }
@@ -981,8 +1001,8 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }) => {
                 if self.album_menu.is_none() && matches!(self.form.selected_id(), Some(Action::Item(_))) {
                     if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
-                        if self.page.song_library().is_some() {
-                            // The Songs list starts playback on OK; Right still opens the native
+                        if self.page.song_library().is_some() || self.is_album_detail() {
+                            // The song lists start playback on OK; Right still opens the native
                             // song details and existing Add to Queue action for the focused row.
                             if let Some(index) = self.form.index_of_key(RowKey(key.elem)) {
                                 if let Some(Action::Item(index)) = self.form.id_at(index) {
@@ -1028,6 +1048,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
 impl<H: AppLike> Focusable<H> for MusicScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         if let Some(view) = self.search_view() { view.groups(cx, out); return; }
+        if let Some(view) = self.detail_view() { view.groups(cx, out); return; }
         if let Some(tools) = self.album_tools() {
             if tools.menu.is_some() { tools.groups(cx, out); return; }
         }
@@ -1043,6 +1064,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         if let Some(view) = self.search_view() { return view.group_of(key, cx); }
+        if let Some(view) = self.detail_view() { return view.group_of(key, cx); }
         if let Some(tools) = self.album_tools() {
             let group = tools.group_of(key, cx);
             if tools.menu.is_some() || group.is_some() { return group; }
@@ -1056,6 +1078,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
         if let Some(view) = self.search_view() { return view.neighbour(key, dir, cx); }
+        if let Some(view) = self.detail_view() { return view.neighbour(key, dir, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some() || tools.group_of(&key.elem, cx).is_some()) {
             return tools.neighbour(key, dir, cx);
         }
@@ -1069,6 +1092,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         if let Some(view) = self.search_view() { return view.place(key, cx, at); }
+        if let Some(view) = self.detail_view() { return view.place(key, cx, at); }
         if let Some(tools) = self.album_tools() {
             let placement = tools.place(key, cx, at);
             if tools.menu.is_some() || placement.is_some() { return placement; }
@@ -1082,6 +1106,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if let Some(view) = self.search_view() { return view.reconcile(want, cx); }
+        if let Some(view) = self.detail_view() { return view.reconcile(want, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some() || tools.group_of(&want.elem, cx).is_some()) {
             return tools.reconcile(want, cx);
         }
@@ -1099,6 +1124,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     }
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if let Some(view) = self.search_view() { return view.seat(group, from, cx); }
+        if let Some(view) = self.detail_view() { return view.seat(group, from, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some()
             || matches!(group, album_tools::TOOLBAR | album_tools::RAIL)) {
             return tools.seat(group, from, cx);
@@ -1116,6 +1142,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
 impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn links(&self, out: &mut Vec<crate::ui::screen::Link>) {
         if let Some(view) = self.search_view() { view.links(out); return; }
+        if let Some(view) = self.detail_view() { view.links(out); return; }
         if self.album_menu.is_some() { return; }
         if self.now_playing().is_some() {
             self.controls().links(out);
@@ -1168,6 +1195,12 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
             view.draw(f, painter, self.sid, self.binding == music::binding(self.sid));
+            return;
+        }
+        if let Some(view) = self.detail_view() {
+            let painter = f.painter.alpha(f.page_alpha);
+            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            view.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());
             return;
         }
         if let Some(row) = self.now_playing() {
