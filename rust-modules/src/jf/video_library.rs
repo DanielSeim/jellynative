@@ -132,3 +132,69 @@ pub(crate) fn complete_queue(library: &Library, query: &Query, shuffle: Option<u
     else { super::video_queue::number(&mut rows); }
     Some(rows)
 }
+
+
+pub(crate) struct Shelf {
+    pub name: String,
+    pub facet: Option<(Tab, String)>,
+    pub landscape: bool,
+    pub rows: Vec<Metadata>,
+}
+
+pub(crate) struct VisualPage {
+    pub page: Page,
+    pub shelves: Vec<Shelf>,
+}
+
+/// The stock TV Suggestions and facet tabs are shelves of actual library items. A facet page
+/// is loaded in small batches; its offset counts facets, independently of the visible posters.
+pub(crate) fn visual_page(library: &Library, query: &Query, start: usize) -> Option<VisualPage> {
+    if query.tab.facet() && query.facet.is_none() {
+        let answer = page(library, query, start)?;
+        let total = answer.total;
+        let mut shelves = Vec::new();
+        let count = answer.rows.len().min(8);
+        for facet in answer.rows.into_iter().take(count) {
+            let scope = (query.tab, facet.rating_key);
+            let members = page(library, &Query { facet: Some(scope.clone()), ..query.clone() }, 0)?;
+            if !members.rows.is_empty() {
+                shelves.push(Shelf { name: facet.title, facet: Some(scope), landscape: false, rows: members.rows.into_iter().take(6).collect() });
+            }
+        }
+        let next = (start + count < total).then_some(start + count);
+        return Some(VisualPage { page: Page { rows: Vec::new(), total, next }, shelves });
+    }
+    if query.tab == Tab::Suggestions {
+        let seat = SignedIn::capture(library.sid).ok()?;
+        if seat.binding() != library.binding || !seat.is_current() { return None; }
+        let parent = ids::guid_of(library.section)?;
+        let kind = if library.series { "Episode" } else { "Movie" };
+        let request = Q::new("/Items/Latest").s("UserId", &seat.user).s("ParentId", &parent).s("IncludeItemTypes", kind)
+            .s("Fields", PLAYABLE_FIELDS).b("GroupItems", false).i("Limit", 12).build();
+        let latest: Vec<BaseItemDto> = serde_json::from_slice(&seat.send(Method::Get, &request, None).ok()?).ok()?;
+        let mut shelves = Vec::new();
+        if !latest.is_empty() {
+            let name = if library.series { nj_platform::i18n::msg::jellyfin_library_recent_episodes() } else { nj_platform::i18n::msg::jellyfin_library_recent_movies() };
+            shelves.push(Shelf { name: name.into(), facet: None, landscape: library.series, rows: latest.iter().map(|item| super::convert::item(item, library.section)).take(6).collect() });
+        }
+        if !library.series {
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "PascalCase")]
+            struct Recommendation { baseline_item_name: String, recommendation_type: String, items: Vec<BaseItemDto> }
+            let request = Q::new("/Movies/Recommendations").s("UserId", &seat.user).s("ParentId", &parent).i("CategoryLimit", 5).i("ItemLimit", 6).build();
+            if let Some(recommendations) = seat.send(Method::Get, &request, None).ok().and_then(|bytes| serde_json::from_slice::<Vec<Recommendation>>(&bytes).ok()) {
+                for recommendation in recommendations.into_iter().filter(|row| !row.items.is_empty()) {
+                    let name = match recommendation.recommendation_type.as_str() {
+                        "SimilarToRecentlyPlayed" => nj_platform::i18n::msg::jellyfin_library_because_watched(&recommendation.baseline_item_name),
+                        _ => nj_platform::i18n::msg::jellyfin_library_because_liked(&recommendation.baseline_item_name),
+                    };
+                    shelves.push(Shelf { name, facet: None, landscape: false, rows: recommendation.items.iter().map(|item| super::convert::item(item, library.section)).collect() });
+                }
+            }
+        }
+        if !seat.is_current() { return None; }
+        let total = shelves.len();
+        return Some(VisualPage { page: Page { rows: Vec::new(), total, next: None }, shelves });
+    }
+    Some(VisualPage { page: page(library, query, start)?, shelves: Vec::new() })
+}

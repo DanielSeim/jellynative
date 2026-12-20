@@ -39,7 +39,7 @@ pub(crate) mod tile_facts;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 pub(crate) enum AppFx {
-    VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::Page>> },
+    VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
     /// Account and install preference IO, admitted by the application before work starts.

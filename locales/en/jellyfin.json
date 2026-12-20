@@ -1,4 +1,26 @@
 {
+  "jellyfin.library.recent_episodes": {
+    "value": "Recently Added Episodes",
+    "description": "Stock television library suggestion title"
+  },
+  "jellyfin.library.recent_movies": {
+    "value": "Recently Added Movies",
+    "description": "Stock television library suggestion title"
+  },
+  "jellyfin.library.because_watched": {
+    "value": "Because you watched {name}",
+    "description": "Stock television library suggestion title",
+    "args": {
+      "name": "str"
+    }
+  },
+  "jellyfin.library.because_liked": {
+    "value": "Because you like {name}",
+    "description": "Stock television library suggestion title",
+    "args": {
+      "name": "str"
+    }
+  },
   "jellyfin.library.favorites": {
     "value": "Favorites",
     "description": "Native Jellyfin video library control"

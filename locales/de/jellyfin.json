@@ -1,4 +1,8 @@
 {
+  "jellyfin.library.recent_episodes": "Kürzlich hinzugefügte Episoden",
+  "jellyfin.library.recent_movies": "Kürzlich hinzugefügte Filme",
+  "jellyfin.library.because_watched": "Weil du {name} angesehen hast",
+  "jellyfin.library.because_liked": "Weil dir {name} gefällt",
   "jellyfin.library.favorites": "Favoriten",
   "jellyfin.library.upcoming": "Demnächst",
   "jellyfin.library.networks": "TV-Sender",
