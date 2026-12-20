@@ -288,7 +288,7 @@ impl PreferencesScreen {
                 kind.label(), Icon::FastForward,
                 Action::Settings(SettingsPage::NativePicker(PickerKind::SegmentAction(crate::jf::video_preferences::SegmentTarget {
                     sid: self.preferences.sid, binding: self.preferences.binding, kind,
-                })))))
+                }))))))
             .chain([
                 row(
                     msg::settings_playback_direct_play(),
