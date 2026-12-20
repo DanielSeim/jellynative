@@ -303,9 +303,15 @@ impl AlbumTools<'_> {
         let frame = menu.frame();
         p.rrect(frame, 4.0, 4.0, theme::SURFACE_APP);
         let draw = |text, y| {
-            let size = if menu == Menu::SongSort { theme::size::DISPLAY } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let inset = if menu == Menu::SongSort { 40.0 } else { MENU_INSET };
-            let width = frame.w - 2.0 * inset;
+            let width = if menu == Menu::SongSort { frame.w - inset - 12.0 } else { frame.w - 2.0 * inset };
+            let size = if menu == Menu::SongSort {
+                // The reference title is left-aligned, and longer translated headings
+                // may need a smaller typography rung to remain fully readable.
+                [theme::size::DISPLAY, theme::size::TITLE, theme::size::HEADLINE, theme::size::BODY, theme::size::LABEL]
+                    .into_iter().find(|&size| f.measure.width_str(text, size, false) <= width)
+                    .unwrap_or(theme::size::LABEL)
+            } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let label = f.measure.fit_line(text, width, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                 .draw(p, Rect::new(frame.x + inset, y, width, 42.0));
