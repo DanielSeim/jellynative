@@ -136,6 +136,8 @@ impl MusicGrid<'_> {
         let frame = self.kind.geometry().frame();
         if self.kind == Kind::ArtistCard {
             Rect::new(frame.x - 13.0, frame.y - 13.0, frame.w + 26.0, frame.h + 13.0)
+        } else if self.kind == Kind::SongList {
+            Rect::new(frame.x, frame.y, frame.w, Rect::FULL.h - frame.y)
         } else { frame }
     }
 
@@ -155,8 +157,9 @@ impl MusicGrid<'_> {
     fn draw_count<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, frame: Rect,
         loaded: usize, total: usize) {
         let count = nj_platform::i18n::msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
-        let label = f.measure.fit_line(&count, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
-        Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+        let size = if self.kind == Kind::SongList { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
+        let label = f.measure.fit_line(&count, frame.w, size, false);
+        Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
             .h(HAlign::Center).draw(painter, frame);
     }
 
@@ -170,7 +173,9 @@ impl MusicGrid<'_> {
         }
         let first = self.first_row() * geometry.cols;
         let last = (first + geometry.visible_rows * geometry.cols).min(self.rows.len());
-        for index in first..last {
+        // The TV viewport reveals the top of the next song under the last full row.
+        let painted_last = (last + usize::from(self.kind == Kind::SongList)).min(self.rows.len());
+        for index in first..painted_last {
             let row = &self.rows[index];
             let key = self.key(ROW_BASE + index as u32);
             let focused = f.focus.current == Some(key);
@@ -258,18 +263,18 @@ impl MusicTile<'_> {
         sid: ServerId, show_artwork: bool, focused: bool) {
         if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
         let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
-        widgets::card(painter, card, self.art(card, sid, show_artwork), 2.0, false, 1.0, 0.0);
+        widgets::card(painter, card, self.art(card, sid, show_artwork), 0.0, false, 1.0, 0.0);
         let label = Rect::new(card.x + card.w + 20.25, rect.y + 24.375, rect.w - 310.0, 36.375);
-        let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
-        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        let text = f.measure.fit_line(&self.row.name, label.w, theme::size::LABEL, false);
+        Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
         let caption = Rect::new(label.x, label.y + label.h, label.w, label.h);
-        let artist = f.measure.fit_line(&self.row.artist, caption.w, theme::size::JELLYFIN_CARD_TITLE, false);
-        Label::new(artist.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION).draw(painter, caption);
+        let artist = f.measure.fit_line(&self.row.artist, caption.w, theme::size::LABEL, false);
+        Label::new(artist.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION).draw(painter, caption);
         if self.row.duration_ms > 0 {
             let duration = super::time(self.row.duration_ms as u64);
-            let frame = Rect::new(rect.x + rect.w - 160.0, rect.y, 128.0, rect.h);
-            let duration = f.measure.fit_line(&duration, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
-            Label::new(duration.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION)
+            let frame = Rect::new(rect.x + rect.w - 140.0, rect.y, 128.0, rect.h);
+            let duration = f.measure.fit_line(&duration, frame.w, theme::size::LABEL, false);
+            Label::new(duration.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                 .h(HAlign::Right).draw(painter, frame);
         }
     }
@@ -291,7 +296,9 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
         out.push(GroupSpec { id: CONTENT, kind: GroupKind::Grid { cols: self.kind.geometry().cols, holes: &[] },
             // The form already retains the selected card. The focus engine remembers the same
             // group across category changes, where an old card or footer key may be invalid.
-            seat: Seat::First, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
+            seat: Seat::First, reachable: AxisMask::VERTICAL,
+            edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop,
+                if self.kind == Kind::SongList { EdgeRule::Screen } else { EdgeRule::Stop }],
             extent: self.clip(), len, elem: ElemKind::Bare });
     }
 
