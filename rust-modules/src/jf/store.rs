@@ -513,7 +513,8 @@ pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &st
 
 /// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
 pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
-    with_roster(|roster| roster.current().and_then(|user| user.home_layout.clone()))
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.home_layout.clone())
 }
 
 /// The storage worker calls this with the account captured by the picker. Publish the layout
@@ -809,6 +810,27 @@ mod tests {
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn home_layout_is_private_to_the_account_and_survives_reauthentication() {
+        use super::super::home_preferences::{Layout, Section};
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        let mut layout = Layout::default();
+        layout.0[0] = Section::RecentlyAdded;
+        first.home_layout = Some(layout.clone());
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().home_layout, None);
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().home_layout, Some(layout.clone()));
+        let value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.home_layout, Some(layout));
+        let mut malformed = value;
+        malformed["home_layout"] = serde_json::json!(["invalid"]);
+        assert_eq!(serde_json::from_value::<Stored>(malformed).unwrap().home_layout, None);
     }
 
     #[test]

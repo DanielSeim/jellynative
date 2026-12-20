@@ -775,6 +775,27 @@ fn a_server_whose_libraries_are_unknown_is_undecided_not_unpinned() {
     assert!(feeds_home(a, &[a], &[a, b]));
 }
 
+#[test]
+fn a_saved_home_layout_reorders_shelves_and_hides_unselected_families() {
+    use crate::jf::home_preferences::{Layout, Section};
+    let srcs = [src(0, "", HubState::Ready, Some(built(0, &[(10, "resume")], vec![
+        shelf(0, "My Media", "home.mymedia", &["library"]),
+        shelf(0, "Next Up", "home.nextup", &["episode"]),
+        shelf(0, "Recent", "home.movies.recent", &["movie"]),
+    ])))];
+    let mut scope = BrowseScope::standalone();
+    let old_key = scope.cache_key();
+    scope.home_layout = Some(Layout([Section::RecentlyAdded, Section::Library,
+        Section::None, Section::None, Section::None, Section::None, Section::None,
+        Section::None, Section::None, Section::None]));
+    assert_ne!(scope.cache_key(), old_key);
+    let (items, hubs, _) = merge_with_scope(&srcs, &scope);
+    assert_eq!(hubs.iter().map(|hub| hub.hub_id.as_str()).collect::<Vec<_>>(),
+        ["home.movies.recent", "home.mymedia"]);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[hubs[0].start].rk, "movie");
+}
+
 /// Issue #395: a household with 17 Home rows saw 16. The shelf count has no ceiling of its own;
 /// only the card budget bounds Home.
 #[test]
