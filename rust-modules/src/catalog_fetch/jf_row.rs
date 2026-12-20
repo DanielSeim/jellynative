@@ -32,6 +32,26 @@ fn row_kind(jf_type: &str) -> c_int {
     }
 }
 
+/// A Home music row is not a video and never flows through the video route planner.
+pub(crate) fn home_audio(item:&BaseItemDto,sid:ServerId,section:i64,position:usize)->Option<PmsMovie> {
+    use crate::jf::{favorites::MusicGroup,music::Row};
+    let group=match item.kind.as_str(){
+        "MusicAlbum"=>MusicGroup::Albums,
+        "Audio"=>MusicGroup::Songs,
+        "MusicArtist"=>MusicGroup::Artists,
+        _=>return None,
+    };
+    let row=Row::from_item(item.clone(),position)?;
+    if row.name.is_empty(){return None;}
+    Some(PmsMovie{
+        sid,sec:section,title:clean(&row.name),year:item.production_year.unwrap_or(0) as i32,
+        dur_ns:row.duration_ms.saturating_mul(1_000_000),thumb:row.artwork.clone(),
+        rk:row.id.to_string(),kind:super::KIND_HOME_AUDIO,
+        home_audio:Some(super::HomeAudio{group,row}),
+        ..Default::default()
+    })
+}
+
 /// One item → one row. `sid` is the server the answer came from (captured by the spawning thread,
 /// as for `parse_item`); `sec` the library it was listed under, 0 when the listing named none.
 pub(crate) fn library(view: &BaseItemDto, sid: ServerId) -> Option<PmsMovie> {

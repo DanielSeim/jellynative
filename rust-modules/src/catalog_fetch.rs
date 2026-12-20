@@ -58,6 +58,7 @@ pub(crate) const KIND_SERIES_LIBRARY: c_int = 9;
 pub(crate) const KIND_HOME_VIDEO_LIBRARY: c_int = 10;
 pub(crate) const KIND_MUSIC_VIDEO_LIBRARY: c_int = 11;
 pub(crate) const KIND_PLAYLIST_LIBRARY: c_int = 12;
+pub(crate) const KIND_HOME_AUDIO: c_int = 13;
 
 pub(crate) fn listable(type_str: &str) -> bool {
     matches!(type_str, "movie" | "show" | "season" | "episode")
@@ -66,6 +67,13 @@ pub(crate) fn listable(type_str: &str) -> bool {
 /// Items asked of each hub endpoint, per source. `/hubs?count=` is items-per-hub, so this bounds
 /// a shelf, never the number of shelves.
 const HUB_FETCH_COUNT: i64 = 12;
+
+/// A Home music card carries the same row as the native library and playback queue.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub(crate) struct HomeAudio {
+    pub(crate) group: crate::jf::favorites::MusicGroup,
+    pub(crate) row: crate::jf::music::Row,
+}
 
 /// A catalog row — owned strings (the old C-ABI fixed `[u8; N]` buffers are gone; no C
 /// consumer remains). Fields pub(crate) so the UI / route / player read them directly.
@@ -132,6 +140,8 @@ pub struct PmsMovie {
     /// A collection's member count (`childCount`) — its tile's caption, "12 items". 0 on every
     /// other kind, where the listing's count fields mean leaves rather than members.
     pub(crate) child_count: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) home_audio: Option<HomeAudio>,
 }
 
 impl PmsMovie {
@@ -1019,6 +1029,8 @@ fn project_jf(
         };
         let items: Vec<PmsMovie> = if shelf.identifier == crate::jf::MY_MEDIA_SHELF {
             shelf.items.iter().filter_map(|it| jf_row::library(it, sid)).collect()
+        } else if shelf.identifier == crate::jf::HOME_MUSIC_RECENT {
+            shelf.items.iter().enumerate().filter_map(|(index,item)| jf_row::home_audio(item,sid,shelf.section,index)).collect()
         } else if shelf.identifier == crate::jf::NEXT_UP_SHELF {
             shelf.items.iter().filter_map(|it| playback(it, shelf.section)).collect()
         } else {

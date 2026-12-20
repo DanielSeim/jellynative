@@ -411,7 +411,7 @@ impl SearchKind {
 
 fn items(kind: &str) -> Q { Q::new("/Items").b("Recursive", true).s("IncludeItemTypes", kind) }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Row {
     pub(crate) id: i64,
     pub(crate) name: String,
