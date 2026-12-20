@@ -376,6 +376,16 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(playlists.rows.len(), 1);
     let entries = session.read(Listing::PlaylistTracks(playlists.rows[0].id), 0).expect("playlist membership");
     assert_eq!(entries.rows.iter().map(|row| row.track).collect::<Vec<_>>(), [Some(2), Some(1)]);
+    let playlist_listing = Listing::PlaylistTracks(playlists.rows[0].id);
+    let response = session.browse_with_track_list(playlist_listing, 0, AlbumQuery::default(), true)
+        .expect("playlist page and parent metadata");
+    let detail = response.detail.expect("stock parent playlist metadata");
+    assert_eq!(detail.row.id, playlists.rows[0].id);
+    assert_eq!(detail.row.name, "Fixture Playlist");
+    assert!(detail.favorite);
+    let (queue, cursor) = session.complete_listing(playlist_listing, || false).expect("complete audio playlist");
+    assert_eq!(queue, entries.rows);
+    assert_eq!(cursor, 0);
     use super::favorites::MusicGroup;
     let artists = session.read(Listing::Favorites(MusicGroup::Artists), 0).expect("favorite artists");
     let albums = session.read(Listing::ArtistAlbums(artists.rows[0].id), 0).expect("unscoped artist albums");
@@ -426,9 +436,9 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(album_queue.len(), 63);
     assert_eq!(first_index, 0);
     assert_eq!(album_queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
-    let response = session.browse_with_album(listing, 0, AlbumQuery::default(), true)
+    let response = session.browse_with_track_list(listing, 0, AlbumQuery::default(), true)
         .expect("first album page and parent metadata");
-    let detail = response.album.expect("stock parent album metadata");
+    let detail = response.detail.expect("stock parent album metadata");
     assert_eq!(detail.row.id, album.id);
     assert_eq!(detail.row.name, "Fixture Album");
     assert_eq!(detail.row.artist, "Fixture Artist");

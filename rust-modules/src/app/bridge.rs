@@ -1620,10 +1620,10 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::Music { sid, binding, listing, album_query, start, want_album, reply } => {
+            AppFx::Music { sid, binding, listing, album_query, start, want_detail, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {
-                    let _ = reply.send(session.and_then(|session| session.browse_with_album(listing, start, album_query, want_album)));
+                    let _ = reply.send(session.and_then(|session| session.browse_with_track_list(listing, start, album_query, want_detail)));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -1649,10 +1649,10 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
-            AppFx::MusicAlbumFavorite { sid, binding, album, favorite, reply } => {
+            AppFx::MusicTrackListFavorite { sid, binding, item, favorite, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-album-favorite", move || {
-                    let _ = reply.send(session.and_then(|session| session.set_album_favorite(album, favorite)));
+                    let _ = reply.send(session.and_then(|session| session.set_track_list_favorite(item, favorite)));
                     nj_machine::idle::invalidate();
                 });
             }

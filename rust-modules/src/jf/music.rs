@@ -445,9 +445,9 @@ pub(crate) struct SearchRow {
     pub(crate) year: Option<i64>,
 }
 
-/// Account-bound metadata for the parent of an album's ordered track list.
+/// Account-bound metadata for an album or audio playlist's ordered track list.
 #[derive(Debug)]
-pub(crate) struct AlbumDetail {
+pub(crate) struct TrackListDetail {
     pub(crate) row: Row,
     pub(crate) aspect: Option<f64>,
     pub(crate) genres: Vec<String>,
@@ -455,10 +455,11 @@ pub(crate) struct AlbumDetail {
     pub(crate) artist: Option<(i64, String)>,
 }
 
-impl AlbumDetail {
-    fn decode(album: i64, data: &[u8]) -> Option<Self> {
+impl TrackListDetail {
+    fn decode(parent: i64, kind: &str, data: &[u8]) -> Option<Self> {
         let item: BaseItemDto = serde_json::from_slice(data).ok()?;
-        if item.kind != "MusicAlbum" || ids::guid_of(album)? != item.id { return None; }
+        if item.kind != kind || ids::guid_of(parent)? != item.id { return None; }
+        if kind == "Playlist" && item.media_type.as_deref().is_some_and(|media| media != "Audio") { return None; }
         let aspect = item.primary_image_aspect_ratio.filter(|ratio| ratio.is_finite() && *ratio > 0.0);
         let genres = item.genres.clone();
         let favorite = item.user_data.as_ref().is_some_and(|data| data.is_favorite);
@@ -474,7 +475,7 @@ impl AlbumDetail {
 /// an otherwise usable song list, and a subsequent page can retry the metadata.
 pub(crate) struct BrowseReply {
     pub(crate) page: Page,
-    pub(crate) album: Option<AlbumDetail>,
+    pub(crate) detail: Option<TrackListDetail>,
 }
 
 #[derive(Debug)]
@@ -646,7 +647,7 @@ impl Session {
     }
 
     pub(crate) fn complete_listing(&self, listing: Listing, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
-        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
+        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
         let rows = complete_music_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;
         (!rows.is_empty()).then_some((rows, 0))
@@ -657,28 +658,29 @@ impl Session {
             |path| self.0.send(Method::Get, path, None).ok())
     }
 
-    pub(crate) fn browse_with_album(&self, listing: Listing, start: usize, query: AlbumQuery, want_album: bool) -> Option<BrowseReply> {
+    pub(crate) fn browse_with_track_list(&self, listing: Listing, start: usize, query: AlbumQuery, want_detail: bool) -> Option<BrowseReply> {
         let page = self.browse(listing, start, query)?;
-        let album = match listing {
-            Listing::AlbumTracks(album) if want_album => self.album_detail(album),
+        let detail = match listing {
+            Listing::AlbumTracks(album) if want_detail => self.track_list_detail(album, "MusicAlbum"),
+            Listing::PlaylistTracks(playlist) if want_detail => self.track_list_detail(playlist, "Playlist"),
             _ => None,
         };
-        Some(BrowseReply { page, album })
+        Some(BrowseReply { page, detail })
     }
 
-    pub(crate) fn set_album_favorite(&self, album: i64, favorite: bool) -> Option<bool> {
-        let id = ids::guid_of(album)?;
+    pub(crate) fn set_track_list_favorite(&self, item: i64, favorite: bool) -> Option<bool> {
+        let id = ids::guid_of(item)?;
         let path = Q::new(format!("/UserFavoriteItems/{id}")).s("userId", &self.0.user).build();
         self.0.send(if favorite { Method::Post } else { Method::Delete }, &path, None).ok()?;
         Some(favorite)
     }
 
-    fn album_detail(&self, album: i64) -> Option<AlbumDetail> {
-        let id = ids::guid_of(album)?;
+    fn track_list_detail(&self, item: i64, kind: &str) -> Option<TrackListDetail> {
+        let id = ids::guid_of(item)?;
         let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user)
             .s("Fields", "Genres,PrimaryImageAspectRatio").build();
         let bytes = self.0.send(Method::Get, &path, None).ok()?;
-        AlbumDetail::decode(album, &bytes)
+        TrackListDetail::decode(item, kind, &bytes)
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
@@ -719,7 +721,7 @@ fn random_music_page(listing: Listing, mut query: AlbumQuery, user: &str, cancel
 
 fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     mut send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Vec<Row>> {
-    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
+    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
     let mut start = 0;
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -727,7 +729,9 @@ fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelle
         if cancelled() { return None; }
         let page = read_page_with_options(listing, start, user, query.clone(), &mut send)?;
         for row in page.rows {
-            if !seen.insert(row.id) { return None; }
+            // A playlist can contain the same recording more than once. Its ordered
+            // occurrences have distinct positions and must all reach the queue.
+            if !matches!(listing, Listing::PlaylistTracks(_)) && !seen.insert(row.id) { return None; }
             rows.push(row);
         }
         let Some(next) = page.next else {
@@ -851,10 +855,10 @@ mod tests {
             "Id": album, "Name": "Album", "Type": "MusicAlbum",
             "AlbumArtists": [{"Id": artist, "Name": "Artist"}, {"Id": "f1c11222333344445555666677778888", "Name": "Second"}]
         });
-        let detail = AlbumDetail::decode(id, &serde_json::to_vec(&item).unwrap()).unwrap();
+        let detail = TrackListDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
         assert_eq!(detail.artist, Some((ids::intern(artist), "Artist".into())));
         item["AlbumArtists"] = serde_json::json!([{"Id": "", "Name": "Unknown"}]);
-        let detail = AlbumDetail::decode(id, &serde_json::to_vec(&item).unwrap()).unwrap();
+        let detail = TrackListDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
         assert!(detail.artist.is_none());
     }
 
@@ -1041,6 +1045,22 @@ mod tests {
         assert_eq!(first.duration_ms, 120_000);
         assert_eq!((&*first.artist, &*first.album), ("Artist", "Record"));
         assert!(first.artwork.contains("d311100000000000000000000000006"));
+    }
+
+    #[test]
+    fn complete_audio_playlist_preserves_duplicate_occurrences_across_pages() {
+        let playlist = ids::intern("d311100000000000000000000000003");
+        let song = json!({"Id":"d311100000000000000000000000004","Name":"Song","Type":"Audio"});
+        let mut offsets = Vec::new();
+        let rows = complete_music_rows(Listing::PlaylistTracks(playlist), AlbumQuery::default(), "listener", &|| false, |path| {
+            let count = if path.contains("StartIndex=0") { offsets.push(0); 60 }
+                else if path.contains("StartIndex=60") { offsets.push(60); 2 }
+                else { panic!("unexpected playlist page: {path}"); };
+            Some(json!({"Items":vec![song.clone(); count],"TotalRecordCount":62}).to_string().into_bytes())
+        }).expect("complete ordered audio playlist");
+        assert_eq!(offsets, [0, 60]);
+        assert_eq!(rows.len(), 62);
+        assert!(rows.iter().enumerate().all(|(index, row)| row.id == rows[0].id && row.position == index));
     }
 
     #[test]

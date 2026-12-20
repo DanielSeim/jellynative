@@ -54,7 +54,7 @@ pub(crate) enum AppFx {
         listing: crate::jf::music::Listing,
         album_query: crate::jf::music::AlbumQuery,
         start: usize,
-        want_album: bool,
+        want_detail: bool,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
     },
     MusicSearch {
@@ -82,10 +82,10 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
-    MusicAlbumFavorite {
+    MusicTrackListFavorite {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
-        album: i64,
+        item: i64,
         favorite: bool,
         reply: std::sync::mpsc::Sender<Option<bool>>,
     },
@@ -1044,7 +1044,8 @@ pub(crate) enum ContentReq {
     MusicPause(Option<bool>),
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
-    MusicQueueAlbum { album: i64, next: bool },
+    MusicQueueTrackList { listing: crate::jf::music::Listing, next: bool },
+    MusicShufflePlaylist { playlist: i64, row: Box<crate::jf::music::Row> },
     MusicNext,
     MusicSelect { revision: u64, index: usize },
     MusicPrevious,
@@ -2509,7 +2510,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music album detail records the bound parent metadata and artwork aspect.
 // Album favourite requests record their pending and failed states.
 // Album context menu and album artist navigation are recorded.
-const SCREEN_SHAPES_PIN: u64 = 0x3a42_2a41_16aa_ee3a;
+// Audio playlists share parent metadata in the recorded track-list state.
+const SCREEN_SHAPES_PIN: u64 = 0x057e_9f0e_be7a_c3cc;
 
 #[cfg(test)]
 mod arg_tests {

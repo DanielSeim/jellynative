@@ -382,9 +382,9 @@ impl Owner {
         nj_machine::idle::invalidate();
     }
 
-    /// Read a complete album before changing the current queue. The owned receipt
+    /// Read a complete track list before changing the current queue. The owned receipt
     /// is cancelled on stop or a new binding, and additions publish in request order.
-    pub(crate) fn queue_album(&mut self, sid: ServerId, binding: Binding, album: i64, next: bool) {
+    pub(crate) fn queue_track_list(&mut self, sid: ServerId, binding: Binding, listing: Listing, next: bool) {
         if self.binding != Some((sid, binding)) || self.snapshot().is_none()
             || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
         let (reply, receipt) = mpsc::channel();
@@ -392,7 +392,7 @@ impl Owner {
         let worker_cancelled = Arc::clone(&cancelled);
         if nj_base::task::spawn_small("music-queue-add", move || {
             let rows = music::Session::capture(sid, binding).and_then(|session|
-                session.complete_listing(Listing::AlbumTracks(album), || worker_cancelled.load(Ordering::Acquire)));
+                session.complete_listing(listing, || worker_cancelled.load(Ordering::Acquire)));
             let _ = reply.send(rows);
             nj_machine::idle::invalidate();
         }) {
@@ -411,7 +411,7 @@ impl Owner {
                 Err(TryRecvError::Disconnected) => None,
                 Err(TryRecvError::Empty) => break,
             };
-            let (_, next) = self.additions.pop_front().expect("pending album addition");
+            let (_, next) = self.additions.pop_front().expect("pending track list addition");
             if let (Some((tracks, _)), Some(queue), None) = (response, self.queue.as_mut(), self.deferred_queue) {
                 if next { queue.insert_next(tracks); } else { queue.append(tracks); }
                 self.queue_revision = self.queue_revision.wrapping_add(1);

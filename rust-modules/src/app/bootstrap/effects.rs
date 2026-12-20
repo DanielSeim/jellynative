@@ -171,8 +171,8 @@ fn wire(value: &impl serde::Serialize) -> Result<Value, &'static str> {
 fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Value, &'static str> {
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
-        ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShow
-        | ContentReq::MusicPause(_) | ContentReq::MusicStop | ContentReq::MusicAppend(_) | ContentReq::MusicQueueAlbum { .. } | ContentReq::MusicNext
+        ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShufflePlaylist { .. } | ContentReq::MusicShow
+        | ContentReq::MusicPause(_) | ContentReq::MusicStop | ContentReq::MusicAppend(_) | ContentReq::MusicQueueTrackList { .. } | ContentReq::MusicNext
         | ContentReq::MusicSelect { .. }
         | ContentReq::MusicPrevious | ContentReq::MusicShuffle | ContentReq::MusicRepeat => return Err("unsupported controlled music navigation"),
         ContentReq::Push(arg) => json!({"push":content(arg)}),
@@ -210,7 +210,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Session(command) => json!({"session":wire(command)?}),
         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
         AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
-        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicAlbumFavorite { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } | AppFx::MusicSearch { .. } => return Err("unsupported controlled music effect"),
+        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicTrackListFavorite { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } | AppFx::MusicSearch { .. } => return Err("unsupported controlled music effect"),
         AppFx::Playlist { .. } => return Err("unsupported controlled playlist effect"),
         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),

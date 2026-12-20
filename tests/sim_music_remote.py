@@ -138,6 +138,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == f"/Items/{audio_playlist['Id']}":
+                assert q["userId"] == [mock_jf.USER_ID], q
+                return self._send(200, mock_jf.json_bytes({**audio_playlist, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}))
             if url.path == f"/Items/{album['Id']}":
                 assert q["userId"] == [mock_jf.USER_ID], q
                 detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": favorite_changes[-1] if favorite_changes else True}}
