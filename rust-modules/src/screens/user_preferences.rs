@@ -683,6 +683,23 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if self.account_page() {
+            let _ = write!(
+                out,
+                " account_ready={} account_busy={} account_failed={}",
+                self.account.is_some(),
+                self.account_receipt.is_some(),
+                self.account_failed
+            );
+            if let Some(prefs) = self.account_prefs() {
+                let _ = write!(
+                    out,
+                    " default_audio={} subtitle_mode={}",
+                    prefs.play_default_audio_track,
+                    prefs.subtitle_mode.as_str()
+                );
+            }
+        }
     }
 }
 
