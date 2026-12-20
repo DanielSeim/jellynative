@@ -551,11 +551,11 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
-            ContentReq::MusicPlayLibrary { library, row } => {
+            ContentReq::MusicPlayLibrary { library, row, query } => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) && page.library_root() == Some(library) {
                         let source = crate::jf::music::Listing::Category { library, category: crate::jf::music::Category::Tracks };
-                        start_music(app, sid, binding, *row, Some(source), ret);
+                        start_music_with_options(app, sid, binding, *row, Some(source), query, ret);
                     }
                 }
             }
@@ -2116,10 +2116,21 @@ fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
 
 fn start_music(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
     row: crate::jf::music::Row, source: Option<crate::jf::music::Listing>, ret: ReturnState<u32, PageMemory>) {
+    let query = match source {
+        Some(crate::jf::music::Listing::Category { library, category: crate::jf::music::Category::Tracks }) =>
+            crate::jf::music::browse_preferences(sid, binding, library).songs,
+        _ => crate::jf::music::AlbumQuery::default(),
+    };
+    start_music_with_options(app, sid, binding, row, source, query, ret);
+}
+
+fn start_music_with_options(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
+    row: crate::jf::music::Row, source: Option<crate::jf::music::Listing>, query: crate::jf::music::AlbumQuery,
+    ret: ReturnState<u32, PageMemory>) {
     let mounted = bridge::player(&app.pages).is_some();
     let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
     let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
-    app.bridge.music.start(sid, binding, row, source, ready);
+    app.bridge.music.start(sid, binding, row, source, query, ready);
     bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
 }
 

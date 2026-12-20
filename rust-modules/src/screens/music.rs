@@ -44,7 +44,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]};3],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};3],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -257,10 +257,10 @@ pub(crate) struct MusicScreen {
     queue_len: usize,
     player_status: String,
     queue_panel: queue_panel::QueuePanel,
-    category_queries: [music::AlbumQuery; 3],
+    category_queries: [music::AlbumQuery; 4],
     artist_views: [music::ArtistView; 3],
     album_menu: Option<album_tools::Menu>,
-    category_filters: [album_filters::Filters; 3],
+    category_filters: [album_filters::Filters; 4],
     suggestions: suggestions::Shelves,
     search: Option<library_search::Search>,
     form: FormTable<Action, (), Infallible>,
@@ -278,9 +278,10 @@ impl MusicScreen {
                 music::browse_preferences(sid, binding, library),
             _ => music::BrowsePreferences::default(),
         };
+        let [albums, album_artists, artists] = preferences.queries;
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, total: None, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: preferences.queries, artist_views: preferences.artist_views, album_menu: None,
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
             form: FormTable::new(BAND),
@@ -318,7 +319,7 @@ impl MusicScreen {
         let index = category.browse_option_index()?;
         Some(album_tools::AlbumTools { entry: self.entry, category,
             query: &self.category_queries[index], filters: &self.category_filters[index],
-            menu: self.album_menu, artist_view: self.artist_views[index], count: self.total.map(|total| (self.rows.len(), total)) })
+            menu: self.album_menu, artist_view: self.artist_views.get(index).copied().unwrap_or_default(), count: self.total.map(|total| (self.rows.len(), total)) })
     }
 
     fn suggestions(&self) -> Option<suggestions::Suggestions<'_>> {
@@ -337,7 +338,7 @@ impl MusicScreen {
         let (Some(Listing::Category { library, category }), Some(binding)) = (self.page.listing(), self.binding) else { return; };
         let Some(index) = category.browse_option_index() else { return; };
         fx.push(Fx::App(AppFx::MusicSavePreferences { sid: self.sid, binding, library, category,
-            query: self.category_queries[index].clone(), view: self.artist_views[index] }));
+            query: self.category_queries[index].clone(), view: self.artist_views.get(index).copied().unwrap_or_default() }));
     }
 
     fn album_action<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) -> bool {
@@ -791,7 +792,7 @@ impl MusicScreen {
                 let library = self.page.song_library()?;
                 let Some(Action::Item(index)) = self.form.selected_id() else { return None; };
                 let row = self.rows.get(*index)?;
-                Some(ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()) })
+                Some(ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()), query: self.category_queries[3].clone() })
             }
             (Page::Track { row, .. }, Key::Play | Key::PlayPause) =>
                 Some(ContentReq::MusicPlay(row.clone())),
@@ -888,7 +889,7 @@ impl MusicScreen {
                 Some(Action::Item(index)) => {
                     let Some(row) = self.rows.get(index) else { return; };
                     if let Some(library) = self.page.song_library() {
-                        ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()) }
+                        ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()), query: self.category_queries[3].clone() }
                     } else if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
                         ContentReq::MusicPlay(Box::new(row.clone()))
                     } else {
@@ -1106,18 +1107,20 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
             let first_content_link = out.len();
             if let Some(view) = self.suggestions() {
                 view.links(out, GROUP, NAV);
-            } else if self.album_tools().is_some() {
+            } else if let Some(tools) = self.album_tools() {
                 use album_tools::{TOOLBAR, RAIL};
                 out.push(Link { from: GROUP, dir: Dir::Down, to: TOOLBAR });
                 out.push(Link { from: NAV, dir: Dir::Down, to: TOOLBAR });
                 out.push(Link { from: TOOLBAR, dir: Dir::Up, to: GROUP });
-                out.push(Link { from: TOOLBAR, dir: Dir::Right, to: RAIL });
+                if tools.category != Category::Tracks { out.push(Link { from: TOOLBAR, dir: Dir::Right, to: RAIL }); }
                 if self.form.focusable_len() > 0 {
                     out.push(Link { from: TOOLBAR, dir: Dir::Down, to: GroupId(0) });
                     out.push(Link { from: GroupId(0), dir: Dir::Up, to: TOOLBAR });
-                    out.push(Link { from: GroupId(0), dir: Dir::Right, to: RAIL });
-                    out.push(Link { from: RAIL, dir: Dir::Left, to: GroupId(0) });
-                } else {
+                    if tools.category != Category::Tracks {
+                        out.push(Link { from: GroupId(0), dir: Dir::Right, to: RAIL });
+                        out.push(Link { from: RAIL, dir: Dir::Left, to: GroupId(0) });
+                    }
+                } else if tools.category != Category::Tracks {
                     out.push(Link { from: RAIL, dir: Dir::Left, to: TOOLBAR });
                 }
             } else if self.form.focusable_len() > 0 {

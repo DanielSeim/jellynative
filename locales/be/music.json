@@ -64,5 +64,25 @@
   "music.artist.view": "Выбраць выгляд",
   "music.artist.view.list": "Спіс",
   "music.artist.view.poster": "Постар",
-  "music.artist.view.card": "Картка постара"
+  "music.artist.view.card": "Картка постара",
+  "music.song_order.track_name": {
+    "value": "Назва трэка",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.album_artist": {
+    "value": "Выканаўца альбома",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.date_played": {
+    "value": "Дата прайгравання",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.play_count": {
+    "value": "Колькасць прайграванняў",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.runtime": {
+    "value": "Працягласць",
+    "description": "Songs library sort option"
+  }
 }

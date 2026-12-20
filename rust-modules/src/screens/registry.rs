@@ -1027,7 +1027,7 @@ pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{se
 pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
-    MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row> },
+    MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
     MusicPlaySelection { row: Box<crate::jf::music::Row>, mix: bool },
     MusicShow,
     MusicPause(Option<bool>),

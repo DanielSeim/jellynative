@@ -28,7 +28,7 @@ impl Category {
     }
 
     pub(crate) fn browse_option_index(self) -> Option<usize> {
-        match self { Self::Albums => Some(0), Self::AlbumArtists => Some(1), Self::Artists => Some(2), _ => None }
+        match self { Self::Albums => Some(0), Self::AlbumArtists => Some(1), Self::Artists => Some(2), Self::Tracks => Some(3), _ => None }
     }
 }
 
@@ -42,9 +42,20 @@ pub(crate) enum AlbumSort {
     CriticRating,
     Added,
     Released,
+    SongName,
+    SongAlbum,
+    SongAlbumArtist,
+    SongArtist,
+    SongPlayed,
+    SongPlayCount,
+    SongReleased,
+    SongRuntime,
 }
 
 impl AlbumSort {
+    pub(crate) const SONGS: [Self; 9] = [Self::SongName, Self::SongAlbum, Self::SongAlbumArtist,
+        Self::SongArtist, Self::Added, Self::SongPlayed, Self::SongPlayCount, Self::SongReleased, Self::SongRuntime];
+
     fn fields(self) -> &'static str {
         match self {
             Self::Name => "SortName",
@@ -53,6 +64,14 @@ impl AlbumSort {
             Self::CriticRating => "CriticRating,SortName",
             Self::Added => "DateCreated,SortName",
             Self::Released => "ProductionYear,PremiereDate,SortName",
+            Self::SongName => "Name",
+            Self::SongAlbum => "Album,AlbumArtist,SortName",
+            Self::SongAlbumArtist => "AlbumArtist,Album,SortName",
+            Self::SongArtist => "Artist,Album,SortName",
+            Self::SongPlayed => "DatePlayed,SortName",
+            Self::SongPlayCount => "PlayCount,SortName",
+            Self::SongReleased => "PremiereDate,AlbumArtist,Album,SortName",
+            Self::SongRuntime => "Runtime,AlbumArtist,Album,SortName",
         }
     }
 }
@@ -182,7 +201,18 @@ impl AlbumQuery {
     }
 
     fn apply(self, query: Q) -> Q {
-        let query = query.s("SortBy", self.sort.fields())
+        let fields = self.sort.fields();
+        self.apply_fields(query, fields)
+    }
+
+    fn apply_songs(mut self, query: Q) -> Q {
+        self.initial = None;
+        let fields = if AlbumSort::SONGS.contains(&self.sort) { self.sort.fields() } else { "Album,SortName" };
+        self.apply_fields(query, fields)
+    }
+
+    fn apply_fields(self, query: Q, fields: &str) -> Q {
+        let query = query.s("SortBy", fields)
             .s("SortOrder", if self.descending { "Descending" } else { "Ascending" });
         let query = if self.favorites { query.s("Filters", "IsFavorite") } else { query };
         let query = self.facets.apply(query);
@@ -235,8 +265,7 @@ impl Listing {
                         .s("IncludeItemTypes", "Audio"))),
                     Category::AlbumArtists => return Some(album_query.apply(Q::new("/Artists/AlbumArtists").s("ParentId", &library)
                         .s("IncludeItemTypes", "MusicAlbum"))),
-                    Category::Tracks => return Some(items("Audio").s("ParentId", &library)
-                        .s("SortBy", "Album,SortName").s("SortOrder", "Ascending")),
+                    Category::Tracks => return Some(album_query.apply_songs(items("Audio").s("ParentId", &library))),
                     // Audio playlists belong to the viewer and may span several music libraries.
                     Category::Playlists => items("Playlist").s("MediaTypes", "Audio"),
                     Category::Genres => Q::new("/MusicGenres").s("ParentId", &library)
@@ -422,11 +451,18 @@ impl ArtistView {
 pub(crate) struct BrowsePreferences {
     pub(crate) queries: [AlbumQuery; 3],
     pub(crate) artist_views: [ArtistView; 3],
+    pub(crate) songs: AlbumQuery,
 }
 
 impl BrowsePreferences {
     pub(crate) fn normalize(&mut self) {
         for query in &mut self.queries { query.normalize(); }
+        if AlbumSort::SONGS.contains(&self.queries[0].sort) && self.queries[0].sort != AlbumSort::Added {
+            self.queries[0].sort = AlbumSort::Name;
+        }
+        self.songs.normalize();
+        self.songs.initial = None;
+        if !AlbumSort::SONGS.contains(&self.songs.sort) { self.songs.sort = AlbumSort::Name; }
         self.artist_views[0] = ArtistView::Poster;
         for query in &mut self.queries[1..] {
             query.sort = AlbumSort::Name;
@@ -489,13 +525,19 @@ impl Session {
 
     /// Fetch a queue from the same raw playlist or album order as browsing.
     /// Stop at each page boundary when the caller retires the queue.
+    #[cfg(test)]
     pub(crate) fn queue(&self, listing: Listing, wanted: &Row, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
+        self.queue_with_options(listing, wanted, AlbumQuery::default(), cancelled)
+    }
+
+    pub(crate) fn queue_with_options(&self, listing: Listing, wanted: &Row, query: AlbumQuery,
+        cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
         if !listing.is_track_list() { return None; }
         let mut start = 0;
         let mut rows = Vec::new();
         loop {
             if cancelled() { return None; }
-            let page = self.read(listing, start)?;
+            let page = self.browse(listing, start, query.clone())?;
             rows.extend(page.rows);
             let Some(next) = page.next else { break; };
             start = next;
@@ -518,6 +560,7 @@ impl Session {
         (!rows.is_empty()).then_some(rows)
     }
 
+    #[cfg(test)]
     pub(crate) fn read(&self, listing: Listing, start: usize) -> Option<Page> {
         self.browse(listing, start, AlbumQuery::default())
     }
@@ -544,6 +587,7 @@ impl Session {
             .s("ParentId", &ids::guid_of(library)?);
         let query = match category {
             Category::Albums => query.s("IncludeItemTypes", "MusicAlbum"),
+            Category::Tracks => query.s("IncludeItemTypes", "Audio"),
             Category::Artists | Category::AlbumArtists => query,
             _ => return None,
         };
@@ -691,6 +735,29 @@ mod tests {
                 }
                 Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
             }).expect("song page");
+            assert!(page.rows.is_empty());
+        }
+    }
+
+    #[test]
+    fn song_sort_and_filter_options_are_applied_to_every_page() {
+        let guid = "d311100000000000000000000000099";
+        let listing = Listing::Category { library: ids::intern(guid), category: Category::Tracks };
+        let mut facets = AlbumFacets::default();
+        facets.toggle(AlbumFacet::Genre, "Jazz");
+        let fields = ["Name", "Album%2CAlbumArtist%2CSortName", "AlbumArtist%2CAlbum%2CSortName",
+            "Artist%2CAlbum%2CSortName", "DateCreated%2CSortName", "DatePlayed%2CSortName",
+            "PlayCount%2CSortName", "PremiereDate%2CAlbumArtist%2CAlbum%2CSortName", "Runtime%2CAlbumArtist%2CAlbum%2CSortName"];
+        for (sort, fields) in AlbumSort::SONGS.into_iter().zip(fields) {
+            let query = AlbumQuery { sort, descending: true, favorites: true, facets: facets.clone(), ..Default::default() };
+            let page = read_page_with_options(listing, 60, "listener", query, |path| {
+                for value in [format!("ParentId={guid}"), format!("SortBy={fields}"),
+                    "IncludeItemTypes=Audio".into(), "SortOrder=Descending".into(), "Genres=Jazz".into(),
+                    "Filters=IsFavorite".into(), "StartIndex=60".into()] {
+                    assert!(path.contains(&value), "{path} missing {value}");
+                }
+                Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
+            }).expect("filtered song page");
             assert!(page.rows.is_empty());
         }
     }

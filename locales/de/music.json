@@ -64,5 +64,25 @@
   "music.artist.view": "Ansicht auswählen",
   "music.artist.view.list": "Liste",
   "music.artist.view.poster": "Poster",
-  "music.artist.view.card": "Poster-Karte"
+  "music.artist.view.card": "Poster-Karte",
+  "music.song_order.track_name": {
+    "value": "Titelname",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.album_artist": {
+    "value": "Albuminterpret",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.date_played": {
+    "value": "Wiedergabedatum",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.play_count": {
+    "value": "Wiedergabeanzahl",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.runtime": {
+    "value": "Laufzeit",
+    "description": "Songs library sort option"
+  }
 }

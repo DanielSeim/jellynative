@@ -26,6 +26,8 @@ const OPTIONS: [AlbumSort; 6] = [AlbumSort::Name, AlbumSort::Artist, AlbumSort::
 const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const SORT_FRAME: Rect = Rect::new(1030.0, 154.0, 64.0, 54.0);
 const FILTER_FRAME: Rect = Rect::new(1097.0, 154.0, 64.0, 54.0);
+const SONG_SORT_FRAME: Rect = Rect::new(989.0, 218.0, 64.0, 54.0);
+const SONG_FILTER_FRAME: Rect = Rect::new(1079.0, 218.0, 64.0, 54.0);
 const RAIL_FRAME: Rect = Rect::new(1870.0, 447.0, 36.0, 621.0);
 const ARTIST_VIEW_FRAME: Rect = Rect::new(929.0, 218.0, 64.0, 54.0);
 const ARTIST_FILTER_FRAME: Rect = Rect::new(1019.0, 218.0, 64.0, 54.0);
@@ -36,20 +38,25 @@ const MENU_INSET: f32 = 30.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
-pub(super) enum Menu { Sort = 1, Filter = 2, View = 3 }
+pub(super) enum Menu { Sort = 1, Filter = 2, View = 3, SongSort = 4 }
 
 impl Menu {
     pub(super) fn opener(self) -> u32 {
-        match self { Self::Sort | Self::View => SORT, Self::Filter => FILTER }
+        match self { Self::Sort | Self::View | Self::SongSort => SORT, Self::Filter => FILTER }
+    }
+
+    fn options(self) -> &'static [AlbumSort] {
+        if self == Self::SongSort { &AlbumSort::SONGS } else { &OPTIONS }
     }
 
     fn len(self) -> usize {
-        if self == Self::View { ArtistView::ALL.len() } else { OPTIONS.len() + 2 }
+        if self == Self::View { ArtistView::ALL.len() } else { self.options().len() + 2 }
     }
 
     fn frame(self) -> Rect {
         match self {
             Self::Sort => Rect::new(795.0, 294.0, 330.0, 492.0),
+            Self::SongSort => Rect::new(806.0, 140.0, 308.0, 757.0),
             Self::Filter => album_filters::PANEL,
             Self::View => Rect::new(814.0, 425.0, 292.0, 231.0),
         }
@@ -58,6 +65,12 @@ impl Menu {
     fn row(self, index: usize) -> Rect {
         let panel = self.frame();
         if self == Self::View { return Rect::new(panel.x, panel.y + index as f32 * 77.0, panel.w, 77.0); }
+        if self == Self::SongSort {
+            let count = self.options().len();
+            let y = if index < count { 257.0 + index as f32 * 42.75 }
+                else { 765.0 + (index - count) as f32 * 42.75 };
+            return Rect::new(panel.x + 30.0, y, panel.w - 60.0, 42.75);
+        }
         let y = match self {
             Self::Sort if index >= OPTIONS.len() => 683.0 + (index - OPTIONS.len()) as f32 * MENU_ROW,
             _ => panel.y + 75.0 + index as f32 * MENU_ROW,
@@ -83,8 +96,14 @@ impl AlbumTools<'_> {
 
     fn artist(&self) -> bool { self.category.has_artist_options() }
 
+    fn songs(&self) -> bool { self.category == Category::Tracks }
+
+    fn sort_frame(&self) -> Rect {
+        if self.artist() { ARTIST_VIEW_FRAME } else if self.songs() { SONG_SORT_FRAME } else { SORT_FRAME }
+    }
+
     fn filter_frame(&self) -> Rect {
-        if self.artist() { ARTIST_FILTER_FRAME } else { FILTER_FRAME }
+        if self.artist() { ARTIST_FILTER_FRAME } else if self.songs() { SONG_FILTER_FRAME } else { FILTER_FRAME }
     }
 
     fn rail_frame(&self) -> Rect {
@@ -121,28 +140,30 @@ impl AlbumTools<'_> {
             if menu == Menu::View { return Some(Command::View(ArtistView::ALL[index])); }
             let mut query = self.query.clone();
             match menu {
-                Menu::Sort if index >= OPTIONS.len() => query.descending = index == OPTIONS.len() + 1,
-                Menu::Sort => query.sort = OPTIONS[index],
+                Menu::Sort | Menu::SongSort if index >= menu.options().len() =>
+                    query.descending = index == menu.options().len() + 1,
+                Menu::Sort | Menu::SongSort => query.sort = menu.options()[index],
                 Menu::Filter | Menu::View => unreachable!("menu handled above"),
             }
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
-            SORT => Some(Command::Open(if self.artist() { Menu::View } else { Menu::Sort })),
+            SORT => Some(Command::Open(if self.artist() { Menu::View } else if self.songs() { Menu::SongSort } else { Menu::Sort })),
             FILTER => Some(Command::Open(Menu::Filter)),
-            _ => {
+            _ if !self.songs() => {
                 let (_, initial) = Self::letter(elem)?;
                 let mut query = self.query.clone();
                 query.initial = (query.initial != Some(initial)).then_some(initial);
                 Some(Command::Query(query, elem))
             }
+            _ => None,
         }
     }
 
     pub(super) fn first_option(&self) -> u32 {
         if self.menu == Some(Menu::Filter) { return self.filter_view().first(); }
         OPTION + match self.menu {
-            Some(Menu::Sort) => self.query.sort as u32,
+            Some(menu @ (Menu::Sort | Menu::SongSort)) => menu.options().iter().position(|sort| *sort == self.query.sort).unwrap_or(0) as u32,
             Some(Menu::View) => self.artist_view as u32,
             _ => 0,
         }
@@ -159,9 +180,9 @@ impl AlbumTools<'_> {
             return Some((POPUP, index, menu.row(index), panel));
         }
         match elem {
-            SORT => Some((TOOLBAR, 0, if self.artist() { ARTIST_VIEW_FRAME } else { SORT_FRAME }, Rect::FULL)),
+            SORT => Some((TOOLBAR, 0, self.sort_frame(), Rect::FULL)),
             FILTER => Some((TOOLBAR, 1, self.filter_frame(), Rect::FULL)),
-            _ => {
+            _ if !self.songs() => {
                 Self::letter(elem)?;
                 let index = (elem - FIRST_LETTER) as usize;
                 let frame = self.rail_frame();
@@ -169,12 +190,14 @@ impl AlbumTools<'_> {
                 let rect = Rect::new(frame.x, frame.y + index as f32 * pitch, frame.w, pitch);
                 Some((RAIL, index, rect, frame))
             }
+            _ => None,
         }
     }
 
     fn label(&self, index: usize) -> (&'static str, bool) {
-        let Some(&sort) = OPTIONS.get(index) else {
-            return if index == OPTIONS.len() { (msg::music_album_order_ascending(), !self.query.descending) }
+        let options = self.menu.unwrap_or(Menu::Sort).options();
+        let Some(&sort) = options.get(index) else {
+            return if index == options.len() { (msg::music_album_order_ascending(), !self.query.descending) }
                 else { (msg::music_album_order_descending(), self.query.descending) };
         };
         let label = match sort {
@@ -184,6 +207,14 @@ impl AlbumTools<'_> {
             AlbumSort::CriticRating => msg::music_album_order_critics(),
             AlbumSort::Added => msg::music_album_order_added(),
             AlbumSort::Released => msg::music_album_order_released(),
+            AlbumSort::SongName => msg::music_song_order_track_name(),
+            AlbumSort::SongAlbum => msg::music_album(),
+            AlbumSort::SongAlbumArtist => msg::music_song_order_album_artist(),
+            AlbumSort::SongArtist => msg::music_artist(),
+            AlbumSort::SongPlayed => msg::music_song_order_date_played(),
+            AlbumSort::SongPlayCount => msg::music_song_order_play_count(),
+            AlbumSort::SongReleased => msg::music_album_order_released(),
+            AlbumSort::SongRuntime => msg::music_song_order_runtime(),
         };
         (label, self.query.sort == sort)
     }
@@ -202,11 +233,11 @@ impl AlbumTools<'_> {
             }
         } else {
             toolbar.draw_element(f, painter, SORT, msg::browse_library_sort(),
-                self.menu == Some(Menu::Sort), Some(Icon::AlbumSort));
+                matches!(self.menu, Some(Menu::Sort | Menu::SongSort)), Some(Icon::AlbumSort));
         }
         toolbar.draw_element(f, painter, FILTER, msg::browse_library_filter(),
             self.menu == Some(Menu::Filter) || self.query.favorites || self.query.facets.active(), Some(Icon::Filter));
-        for index in 0..LETTERS.len() {
+        for index in 0..if self.songs() { 0 } else { LETTERS.len() } {
             let elem = FIRST_LETTER + index as u32;
             if let Some((label, initial)) = Self::letter(elem) {
                 toolbar.draw_element(f, painter, elem, label, self.query.initial == Some(initial), None);
@@ -259,14 +290,14 @@ impl AlbumTools<'_> {
         let frame = menu.frame();
         p.rrect(frame, 4.0, 4.0, theme::SURFACE_APP);
         let draw = |text, y| {
-            let size = theme::JELLYFIN_SHELF_HEADING_SIZE;
+            let size = if menu == Menu::SongSort { theme::size::DISPLAY } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let width = frame.w - 2.0 * MENU_INSET;
             let label = f.measure.fit_line(text, width, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                 .draw(p, Rect::new(frame.x + MENU_INSET, y, width, 42.0));
         };
         draw(msg::browse_library_sort_by(), frame.y + 24.0);
-        draw(msg::music_album_order_direction(), 632.0);
+        draw(msg::music_album_order_direction(), if menu == Menu::SongSort { 695.0 } else { 632.0 });
     }
 
     fn draw_element<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, elem: u32,
@@ -277,7 +308,9 @@ impl AlbumTools<'_> {
         let ink = if focused { theme::SURFACE_APP } else if selected {
             theme::JELLYFIN_HEADER_ACTIVE
         } else { theme::JELLYFIN_CARD_TITLE };
-        let size = if group == RAIL { theme::size::JELLYFIN_CARD_CAPTION } else { theme::size::JELLYFIN_CARD_TITLE };
+        let size = if group == RAIL { theme::size::JELLYFIN_CARD_CAPTION }
+            else if group == POPUP && self.menu == Some(Menu::SongSort) { theme::size::LABEL }
+            else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
             if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
             icons::draw(p, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
@@ -316,9 +349,9 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
             out.push(group(POPUP, GroupKind::Column, menu.frame(), len));
         } else {
             let frame = self.filter_frame();
-            let extent = if self.artist() { ARTIST_VIEW_FRAME.union(frame) } else { SORT_FRAME.union(frame) };
+            let extent = self.sort_frame().union(frame);
             out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, 2) });
-            out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len()));
+            if !self.songs() { out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len())); }
         }
     }
 
