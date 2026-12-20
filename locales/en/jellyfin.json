@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.shuffle_loading": {"value": "Preparing shuffled episodes…", "description": "Native TV episode shuffle queue feedback"}, "jellyfin.detail.shuffle_failed": {"value": "Could not load the episode queue. Try again.", "description": "Native TV episode shuffle queue feedback"},
   "jellyfin.detail.ends_at": {"value": "Ends at {time}", "description": "Estimated local end time in Jellyfin video details", "args": {"time": "str"}},
   "jellyfin.detail.default_track": {"value": "Default", "description": "Default audio or subtitle stream in Jellyfin details"},
   "jellyfin.detail.media_info": {"value": "Media Info", "description": "Media information in the Jellyfin TV movie action menu"},

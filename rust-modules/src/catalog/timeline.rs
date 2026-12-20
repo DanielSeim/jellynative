@@ -46,7 +46,7 @@ impl Client {
 ///
 /// NOT episode-gated: a queue row may be a movie, and the list must be able to show it. The
 /// "episodes only" rule belongs to the one-item Up Next control, not to the queue.
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 pub struct QueueRow {
     /// `playQueueItemID` — identity WITHIN the queue. A ratingKey can repeat in a queue (the same
     /// item queued twice), a playQueueItemID cannot, so every lookup keys off this. 0 = a server
@@ -98,7 +98,7 @@ impl QueueRow {
 
     /// Consume a queue `Metadata` row into its lean projection. BY VALUE: the strings are moved,
     /// not cloned, and the rest of the row's tree is dropped as this returns.
-    fn of(m: super::models::Metadata, sid: super::ServerId) -> QueueRow {
+    pub(crate) fn of(m: super::models::Metadata, sid: super::ServerId) -> QueueRow {
         // `Media[0]` / `Media[0].Part[0]`, the same pick `Metadata::first_part` makes — by value,
         // so the other versions and their Stream lists die here.
         let (vcodec, acodec, part) = match m.media.into_iter().next() {

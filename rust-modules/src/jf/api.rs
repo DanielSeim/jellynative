@@ -108,7 +108,7 @@ const LIST_FIELDS: &str =
     "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines";
 /// …and for rows that may be PLAYED straight from the list (episodes, Up Next, Continue
 /// Watching): those need their media sources so the route can pick a part without a detail read.
-const PLAYABLE_FIELDS: &str =
+pub(super) const PLAYABLE_FIELDS: &str =
     "PrimaryImageAspectRatio,Overview,Genres,DateCreated,ChildCount,RecursiveItemCount,ProviderIds,Taglines,MediaSources,Chapters";
 
 /// Percent-encoded query assembly — the JF twin of `plex::QueryBuilder`, over the same encoder.

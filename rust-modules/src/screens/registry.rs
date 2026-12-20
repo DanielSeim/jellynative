@@ -1061,6 +1061,7 @@ pub(crate) enum MusicArtistPlay { All, Shuffle, Mix }
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
+    VideoShuffle,
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
     MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
@@ -1290,6 +1291,7 @@ pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
     fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
     fn detail_end_time(_: &Cx<'_, Self>, _: i64) -> Option<String> { None }
+    fn video_shuffle_status(_: &Cx<'_, Self>, _: crate::catalog::ServerId, _: &str) -> (bool, bool) { (false, false) }
 }
 
 /// A host that publishes Home's retained catalog view. The view is borrowed from the rig-owned

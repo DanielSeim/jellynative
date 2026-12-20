@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.shuffle_loading": "Zufällige Folgen werden vorbereitet…", "jellyfin.detail.shuffle_failed": "Die Folgen konnten nicht geladen werden. Erneut versuchen.",
   "jellyfin.detail.ends_at": "Endet um {time}",
   "jellyfin.detail.default_track": "Standard",
   "jellyfin.detail.media_info": "Medieninformationen",

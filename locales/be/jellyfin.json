@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.shuffle_loading": "Падрыхтоўка выпадковых серый…", "jellyfin.detail.shuffle_failed": "Не ўдалося загрузіць чаргу серый. Паспрабуйце зноў.",
   "jellyfin.detail.default_track": "Па змаўчанні", "jellyfin.detail.ends_at": "Заканчваецца а {time}",
   "jellyfin.detail.media_info": "Інфармацыя пра медыя",
   "jellyfin.detail.video": "Відэа",
