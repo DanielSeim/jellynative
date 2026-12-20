@@ -73,6 +73,8 @@ pub enum Icon {
     Pause,
     Stop,
     Shuffle,
+    InstantMix,
+    FavoriteHeart,
     Repeat,
     /// The transport pair — two filled triangles, pointing back and forward. Worn by ONE surface:
     /// the player HUD's transport state read-out beside the elapsed clock (`player_hud::draw_hud`,
@@ -311,6 +313,8 @@ fn src(id: Icon) -> &'static str {
         Icon::Pause => include_str!("../../../assets/icons/pause.svg"),
         Icon::Stop => include_str!("../../../assets/icons/stop.svg"),
         Icon::Shuffle => include_str!("../../../assets/icons/shuffle.svg"),
+        Icon::InstantMix => include_str!("../../../assets/icons/instant-mix.svg"),
+        Icon::FavoriteHeart => include_str!("../../../assets/icons/favorite-heart.svg"),
         Icon::Repeat => include_str!("../../../assets/icons/repeat.svg"),
         Icon::Rewind => include_str!("../../../assets/icons/rewind.svg"),
         Icon::FastForward => include_str!("../../../assets/icons/fast-forward.svg"),

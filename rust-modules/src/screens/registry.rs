@@ -81,6 +81,14 @@ pub(crate) enum AppFx {
         query: crate::jf::music::AlbumQuery,
         view: crate::jf::music::ArtistView,
     },
+    MusicFavoritesChanged,
+    MusicAlbumFavorite {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        album: i64,
+        favorite: bool,
+        reply: std::sync::mpsc::Sender<Option<bool>>,
+    },
     MusicCategoryFacets {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1031,6 +1039,7 @@ pub(crate) enum ContentReq {
     MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
     MusicPlayWholeLibrary { library: i64, row: Box<crate::jf::music::Row>, shuffle: bool },
     MusicPlaySelection { row: Box<crate::jf::music::Row>, mix: bool },
+    MusicPlayAlbumMix { row: Box<crate::jf::music::Row>, shuffle: bool },
     MusicShow,
     MusicPause(Option<bool>),
     MusicStop,
@@ -2497,7 +2506,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Songs has its own retained query and dynamic facet state.
 // Music query state retains the seed of the random song ordering.
 // Music album detail records the bound parent metadata and artwork aspect.
-const SCREEN_SHAPES_PIN: u64 = 0x52e9_14fc_9a2d_0544;
+// Album favourite requests record their pending and failed states.
+const SCREEN_SHAPES_PIN: u64 = 0x01b3_7659_f501_b659;
 
 #[cfg(test)]
 mod arg_tests {

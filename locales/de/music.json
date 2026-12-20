@@ -72,6 +72,11 @@
   "music.song_order.runtime": "Laufzeit",
   "music.song_order.random": "Zufällig",
   "music.album_track_count": "{count} Titel",
+  "music.add_album_favorite": "Zu Favoriten hinzufügen",
+  "music.remove_album_favorite": "Aus Favoriten entfernen",
+  "music.favorite_failed": "Favorit konnte nicht aktualisiert werden.",
+  "music.instant_mix": "Sofortmix",
+  "music.album_shuffle": "Zufällig abspielen",
   "music.play_all": "Alle abspielen",
   "music.shuffle_library": "Bibliothek zufällig abspielen",
   "music.album_order.sort_by": "Sortieren nach"

@@ -234,8 +234,11 @@ impl Drop for QueueLoad {
 pub(crate) enum QueueSource {
     Single,
     Listing { listing: Listing, query: AlbumQuery },
-    WholeLibrary { library: i64, shuffle: bool },
+    WholeListing { listing: Listing, shuffle: bool },
 }
+
+#[derive(Clone, Copy)]
+enum DeferredQueue { Whole(Listing), Mix }
 
 /// Main-thread owner. Screen navigation never owns the audio worker.
 #[derive(Default)]
@@ -245,7 +248,7 @@ pub(crate) struct Owner {
     queue: Option<Queue>,
     queue_revision: u64,
     pending: Option<QueueLoad>,
-    whole_library: Option<i64>,
+    deferred_queue: Option<DeferredQueue>,
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
     retiring: Vec<JoinHandle<()>>,
@@ -277,7 +280,7 @@ impl Owner {
     }
 
     pub(crate) fn select(&mut self, revision: u64, index: usize) {
-        if self.pending.is_some() || self.whole_library.is_some() || self.queue_revision != revision || self.snapshot().is_none() {
+        if self.pending.is_some() || self.deferred_queue.is_some() || self.queue_revision != revision || self.snapshot().is_none() {
             return;
         }
         if self.queue.as_mut().is_some_and(|queue| queue.select(index)) { self.start_current(true, false); }
@@ -291,20 +294,20 @@ impl Owner {
         self.queue = Queue::new(vec![row.clone()], 0, seed);
         self.queue_revision = self.queue_revision.wrapping_add(1);
         self.binding = Some((sid, binding));
-        let (listing, query, whole_library, shuffle) = match source {
+        let (listing, query, whole_listing, shuffle) = match source {
             QueueSource::Single => (None, AlbumQuery::default(), None, false),
             QueueSource::Listing { listing, query } => (Some(listing), query, None, false),
-            QueueSource::WholeLibrary { library, shuffle } => (None, AlbumQuery::default(), Some(library), shuffle),
+            QueueSource::WholeListing { listing, shuffle } => (None, AlbumQuery::default(), Some(listing), shuffle),
         };
-        self.whole_library = whole_library;
         let listing = listing.filter(|listing| listing.is_track_list());
         let mix = listing.is_some_and(Listing::uses_instant_mix);
-        let deferred = mix || whole_library.is_some();
+        self.deferred_queue = whole_listing.map(DeferredQueue::Whole).or_else(|| mix.then_some(DeferredQueue::Mix));
+        let deferred = self.deferred_queue.is_some();
         if shuffle {
             if let Some(queue) = &mut self.queue { queue.toggle_shuffle(); }
         }
         if !deferred { self.start_current(video_clear, false); }
-        if listing.is_none() && whole_library.is_none() { return; }
+        if listing.is_none() && whole_listing.is_none() { return; }
         let (reply, receipt) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
@@ -312,14 +315,14 @@ impl Owner {
             let cancelled = || worker_cancelled.load(Ordering::Acquire);
             if cancelled() { return; }
             let rows = music::Session::capture(sid, binding).and_then(|session| {
-                if let Some(library) = whole_library { session.complete_library(library, cancelled) }
+                if let Some(listing) = whole_listing { session.complete_listing(listing, cancelled) }
                 else if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
                 else { session.queue_with_options(listing?, &row, query, cancelled) }
             });
             let _ = reply.send(rows);
             nj_machine::idle::invalidate();
         }) {
-            let start = deferred.then_some(DeferredStart { video_clear, paused: false, shuffle: whole_library.is_some() });
+            let start = deferred.then_some(DeferredStart { video_clear, paused: false, shuffle: whole_listing.is_some() });
             self.pending = Some(QueueLoad { receipt, cancelled, start });
         } else {
             self.queue_failed = true;
@@ -328,9 +331,9 @@ impl Owner {
     }
 
     fn start_current(&mut self, video_clear: bool, paused: bool) {
-        // A whole-library request begins with a display-only library row. Never
+        // Deferred sources may carry a display-only album or library row. Never
         // pass that non-audio identifier to Session::start after a failed fetch.
-        if self.whole_library.is_some() {
+        if self.deferred_queue.is_some() {
             self.active = Some(Err(Error::Network));
             nj_machine::idle::invalidate();
             return;
@@ -345,11 +348,14 @@ impl Owner {
     }
 
     pub(crate) fn restart(&mut self) {
-        if let (Some(library), Some((sid, binding)), Some(queue)) = (self.whole_library, self.binding, self.queue.as_ref()) {
+        if let (Some(deferred), Some((sid, binding)), Some(queue)) = (self.deferred_queue, self.binding, self.queue.as_ref()) {
             if self.pending.is_none() {
                 let row = queue.current().clone();
-                let shuffle = queue.shuffle_enabled();
-                self.start(sid, binding, row, QueueSource::WholeLibrary { library, shuffle }, true);
+                let source = match deferred {
+                    DeferredQueue::Whole(listing) => QueueSource::WholeListing { listing, shuffle: queue.shuffle_enabled() },
+                    DeferredQueue::Mix => QueueSource::Listing { listing: Listing::InstantMix, query: AlbumQuery::default() },
+                };
+                self.start(sid, binding, row, source, true);
             }
         } else if self.active.is_some() { self.start_current(true, false); }
     }
@@ -366,7 +372,7 @@ impl Owner {
     }
 
     pub(crate) fn append(&mut self, row: Row) {
-        if self.snapshot().is_none() || (self.whole_library.is_some() && self.pending.is_none()) { return; }
+        if self.snapshot().is_none() || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
         if self.pending.is_some() { self.appended_while_loading.push(row.clone()); }
         if let Some(queue) = &mut self.queue {
             queue.append(vec![row]);
@@ -378,14 +384,14 @@ impl Owner {
     pub(crate) fn next(&mut self) { self.advance(Advance::Manual); }
 
     fn advance(&mut self, reason: Advance) {
-        if self.pending.is_some() || self.whole_library.is_some() { return; }
+        if self.pending.is_some() || self.deferred_queue.is_some() { return; }
         if self.queue.as_mut().is_some_and(|queue| queue.next(reason).is_some()) {
             self.start_current(true, false);
         }
     }
 
     pub(crate) fn previous(&mut self) {
-        if self.active.is_none() || self.whole_library.is_some() { return; }
+        if self.active.is_none() || self.deferred_queue.is_some() { return; }
         if let Some((_, state)) = self.snapshot() {
             if state.position_ms <= 3000 {
                 if let Some(queue) = &mut self.queue { queue.previous(); }
@@ -419,7 +425,7 @@ impl Owner {
         if self.queue.take().is_none() { return; }
         self.binding = None;
         self.pending = None;
-        self.whole_library = None;
+        self.deferred_queue = None;
         self.queue_failed = false;
         self.appended_while_loading.clear();
         self.retire_session();
@@ -448,7 +454,7 @@ impl Owner {
         let start = pending.start;
         self.pending = None;
         if let Some((tracks, selected)) = response {
-            self.whole_library = None;
+            self.deferred_queue = None;
             if let Some(queue) = &mut self.queue {
                 queue.replace(tracks, selected);
                 if start.is_some_and(|start| start.shuffle) && queue.shuffle_enabled() {

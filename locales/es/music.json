@@ -72,6 +72,11 @@
   "music.song_order.runtime": "Duración",
   "music.song_order.random": "Aleatorio",
   "music.album_track_count": "{count} pistas",
+  "music.add_album_favorite": "Añadir a favoritos",
+  "music.remove_album_favorite": "Quitar de favoritos",
+  "music.favorite_failed": "No se pudo actualizar el favorito.",
+  "music.instant_mix": "Mezcla instantánea",
+  "music.album_shuffle": "Aleatorio",
   "music.play_all": "Reproducir todo",
   "music.shuffle_library": "Reproducir biblioteca aleatoriamente",
   "music.album_order.sort_by": "Ordenar por"
