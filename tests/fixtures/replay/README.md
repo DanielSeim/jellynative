@@ -552,3 +552,7 @@ check in isolated Linux run 50675394663.
 The independent maximum video resolution and supported-resolution switch change the combined
 fingerprint from 9124984378831319735 to 15472582936921835145. All three anchors passed the recording vocabulary
 check in isolated Linux run 50679970481.
+
+Native preferred video/audio transcoding codecs and independent passthrough controls change the combined
+fingerprint from 15472582936921835145 to 12235495017722954782. All three anchors passed the recording vocabulary
+check in isolated Linux run 50681454920.
