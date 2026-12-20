@@ -2,7 +2,7 @@
 //! Uses CONNECT_ONLY=1 and raw send/recv, available on supported legacy firmware as well as
 //! newer hosts. The HTTP upgrade and RFC 6455 framing are done here, with no browser or proxy.
 
-use super::{self, curl_easy_init, curl_easy_perform, curl_easy_recv, curl_easy_send,
+use super::{curl_easy_init, curl_easy_perform, curl_easy_recv, curl_easy_send,
     curl_easy_setopt_long, curl_easy_setopt_ptr, curl_slist_append, keypin, origin::Origin,
     Easy, HeaderList, Tls, CURLOPT_CAINFO, CURLOPT_CONNECTTIMEOUT, CURLOPT_FOLLOWLOCATION,
     CURLOPT_NOSIGNAL, CURLOPT_PINNEDPUBLICKEY, CURLOPT_PROTOCOLS, CURLOPT_RESOLVE,
