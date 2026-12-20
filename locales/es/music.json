@@ -65,24 +65,9 @@
   "music.artist.view.list": "Lista",
   "music.artist.view.poster": "Póster",
   "music.artist.view.card": "Tarjeta de póster",
-  "music.song_order.track_name": {
-    "value": "Nombre de pista",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.album_artist": {
-    "value": "Artista del álbum",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.date_played": {
-    "value": "Fecha de reproducción",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.play_count": {
-    "value": "Número de reproducciones",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.runtime": {
-    "value": "Duración",
-    "description": "Songs library sort option"
-  }
+  "music.song_order.track_name": "Nombre de pista",
+  "music.song_order.album_artist": "Artista del álbum",
+  "music.song_order.date_played": "Fecha de reproducción",
+  "music.song_order.play_count": "Número de reproducciones",
+  "music.song_order.runtime": "Duración"
 }

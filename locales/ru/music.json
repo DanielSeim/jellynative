@@ -65,24 +65,9 @@
   "music.artist.view.list": "Список",
   "music.artist.view.poster": "Постер",
   "music.artist.view.card": "Карточка постера",
-  "music.song_order.track_name": {
-    "value": "Название трека",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.album_artist": {
-    "value": "Исполнитель альбома",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.date_played": {
-    "value": "Дата воспроизведения",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.play_count": {
-    "value": "Число воспроизведений",
-    "description": "Songs library sort option"
-  },
-  "music.song_order.runtime": {
-    "value": "Длительность",
-    "description": "Songs library sort option"
-  }
+  "music.song_order.track_name": "Название трека",
+  "music.song_order.album_artist": "Исполнитель альбома",
+  "music.song_order.date_played": "Дата воспроизведения",
+  "music.song_order.play_count": "Число воспроизведений",
+  "music.song_order.runtime": "Длительность"
 }
