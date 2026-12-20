@@ -566,6 +566,19 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
+            ContentReq::MusicPlayArtist { row, mode } => {
+                if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
+                    use crate::screens::registry::MusicArtistPlay;
+                    let Some(listing @ crate::jf::music::Listing::ArtistTracks { artist, .. }) = page.artist_source() else { continue; };
+                    if artist == row.id && Some(binding) == crate::jf::music::binding(sid) {
+                        let source = match mode {
+                            MusicArtistPlay::Mix => crate::player::music::QueueSource::Listing { listing: crate::jf::music::Listing::InstantMix, query: Default::default() },
+                            MusicArtistPlay::All | MusicArtistPlay::Shuffle => crate::player::music::QueueSource::WholeListing { listing, shuffle: matches!(mode, MusicArtistPlay::Shuffle) },
+                        };
+                        start_music_with_options(app, sid, binding, *row, source, ret);
+                    }
+                }
+            }
             ContentReq::MusicShufflePlaylist { playlist, row } => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     let listing = crate::jf::music::Listing::PlaylistTracks(playlist);
@@ -611,6 +624,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     let same_list = match listing {
                         crate::jf::music::Listing::AlbumTracks(id) => page.album_root() == Some(id),
                         crate::jf::music::Listing::PlaylistTracks(id) => page.playlist_root() == Some(id),
+                        crate::jf::music::Listing::ArtistTracks { .. } => page.artist_source() == Some(listing),
                         _ => false,
                     };
                     if Some(binding) == crate::jf::music::binding(sid) && same_list {

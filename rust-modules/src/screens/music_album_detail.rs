@@ -1,8 +1,8 @@
-//! Jellyfin TV album and playlist details with native artwork and scrollable tracks.
+//! Jellyfin TV music parent details with native artwork, tracks and album shelves.
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, ALBUM_MORE, ROW_BASE, TRANSPORT};
 use super::library_tabs::{MusicHeader, BACK, HEADER_KEYS};
-use crate::jf::music::{TrackListDetail, Row};
+use crate::jf::music::{MusicParentDetail, Row};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Link, Placed, Seat, Step, Stop};
@@ -28,12 +28,15 @@ const HEADER_CONTROLS: [Rect; 4] = [
     Rect::new(1583.0, 22.0, 75.0, 75.0), Rect::new(1673.0, 22.0, 75.0, 75.0),
 ];
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind { Album, Playlist, Artist }
+
 pub(super) struct DetailView<'a> {
     pub entry: EntryId,
     pub name: &'a str,
-    pub detail: Option<&'a TrackListDetail>,
+    pub detail: Option<&'a MusicParentDetail>,
     pub favorite_pending: bool,
-    pub playlist: bool,
+    pub kind: Kind,
     pub more_open: bool,
     pub player_available: bool,
     pub rows: &'a [Row],
@@ -50,26 +53,30 @@ impl DetailView<'_> {
         (index < self.rows.len()).then_some(index)
     }
 
-    fn track_top(&self) -> f32 { if self.playlist { 519.65 } else { TRACK_TOP } }
-    fn track_height(&self) -> f32 { if self.playlist { 121.5 } else { TRACK_HEIGHT } }
+    fn track_top(&self) -> f32 { match self.kind { Kind::Album => TRACK_TOP, Kind::Playlist => 519.65, Kind::Artist => 619.0 } }
+    fn track_height(&self) -> f32 { match self.kind { Kind::Album => TRACK_HEIGHT, Kind::Playlist => 121.5, Kind::Artist => 399.8 } }
+    fn columns(&self) -> usize { if self.kind == Kind::Artist { 4 } else { 1 } }
 
     fn scroll(&self) -> f32 {
         let index = self.selected.and_then(|elem| {
             if self.footer.is_some_and(|(key, _)| key == elem) { Some(self.rows.len()) }
             else { self.index(elem) }
         });
-        index.map_or(0.0, |index| (self.track_top() + (index + 1) as f32 * self.track_height() - (Rect::FULL.h - 18.0)).max(0.0))
+        index.map_or(0.0, |index| (self.track_top() + (index / self.columns() + 1) as f32 * self.track_height() - (Rect::FULL.h - 18.0)).max(0.0))
     }
 
     fn shifted(&self, rect: Rect) -> Rect { Rect::new(rect.x, rect.y - self.scroll(), rect.w, rect.h) }
 
     fn track_frame(&self, index: usize) -> Rect {
-        self.shifted(Rect::new(TRACK_X, self.track_top() + index as f32 * self.track_height(), TRACK_WIDTH, self.track_height()))
+        let columns = self.columns();
+        let width = TRACK_WIDTH / columns as f32;
+        self.shifted(Rect::new(TRACK_X + (index % columns) as f32 * width,
+            self.track_top() + (index / columns) as f32 * self.track_height(), width, self.track_height()))
     }
 
     pub(super) fn commands(&self) -> impl Iterator<Item = u32> {
         [self.player_available.then_some(MENU_QUEUE), self.player_available.then_some(MENU_NEXT),
-            self.detail.filter(|_| !self.playlist).and_then(|detail| detail.artist.as_ref()).map(|_| MENU_ARTIST)]
+            self.detail.filter(|_| self.kind == Kind::Album).and_then(|detail| detail.artist.as_ref()).map(|_| MENU_ARTIST)]
             .into_iter().flatten()
     }
 
@@ -92,14 +99,14 @@ impl DetailView<'_> {
             return Some((HEADER, index, self.shifted(HEADER_CONTROLS[index])));
         }
         let index = self.tool_keys().position(|key| key == elem)?;
-        let top = if self.playlist { 244.58 } else { 298.0 };
+        let top = if self.kind == Kind::Album { 298.0 } else { 244.58 };
         let rect = Rect::new(623.0 + index as f32 * 96.2, top, 96.2, 88.0);
         Some((TOOLS, index, self.shifted(rect)))
     }
 
     fn tool_keys(&self) -> impl Iterator<Item = u32> {
-        let playable = !self.rows.is_empty();
-        [playable.then_some(TRANSPORT), (playable && !self.playlist).then_some(ALBUM_MIX),
+        let playable = !self.rows.is_empty() || self.kind == Kind::Artist && self.detail.is_some();
+        [playable.then_some(TRANSPORT), (playable && self.kind != Kind::Playlist).then_some(ALBUM_MIX),
             playable.then_some(ALBUM_SHUFFLE), (playable && self.detail.is_some()).then_some(ALBUM_FAVORITE),
             (playable && self.detail.is_some() && self.commands().next().is_some()).then_some(ALBUM_MORE)]
             .into_iter().flatten()
@@ -107,13 +114,17 @@ impl DetailView<'_> {
 
     pub(super) fn links(&self, out: &mut Vec<Link>) {
         if self.more_open { return; }
-        if !self.rows.is_empty() {
+        if self.tool_keys().next().is_some() {
             out.extend([
                 Link { from: HEADER, dir: Dir::Down, to: TOOLS },
                 Link { from: TOOLS, dir: Dir::Up, to: HEADER },
-                Link { from: TOOLS, dir: Dir::Down, to: TRACKS },
-                Link { from: TRACKS, dir: Dir::Up, to: TOOLS },
             ]);
+            if !self.rows.is_empty() || self.footer.is_some() {
+                out.extend([
+                    Link { from: TOOLS, dir: Dir::Down, to: TRACKS },
+                    Link { from: TRACKS, dir: Dir::Up, to: TOOLS },
+                ]);
+            }
         } else if self.footer.is_some() {
             out.push(Link { from: HEADER, dir: Dir::Down, to: TRACKS });
             out.push(Link { from: TRACKS, dir: Dir::Up, to: HEADER });
@@ -168,7 +179,7 @@ impl DetailView<'_> {
             if rect.y + rect.h <= 0.0 { continue; }
             let focused = focus == Some(self.key(elem));
             if focused {
-                let frame = if self.playlist { Rect::new(rect.x - 9.6, rect.y - 8.8, rect.w + 19.2, rect.h + 17.6) } else { rect };
+                let frame = if self.kind != Kind::Album { Rect::new(rect.x - 9.6, rect.y - 8.8, rect.w + 19.2, rect.h + 17.6) } else { rect };
                 p.rrect(frame, 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
             }
             let size = if elem == TRANSPORT { 42.0 } else { 40.0 };
@@ -180,45 +191,70 @@ impl DetailView<'_> {
             self.stop(f, p, elem, rect);
         }
         let parent = self.detail.map(|detail| &detail.row);
-        let source = parent.or_else(|| self.rows.first());
+        let source = if self.kind == Kind::Artist { parent } else { parent.or_else(|| self.rows.first()) };
         let aspect = self.detail.and_then(|detail| detail.aspect).unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         let cover = self.shifted(Rect::new(96.0, 113.0, 480.0, (480.0 / aspect).min(720.0)));
         if cover.y + cover.h > 0.0 {
             let artwork = source.filter(|_| show_artwork).map_or("", |row| row.artwork.as_str());
+            if self.kind == Kind::Artist && artwork.is_empty() {
+                p.rrect(cover, 4.0, 4.0, theme::JELLYFIN_DETAIL_PLACEHOLDER);
+            } else {
             widgets::card(p, cover, widgets::Art::Jellyfin {
                 sid: sid.raw(), key: artwork, res: (480, cover.h as i32), title: self.name,
                 fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
             }, 4.0, false, 1.0, 0.0);
+            }
         }
         text(f, self.name, Rect::new(TRACK_X, 113.0, TRACK_WIDTH, 66.0), theme::size::DISPLAY,
             true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
-        if let Some(row) = source.filter(|_| !self.playlist) {
+        if let Some(row) = source.filter(|_| self.kind == Kind::Album) {
             text(f, &row.artist, Rect::new(TRACK_X, 187.0, TRACK_WIDTH, 36.0), theme::size::HEADLINE,
                 true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
         }
-        if let Some(total) = self.total {
+        if let Some(total) = self.total.filter(|_| self.kind != Kind::Artist) {
             let count = msg::music_album_track_count(&total.to_string());
             let duration = parent.filter(|row| row.duration_ms > 0).map(|row|
                 crate::ui::fmt::dur_short(row.duration_ms.saturating_add(30_000).max(60_000)));
             let meta = duration.map_or_else(|| count.clone(), |duration| format!("{count}    {duration}"));
-            text(f, &meta, Rect::new(TRACK_X, if self.playlist { 179.0 } else { 233.0 }, TRACK_WIDTH, 36.0), theme::size::LABEL,
+            text(f, &meta, Rect::new(TRACK_X, if self.kind == Kind::Playlist { 179.0 } else { 233.0 }, TRACK_WIDTH, 36.0), theme::size::LABEL,
                 false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
         }
-        if let Some(detail) = self.detail.filter(|detail| !detail.genres.is_empty()) {
-            text(f, msg::music_genres(), Rect::new(TRACK_X, if self.playlist { 465.0 } else { 518.0 }, 184.0, 46.0), theme::size::LABEL,
+        if self.kind == Kind::Artist {
+            if let Some(duration) = parent.filter(|row| row.duration_ms > 0) {
+                text(f, &crate::ui::fmt::dur_short(duration.duration_ms.saturating_add(30_000).max(60_000)),
+                    Rect::new(TRACK_X, 179.0, TRACK_WIDTH, 36.0), theme::size::LABEL, false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+            }
+            text(f, msg::music_albums(), Rect::new(TRACK_X, 553.4, TRACK_WIDTH, 65.6),
+                theme::size::DISPLAY, false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+        }
+        if let Some(detail) = self.detail.filter(|detail| !detail.genres.is_empty() && self.kind != Kind::Artist) {
+            text(f, msg::music_genres(), Rect::new(TRACK_X, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, 184.0, 46.0), theme::size::LABEL,
                 false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
-            text(f, &detail.genres.join(" · "), Rect::new(TRACK_X + 184.0, if self.playlist { 465.0 } else { 518.0 }, TRACK_WIDTH - 184.0, 46.0),
+            text(f, &detail.genres.join(" · "), Rect::new(TRACK_X + 184.0, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, TRACK_WIDTH - 184.0, 46.0),
                 theme::size::LABEL, true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
         }
         if !status.is_empty() {
             text(f, status, Rect::new(TRACK_X, 455.0, TRACK_WIDTH, 48.0), theme::size::LABEL,
                 false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
         }
-        let first = ((scroll - self.track_top()) / self.track_height()).floor().max(0.0) as usize;
+        let first = ((scroll - self.track_top()) / self.track_height()).floor().max(0.0) as usize * self.columns();
         for (index, row) in self.rows.iter().enumerate().skip(first) {
             let rect = self.track_frame(index);
             if rect.y >= Rect::FULL.h { break; }
             let elem = ROW_BASE + index as u32;
+            if self.kind == Kind::Artist {
+                let artwork = if show_artwork { row.artwork.as_str() } else { "" };
+                let card = Rect::new(rect.x + 13.5, rect.y + 24.0, 241.0, 241.0);
+                widgets::card(p, card, widgets::Art::Jellyfin {
+                    sid: sid.raw(), key: artwork, res: (241, 241), title: &row.name,
+                    fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
+                }, 4.0, focus == Some(self.key(elem)), 1.0, 0.0);
+                let label = f.measure.fit_line(&row.name, card.w, theme::size::LABEL, false);
+                Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                    .h(HAlign::Center).draw(p, Rect::new(card.x, card.y + card.h + 12.0, card.w, 44.0));
+                self.stop(f, p, elem, rect);
+                continue;
+            }
             if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER); }
             let number = row.track.map_or(index as i64 + 1, |track| track).to_string();
             let duration = (row.duration_ms > 0).then(|| super::time(row.duration_ms as u64)).unwrap_or_default();
@@ -226,7 +262,7 @@ impl DetailView<'_> {
                 let s = f.measure.fit_line(value, frame.w, theme::size::LABEL, false);
                 Label::new(s.as_ptr(), theme::size::LABEL, ink).h(alignment).draw(p, frame);
             };
-            let offset = if self.playlist {
+            let offset = if self.kind == Kind::Playlist {
                 let art = if show_artwork { row.artwork.as_str() } else { "" };
                 widgets::card(p, Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0),
                     widgets::Art::Jellyfin { sid: sid.raw(), key: art, res: (108, 108), title: &row.name,
@@ -238,7 +274,7 @@ impl DetailView<'_> {
                 64.0
             };
             label(&row.name, Rect::new(rect.x + offset, rect.y, rect.w - offset - 120.0, rect.h),
-                HAlign::Left, if self.playlist { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE });
+                HAlign::Left, if self.kind == Kind::Playlist { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE });
             label(&duration, Rect::new(rect.x + rect.w - 112.0, rect.y, 78.0, rect.h),
                 HAlign::Right, theme::JELLYFIN_CARD_CAPTION);
             self.stop(f, p, elem, rect);
@@ -267,12 +303,12 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
         }
         let tool_count = self.tool_keys().count();
         out.push(group(HEADER, GroupKind::Row { wrap: false }, HEADER_KEYS.len(), HEADER_FRAME));
-        if !self.rows.is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, tool_count,
-            Rect::new(623.0, if self.playlist { 244.58 } else { 298.0 }, 96.2 * tool_count as f32, 88.0))); }
+        if tool_count > 0 { out.push(group(TOOLS, GroupKind::Row { wrap: false }, tool_count,
+            Rect::new(623.0, if self.kind == Kind::Album { 298.0 } else { 244.58 }, 96.2 * tool_count as f32, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
         if count > 0 {
-            out.push(GroupSpec { edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Screen],
-                ..group(TRACKS, GroupKind::Column, count, Rect::new(TRACK_X, 0.0, TRACK_WIDTH, Rect::FULL.h)) });
+            out.push(GroupSpec { edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, if self.kind == Kind::Artist { EdgeRule::Stop } else { EdgeRule::Screen }],
+                ..group(TRACKS, if self.kind == Kind::Artist { GroupKind::Grid { cols: self.columns(), holes: &[] } } else { GroupKind::Column }, count, Rect::new(TRACK_X, 0.0, TRACK_WIDTH, Rect::FULL.h)) });
         }
     }
 
@@ -287,8 +323,12 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
             (HEADER, Dir::Right) => HEADER_KEYS.get(index + 1).copied(),
             (TOOLS, Dir::Left) => index.checked_sub(1).and_then(|index| self.tool_keys().nth(index)),
             (TOOLS, Dir::Right) => self.tool_keys().nth(index + 1),
-            (TRACKS, Dir::Up) if index > 0 => Some(ROW_BASE + (index - 1) as u32),
-            (TRACKS, Dir::Down) if index + 1 < self.rows.len() => Some(ROW_BASE + (index + 1) as u32),
+            (TRACKS, Dir::Left) if self.kind == Kind::Artist && !index.is_multiple_of(self.columns()) =>
+                Some(ROW_BASE + (index - 1) as u32),
+            (TRACKS, Dir::Right) if self.kind == Kind::Artist && index % self.columns() + 1 < self.columns() && index + 1 < self.rows.len() =>
+                Some(ROW_BASE + (index + 1) as u32),
+            (TRACKS, Dir::Up) if index >= self.columns() => Some(ROW_BASE + (index - self.columns()) as u32),
+            (TRACKS, Dir::Down) if index + self.columns() < self.rows.len() => Some(ROW_BASE + (index + self.columns()) as u32),
             (TRACKS, Dir::Down) if index < self.rows.len() => self.footer.map(|(elem, _)| elem),
             _ => None,
         };

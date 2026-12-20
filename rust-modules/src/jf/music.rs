@@ -256,12 +256,13 @@ pub(crate) enum Listing {
     Favorites(MusicGroup),
     ArtistAlbums(i64),
     InstantMix,
+    ArtistTracks { artist: i64, library: Option<i64>, album_artist: bool },
 }
 
 impl Listing {
     pub(crate) fn is_track_list(self) -> bool {
         matches!(self, Self::AlbumTracks(_) | Self::PlaylistTracks(_)
-            | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs) | Self::InstantMix)
+            | Self::Category { category: Category::Tracks, .. } | Self::Favorites(MusicGroup::Songs) | Self::InstantMix | Self::ArtistTracks { .. })
     }
 
     pub(crate) fn uses_instant_mix(self) -> bool {
@@ -301,6 +302,13 @@ impl Listing {
                 .s("SortBy", "SortName").s("SortOrder", "Ascending")),
             Self::Favorites(group) => Some(Group::Music(group).browse_query()),
             Self::InstantMix => None,
+            Self::ArtistTracks { artist, library, album_artist } => {
+                let key = if album_artist { "AlbumArtistIds" } else { "ArtistIds" };
+                let mut query = items("Audio").s(key, &ids::guid_of(artist)?)
+                    .s("SortBy", "Album,ParentIndexNumber,IndexNumber,SortName").s("SortOrder", "Ascending");
+                if let Some(library) = library { query = query.s("ParentId", &ids::guid_of(library)?); }
+                Some(query)
+            },
             Self::AlbumTracks(album) => Some(items("Audio").s("ParentId", &ids::guid_of(album)?)
                 .s("SortBy", "ParentIndexNumber,IndexNumber,SortName").s("SortOrder", "Ascending")),
             Self::PlaylistTracks(playlist) => Some(Q::new(format!("/Playlists/{}/Items", ids::guid_of(playlist)?))),
@@ -312,7 +320,7 @@ impl Listing {
             Self::Libraries => item.collection_type.as_deref() == Some("music"),
             Self::Category { category: Category::Albums, .. } | Self::Albums { .. } | Self::ArtistAlbums(_) => item.kind == "MusicAlbum",
             Self::Category { category: Category::Artists | Category::AlbumArtists, .. } => item.kind == "MusicArtist",
-            Self::Category { category: Category::Tracks, .. } | Self::AlbumTracks(_) | Self::PlaylistTracks(_) => item.kind == "Audio",
+            Self::Category { category: Category::Tracks, .. } | Self::AlbumTracks(_) | Self::PlaylistTracks(_) | Self::ArtistTracks { .. } => item.kind == "Audio",
             Self::Category { category: Category::Playlists, .. } => item.kind == "Playlist"
                 && item.media_type.as_deref().is_none_or(|kind| kind == "Audio"),
             Self::Category { category: Category::Genres, .. } => matches!(item.kind.as_str(), "MusicGenre" | "Genre"),
@@ -445,9 +453,9 @@ pub(crate) struct SearchRow {
     pub(crate) year: Option<i64>,
 }
 
-/// Account-bound metadata for an album or audio playlist's ordered track list.
+/// Account-bound metadata for an album, audio playlist or music artist.
 #[derive(Debug)]
-pub(crate) struct TrackListDetail {
+pub(crate) struct MusicParentDetail {
     pub(crate) row: Row,
     pub(crate) aspect: Option<f64>,
     pub(crate) genres: Vec<String>,
@@ -455,7 +463,7 @@ pub(crate) struct TrackListDetail {
     pub(crate) artist: Option<(i64, String)>,
 }
 
-impl TrackListDetail {
+impl MusicParentDetail {
     fn decode(parent: i64, kind: &str, data: &[u8]) -> Option<Self> {
         let item: BaseItemDto = serde_json::from_slice(data).ok()?;
         if item.kind != kind || ids::guid_of(parent)? != item.id { return None; }
@@ -475,7 +483,7 @@ impl TrackListDetail {
 /// an otherwise usable song list, and a subsequent page can retry the metadata.
 pub(crate) struct BrowseReply {
     pub(crate) page: Page,
-    pub(crate) detail: Option<TrackListDetail>,
+    pub(crate) detail: Option<MusicParentDetail>,
 }
 
 #[derive(Debug)]
@@ -647,7 +655,7 @@ impl Session {
     }
 
     pub(crate) fn complete_listing(&self, listing: Listing, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
-        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
+        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) | Listing::ArtistTracks { .. }) { return None; }
         let rows = complete_music_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;
         (!rows.is_empty()).then_some((rows, 0))
@@ -658,11 +666,14 @@ impl Session {
             |path| self.0.send(Method::Get, path, None).ok())
     }
 
-    pub(crate) fn browse_with_track_list(&self, listing: Listing, start: usize, query: AlbumQuery, want_detail: bool) -> Option<BrowseReply> {
+    pub(crate) fn browse_with_parent(&self, listing: Listing, start: usize, query: AlbumQuery, want_detail: bool) -> Option<BrowseReply> {
         let page = self.browse(listing, start, query)?;
         let detail = match listing {
-            Listing::AlbumTracks(album) if want_detail => self.track_list_detail(album, "MusicAlbum"),
-            Listing::PlaylistTracks(playlist) if want_detail => self.track_list_detail(playlist, "Playlist"),
+            Listing::AlbumTracks(album) if want_detail => self.parent_detail(album, "MusicAlbum"),
+            Listing::PlaylistTracks(playlist) if want_detail => self.parent_detail(playlist, "Playlist"),
+            Listing::ArtistAlbums(artist)
+            | Listing::Albums { filter: AlbumFilter::Artist(artist) | AlbumFilter::AlbumArtist(artist), .. } if want_detail =>
+                self.parent_detail(artist, "MusicArtist"),
             _ => None,
         };
         Some(BrowseReply { page, detail })
@@ -675,12 +686,12 @@ impl Session {
         Some(favorite)
     }
 
-    fn track_list_detail(&self, item: i64, kind: &str) -> Option<TrackListDetail> {
+    fn parent_detail(&self, item: i64, kind: &str) -> Option<MusicParentDetail> {
         let id = ids::guid_of(item)?;
         let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user)
             .s("Fields", "Genres,PrimaryImageAspectRatio").build();
         let bytes = self.0.send(Method::Get, &path, None).ok()?;
-        TrackListDetail::decode(item, kind, &bytes)
+        MusicParentDetail::decode(item, kind, &bytes)
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
@@ -721,7 +732,7 @@ fn random_music_page(listing: Listing, mut query: AlbumQuery, user: &str, cancel
 
 fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     mut send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Vec<Row>> {
-    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
+    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_) | Listing::ArtistTracks { .. }) { return None; }
     let mut start = 0;
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -855,10 +866,10 @@ mod tests {
             "Id": album, "Name": "Album", "Type": "MusicAlbum",
             "AlbumArtists": [{"Id": artist, "Name": "Artist"}, {"Id": "f1c11222333344445555666677778888", "Name": "Second"}]
         });
-        let detail = TrackListDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
+        let detail = MusicParentDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
         assert_eq!(detail.artist, Some((ids::intern(artist), "Artist".into())));
         item["AlbumArtists"] = serde_json::json!([{"Id": "", "Name": "Unknown"}]);
-        let detail = TrackListDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
+        let detail = MusicParentDetail::decode(id, "MusicAlbum", &serde_json::to_vec(&item).unwrap()).unwrap();
         assert!(detail.artist.is_none());
     }
 
@@ -1061,6 +1072,20 @@ mod tests {
         assert_eq!(offsets, [0, 60]);
         assert_eq!(rows.len(), 62);
         assert!(rows.iter().enumerate().all(|(index, row)| row.id == rows[0].id && row.position == index));
+    }
+
+    #[test]
+    fn artist_track_queue_uses_the_same_scope_and_filter_as_the_album_shelf() {
+        let library = ids::intern("d311100000000000000000000000007");
+        let artist = ids::intern("d311100000000000000000000000008");
+        for (album_artist, expected) in [(false, "ArtistIds="), (true, "AlbumArtistIds=")] {
+            let listing = Listing::ArtistTracks { artist, library: Some(library), album_artist };
+            let query = listing.query(AlbumQuery::default()).unwrap().build();
+            assert!(query.contains("ParentId=d311100000000000000000000000007"));
+            assert!(query.contains(&format!("{expected}d311100000000000000000000000008")));
+            assert!(query.contains("IncludeItemTypes=Audio"));
+            assert!(listing.is_track_list());
+        }
     }
 
     #[test]
