@@ -463,3 +463,7 @@ vocabulary check in isolated Linux run 50622099160.
 Typed music rows on the native Home screen change the combined fingerprint from
 7863759208581470338 to 15354474847458097335. All three anchors passed the recording vocabulary
 check in isolated Linux run 50624052350.
+
+The native Home hide-played account field changes the combined fingerprint from
+15354474847458097335 to 12643740338463240041. All three anchors passed the recording vocabulary
+check in isolated Linux run 50630535107.

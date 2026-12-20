@@ -33,6 +33,7 @@
   "jellyfin.user.display_language": "Anzeigesprache",
   "jellyfin.user.failed": "Die Anfrage konnte nicht abgeschlossen werden.",
   "jellyfin.user.home_small_library": "Meine Medien (klein)",
+  "jellyfin.user.home_hide_played": "Gesehene Medien unter zuletzt hinzugefügt ausblenden",
   "jellyfin.user.home_section": "Startseitenbereich",
   "jellyfin.user.home_section_number": "Startseitenbereich {number}",
   "jellyfin.user.home_listening": "Weiterhören",
