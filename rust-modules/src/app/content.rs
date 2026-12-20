@@ -1134,6 +1134,8 @@ fn home_requests(app: &mut App, now: u32) {
                 if !app.bridge.music.bound_to(sid, binding) { continue; }
                 if let Some((row, _)) = app.bridge.music.snapshot() {
                     let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
+                    let mut ret = ret;
+                    if let PageMemory::Home(memory) = &mut ret.memory { memory.return_player = true; }
                     bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
                 }
             }
