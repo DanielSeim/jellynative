@@ -86,6 +86,19 @@ fn original_flac_preserves_every_pcm_sample() {
             assert_eq!(decoded.len(), expected.len(), "PCM length for {label}");
             let mismatch = decoded.iter().zip(&expected).position(|(a, b)| a != b);
             assert_eq!(mismatch, None, "first PCM byte mismatch for {label}");
+            // The same original stream must remain byte-identical after a
+            // backward seek from EOF, including a partial first decoded frame.
+            let seek_ms = 50;
+            stream.seek_ms(seek_ms).unwrap_or_else(|error| panic!("seek {label}: {error:?}"));
+            let mut suffix = Vec::new();
+            while stream.advance(|block| {
+                suffix.extend_from_slice(block);
+                Ok(())
+            }).unwrap() {}
+            assert_eq!(stream.take_landed_ms(), Some(seek_ms), "seek landing for {label}");
+            let offset = (u64::from(rate) * seek_ms / 1000) as usize * stream.spec().frame_bytes();
+            assert!(suffix == expected[offset..], "seek changed original PCM for {label}");
+
         }
     }
 }

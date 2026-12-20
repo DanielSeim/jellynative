@@ -1,7 +1,7 @@
 //! The fullscreen music player's native remote controls.
 
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
-    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE};
+    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD};
 use super::queue_panel::QueuePanel;
 use super::library_tabs::{ACCOUNT, SEARCH};
 use crate::ui::form::FormTable;
@@ -15,8 +15,8 @@ const GROUP_HEADER: GroupId = GroupId(1);
 const GROUP_QUEUE: GroupId = GroupId(2);
 const BUTTON: f32 = 56.0;
 const TRANSPORT_Y: f32 = 414.0;
-const ROW: [(u32, f32); 7] = [
-    (PREVIOUS, 438.0), (TRANSPORT, 516.0), (STOP, 595.0), (NEXT, 662.0),
+const ROW: [(u32, f32); 9] = [
+    (SEEK_BACK, 370.0), (PREVIOUS, 438.0), (TRANSPORT, 516.0), (STOP, 595.0), (NEXT, 662.0), (SEEK_FORWARD, 730.0),
     (SONG_FAVORITE, 1346.0), (SHUFFLE, 1481.0), (REPEAT, 1548.0),
 ];
 const BACK_BUTTON: Rect = Rect::new(23.0, 15.0, BUTTON, BUTTON);
@@ -62,6 +62,8 @@ impl<'a> MusicControls<'a> {
     fn presentation(&self, elem: u32) -> (Icon, bool) {
         let queue = self.state.map(|state| state.queue).unwrap_or_default();
         match elem {
+            SEEK_BACK => (Icon::SeekBack10, false),
+            SEEK_FORWARD => (Icon::SeekForward30, false),
             PREVIOUS => (Icon::Previous, false),
             TRANSPORT if self.state.is_some_and(|state| !state.paused
                 && matches!(state.phase, AudioPhase::Opening | AudioPhase::Active(_))) => (Icon::Pause, false),

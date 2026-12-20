@@ -82,5 +82,7 @@
   "music.album_order.sort_by": "Сартаваць па",
   "music.play_next": "Прайграць наступным",
   "music.view_album_artist": "Паказаць выканаўцу альбома",
-  "music.album_more": "Яшчэ"
+  "music.album_more": "Яшчэ",
+  "music.seek_back": "На 10 секунд назад",
+  "music.seek_forward": "На 30 секунд наперад"
 }

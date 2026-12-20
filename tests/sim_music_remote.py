@@ -145,8 +145,23 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 if item not in track_ids:
                     invalid_streams.append(item)
                     return self._send(404, b"{}")
+                data = short if item == track_id(1) else regular
+                if header := self.headers.get("Range"):
+                    start = int(header.removeprefix("bytes=").split("-")[0])
+                    if start >= len(data):
+                        return self._send(416, b"")
+                    self.send_response(206)
+                    self.send_header("Content-Type", "audio/flac")
+                    self.send_header("Content-Length", str(len(data) - start))
+                    self.send_header("Content-Range", f"bytes {start}-{len(data)-1}/{len(data)}")
+                    self.end_headers()
+                    try:
+                        self.wfile.write(data[start:])
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
+                    return
                 requested.append(item)
-                return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+                return self._send(200, data, "audio/flac")
             if url.path == f"/Playlists/{audio_playlist['Id']}/Users/{mock_jf.USER_ID}":
                 return self._send(200, mock_jf.json_bytes({"UserId": mock_jf.USER_ID, "CanEdit": True}))
             if url.path == f"/Items/{audio_playlist['Id']}":
@@ -923,6 +938,8 @@ def exercise(binary, out):
         for _ in range(9):
             send("up")
         expect(selected=NEXT)
+        send("right")
+        expect(selected=0x40000000 - 21)
         send("right")
         expect(selected=0x40000000 - 19, song_favorite="false")
         send("ok")

@@ -147,13 +147,15 @@ impl Decoder {
     unsafe fn send(
         &mut self,
         packet: *const AVPacket,
-        mut output: impl FnMut(&[u8]) -> Result<(), Error>,
+        mut output: impl FnMut(&[u8], Option<i64>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         if avcodec_send_packet(self.context, packet) < 0 { return Err(Error::Decode); }
         loop {
             match avcodec_receive_frame(self.context, self.frame) {
                 0 => {
-                    let result = self.samples().and_then(&mut output);
+                    let pts = ptr::read_unaligned(self.frame.cast::<u8>().add(OFF_FRAME_PTS).cast::<i64>());
+                    let timestamp = (pts != AV_NOPTS_VALUE).then_some(pts);
+                    let result = self.samples().and_then(|pcm| output(pcm, timestamp));
                     av_frame_unref(self.frame);
                     result?;
                 }
@@ -233,6 +235,7 @@ struct Remote<'a> {
     transport: Box<CurlSource>,
     checkpoint: &'a mut dyn Checkpoint,
     ended: Option<Error>,
+    offset: i64,
 }
 
 /// One original audio stream. Owns only the audio engine's private transport,
@@ -245,12 +248,17 @@ pub(crate) struct Input<'a> {
     index: i32,
     decoder: Option<Decoder>,
     exhausted: bool,
+    time_base: AVRational,
+    origin_samples: Option<i64>,
+    seek_sample: Option<i64>,
+    landed_sample: Option<i64>,
 }
 
 impl<'a> Input<'a> {
     fn empty() -> Self {
         Self { remote: None, avio: ptr::null_mut(), format: ptr::null_mut(), packet: ptr::null_mut(),
-            index: -1, decoder: None, exhausted: false }
+            index: -1, decoder: None, exhausted: false, time_base: AVRational { num: 0, den: 1 },
+            origin_samples: None, seek_sample: None, landed_sample: None }
     }
 
     pub(crate) fn open(
@@ -266,13 +274,14 @@ impl<'a> Input<'a> {
             _ => Error::Open,
         })?;
         let mut input = Self::empty();
-        let mut remote = Box::new(Remote { transport, checkpoint, ended: None });
+        let mut remote = Box::new(Remote { transport, checkpoint, ended: None, offset: 0 });
         unsafe {
             let bytes = av_malloc(INPUT_BYTES as usize);
             if bytes.is_null() { return Err(Error::Open); }
             input.avio = avio_alloc_context(
                 bytes.cast(), INPUT_BYTES, 0, (&mut *remote as *mut Remote<'_>).cast(),
-                Some(read), None, None,
+                Some(read), None,
+                if remote.transport.size() > 0 { Some(seek) } else { None },
             );
             if input.avio.is_null() {
                 free_ptr(bytes);
@@ -302,6 +311,7 @@ impl<'a> Input<'a> {
         }
         self.index = nth_audio_stream(self.format, 0).ok_or(Error::Unsupported)?;
         let stream = *(*self.format).streams.add(self.index as usize);
+        self.time_base = stream_time_base(stream);
         self.decoder = Some(Decoder::open(stream_codecpar(stream))?);
         self.packet = av_packet_alloc();
         if self.packet.is_null() { return Err(Error::Open); }
@@ -314,11 +324,64 @@ impl<'a> Input<'a> {
         self.decoder.as_ref().expect("an opened audio stream has a decoder").spec()
     }
 
+    pub(crate) fn can_seek(&self) -> bool {
+        self.origin_samples.is_some() && self.time_base.num > 0 && self.time_base.den > 0
+            && self.remote.as_ref().is_none_or(|remote| remote.transport.size() > 0)
+    }
+
+    /// Seek with the stream's original byte ranges and timestamp unit. Discard
+    /// any decoded preroll before the requested sample, preserving all PCM bytes
+    /// from that sample onward. Only the demux worker calls this.
+    pub(crate) fn seek_ms(&mut self, position_ms: u64) -> Result<(), Error> {
+        if !self.can_seek() { return Err(Error::Read); }
+        let origin = self.origin_samples.ok_or(Error::Read)?;
+        let rate = i32::try_from(self.spec().rate).map_err(|_| Error::Read)?;
+        let sample = i64::try_from(u128::from(position_ms) * rate as u128 / 1000).map_err(|_| Error::Read)?;
+        let absolute = origin.checked_add(sample).ok_or(Error::Read)?;
+        let timestamp = unsafe { av_rescale_q(absolute, AVRational { num: 1, den: rate }, self.time_base) };
+        if let Some(remote) = &mut self.remote { remote.ended = None; }
+        if unsafe { av_seek_frame(self.format, self.index, timestamp, AVSEEK_FLAG_BACKWARD) } < 0 {
+            return Err(self.transport_error().unwrap_or(Error::Read));
+        }
+        let decoder = self.decoder.as_ref().expect("opened audio stream");
+        unsafe { avcodec_flush_buffers(decoder.context); }
+        self.exhausted = false;
+        self.seek_sample = Some(sample);
+        self.landed_sample = None;
+        Ok(())
+    }
+
+    pub(crate) fn take_landed_ms(&mut self) -> Option<u64> {
+        self.landed_sample.take().map(|sample| (sample as u64).saturating_mul(1000) / u64::from(self.spec().rate))
+    }
+
     /// Decode one stream packet or report clean EOF. Audio frames are borrowed
     /// for the duration of the callback so the worker can bound pending PCM.
     pub(crate) fn advance(&mut self, mut output: impl FnMut(&[u8]) -> Result<(), Error>) -> Result<bool, Error> {
         if self.exhausted { return Ok(false); }
         let decoder = self.decoder.as_mut().expect("an opened audio stream has a decoder");
+        let spec = decoder.spec();
+        let time_base = self.time_base;
+        let origin = &mut self.origin_samples;
+        let seek_sample = &mut self.seek_sample;
+        let landed_sample = &mut self.landed_sample;
+        let mut consume = |pcm: &[u8], pts: Option<i64>| {
+            let frame_sample = pts.map(|pts| unsafe {
+                av_rescale_q(pts, time_base, AVRational { num: 1, den: spec.rate as i32 })
+            });
+            if origin.is_none() { *origin = frame_sample; }
+            if let Some(target) = *seek_sample {
+                let relative = frame_sample.zip(*origin).and_then(|(frame, origin)| frame.checked_sub(origin))
+                    .ok_or(Error::Read)?;
+                let frames = pcm.len() / spec.frame_bytes();
+                let skip = target.saturating_sub(relative).max(0).min(frames as i64) as usize;
+                if skip == frames { return Ok(()); }
+                *landed_sample = Some(relative.saturating_add(skip as i64).max(0));
+                *seek_sample = None;
+                return output(&pcm[skip * spec.frame_bytes()..]);
+            }
+            output(pcm)
+        };
         loop {
             unsafe {
                 let status = av_read_frame(self.format, self.packet);
@@ -327,12 +390,12 @@ impl<'a> Input<'a> {
                         return Err(error);
                     }
                     if status != AVERROR_EOF { return Err(Error::Read); }
-                    decoder.send(ptr::null(), output)?;
+                    decoder.send(ptr::null(), &mut consume)?;
                     self.exhausted = true;
                     return Ok(false);
                 }
                 let matches = (*self.packet).stream_index == self.index;
-                let result = if matches { decoder.send(self.packet, &mut output) } else { Ok(()) };
+                let result = if matches { decoder.send(self.packet, &mut consume) } else { Ok(()) };
                 av_packet_unref(self.packet);
                 result?;
                 if matches { return Ok(true); }
@@ -363,9 +426,10 @@ extern "C" fn read(opaque: *mut c_void, dst: *mut u8, len: c_int) -> c_int {
         return AVERROR_IO;
     }
     if len <= 0 { return AVERROR_IO; }
+    if remote.transport.size() >= 0 && remote.offset >= remote.transport.size() { return AVERROR_EOF; }
     let dst = unsafe { slice::from_raw_parts_mut(dst, len as usize) };
     match remote.transport.read_until(dst, None, remote.checkpoint) {
-        n if n > 0 => n,
+        n if n > 0 => { remote.offset = remote.offset.saturating_add(i64::from(n)); n },
         0 => AVERROR_EOF,
         code => {
             remote.ended = Some(if code == crate::curlio::READ_STOPPED {
@@ -374,6 +438,32 @@ extern "C" fn read(opaque: *mut c_void, dst: *mut u8, len: c_int) -> c_int {
             AVERROR_IO
         }
     }
+}
+
+extern "C" fn seek(opaque: *mut c_void, offset: i64, whence: c_int) -> i64 {
+    let remote = unsafe { &mut *opaque.cast::<Remote<'_>>() };
+    let size = remote.transport.size();
+    const AVSEEK_FORCE: c_int = 0x20000;
+    let whence = whence & !AVSEEK_FORCE;
+    if whence == AVSEEK_SIZE { return size; }
+    if remote.checkpoint.check() == Flow::Stop {
+        remote.ended = Some(Error::Cancelled);
+        return -1;
+    }
+    let base = match whence {
+        libc::SEEK_SET => 0,
+        libc::SEEK_CUR => remote.offset,
+        libc::SEEK_END if size >= 0 => size,
+        _ => return -1,
+    };
+    let Some(target) = base.checked_add(offset).filter(|target| *target >= 0 && (size < 0 || *target <= size)) else { return -1; };
+    if target != remote.offset && target != size && !remote.transport.seek(target) {
+        remote.ended = Some(Error::Read);
+        return -1;
+    }
+    remote.offset = target;
+    remote.ended = None;
+    target
 }
 
 #[cfg(test)]
