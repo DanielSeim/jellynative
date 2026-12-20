@@ -14,6 +14,8 @@ pub(super) const BACK: u32 = BASE - 2;
 pub(super) const HOME: u32 = BASE - 1;
 pub(super) const ACCOUNT: u32 = BASE - 3;
 pub(super) const SEARCH: u32 = BASE - 4;
+pub(super) const SYNCPLAY: u32 = BASE - 5;
+const GROUP_FRAME: Rect = Rect::new(1492.0,22.0,75.0,75.0);
 const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
     (BACK, Icon::ChevronLeft, Rect::new(31.0, 21.0, 72.0, 76.0)),
     (HOME, Icon::Home, Rect::new(122.0, 21.0, 72.0, 76.0)),
@@ -25,6 +27,8 @@ const ORDER: [Category; 7] = [Category::Albums, Category::Suggestions, Category:
 pub(super) struct MusicTabs {
     pub entry: EntryId,
     pub active: Category,
+    pub group_access: bool,
+    pub group_member: bool,
 }
 
 impl MusicTabs {
@@ -38,7 +42,7 @@ impl MusicTabs {
     }
 
     pub(super) fn contains(elem: u32) -> bool {
-        matches!(elem, BACK | HOME | SEARCH | ACCOUNT) || Self::index(elem).is_some()
+        matches!(elem, BACK | HOME | SEARCH | ACCOUNT | SYNCPLAY) || Self::index(elem).is_some()
     }
 
     fn nav_rect(elem: u32) -> Option<Rect> {
@@ -62,6 +66,11 @@ impl MusicTabs {
         TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected,
             focused: focus.and_then(Self::index) }.draw(painter, f.measure);
         LIBRARY_HEADER.draw(f, painter, self.entry, focus, chrome);
+        if self.group_access {
+            let ink = if self.group_member || focus == Some(SYNCPLAY) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+            icons::draw(painter, Icon::SyncPlayGroup, Rect::new(GROUP_FRAME.cx()-23.0,GROUP_FRAME.cy()-23.0,46.0,46.0),ink);
+            f.stop(painter,Stop { key: FocusKey{entry:self.entry,elem:SYNCPLAY}, rect:GROUP_FRAME,rest_rect:GROUP_FRAME,clip:FRAME,hover:Hover::Focus,activate:Activate::Direct });
+        }
         for (index, rect) in frames.into_iter().enumerate() {
             f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: TvLibraryTabs::VIEWPORT,
                 hover: Hover::Focus, activate: Activate::Direct });
@@ -81,7 +90,7 @@ const LIBRARY_HEADER: MusicHeader = MusicHeader {
     frame: FRAME,
     controls: [NAV_BUTTONS[0].2, NAV_BUTTONS[1].2, TvLibraryChrome::SEARCH_FRAME, TvLibraryChrome::ACCOUNT_FRAME],
     clock: TvLibraryChrome::CLOCK_FRAME,
-    icon_size: 36.0,
+    icon_size: 38.0,
     clock_size: theme::size::LABEL,
 };
 
@@ -116,11 +125,12 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
             extent: NAV_BUTTONS[0].2.union(NAV_BUTTONS[1].2), len: NAV_BUTTONS.len(), elem: ElemKind::Bare });
         out.push(GroupSpec { id: PROFILE, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
-            extent: TvLibraryChrome::SEARCH_FRAME.union(TvLibraryChrome::ACCOUNT_FRAME), len: 2, elem: ElemKind::Bare });
+            extent: if self.group_access { GROUP_FRAME.union(TvLibraryChrome::ACCOUNT_FRAME) } else { TvLibraryChrome::SEARCH_FRAME.union(TvLibraryChrome::ACCOUNT_FRAME) },
+            len: if self.group_access {3} else {2}, elem: ElemKind::Bare });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        if matches!(*elem, SEARCH | ACCOUNT) { Some(PROFILE) }
+        if matches!(*elem, SEARCH | ACCOUNT) || *elem==SYNCPLAY && self.group_access { Some(PROFILE) }
         else if Self::nav_rect(*elem).is_some() { Some(NAV) }
         else { Self::index(*elem).map(|_| GROUP) }
     }
@@ -129,6 +139,8 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
         match (key.elem, dir) {
             (BACK, Dir::Right) => return Step::Move(FocusKey { entry: self.entry, elem: HOME }),
             (HOME, Dir::Left) => return Step::Move(FocusKey { entry: self.entry, elem: BACK }),
+            (SYNCPLAY, Dir::Right) if self.group_access => return Step::Move(FocusKey{entry:self.entry,elem:SEARCH}),
+            (SEARCH, Dir::Left) if self.group_access => return Step::Move(FocusKey{entry:self.entry,elem:SYNCPLAY}),
             (SEARCH, Dir::Right) => return Step::Move(FocusKey { entry: self.entry, elem: ACCOUNT }),
             (ACCOUNT, Dir::Left) => return Step::Move(FocusKey { entry: self.entry, elem: SEARCH }),
             _ => {}
@@ -149,6 +161,7 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
                 let focused = cx.focus.current.filter(|focus| focus.entry == self.entry).and_then(|focus| Self::index(focus.elem));
                 TvLibraryTabs::tab_frames(ORDER.map(category_title), selected, focused, cx.measure)[index]
             },
+            None if *elem == SYNCPLAY && self.group_access => GROUP_FRAME,
             None if *elem == SEARCH => TvLibraryChrome::SEARCH_FRAME,
             None if *elem == ACCOUNT => TvLibraryChrome::ACCOUNT_FRAME,
             None => Self::nav_rect(*elem)?,
@@ -157,13 +170,13 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
     }
 
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if Self::contains(want.elem) { want } else { self.active_key() }
+        if Self::contains(want.elem) && (want.elem!=SYNCPLAY || self.group_access) { want } else { self.active_key() }
     }
 
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         match group {
             NAV => FocusKey { entry: self.entry, elem: HOME },
-            PROFILE => FocusKey { entry: self.entry, elem: SEARCH },
+            PROFILE => FocusKey { entry: self.entry, elem: if self.group_access {SYNCPLAY} else {SEARCH} },
             _ => self.active_key(),
         }
     }

@@ -50,7 +50,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,group_access:bool,group_member:bool,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -311,6 +311,8 @@ pub(crate) struct MusicScreen {
     sid: ServerId,
     binding: Option<music::Binding>,
     page: Page,
+    group_access: bool,
+    group_member: bool,
     rows: Vec<music::Row>,
     receipt: Option<Receiver<Option<music::BrowseReply>>>,
     parent_detail: Option<music::MusicParentDetail>,
@@ -354,7 +356,7 @@ impl MusicScreen {
             _ => music::BrowsePreferences::default(),
         };
         let [albums, album_artists, artists] = preferences.queries;
-        Self { entry, instance, sid, page, binding, rows: Vec::new(),
+        Self { entry, instance, sid, page, binding, group_access: false, group_member: false, rows: Vec::new(),
             receipt: None, parent_detail: None, refreshing_playlist: false, album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
             playing: None, current_song: None, song_favorite: None, song_favorite_read: None, song_favorite_write: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
@@ -368,7 +370,7 @@ impl MusicScreen {
     fn tabs(&self) -> Option<library_tabs::MusicTabs> {
         if self.changed { return None; }
         let Listing::Category { category, .. } = self.page.listing()? else { return None; };
-        Some(library_tabs::MusicTabs { entry: self.entry, active: category })
+        Some(library_tabs::MusicTabs { entry: self.entry, active: category, group_access: self.group_access, group_member: self.group_member })
     }
 
     fn select_category<H: AppLike>(&mut self, category: Category, fx: &mut Effects<'_, H>) {
@@ -1129,6 +1131,8 @@ impl MusicScreen {
         let request = if self.tabs().is_some() && elem == library_tabs::SEARCH {
             let Some(Listing::Category { library, .. }) = self.page.listing() else { return; };
             ContentReq::Music(Page::Search { library, name: self.page.title().to_owned() })
+        } else if self.tabs().is_some() && elem == library_tabs::SYNCPLAY && self.group_access {
+            ContentReq::SyncPlayOpen
         } else if self.tabs().is_some() && elem == library_tabs::ACCOUNT {
             ContentReq::Account
         } else if self.tabs().is_some() && elem == library_tabs::BACK {
@@ -1258,6 +1262,8 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
     type Ev = ScreenEvent<H>;
 
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        let (access,member)=H::music_group(cx);
+        if (self.group_access,self.group_member)!=(access,member) { self.group_access=access; self.group_member=member; fx.invalidate(Provenance::Input); }
         match ev {
             ScreenEvent::Mount => {
                 self.sync_player(cx, fx);
@@ -1592,7 +1598,7 @@ impl LogicalState for MusicScreen {
 
     fn write(&self, c: &mut Canon) {
         self.page.write(c);
-        c.bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
+        c.bool(self.group_access).bool(self.group_member).bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
             .u64(self.next.map_or(u64::MAX, |next| next as u64)).bool(self.total.is_some());
         if let Some(total) = self.total { c.u64(total as u64); }
         c.seq(self.rows.len());

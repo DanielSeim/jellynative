@@ -238,6 +238,7 @@ impl crate::screens::registry::PlayerLike for AppHost {
     fn music_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> {
         Some(cx.views.music_chrome)
     }
+    fn music_group(cx: &Cx<'_, Self>) -> (bool,bool) { (cx.views.syncplay.access != crate::jf::syncplay::Access::Denied,cx.views.syncplay.member.is_some()) }
 }
 
 impl crate::screens::registry::SearchLike for AppHost {

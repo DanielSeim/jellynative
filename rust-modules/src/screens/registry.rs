@@ -1320,6 +1320,7 @@ pub(crate) trait PlayerLike: AppLike<Memory = PageMemory> + Sized {
     fn music<'a>(_: &Cx<'a, Self>) -> Option<crate::player::music::View<'a>> { None }
     fn music_history(_: &Cx<'_, Self>) -> Option<crate::player::music::HistoryStamp> { None }
     fn music_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
+    fn music_group(_: &Cx<'_, Self>) -> (bool, bool) { (false,false) }
 }
 
 pub(crate) trait SearchLike: AppLike<Memory = PageMemory> + Sized {
