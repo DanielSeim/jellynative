@@ -192,6 +192,38 @@ fn live_home_detail_and_search() {
 
 #[test]
 #[ignore]
+fn live_stock_video_audio_channel_limit() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("stock viewer");
+    let library = first_section(c, "movie").expect("stock movies");
+    let page = j.section_page(&SectionQuery { section_key: library, sort: "titleSort", filters: &[],
+        start: 0, size: 1, include_meta: false }).expect("stock movie");
+    let rk = ids::rating_key(&page.items[0].id);
+    let detail = c.metadata(&rk).expect("stock stereo movie");
+    let part = &detail.media[0].part[0].key;
+    let mut viewer = l.stored.clone();
+    viewer.video_audio_channels = Some(super::video_preferences::AudioChannels::Mono);
+    super::store::remember(viewer.clone());
+    let negotiate = |forced| c.negotiate(&crate::catalog::PlaybackAsk {
+        rk: &rk, session: "stock-video-audio-channel-limit", media_source_id: super::convert::media_source_id(part),
+        audio_index: Some(1), subtitle_index: None, start_ticks: 0, ceiling: None,
+        direct_play: true, live: false, direct_unproven: false, video_copy: true, forced, burn: false,
+        hls_segment_secs: None, caps: nj_platform::devcaps::caps(),
+    }).playable().expect("stock channel negotiation");
+    let mono = negotiate(false);
+    assert!(!mono.audio.copied, "a stereo stream cannot be copied under the selected mono limit");
+    assert!(mono.url.to_ascii_lowercase().contains("audiochannels=1"), "server did not return a mono audio target");
+    let original = negotiate(true);
+    assert!(original.audio.copied, "strict original remains an explicit source playback request");
+    viewer.video_audio_channels = Some(super::video_preferences::AudioChannels::Auto);
+    super::store::remember(viewer);
+}
+
+#[test]
+#[ignore]
 fn live_playback_decisions_reports_and_watched_state() {
     let _guard = nj_base::testlock::serial();
     let l = need_live!();
