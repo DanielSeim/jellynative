@@ -445,7 +445,7 @@ def exercise(binary, out):
         account_key = 0x4000_0000 - 35
         wait_for("the music library account icon", lambda: focus().get("key", "").endswith(f":{account_key}"))
         send("ok")
-        expect(route="music", page="albums", acct=1)
+        expect(route="user_preferences", page="Root")
         send("back")
         wait_for("account menu restores the library header focus",
                  lambda: focus().get("acct") != "1" and focus().get("key", "").endswith(f":{account_key}"))
@@ -800,7 +800,7 @@ def exercise(binary, out):
             send("right")
             expect(route="home", header=button)
         send("ok")
-        expect(route="home", acct=1)
+        expect(route="user_preferences", page="Root")
         send("back")
         expect(route="home", header="account")
         send("left")

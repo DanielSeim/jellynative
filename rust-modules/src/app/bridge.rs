@@ -2293,7 +2293,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
     }
-    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_))) {
+    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_))) {
         let Some(instance) = &page.inst else { return String::new() };
         let mut out = String::from(" ");
         instance.screen.state().probe(&mut out);
