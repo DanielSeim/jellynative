@@ -146,7 +146,7 @@ impl PickerPage {
             PickerKind::DisplayLanguage=>310.0,
             PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::NetworkBitrate(_)=>310.0,
-            PickerKind::VideoResolution=>360.0,
+            PickerKind::VideoResolution => if nj_platform::i18n::current().language() == nj_platform::i18n::Language::En { 368.5 } else { 420.0 },
             PickerKind::SegmentAction(_) => match nj_platform::i18n::current().language() {
                 nj_platform::i18n::Language::En => 288.5,
                 nj_platform::i18n::Language::De => 560.6,

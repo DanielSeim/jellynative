@@ -1784,6 +1784,20 @@ mod tests {
     }
 
     #[test]
+    fn the_maximum_video_width_is_independent_of_the_bitrate_rung() {
+        let ask = ProfileAsk { max_video_width: Some(852), direct: true, forced: false, ceiling: None,
+            burn: false, hls: None, embed_bitmap: true, live: false };
+        let p = profile(&ask);
+        assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "852");
+        assert_eq!(p["MaxStreamingBitrate"], UNBOUNDED_BPS);
+        assert_eq!(p["MaxStaticBitrate"], UNBOUNDED_BPS);
+        let ceiling = Ceiling { max_kbps: 4_000, max_w: 640, max_h: 360 };
+        let p = profile(&ProfileAsk { ceiling: Some(ceiling), ..ask });
+        assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "640");
+        assert_eq!(p["MaxStreamingBitrate"], 4_000_000);
+    }
+
+    #[test]
     fn no_ceiling_leaves_both_rates_unbounded() {
         let p = profile(&ProfileAsk { max_video_width: None, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         assert_eq!(p["MaxStreamingBitrate"], UNBOUNDED_BPS);
