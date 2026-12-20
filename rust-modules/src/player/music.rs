@@ -16,7 +16,7 @@ pub(crate) use reporting::HistoryStamp;
 use crate::catalog::ServerId;
 use crate::curlio::{self, PrivateTransferAbort};
 use crate::ff::original_pcm::{self, Input, Spec};
-use crate::jf::music::{self, Binding, Listing, Row};
+use crate::jf::music::{self, AlbumQuery, Binding, Listing, Row};
 use nj_base::checkpoint::{Checkpoint, Flow};
 use std::sync::{Arc, Mutex, MutexGuard, atomic::{AtomicBool, Ordering}};
 use std::time::{Duration, Instant};
@@ -274,7 +274,7 @@ impl Owner {
         if self.queue.as_mut().is_some_and(|queue| queue.select(index)) { self.start_current(true, false); }
     }
 
-    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: Option<Listing>, video_clear: bool) {
+    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: Option<Listing>, query: AlbumQuery, video_clear: bool) {
         self.stop();
         self.reap();
         use std::hash::{BuildHasher, RandomState};
@@ -294,7 +294,7 @@ impl Owner {
             if cancelled() { return; }
             let rows = music::Session::capture(sid, binding).and_then(|session| {
                 if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
-                else { session.queue(listing, &row, cancelled) }
+                else { session.queue_with_options(listing, &row, query, cancelled) }
             });
             let _ = reply.send(rows);
             nj_machine::idle::invalidate();

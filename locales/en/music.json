@@ -272,5 +272,25 @@
   "music.artist.view.card": {
     "value": "Poster Card",
     "description": "Artist library display option"
+  },
+  "music.song_order.track_name": {
+    "value": "Track Name",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.album_artist": {
+    "value": "Album Artist",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.date_played": {
+    "value": "Date Played",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.play_count": {
+    "value": "Play Count",
+    "description": "Songs library sort option"
+  },
+  "music.song_order.runtime": {
+    "value": "Runtime",
+    "description": "Songs library sort option"
   }
 }

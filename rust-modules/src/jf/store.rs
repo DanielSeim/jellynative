@@ -304,8 +304,12 @@ impl Roster {
         category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
         let Some(index) = category.browse_option_index() else { return false; };
         let mut preferences = self.music_preferences(server, user_id, library);
-        preferences.queries[index] = query;
-        preferences.artist_views[index] = view;
+        if category == super::music::Category::Tracks {
+            preferences.songs = query;
+        } else {
+            preferences.queries[index] = query;
+            preferences.artist_views[index] = view;
+        }
         self.remember_music_preferences(server, user_id, library, preferences)
     }
 
@@ -744,6 +748,8 @@ mod tests {
         prefs.queries[0].favorites = true;
         prefs.queries[2].initial = Some(AlbumInitial::Letter('F'));
         prefs.artist_views[2] = ArtistView::PosterCard;
+        prefs.songs.sort = AlbumSort::SongRuntime;
+        prefs.songs.descending = true;
         assert!(roster.remember_music_preferences(server, "a", &first, prefs.clone()));
         assert!(!roster.remember_music_preferences(server, "a", &first, prefs.clone()));
         assert_eq!(roster.music_preferences(server, "a", &second), BrowsePreferences::default());

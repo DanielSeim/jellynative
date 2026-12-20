@@ -393,6 +393,23 @@ fn live_stock_fixture_music_and_series() {
     let mix = session.instant_mix(songs.rows[0].id).expect("official Jellyfin Instant Mix");
     assert!(mix.iter().any(|row| row.track == Some(2)), "the mix includes songs outside Favorites");
     assert!(mix.iter().all(|row| row.album == album.name));
+    let song_listing = Listing::Category { library, category: Category::Tracks };
+    let song_facets = session.category_facets(library, Category::Tracks).expect("stock song filters");
+    assert!(song_facets.contains(AlbumFacet::Genre, "Instrumental"));
+    for sort in AlbumSort::SONGS {
+        let query = AlbumQuery { sort, ..Default::default() };
+        let page = session.browse(song_listing, 0, query).unwrap_or_else(|| panic!("song query: {sort:?}"));
+        assert_eq!(page.total, 63, "{sort:?}");
+    }
+    let mut facets = AlbumFacets::default();
+    facets.toggle(AlbumFacet::Genre, "Instrumental");
+    let query = AlbumQuery { sort: AlbumSort::SongName, descending: true, facets, ..Default::default() };
+    let ordered = session.browse(song_listing, 0, query.clone()).expect("stock descending songs");
+    assert_eq!(ordered.rows[0].track, Some(63));
+    let (song_queue, index) = session.queue_with_options(song_listing, &ordered.rows[1], query, || false)
+        .expect("stock filtered song queue");
+    assert_eq!(song_queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).rev().map(Some).collect::<Vec<_>>());
+    assert_eq!(index, 1);
     let listing = Listing::AlbumTracks(album.id);
     let first = session.read(listing, 0).expect("first album page");
     assert_eq!(first.rows.len(), 60);

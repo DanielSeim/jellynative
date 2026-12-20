@@ -64,5 +64,10 @@
   "music.artist.view": "Выбрать вид",
   "music.artist.view.list": "Список",
   "music.artist.view.poster": "Постер",
-  "music.artist.view.card": "Карточка постера"
+  "music.artist.view.card": "Карточка постера",
+  "music.song_order.track_name": "Название трека",
+  "music.song_order.album_artist": "Исполнитель альбома",
+  "music.song_order.date_played": "Дата воспроизведения",
+  "music.song_order.play_count": "Число воспроизведений",
+  "music.song_order.runtime": "Длительность"
 }

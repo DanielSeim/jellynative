@@ -64,5 +64,10 @@
   "music.artist.view": "Выбраць выгляд",
   "music.artist.view.list": "Спіс",
   "music.artist.view.poster": "Постар",
-  "music.artist.view.card": "Картка постара"
+  "music.artist.view.card": "Картка постара",
+  "music.song_order.track_name": "Назва трэка",
+  "music.song_order.album_artist": "Выканаўца альбома",
+  "music.song_order.date_played": "Дата прайгравання",
+  "music.song_order.play_count": "Колькасць прайграванняў",
+  "music.song_order.runtime": "Працягласць"
 }

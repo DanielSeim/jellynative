@@ -64,5 +64,10 @@
   "music.artist.view": "Seleccionar vista",
   "music.artist.view.list": "Lista",
   "music.artist.view.poster": "Póster",
-  "music.artist.view.card": "Tarjeta de póster"
+  "music.artist.view.card": "Tarjeta de póster",
+  "music.song_order.track_name": "Nombre de pista",
+  "music.song_order.album_artist": "Artista del álbum",
+  "music.song_order.date_played": "Fecha de reproducción",
+  "music.song_order.play_count": "Número de reproducciones",
+  "music.song_order.runtime": "Duración"
 }

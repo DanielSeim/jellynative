@@ -1027,7 +1027,7 @@ pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{se
 pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
-    MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row> },
+    MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
     MusicPlaySelection { row: Box<crate::jf::music::Row>, mix: bool },
     MusicShow,
     MusicPause(Option<bool>),
@@ -2492,7 +2492,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music search records playlist results and the fixed cover shape for each shelf.
 // The artist tabs retain independent query and facet state plus their server result count.
 // Artist view style is recorded independently per category.
-const SCREEN_SHAPES_PIN: u64 = 0x116d_d6ed_c4a8_5f5e;
+// Songs has its own retained query and dynamic facet state.
+const SCREEN_SHAPES_PIN: u64 = 0x61df_ddfa_e209_d93e;
 
 #[cfg(test)]
 mod arg_tests {
