@@ -184,6 +184,11 @@ impl<Id, A, Dest> FormSection<Id, A, Dest> {
         self.push(Slot::Inert(Row::separator()));
         self
     }
+    /// One stock action-sheet hairline, with half the paired divider gap.
+    pub(crate) fn single_separator(mut self) -> Self {
+        self.push(Slot::Inert(Row::single_separator()));
+        self
+    }
     /// A one-line informational note: consumes a layout index, never focusable, never bound.
     pub fn note(mut self, text: impl Into<String>) -> Self {
         self.push(Slot::Inert(Row::note(text)));

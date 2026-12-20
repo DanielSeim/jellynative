@@ -284,8 +284,9 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
     }
     section = section.item(ItemRow::AudioMix, RowKind::Button, action(AudioAction::InstantMix),
         Row::new(msg::music_instant_mix()).licon(Icon::InstantMix));
-    if playlist.is_some_and(|access| access.can_delete) {
-        section = section.item(ItemRow::PlaylistDelete, RowKind::Button, action(AudioAction::PlaylistDelete),
+    let can_delete = playlist.is_some_and(|access| access.can_delete);
+    if can_delete {
+        section = section.single_separator().item(ItemRow::PlaylistDelete, RowKind::Button, action(AudioAction::PlaylistDelete),
             Row::new(msg::jellyfin_playlist_delete()).licon(Icon::Delete).destructive(true));
     }
     if group == MusicGroup::Songs {
@@ -302,7 +303,7 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
             Row::new(msg::music_view_album_artist()).licon(Icon::User));
     } else {
         // Stock leaves its group divider visible even when the viewer has no secondary actions.
-        section = section.separator();
+        section = if can_delete { section.single_separator() } else { section.separator() };
         if playlist.is_some_and(|access| access.can_edit) {
             section = section.item(ItemRow::PlaylistEdit, RowKind::Button, action(AudioAction::PlaylistEdit),
                 Row::new(msg::jellyfin_playlist_context_edit()).licon(Icon::Edit));
