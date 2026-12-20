@@ -244,10 +244,8 @@ impl MusicTile<'_> {
 
     fn draw_album_poster<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
         sid: ServerId, show_artwork: bool, focused: bool) {
-        let scale = if focused { 1.035 } else { 1.0 };
-        widgets::card(painter, card, self.art(card, sid, show_artwork), 4.0, focused, scale, f32::from(focused));
-        let visual = card.scaled(scale);
-        let bottom = visual.y + visual.h;
+        card_row::draw_webos_tile(painter,self.art(card,sid,show_artwork),card,focused,None);
+        let bottom = card.y + card.h;
         self.draw_album_labels(f, painter, Rect::new(card.x, bottom + 12.0, card.w, 39.0), HAlign::Center);
     }
 

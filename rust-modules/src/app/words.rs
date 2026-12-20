@@ -33,6 +33,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         // The filmography sheet answers `word::PERSON` too (`FilmographyScreen::name`): the test
         // manifest intentionally records that opaque modal as `route=person`.
         AppArg::Content(ContentArg::Person { .. } | ContentArg::Filmography { .. }) => "person",
+        AppArg::Content(ContentArg::VideoLibrary(_)) => "video_library",
         AppArg::Content(ContentArg::Collection(_) | ContentArg::RecentlyAdded(_) | ContentArg::Favorites(_)) => "collection",
         AppArg::Search => "search",
         AppArg::Playlists { item: None, .. } => crate::screens::playlists::NAME,
@@ -75,7 +76,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
 /// holds one and asks about it. Its two readers are this module's word derivation and
 /// `app::bridge`'s argument tests, which used to keep a second copy of the same list.
 #[cfg(test)]
-pub(crate) fn every_route() -> [AppArg; 13] {
+pub(crate) fn every_route() -> [AppArg; 14] {
     use crate::screens::registry::ContentArg;
     let sid = crate::catalog::ServerId::UNSET;
     [
@@ -89,6 +90,7 @@ pub(crate) fn every_route() -> [AppArg; 13] {
             sid, key: String::new(), guid: String::new(), name: String::new(), thumb: String::new(),
         }),
         AppArg::Content(ContentArg::Collection(crate::catalog::collections::CollectionRef::by_tag(sid, 0, 1, ""))),
+        AppArg::Content(ContentArg::VideoLibrary(crate::jf::video_library::Library { sid, section: 1, binding: (0,0), name: String::new(), series: false })),
         AppArg::Search,
         AppArg::Playlists { sid, item: None },
         AppArg::LiveTv { sid },

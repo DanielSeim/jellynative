@@ -238,6 +238,7 @@ impl crate::screens::registry::PlayerLike for AppHost {
     fn music_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> {
         Some(cx.views.music_chrome)
     }
+    fn music_group(cx: &Cx<'_, Self>) -> (bool,bool) { (cx.views.syncplay.access != crate::jf::syncplay::Access::Denied,cx.views.syncplay.member.is_some()) }
 }
 
 impl crate::screens::registry::SearchLike for AppHost {
@@ -261,6 +262,7 @@ impl crate::screens::registry::SyncPlayLike for AppHost {
 impl crate::screens::registry::MetadataLike for AppHost {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a> { cx.views.metadata }
     fn detail_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { Some(cx.views.music_chrome) }
+    fn detail_group(cx: &Cx<'_, Self>) -> (bool, bool) { (cx.views.syncplay.access != crate::jf::syncplay::Access::Denied, cx.views.syncplay.member.is_some()) }
     fn video_shuffle_status(cx: &Cx<'_, Self>, sid: crate::catalog::ServerId, rk: &str) -> (bool, bool) {
         (cx.views.shuffle_loading == Some((sid, rk)), cx.views.shuffle_failed == Some((sid, rk)))
     }
@@ -1658,6 +1660,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::VideoLibrary { library, query, start, reply } => {
+                nj_base::task::spawn_small("jf-video-library", move || {
+                    let _ = reply.send(crate::jf::video_library::visual_page(&library, &query, start));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::Music { sid, binding, listing, album_query, start, want_detail, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {
@@ -2278,6 +2286,15 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         let pill = match top { crate::ui::widgets::TopFocus::Pill(i) => i as i64, _ => -1 };
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
+    }
+    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_))) {
+        let Some(instance) = &page.inst else { return String::new() };
+        let mut out = String::from(" ");
+        instance.screen.state().probe(&mut out);
+        if let Some(key) = d.input.engine.current(InputOwner::Entry(page.id)) {
+            let _ = write!(out, " elem={} key={}:{}", key.elem, key.entry.0, key.elem);
+        }
+        return out;
     }
     if matches!(page.arg, AppArg::Music { .. }) {
         let Some(instance) = &page.inst else { return String::new() };

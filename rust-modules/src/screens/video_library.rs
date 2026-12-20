@@ -1,0 +1,471 @@
+//! The stock television video library. Its tab, page request, focus and scroll are retained by
+//! this navigation entry while an item detail is open. The server worker owns blocking IO.
+use crate::jf::video_library::{Library, Query, Sort, Tab, VisualPage};
+use crate::screens::registry::{AppFx, ContentArg, ContentReq, HomeTab, MetadataLike, SyncPlayLike};
+use crate::ui::{icons::{self, Icon}, label::{HAlign, Label}, theme, widgets, Painter, Rect};
+use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind, GroupSpec,
+    Enter, FocusTarget, Hover, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop};
+use nj_machine::machine::{Canon, Cx, Effects, Delivery, Edge, EntryId, FocusKey, Fx, GroupId, Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
+use nj_machine::present::Provenance;
+use nj_platform::i18n::msg;
+
+pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,unwatched:bool,facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,list:bool,menu:u8}";
+const HEADER: GroupId = GroupId(1);
+const TOOLS: GroupId = GroupId(2);
+const GRID: GroupId = GroupId(3);
+const ALPHA: GroupId = GroupId(4);
+const MENU: GroupId = GroupId(5);
+const HEADINGS: GroupId = GroupId(6);
+const BACK: u32 = 1;
+const HOME: u32 = 2;
+const GROUP: u32 = 3;
+const SEARCH: u32 = 4;
+const ACCOUNT: u32 = 5;
+const TAB: u32 = 16;
+const PLAY: u32 = 30;
+const SHUFFLE: u32 = 31;
+const VIEW: u32 = 32;
+const SORT: u32 = 33;
+const FILTER: u32 = 34;
+const RETRY: u32 = 35;
+const LETTER: u32 = 64;
+const OPTION: u32 = 128;
+const HEADING: u32 = 2048;
+const CARD: u32 = 4096;
+const HEADER_RECT: Rect = Rect::new(0.0, 0.0, 1920.0, 117.0);
+const TAB_TRACK: Rect = Rect::new(451.0, 0.0, 1024.0, 117.0);
+const CARDS_CLIP: Rect = Rect::new(0.0, 300.0, 1850.0, 780.0);
+const LETTERS: &[u8] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const SORTS: [Sort; 5] = [Sort::Name, Sort::DateAdded, Sort::PremiereDate, Sort::Rating, Sort::Runtime];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Menu { Closed, Sort, Filter, View }
+
+struct ShelfView {
+    name: String,
+    facet: Option<(Tab, String)>,
+    landscape: bool,
+    start: usize,
+    len: usize,
+    left: usize,
+}
+
+pub(crate) struct LibraryScreen {
+    entry: EntryId,
+    instance: InstanceId,
+    library: Library,
+    query: Query,
+    rows: Vec<crate::catalog::Metadata>,
+    shelves: Vec<ShelfView>,
+    total: usize,
+    next: Option<usize>,
+    receipt: Option<std::sync::mpsc::Receiver<Option<VisualPage>>>,
+    failed: bool,
+    top: usize,
+    list: bool,
+    menu: Menu,
+}
+
+impl LibraryScreen {
+    pub(crate) fn new(entry: EntryId, instance: InstanceId, library: Library) -> Self {
+        Self { entry, instance, library, query: Query::default(), rows: Vec::new(), shelves: Vec::new(), total: 0, next: Some(0), receipt: None,
+            failed: false, top: 0, list: false, menu: Menu::Closed }
+    }
+
+    fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
+    fn tabs(&self) -> &'static [Tab] { Tab::for_library(self.library.series) }
+    fn tab_index(&self) -> usize { self.tabs().iter().position(|tab| *tab == self.query.tab).unwrap_or(0) }
+    fn index(&self, elem: u32) -> Option<usize> { let i = elem.checked_sub(CARD)? as usize; (i < self.rows.len()).then_some(i) }
+    fn columns(&self) -> usize { if self.list { 1 } else if matches!(self.query.tab, Tab::Episodes | Tab::Upcoming) { 4 } else { 6 } }
+    fn visible_rows(&self) -> usize { if self.list { 6 } else if self.columns() == 4 { 2 } else { 1 } }
+    fn shelf_mode(&self) -> bool { self.query.tab == Tab::Suggestions || self.query.tab.facet() && self.query.facet.is_none() }
+    fn grid_controls(&self) -> bool { !self.shelf_mode() && self.query.tab != Tab::Upcoming }
+    fn shelf_index(&self, index: usize) -> Option<usize> {
+        self.shelves.iter().position(|shelf| (shelf.start..shelf.start + shelf.len).contains(&index))
+    }
+    fn visible(&self) -> (usize, usize) {
+        if self.shelf_mode() {
+            let first = self.shelves.get(self.top).map_or(0, |shelf| shelf.start);
+            let last = self.shelves.get(self.top+1).or_else(|| self.shelves.last()).map_or(first, |shelf| shelf.start+shelf.len);
+            (first,last)
+        } else {
+            let first = self.top * self.columns();
+            (first,(first + (self.visible_rows()+1)*self.columns()).min(self.rows.len()))
+        }
+    }
+    fn heading_rect(&self, index: usize) -> Rect {
+        Rect::new(63.0, 213.0 + (index as f32-self.top as f32)*606.0, 1740.0, 76.0)
+    }
+    fn card_rect(&self, index: usize) -> Rect {
+        if let Some(shelf_index) = self.shelf_index(index) {
+            let shelf = &self.shelves[shelf_index];
+            let y = if self.query.tab == Tab::Suggestions { 304.0 } else { 321.0 };
+            let (w,h,pitch) = if shelf.landscape { (390.0,219.375,450.0) } else { (241.0,362.0,300.0) };
+            return Rect::new(76.0 + ((index-shelf.start) as f32-shelf.left as f32)*pitch,y+(shelf_index as f32-self.top as f32)*606.0,w,h);
+        }
+        let cols = self.columns();
+        let row = index / cols;
+        let col = index % cols;
+        let y = (row as f32 - self.top as f32) * if self.list { 121.5 } else if cols == 4 { 320.0 } else { 475.0 };
+        if self.list { Rect::new(49.0, 310.0 + y, 1775.0, 121.5) }
+        else if cols == 4 { Rect::new(76.0 + col as f32 * 440.0, 334.0 + y, 390.0, 219.375) }
+        else { Rect::new(76.0 + col as f32 * 285.5, 334.0 + y, 227.0, 341.0) }
+    }
+
+    fn tab_label(&self, tab: Tab) -> &'static str {
+        match tab {
+            Tab::Items if self.library.series => msg::browse_kind_shows(),
+            Tab::Items => msg::browse_kind_movies(), Tab::Suggestions => msg::music_suggestions(),
+            Tab::Favorites => msg::jellyfin_library_favorites(), Tab::Collections => msg::browse_kind_collections(),
+            Tab::Genres => msg::music_genres(), Tab::Upcoming => msg::jellyfin_library_upcoming(),
+            Tab::Networks => msg::jellyfin_library_networks(), Tab::Episodes => msg::browse_kind_episodes(),
+        }
+    }
+
+    fn tab_frames(&self, measure: &dyn nj_machine::machine::Measure) -> Vec<Rect> {
+        let widths: Vec<_> = self.tabs().iter().map(|&tab| measure.width_str(self.tab_label(tab), theme::size::LABEL, true) + 82.0).collect();
+        let total: f32 = widths.iter().sum();
+        let selected = self.tab_index();
+        let before: f32 = widths[..selected].iter().sum();
+        let offset = (before + widths[selected] / 2.0 - TAB_TRACK.w / 2.0).clamp(0.0, (total - TAB_TRACK.w).max(0.0));
+        let mut x = TAB_TRACK.x - offset;
+        widths.into_iter().map(|w| { let rect = Rect::new(x, 0.0, w, HEADER_RECT.h); x += w; rect }).collect()
+    }
+
+    fn enabled<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> bool { H::syncplay(cx).access != crate::jf::syncplay::Access::Denied }
+
+    fn header_keys<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Vec<u32> {
+        let mut keys = vec![BACK, HOME];
+        keys.extend((0..self.tabs().len()).map(|i| TAB + i as u32));
+        if self.enabled(cx) { keys.push(GROUP); }
+        keys.extend([SEARCH, ACCOUNT]);
+        keys
+    }
+
+    fn tool_keys(&self) -> Vec<u32> {
+        if self.failed { return vec![RETRY]; }
+        if !self.grid_controls() { return Vec::new(); }
+        let mut keys = Vec::new();
+        if crate::jf::video_library::playable(&self.library, &self.query) && !self.rows.is_empty() { keys.extend([PLAY, SHUFFLE]); }
+        keys.extend([VIEW, SORT, FILTER]); keys
+    }
+    fn menu_len(&self) -> usize { match self.menu { Menu::Closed => 0, Menu::Sort => 6, Menu::Filter => 2, Menu::View => 2 } }
+    fn menu_label(&self, index: usize) -> &'static str {
+        match self.menu {
+            Menu::Sort => [msg::browse_library_title(), msg::jellyfin_library_date_added(), msg::jellyfin_library_premiere(), msg::jellyfin_library_rating(), msg::jellyfin_library_runtime(), msg::jellyfin_library_reverse()][index],
+            Menu::Filter => [msg::browse_library_all(), msg::browse_library_unwatched()][index],
+            Menu::View => [msg::jellyfin_library_posters(), msg::jellyfin_library_list()][index],
+            Menu::Closed => "",
+        }
+    }
+
+    fn rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
+        if self.menu != Menu::Closed {
+            let index = elem.checked_sub(OPTION)? as usize;
+            return (index < self.menu_len()).then(|| Rect::new(738.0, 540.0 - self.menu_len() as f32 * 41.0 + index as f32 * 82.0, 444.0, 82.0));
+        }
+        match elem {
+            BACK => Some(Rect::new(29.0, 22.0, 75.0, 75.0)), HOME => Some(Rect::new(120.0, 22.0, 75.0, 75.0)),
+            GROUP if self.enabled(cx) => Some(Rect::new(1492.0, 22.0, 75.0, 75.0)),
+            SEARCH => Some(Rect::new(1583.0, 22.0, 75.0, 75.0)), ACCOUNT => Some(Rect::new(1673.0, 22.0, 75.0, 75.0)),
+            PLAY if self.tool_keys().contains(&PLAY) => Some(Rect::new(787.0, 208.0, 75.0, 75.0)),
+            SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0, 208.0, 75.0, 75.0)),
+            VIEW if self.grid_controls() => Some(Rect::new(968.0, 208.0, 75.0, 75.0)), SORT if self.grid_controls() => Some(Rect::new(1059.0, 208.0, 75.0, 75.0)), FILTER if self.grid_controls() => Some(Rect::new(1150.0, 208.0, 75.0, 75.0)),
+            RETRY if self.failed => Some(Rect::new(810.0, 540.0, 300.0, 82.0)),
+            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure).get((elem-TAB) as usize).copied(),
+            elem if self.grid_controls() && (LETTER..LETTER + LETTERS.len() as u32).contains(&elem) => Some(Rect::new(1862.0, 340.0 + (elem-LETTER) as f32 * 27.0, 35.0, 27.0)),
+            elem if (HEADING..HEADING+self.shelves.len() as u32).contains(&elem) => self.shelves.get((elem-HEADING) as usize).filter(|shelf| shelf.facet.is_some()).map(|_| self.heading_rect((elem-HEADING) as usize)),
+            elem => self.index(elem).map(|index| self.card_rect(index)),
+        }
+    }
+
+    fn request<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.receipt.is_some() { return; }
+        let Some(start) = self.next else { return };
+        let (reply, receipt) = std::sync::mpsc::channel();
+        self.failed = false;
+        self.receipt = Some(receipt);
+        fx.push(Fx::App(AppFx::VideoLibrary { library: self.library.clone(), query: self.query.clone(), start, reply }));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn reload<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.content(fx, ContentReq::VideoLibraryCancel);
+        self.receipt = None; self.rows.clear(); self.shelves.clear(); self.next = Some(0); self.total = 0; self.top = 0;
+        self.request(fx);
+    }
+
+    fn content<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) { fx.push(Fx::App(AppFx::Content(req))); }
+
+    fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if self.menu != Menu::Closed {
+            let Some(index) = elem.checked_sub(OPTION).filter(|i| (*i as usize) < self.menu_len()) else { return };
+            let anchor = match self.menu {
+                Menu::Sort => { if let Some(sort) = SORTS.get(index as usize) { self.query.sort = *sort; } else { self.query.descending = !self.query.descending; } SORT },
+                Menu::Filter => { self.query.unwatched = index == 1; FILTER },
+                Menu::View => { self.list = index == 1; self.top = 0; VIEW }, Menu::Closed => return,
+            };
+            self.menu = Menu::Closed;
+            if anchor != VIEW { self.reload(fx); }
+            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(anchor)) }))));
+            fx.remember(TOOLS, anchor); fx.invalidate(Provenance::Input); return;
+        }
+        match elem {
+            BACK => { if self.query.facet.take().is_some() { self.reload(fx); } else { self.content(fx, ContentReq::Back); } },
+            HOME => self.content(fx, ContentReq::MainTab(HomeTab::Home)), GROUP => self.content(fx, ContentReq::SyncPlayOpen),
+            SEARCH => self.content(fx, ContentReq::MainTab(HomeTab::Search)), ACCOUNT => self.content(fx, ContentReq::Account),
+            RETRY => self.request(fx),
+            PLAY | SHUFFLE => self.content(fx, ContentReq::VideoLibraryQueue { library: self.library.clone(), query: self.query.clone(), shuffle: elem == SHUFFLE }),
+            VIEW | SORT | FILTER => { self.menu = if elem == VIEW { Menu::View } else if elem == SORT { Menu::Sort } else { Menu::Filter }; fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(OPTION)) })))); fx.remember(MENU, OPTION); fx.invalidate(Provenance::Input); }
+            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => {
+                self.query = Query { tab: self.tabs()[(elem - TAB) as usize], ..Default::default() }; self.reload(fx);
+            }
+            elem if (LETTER..LETTER + LETTERS.len() as u32).contains(&elem) => {
+                self.query.initial = (elem != LETTER).then(|| LETTERS[(elem - LETTER) as usize] as char); self.reload(fx);
+            }
+            elem if (HEADING..HEADING+self.shelves.len() as u32).contains(&elem) => {
+                if let Some(facet) = self.shelves[(elem-HEADING) as usize].facet.clone() { self.query.facet = Some(facet); self.reload(fx); }
+            }
+            elem => if let Some(row) = self.index(elem).and_then(|i| self.rows.get(i)) {
+                if row.kind == "collection" {
+                    self.content(fx, ContentReq::Push(ContentArg::Collection(crate::catalog::collections::CollectionRef::by_rk(self.library.sid, &row.rating_key, self.library.section, &row.title))));
+                } else {
+                    self.content(fx, ContentReq::Push(ContentArg::Detail { sid: self.library.sid, rk: row.rating_key.clone() }));
+                }
+            },
+        }
+    }
+}
+
+impl LogicalState for LibraryScreen {
+    fn write(&self, c: &mut Canon) {
+        c.u32(self.entry.0).u32(self.instance.0); self.library.write(c); c.u32(self.query.tab as u32).u32(self.query.sort as u32).bool(self.query.descending).bool(self.query.unwatched);
+        c.bool(self.query.facet.is_some()); if let Some((tab, key)) = &self.query.facet { c.u32(*tab as u32).str(key); }
+        c.bool(self.query.initial.is_some()); if let Some(initial) = self.query.initial { c.u32(initial as u32); }
+        c.seq(self.rows.len()); for row in &self.rows { c.str(&row.rating_key); }
+        c.seq(self.shelves.len()); for shelf in &self.shelves {
+            c.str(&shelf.name).bool(shelf.facet.is_some()); if let Some((tab,key))=&shelf.facet { c.u32(*tab as u32).str(key); }
+            c.bool(shelf.landscape).u64(shelf.start as u64).u64(shelf.len as u64).u64(shelf.left as u64);
+        }
+        c.u64(self.total as u64).bool(self.next.is_some()); if let Some(next) = self.next { c.u64(next as u64); }
+        c.bool(self.receipt.is_some()).bool(self.failed).u64(self.top as u64).bool(self.list).u8(self.menu as u8);
+    }
+    fn probe(&self, out: &mut String) {
+        use std::fmt::Write;
+        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed);
+    }
+}
+
+impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
+    type Ev = ScreenEvent<H>;
+    fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        match ev {
+            ScreenEvent::Enter(_) => { if self.rows.is_empty() { self.request(fx); } }
+            ScreenEvent::Tick(_) => {
+                if crate::jf::favorites::binding(self.library.sid) != Some(self.library.binding) {
+                    self.rows.clear(); self.shelves.clear(); self.total = 0; self.next = None; self.receipt = None; self.failed = true;
+                    return Handled::Yes;
+                }
+                if let Some(receipt) = &self.receipt {
+                    let result = match receipt.try_recv() { Ok(result) => result, Err(std::sync::mpsc::TryRecvError::Disconnected) => None, Err(std::sync::mpsc::TryRecvError::Empty) => return Handled::Yes };
+                    self.receipt = None;
+                    if let Some(answer) = result {
+                        let initial = self.rows.is_empty() && self.query == Query::default() && !answer.page.rows.is_empty();
+                        self.total = answer.page.total; self.next = answer.page.next; self.rows.extend(answer.page.rows);
+                        for shelf in answer.shelves {
+                            let start = self.rows.len(); let len = shelf.rows.len();
+                            self.rows.extend(shelf.rows);
+                            self.shelves.push(ShelfView { name: shelf.name, facet: shelf.facet, landscape: shelf.landscape, start, len, left: 0 });
+                        }
+                        if initial && cx.focus.current.is_none_or(|key| key.entry == self.entry && key.elem == TAB) {
+                            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(CARD)) }))));
+                            fx.remember(GRID, CARD);
+                        }
+                    } else { self.failed = true; }
+                    fx.invalidate(Provenance::Input);
+                }
+            }
+            ScreenEvent::FocusMoved { to, .. } => if let Some(index) = self.index(to.elem) {
+                let row = self.shelf_index(index).unwrap_or(index / self.columns());
+                if let Some(shelf)=self.shelves.get_mut(row) {
+                    let col=index-shelf.start;
+                    let visible=if shelf.landscape {4} else {6};
+                    if col<shelf.left { shelf.left=col; }
+                    else if col>=shelf.left+visible { shelf.left=col+1-visible; }
+                }
+                if row < self.top { self.top = row; }
+                else if row >= self.top + self.visible_rows() { self.top = row + 1 - self.visible_rows(); }
+                if index + self.columns() * 2 >= self.rows.len() { self.request(fx); }
+                fx.invalidate(Provenance::Input);
+            } else if (HEADING..HEADING+self.shelves.len() as u32).contains(&to.elem) {
+                self.top = (to.elem-HEADING) as usize; fx.invalidate(Provenance::Input);
+            },
+            ScreenEvent::Activate(elem) => self.activate(*elem, fx),
+            ScreenEvent::Input(input) if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) => {
+                if self.menu != Menu::Closed { self.menu = Menu::Closed; fx.invalidate(Provenance::Input); }
+                else { self.activate(BACK, fx); }
+            }
+            _ => return Handled::No,
+        }
+        Handled::Yes
+    }
+}
+
+impl<H: SyncPlayLike> Focusable<H> for LibraryScreen {
+    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        let group = |id, kind, extent, len| GroupSpec { id, kind, extent, len, seat: Seat::Remembered, reachable: AxisMask::BOTH, edge: [EdgeRule::Geometric; 4], elem: ElemKind::Bare };
+        if self.menu != Menu::Closed { out.push(group(MENU, GroupKind::Free, Rect::FULL, self.menu_len())); return; }
+        out.push(group(HEADER, GroupKind::Row { wrap: false }, HEADER_RECT, self.header_keys(cx).len()));
+        if !self.tool_keys().is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, Rect::new(750.0,208.0,475.0,75.0),self.tool_keys().len())); }
+        if !self.rows.is_empty() { out.push(group(GRID, GroupKind::Grid { cols: self.columns(), holes: &[] }, CARDS_CLIP, self.rows.len())); }
+        if self.grid_controls() { out.push(group(ALPHA, GroupKind::Free, Rect::new(1862.0,340.0,35.0,729.0),LETTERS.len())); }
+        let headings = self.shelves.iter().filter(|shelf| shelf.facet.is_some()).count();
+        if headings > 0 { out.push(group(HEADINGS,GroupKind::Column,CARDS_CLIP,headings)); }
+    }
+    fn group_of(&self, elem: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        self.rect(*elem, cx)?;
+        Some(if self.menu != Menu::Closed { MENU } else if self.header_keys(cx).contains(elem) { HEADER }
+            else if self.tool_keys().contains(elem) { TOOLS } else if self.index(*elem).is_some() { GRID }
+            else if (HEADING..HEADING+self.shelves.len() as u32).contains(elem) { HEADINGS } else { ALPHA })
+    }
+    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
+        let Some(group) = self.group_of(&key.elem, cx) else { return Step::Edge };
+        if group == GRID {
+            let index = self.index(key.elem).unwrap_or(0);
+            if let Some(at) = self.shelf_index(index) {
+                let shelf = &self.shelves[at];
+                let col = index-shelf.start;
+                let target = match dir {
+                    Dir::Left if col > 0 => Some(CARD+index as u32-1), Dir::Right if col+1<shelf.len => Some(CARD+index as u32+1),
+                    Dir::Up if shelf.facet.is_some() => Some(HEADING+at as u32),
+                    Dir::Up if at>0 => self.shelves.get(at-1).map(|row| CARD+(row.start+col.min(row.len-1)) as u32),
+                    Dir::Down => self.shelves.get(at+1).map(|row| if row.facet.is_some() { HEADING+at as u32+1 } else { CARD+(row.start+col.min(row.len-1)) as u32 }), _ => None,
+                };
+                return target.map_or(Step::Edge,|elem| Step::Move(self.key(elem)));
+            }
+            return crate::ui::poster_grid::neighbour(index, self.rows.len(), self.columns(), dir).map_or(Step::Edge, |i| Step::Move(self.key(CARD + i as u32)));
+        }
+        if group == HEADINGS {
+            let index = (key.elem-HEADING) as usize;
+            let target = match dir {
+                Dir::Down => self.shelves.get(index).map(|row| CARD+row.start as u32),
+                Dir::Up if index>0 => self.shelves.get(index-1).map(|row| CARD+row.start as u32), _ => None,
+            };
+            return target.map_or(Step::Edge,|elem| Step::Move(self.key(elem)));
+        }
+        let keys = if group == HEADER { self.header_keys(cx) } else if group == TOOLS { self.tool_keys() }
+            else if group == ALPHA { (LETTER..LETTER + LETTERS.len() as u32).collect() } else { (OPTION..OPTION+self.menu_len() as u32).collect() };
+        let Some(index) = keys.iter().position(|elem| *elem == key.elem) else { return Step::Edge };
+        let next = match (group == ALPHA || group == MENU, dir) { (true, Dir::Up) | (false, Dir::Left) => index.checked_sub(1),
+            (true, Dir::Down) | (false, Dir::Right) => Some(index + 1), _ => None };
+        next.and_then(|index| keys.get(index)).map_or(Step::Edge, |elem| Step::Move(self.key(*elem)))
+    }
+    fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
+        let rect = self.rect(*elem, cx)?;
+        let clip = if self.index(*elem).is_some() { CARDS_CLIP } else if (TAB..TAB + self.tabs().len() as u32).contains(elem) { TAB_TRACK } else { Rect::FULL };
+        Some(Placed { rect, rest_rect: rect, clip, index: self.index(*elem).map(|i| i as u32) })
+    }
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.rect(want.elem, cx).is_some() { return self.key(want.elem); }
+        self.key(if self.menu != Menu::Closed { OPTION } else if self.rows.is_empty() { TAB + self.tab_index() as u32 } else { CARD })
+    }
+    fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
+        self.key(if group == GRID { CARD + self.visible().0 as u32 } else if group == HEADER { TAB + self.tab_index() as u32 }
+            else if group == TOOLS { self.tool_keys().first().copied().unwrap_or(TAB) } else if group == ALPHA { LETTER } else if group == HEADINGS { HEADING+self.top as u32 } else { OPTION })
+    }
+}
+
+fn text(p: Painter, measure: &dyn nj_machine::machine::Measure, frame: Rect, value: &str, size: i32, ink: [f32;4], centered: bool) {
+    let label = measure.fit_line(value, frame.w, size, false);
+    Label::new(label.as_ptr(), size, ink).h(if centered { HAlign::Center } else { HAlign::Left }).draw(p, frame);
+}
+
+impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
+    fn name(&self) -> &'static str { "video_library" }
+    fn state(&self) -> &dyn LogicalState { self }
+    fn crumb(&self, _: &Cx<'_, H>) -> Option<std::borrow::Cow<'_, str>> { None }
+    fn prepare(&mut self, _: &mut crate::ui::frame::Budget, _: &Cx<'_, H>) {}
+    fn render(&self) -> RenderStrategy { RenderStrategy::Page }
+    fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
+        let p = f.painter.alpha(f.page_alpha);
+        let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
+        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        widgets::draw_tv_page_header(p, f.measure, HEADER_RECT, &self.library.name, Rect::new(219.0, 0.0, 232.0, 117.0), theme::size::HEADLINE);
+        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (PLAY, Icon::Play), (SHUFFLE, Icon::Shuffle), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
+            if let Some(rect) = self.rect(elem, f.cx) {
+                let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
+                icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+            }
+        }
+        {
+            widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [Rect::new(1583.0,22.0,75.0,75.0),Rect::new(1673.0,22.0,75.0,75.0),Rect::new(1758.0,22.0,119.0,75.0)], [focused == Some(SEARCH),focused == Some(ACCOUNT)],38.0,theme::size::LABEL);
+        }
+        {
+            let _clip = f.clip(p, TAB_TRACK);
+            for (index, rect) in self.tab_frames(f.measure).into_iter().enumerate() {
+                let focus = focused == Some(TAB + index as u32);
+                let selected = index == self.tab_index();
+                let size=if focus {theme::size::HEADLINE} else {theme::size::LABEL};
+                let ink=if focus {theme::JELLYFIN_HEADER_ACTIVE} else if selected {theme::TINT_WHITE} else {theme::JELLYFIN_CARD_CAPTION};
+                let label=f.measure.fit_line(self.tab_label(self.tabs()[index]),rect.w,size,true);
+                Label::new(label.as_ptr(),size,ink).h(HAlign::Center).bold().draw(p,rect);
+            }
+        }
+        let count = msg::music_artist_range(&usize::from(!self.rows.is_empty()).to_string(), &self.rows.len().to_string(), &self.total.to_string());
+        if self.grid_controls() { text(p, f.measure, Rect::new(680.0,208.0,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
+        let (first,last) = self.visible();
+        for (index,shelf) in self.shelves.iter().enumerate().skip(self.top).take(2) {
+            text(p,f.measure,self.heading_rect(index),&shelf.name,theme::size::DISPLAY,if focused==Some(HEADING+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE },false);
+        }
+        {
+            let _clip = f.clip(p, CARDS_CLIP);
+            for index in first..last {
+                let row = &self.rows[index]; let rect = self.card_rect(index); let active = focused == Some(CARD + index as u32);
+                let art_rect = if self.list { Rect::new(rect.x+13.5,rect.y+6.75,72.0,108.0) } else { rect };
+                if active && self.list { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+                let art=widgets::Art::Jellyfin { sid: self.library.sid.raw(), key: &row.thumb, res: (art_rect.w as i32,art_rect.h as i32), title: &row.title,
+                    fallback: widgets::JellyfinCard::Media { icon: Some(if matches!(row.kind.as_str(),"show"|"episode") { Icon::LibraryTv } else { Icon::LibraryMovie }), watched: row.view_count > 0 } };
+                if self.list { widgets::card(p,art_rect,art,5.0,false,1.0,0.0); }
+                else { crate::ui::card_row::draw_webos_tile(p,art,art_rect,active,None); }
+                let caption = if row.kind == "episode" { format!("{} - {}",crate::ui::fmt::episode_address(row.parent_index,row.index),row.title) }
+                    else if row.year > 0 { row.year.to_string() } else { String::new() };
+                let title = if row.kind=="episode" && !row.grandparent_title.is_empty() { &row.grandparent_title } else { &row.title };
+                if self.list { text(p,f.measure,Rect::new(rect.x+110.0,rect.y,rect.w-140.0,rect.h),&row.title,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,false); }
+                else { crate::ui::card_row::draw_webos_tile_labels(p,rect,title,&caption,f.measure); }
+            }
+        }
+        let (queue_loading, queue_failed) = H::video_shuffle_status(f.cx, self.library.sid, &self.library.section.to_string());
+        if queue_loading || queue_failed {
+            let label = if queue_loading { msg::jellyfin_detail_shuffle_loading() } else { msg::jellyfin_detail_shuffle_failed() };
+            text(p,f.measure,Rect::new(540.0,130.0,840.0,55.0),label,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
+        }
+        if self.failed && !self.rows.is_empty() {
+            text(p,f.measure,Rect::new(810.0,540.0,300.0,82.0),msg::jellyfin_library_retry(),theme::size::BODY,theme::JELLYFIN_HEADER_ACTIVE,true);
+        }
+        if self.rows.is_empty() {
+            let label = if self.failed { msg::jellyfin_library_retry() } else if self.receipt.is_some() { msg::browse_library_loading() } else { msg::jellyfin_library_empty() };
+            text(p,f.measure,Rect::new(700.0,500.0,520.0,150.0),label,theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
+        } else if self.grid_controls() && self.rows.len() <= self.columns() {
+            text(p,f.measure,Rect::new(790.0,823.0,340.0,55.0),&count,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
+        }
+        for (index, letter) in LETTERS.iter().enumerate().filter(|_| self.grid_controls()) {
+            let frame = Rect::new(1862.0,340.0+index as f32*27.0,35.0,27.0);
+            text(p,f.measure,frame,&(*letter as char).to_string(),theme::size::CAPTION,if focused==Some(LETTER+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION },true);
+        }
+        let keys = if self.menu == Menu::Closed {
+            let mut keys = self.header_keys(f.cx); keys.extend(self.tool_keys()); keys.extend((first..last).map(|i| CARD+i as u32)); if self.grid_controls() { keys.extend(LETTER..LETTER+LETTERS.len() as u32); }
+            keys.extend(self.shelves.iter().enumerate().skip(self.top).take(2).filter(|(_, shelf)| shelf.facet.is_some()).map(|(index,_)| HEADING+index as u32)); keys
+        } else {
+            p.rrect(Rect::FULL,0.0,0.0,theme::scrim_black(0.65));
+            for index in 0..self.menu_len() {
+                let elem=OPTION+index as u32; let rect=self.rect(elem,f.cx).unwrap();
+                p.rrect(rect,5.0,5.0,if focused==Some(elem) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_HEADER });
+                text(p,f.measure,rect,self.menu_label(index),theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
+            }
+            (OPTION..OPTION+self.menu_len() as u32).collect()
+        };
+        for elem in keys { if let Some(placed)=<Self as Focusable<H>>::place(self,&elem,f.cx,At::Drawn) {
+            f.stop(p,Stop { key:self.key(elem),rect:placed.rect,rest_rect:placed.rest_rect,clip:placed.clip,hover:Hover::Focus,activate:Activate::Direct });
+        } }
+    }
+}

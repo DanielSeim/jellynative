@@ -2431,8 +2431,8 @@ pub(crate) struct TvLibraryChrome<'a> {
 }
 
 impl TvLibraryChrome<'_> {
-    pub(crate) const SEARCH_FRAME: Rect = Rect::new(1568.0, 21.0, 72.0, 76.0);
-    pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1684.0, 21.0, 72.0, 76.0);
+    pub(crate) const SEARCH_FRAME: Rect = Rect::new(1583.0,22.0,75.0,75.0);
+    pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1673.0,22.0,75.0,75.0);
 
     pub(crate) const CLOCK_FRAME: Rect = Rect::new(1760.0, 21.0, 120.0, 76.0);
 
@@ -2467,8 +2467,7 @@ impl TvLibraryTabs<'_> {
     pub(crate) fn tab_frames<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
         measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
         let widths = std::array::from_fn::<_, N, _>(|index| {
-            let size = if index == selected { theme::size::HEADLINE } else { theme::size::LABEL };
-            measure.width_str(labels[index], size, true) + 60.0
+            measure.width_str(labels[index], theme::size::LABEL, true) + 82.0
         });
         let total: f32 = widths.iter().sum();
         let visible = focused.unwrap_or(selected).min(N.saturating_sub(1));
@@ -2491,8 +2490,8 @@ impl TvLibraryTabs<'_> {
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
-            let size = if selected { theme::size::HEADLINE } else { theme::size::LABEL };
-            let ink = if selected || focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION };
+            let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
+            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_CAPTION };
             let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
         }

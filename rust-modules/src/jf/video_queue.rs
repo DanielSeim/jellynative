@@ -48,12 +48,16 @@ pub(crate) fn shuffled(scope: &Scope, binding: (u32, u32), seed: u64) -> Option<
     Some(rows)
 }
 
-fn permute(rows: &mut [QueueRow], seed: u64) {
+pub(super) fn permute(rows: &mut [QueueRow], seed: u64) {
     rows.sort_by_cached_key(|row| {
         let mut hash = DefaultHasher::new();
         (seed, &row.rk).hash(&mut hash);
         (hash.finish(), row.rk.clone())
     });
+    number(rows);
+}
+
+pub(super) fn number(rows: &mut [QueueRow]) {
     for (index, row) in rows.iter_mut().enumerate() {
         row.item_id = index as i64 + 1;
         row.resume_ms = 0;

@@ -764,6 +764,14 @@ pub(crate) struct UpNext {
 /// returns just the movie itself (verified live — total count 1), and "up next" is a show idea.
 /// The gate belongs HERE, on the one-item control — the retained row list is deliberately not
 /// episode-gated, because a queue list has to be able to show whatever the queue holds.
+pub(super) fn explicit_up_next_of(r: &crate::catalog::QueueRow) -> Option<UpNext> {
+    if r.kind == "movie" && !r.rk.is_empty() {
+        return Some(UpNext { rk: r.rk.clone(), part: r.part.clone(), vcodec: r.vcodec.clone(), acodec: r.acodec.clone(),
+            show_title: String::new(), ep_title: r.title.clone(), season: 0, index: 0, thumb: r.thumb.clone(), dur_ms: r.dur_ms, resume_ms: 0 });
+    }
+    up_next_of(r)
+}
+
 pub(super) fn up_next_of(r: &crate::catalog::QueueRow) -> Option<UpNext> {
     if r.kind != "episode" || r.rk.is_empty() {
         return None;
