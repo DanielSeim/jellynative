@@ -524,6 +524,70 @@
     "value": "Runtime",
     "description": "Native Jellyfin video library control"
   },
+  "jellyfin.library.filter.played": {
+    "value": "Played",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.unplayed": {
+    "value": "Unplayed",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.resumable": {
+    "value": "Resumable",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.continuing": {
+    "value": "Continuing",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.ended": {
+    "value": "Ended",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.unreleased": {
+    "value": "Not yet released",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.subtitles": {
+    "value": "Subtitles",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.special_features": {
+    "value": "Special Features",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.theme_song": {
+    "value": "Theme Song",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.theme_video": {
+    "value": "Theme Video",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.special_episode": {
+    "value": "Special Episode",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.missing_episode": {
+    "value": "Missing Episode",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.future_episode": {
+    "value": "Future Episode",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.status": {
+    "value": "Status",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.features": {
+    "value": "Features",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
+  "jellyfin.library.filter.video_types": {
+    "value": "Video Types",
+    "description": "Native Jellyfin television video filter choice or section"
+  },
   "jellyfin.library.reverse": {
     "value": "Reverse order",
     "description": "Native Jellyfin video library control"

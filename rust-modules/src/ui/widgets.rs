@@ -2480,6 +2480,67 @@ impl TvLibraryChrome<'_> {
     }
 }
 
+/// Shared checkbox and collapsible heading paint for native Jellyfin TV filter lists.
+pub(crate) fn draw_tv_filter_row(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    rect: Rect, label: &str, focused: bool, icon: Option<crate::ui::icons::Icon>, checked: Option<bool>) {
+    use crate::ui::icons::{self, Icon};
+    let ground = if focused { theme::JELLYFIN_HEADER } else { theme::JELLYFIN_ACTION_BACKGROUND };
+    let ink = theme::JELLYFIN_CARD_TITLE;
+    if focused { p.rrect(rect.inset(2.0), 4.0, 4.0, ground); }
+    if let Some(icon) = icon {
+        icons::draw(p, icon, Rect::new(rect.x + rect.w - 51.0, rect.cy() - 14.0, 28.0, 28.0), ink);
+        p.rrect(Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 2.0), 1.0, 1.0, theme::JELLYFIN_DIALOG_DIVIDER);
+    }
+    if let Some(checked) = checked {
+        let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 13.5, 27.0, 27.0);
+        let mark = if checked { theme::JELLYFIN_HEADER_ACTIVE } else { ink };
+        p.rrect(box_frame, 2.0, 2.0, mark);
+        if checked { icons::draw(p, Icon::Check, box_frame.inset(2.0), ground); }
+        else { p.rrect(box_frame.inset(2.0), 1.0, 1.0, ground); }
+    }
+    let left = if checked.is_some() { 53.0 } else if icon.is_some() { 2.0 } else { 12.0 };
+    let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 38.0, rect.h);
+    let size = if icon.is_some() { theme::size::HEADLINE } else { theme::size::LABEL };
+    let text = measure.fit_line(label, label_frame.w, size, false);
+    Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
+}
+
+/// Stock television collapsible filters: the focused heading expands about its center.
+pub(crate) fn draw_tv_filter_heading(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, expanded: bool) {
+    use crate::ui::icons::{self, Icon};
+    let base = Rect::new(frame.x, frame.y + 8.0, frame.w, 93.2);
+    let rect = if focused { base.scaled(1.2) } else { base };
+    if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
+    let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    let inset = if focused { 34.0 } else { 28.0 };
+    let title = Rect::new(rect.x + inset, rect.y, rect.w - inset - 70.0, rect.h);
+    let label = measure.fit_line(label, title.w, size, false);
+    Label::new(label.as_ptr(), size, ink).draw(p, title);
+    let glyph = if focused { 34.0 } else { 28.0 };
+    icons::draw(p, if expanded { Icon::ChevronUp } else { Icon::ChevronDown },
+        Rect::new(rect.x + rect.w - inset - glyph, rect.cy() - glyph / 2.0, glyph, glyph), ink);
+}
+
+/// Stock television video-filter checkbox. Focus enlarges the outline independently of the row.
+pub(crate) fn draw_tv_filter_checkbox(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, checked: bool) {
+    let center = (frame.x + 39.0, frame.cy() - 3.5);
+    let size = match (focused, checked) { (true, false) => 49.0, (true, true) => 43.2, _ => 36.0 };
+    let square = Rect::new(center.0 - size / 2.0, center.1 - size / 2.0, size, size);
+    let mark = if focused || checked { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    p.rrect(square, 2.0, 2.0, mark);
+    if checked {
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, square.inset(6.0), theme::TINT_WHITE);
+    } else {
+        p.rrect(square.inset(if focused { 3.0 } else { 2.5 }), 1.0, 1.0, theme::JELLYFIN_HEADER);
+    }
+    let text_frame = Rect::new(frame.x + 76.0, frame.y - 3.5, frame.w - 88.0, frame.h);
+    let text = measure.fit_line(label, text_frame.w, theme::size::LABEL, false);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, text_frame);
+}
+
 /// The radio row used in the stock television library sorting panels.
 pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, selected: bool) {

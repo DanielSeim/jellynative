@@ -42,6 +42,7 @@ pub(crate) enum AppFx {
     GlobalSearch { scope: crate::jf::global_search::Scope, query: String, reply: std::sync::mpsc::Sender<Option<crate::jf::global_search::Results>> },
     UserPreferenceAction { preferences: crate::jf::user_preferences::Preferences, request: crate::jf::user_preferences::Request, reply: std::sync::mpsc::Sender<bool> },
     VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
+    VideoLibraryFilters { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::Facets>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
     /// Account and install preference IO, admitted by the application before work starts.
@@ -2689,7 +2690,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x733d_5c66_3d09_ff97;
+const SCREEN_SHAPES_PIN: u64 = 0x798c_c175_ebbe_a186;
 
 #[cfg(test)]
 mod arg_tests {

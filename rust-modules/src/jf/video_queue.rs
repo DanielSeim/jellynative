@@ -48,12 +48,39 @@ pub(crate) fn shuffled(scope: &Scope, binding: (u32, u32), seed: u64) -> Option<
     Some(rows)
 }
 
-pub(super) fn permute(rows: &mut [QueueRow], seed: u64) {
-    rows.sort_by_cached_key(|row| {
+/// Sort a compact borrowed-key index once, then apply its permutation in place.
+/// Both the catalog and queue retain the original seeded ordering without sorting large rows.
+#[inline(never)]
+fn destinations(keys: &[&str], seed: u64) -> Vec<usize> {
+    let mut order: Vec<_> = keys.iter().enumerate().map(|(index, &key)| {
         let mut hash = DefaultHasher::new();
-        (seed, &row.rk).hash(&mut hash);
-        (hash.finish(), row.rk.clone())
-    });
+        (seed, key).hash(&mut hash);
+        (hash.finish(), key, index)
+    }).collect();
+    order.sort_unstable();
+    let mut result = vec![0; keys.len()];
+    for (destination, (_, _, source)) in order.into_iter().enumerate() {
+        result[source] = destination;
+    }
+    result
+}
+
+pub(super) fn permute_rows<T>(rows: &mut [T], seed: u64, key: fn(&T) -> &str) {
+    let mut order = {
+        let keys: Vec<_> = rows.iter().map(key).collect();
+        destinations(&keys, seed)
+    };
+    for index in 0..rows.len() {
+        while order[index] != index {
+            let target = order[index];
+            rows.swap(index, target);
+            order.swap(index, target);
+        }
+    }
+}
+
+pub(super) fn permute(rows: &mut [QueueRow], seed: u64) {
+    permute_rows(rows, seed, |row| &row.rk);
     number(rows);
 }
 
@@ -67,6 +94,20 @@ pub(super) fn number(rows: &mut [QueueRow]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_key_permutation_retains_the_original_seeded_order() {
+        let mut expected = vec!["a", "b", "b", "c", "d", "e"];
+        let mut actual = expected.clone();
+        let seed = 51u64;
+        expected.sort_by_cached_key(|key| {
+            let mut hash = DefaultHasher::new();
+            (seed, key).hash(&mut hash);
+            (hash.finish(), *key)
+        });
+        permute_rows(&mut actual, seed, |key| key);
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn full_shuffle_is_seeded_and_starts_every_episode_from_the_beginning() {

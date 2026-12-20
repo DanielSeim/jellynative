@@ -591,3 +591,23 @@ selection, independent direction, outside dismissal, reference focus, movie reve
 actual series episode-added ordering. The movie radio ring measured x828–855.5, y263.5–291.5,
 compared with stock x828–856, y264–292. The series ring measured x816–843.5, y306.5–334,
 compared with stock x816–844, y306–334. Physical television input remains pending.
+
+### Native television video library filters
+
+Movie and series libraries use the stock collapsible Filters, Features, Genres, Ratings, Tags,
+Video Types, Years and series Status groups when applicable. Episode-specific choices are
+scoped to the episode tab. Dynamic choices come from the signed-in library
+`/Items/Filters` endpoint, and the same bound query drives the displayed page and complete
+Play All queue. Selected values remain removable if the server facet catalog changes.
+The stock server contract [50668553222](https://github.com/DanielSeim/jellynative/actions/runs/50668553222)
+exercised actual item filters, resolutions, combined genre/year membership, the filtered queue
+and stale-account rejection. Official NativeShell captures
+[50665728472](https://github.com/DanielSeim/jellynative/actions/runs/50665728472) and
+[50668187735](https://github.com/DanielSeim/jellynative/actions/runs/50668187735) provided the
+expanded groups, heading and checked focus geometry. Native proof
+[50668588618](https://github.com/DanielSeim/jellynative/actions/runs/50668588618) verified
+interactive live filtering, the one matching movie, detail return, removal of both facets and
+series status changes. The focused heading measured x698.5–1221, y152.5–264 versus stock
+x699–1220, y153–263. The focused unchecked box measured x776–824.5, y382–430.5 versus stock
+x776–824, y382–431. The checked box measured x779–821.5, y385–427.5 versus stock x779–821,
+y385–428. Physical television input remains pending.
