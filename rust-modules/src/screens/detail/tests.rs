@@ -92,7 +92,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
         sid,
         rk: rk.into(),
         keys: vec![], next_elem: FIRST_ITEM_ELEM, key_by_local: Default::default(),
-        local_by_key: Default::default(), gone_episodes: Default::default(), return_pending: false,
+        local_by_key: Default::default(), gone_episodes: Default::default(), return_pending: false, movie_more: false,
         pending_season: None,
         season_settle: 0.0,
         preview_dwell: 0.0,

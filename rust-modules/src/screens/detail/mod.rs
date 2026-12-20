@@ -2242,6 +2242,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let meta = H::metadata(f.cx);
         self.spot_facts = SpotFacts::of(self, meta);
+        if self.movie_more && self.detail(meta).is_none() { self.movie_more = false; }
         let measure = f.cx.measure;
         let _layout = self.pin_layout(meta, measure);
         let preview = crate::player::preview::view();
@@ -2267,7 +2268,6 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 }
                 return;
             }
-            self.movie_more = false;
         }
         let stock = d.filter(|detail| stock_movie::applies(detail));
         let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
