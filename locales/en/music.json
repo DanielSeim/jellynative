@@ -302,6 +302,9 @@
     "args": { "count": "str" },
     "description": "Number of tracks on an album"
   },
+  "music.add_album_favorite": { "value": "Add to favorites", "description": "Mark the album as a favorite" },
+  "music.remove_album_favorite": { "value": "Remove from favorites", "description": "Unmark the favorite album" },
+  "music.favorite_failed": { "value": "Could not update favorite.", "description": "Favorite mutation failed" },
   "music.instant_mix": { "value": "Instant Mix", "description": "Start a Jellyfin instant mix for this album" },
   "music.album_shuffle": { "value": "Shuffle", "description": "Shuffle playback of this album" },
   "music.play_all": {

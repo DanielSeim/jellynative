@@ -1646,6 +1646,16 @@ impl Bridge {
                     let _ = nj_base::storage_worker::submit_retained(|| crate::jf::store::persist(&crate::jf::store::roster()));
                 }
             }
+            AppFx::MusicFavoritesChanged => {
+                if self.favorites.active() { self.refresh_favorites(); }
+            }
+            AppFx::MusicAlbumFavorite { sid, binding, album, favorite, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-album-favorite", move || {
+                    let _ = reply.send(session.and_then(|session| session.set_album_favorite(album, favorite)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicCategoryFacets { sid, binding, library, category, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-category-facets", move || {

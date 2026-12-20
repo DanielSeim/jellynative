@@ -661,6 +661,13 @@ impl Session {
         Some(BrowseReply { page, album })
     }
 
+    pub(crate) fn set_album_favorite(&self, album: i64, favorite: bool) -> Option<bool> {
+        let id = ids::guid_of(album)?;
+        let path = Q::new(format!("/UserFavoriteItems/{id}")).s("userId", &self.0.user).build();
+        self.0.send(if favorite { Method::Post } else { Method::Delete }, &path, None).ok()?;
+        Some(favorite)
+    }
+
     fn album_detail(&self, album: i64) -> Option<AlbumDetail> {
         let id = ids::guid_of(album)?;
         let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user)

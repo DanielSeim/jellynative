@@ -45,7 +45,7 @@ def make_backdrop(out, color):
     return out.read_bytes()
 
 
-def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams):
+def music_handler(regular, short, requested, offsets, opened_sections, artwork, images, favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams, favorite_changes):
     views = [*mock_jf.VIEWS,
              mock_jf.item(MUSIC_ID, "CollectionFolder", "Fixture Music", CollectionType="music"),
              mock_jf.item(PLAYLISTS_ID, "CollectionFolder", "Playlists", CollectionType="playlists", ImageTags={})]
@@ -87,7 +87,14 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
             pass
 
         def do_POST(self):
-            path = urlparse(self.path).path
+            url = urlparse(self.path)
+            path = url.path
+            if path == f"/UserFavoriteItems/{album['Id']}":
+                assert parse_qs(url.query)["userId"] == [mock_jf.USER_ID]
+                if fail_whole_library.is_set():
+                    return self._send(503, b"{}")
+                favorite_changes.append(True)
+                return self._send(200, mock_jf.json_bytes({"IsFavorite": True}))
             if not path.startswith("/Sessions/Playing"):
                 return super().do_POST()
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
@@ -101,6 +108,16 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 # its first playback report response.
                 assert unblock_report.wait(timeout=12), "report response was never released"
             return self._send(204, b"")
+
+        def do_DELETE(self):
+            url = urlparse(self.path)
+            if url.path == f"/UserFavoriteItems/{album['Id']}":
+                assert parse_qs(url.query)["userId"] == [mock_jf.USER_ID]
+                if fail_whole_library.is_set():
+                    return self._send(503, b"{}")
+                favorite_changes.append(False)
+                return self._send(200, mock_jf.json_bytes({"IsFavorite": False}))
+            return self._send(404, b"{}")
 
         def do_GET(self):
             url = urlparse(self.path)
@@ -123,7 +140,7 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
             if url.path == f"/Items/{album['Id']}":
                 assert q["userId"] == [mock_jf.USER_ID], q
-                detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}
+                detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": favorite_changes[-1] if favorite_changes else True}}
                 return self._send(200, mock_jf.json_bytes(detail))
             if url.path == f"/Items/{album['Id']}/InstantMix":
                 assert q["userId"] == [mock_jf.USER_ID] and q["Limit"] == ["200"]
@@ -272,6 +289,7 @@ def exercise(binary, out):
     unblock_report = Event()
     fail_whole_library = Event()
     invalid_streams = []
+    favorite_changes = []
     album_art = f"/Items/{'6' * 32}/Images/Primary"
     artwork = {
         album_art: make_backdrop(out / "album.jpg", "purple"),
@@ -281,7 +299,7 @@ def exercise(binary, out):
     images = set()
     with ExitStack() as stack:
         handler = music_handler(regular, short, requested, offsets, opened_sections, artwork, images,
-                                favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams)
+                                favorite_pages, mixes, album_pages, artist_pages, suggestion_requests, reports, unblock_report, music_queries, song_queries, fail_whole_library, invalid_streams, favorite_changes)
         port = start_server(stack, ThreadingHTTPServer(("127.0.0.1", 0), handler))
         (runtime / "jellyfin.json").write_text(json.dumps({
             "version": 1, "server": f"http://127.0.0.1:{port}", "token": mock_jf.TOKEN,
@@ -1021,9 +1039,20 @@ def exercise(binary, out):
         send("ck:863,342")
         expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}", shuffle="true")
         send("stop")
-        expect(page="album-songs", busy="false")
+        expect(page="album-songs", busy="false", favorite="true")
         assert not invalid_streams
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail with Instant Mix and Shuffle")
+        send("ck:959,342")
+        expect(page="album-songs", favorite="false", favorite_pending="false")
+        wait_for("the album favorite is removed on the server", lambda: favorite_changes == [False])
+        fail_whole_library.set()
+        send("ck:959,342")
+        expect(page="album-songs", favorite="false", favorite_pending="false")
+        assert favorite_changes == [False]
+        fail_whole_library.clear()
+        send("ck:959,342")
+        expect(page="album-songs", favorite="true", favorite_pending="false")
+        assert favorite_changes == [False, True]
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail with Instant Mix, Shuffle and favorite mutation")
 
 
 if __name__ == "__main__":

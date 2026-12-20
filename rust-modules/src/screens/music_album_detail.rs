@@ -1,6 +1,6 @@
 //! Jellyfin TV album detail: parent metadata, artwork and a single scrollable track column.
 
-use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_MIX, ALBUM_SHUFFLE, BACK, HOME, ROW_BASE, TRANSPORT};
+use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, BACK, HOME, ROW_BASE, TRANSPORT};
 use crate::jf::music::{AlbumDetail, Row};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
@@ -22,6 +22,7 @@ pub(super) struct DetailView<'a> {
     pub entry: EntryId,
     pub name: &'a str,
     pub detail: Option<&'a AlbumDetail>,
+    pub favorite_pending: bool,
     pub rows: &'a [Row],
     pub total: Option<usize>,
     pub selected: Option<u32>,
@@ -61,6 +62,7 @@ impl DetailView<'_> {
             TRANSPORT if !self.rows.is_empty() => (TOOLS, 0, Rect::new(623.0, 298.0, 96.0, 88.0)),
             ALBUM_MIX if !self.rows.is_empty() => (TOOLS, 1, Rect::new(719.0, 298.0, 96.0, 88.0)),
             ALBUM_SHUFFLE if !self.rows.is_empty() => (TOOLS, 2, Rect::new(815.0, 298.0, 96.0, 88.0)),
+            ALBUM_FAVORITE if !self.rows.is_empty() && self.detail.is_some() => (TOOLS, 3, Rect::new(911.0, 298.0, 96.0, 88.0)),
             _ => return None,
         };
         Some((group, index, self.shifted(rect)))
@@ -97,14 +99,17 @@ impl DetailView<'_> {
             view.draw(p, frame);
         };
         for (elem, icon) in [(BACK, Icon::ChevronLeft), (HOME, Icon::Home), (TRANSPORT, Icon::Play),
-            (ALBUM_MIX, Icon::InstantMix), (ALBUM_SHUFFLE, Icon::Shuffle)] {
+            (ALBUM_MIX, Icon::InstantMix), (ALBUM_SHUFFLE, Icon::Shuffle), (ALBUM_FAVORITE, Icon::FavoriteHeart)] {
             let Some((_, _, rect)) = self.placement(elem) else { continue; };
             if rect.y + rect.h <= 0.0 { continue; }
             let focused = focus == Some(self.key(elem));
             if focused { p.rrect(rect, 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE); }
             let size = if elem == TRANSPORT { 42.0 } else { 40.0 };
-            icons::draw(p, icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size),
-                theme::JELLYFIN_CARD_TITLE);
+            let favorite = elem == ALBUM_FAVORITE;
+            let ink = if favorite && self.detail.is_some_and(|detail| detail.favorite) { theme::DANGER }
+                else { theme::JELLYFIN_CARD_TITLE };
+            icons::draw(if favorite && self.favorite_pending { p.alpha(0.5) } else { p },
+                icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size), ink);
             self.stop(f, p, elem, rect);
         }
         let parent = self.detail.map(|detail| &detail.row);
@@ -180,8 +185,8 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
         let group = |id, kind, len, extent| GroupSpec { id, kind, len, extent,
             seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], elem: ElemKind::Bare };
         out.push(group(HEADER, GroupKind::Row { wrap: false }, 2, Rect::new(29.0, 22.0, 166.0, 75.0)));
-        if !self.rows.is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, 3,
-            Rect::new(623.0, 298.0, 288.0, 88.0))); }
+        if !self.rows.is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, 3 + usize::from(self.detail.is_some()),
+            Rect::new(623.0, 298.0, if self.detail.is_some() { 384.0 } else { 288.0 }, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
         if count > 0 {
             out.push(GroupSpec { edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Screen],
@@ -200,8 +205,10 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
             (HEADER, Dir::Right) if key.elem == BACK => Some(HOME),
             (TOOLS, Dir::Left) if key.elem == ALBUM_MIX => Some(TRANSPORT),
             (TOOLS, Dir::Left) if key.elem == ALBUM_SHUFFLE => Some(ALBUM_MIX),
+            (TOOLS, Dir::Left) if key.elem == ALBUM_FAVORITE => Some(ALBUM_SHUFFLE),
             (TOOLS, Dir::Right) if key.elem == TRANSPORT => Some(ALBUM_MIX),
             (TOOLS, Dir::Right) if key.elem == ALBUM_MIX => Some(ALBUM_SHUFFLE),
+            (TOOLS, Dir::Right) if key.elem == ALBUM_SHUFFLE && self.detail.is_some() => Some(ALBUM_FAVORITE),
             (TRACKS, Dir::Up) if index > 0 => Some(ROW_BASE + (index - 1) as u32),
             (TRACKS, Dir::Down) if index + 1 < self.rows.len() => Some(ROW_BASE + (index + 1) as u32),
             (TRACKS, Dir::Down) if index < self.rows.len() => self.footer.map(|(elem, _)| elem),
