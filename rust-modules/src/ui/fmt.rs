@@ -15,6 +15,13 @@ pub(crate) fn dur_short(ms: i64) -> String {
     }
 }
 
+/// Stock Jellyfin video list runtime, rounded to the nearest minute with a one-minute minimum.
+pub(crate) fn jellyfin_video_runtime(ms: i64) -> String {
+    let mins = (ms.saturating_add(30_000) / 60_000).max(1);
+    let hours = mins / 60;
+    if hours > 0 { format!("{hours}h {}m", mins % 60) } else { format!("{mins}m") }
+}
+
 /// **Seconds-scale duration** — "4.5 s" / "12 s". The two formatters above are minute-scale and
 /// round a fifteen-second interval to "0m", which is a read-out saying nothing; this is for the
 /// short spans the diagnostics panel reports (an Original shortfall's elapsed time, N13).

@@ -672,19 +672,31 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                     ViewMode::List => {
                         if active { p.rrect(visual, 5.0, 5.0, theme::JELLYFIN_DETAIL_PLACEHOLDER); }
                         widgets::card(p, art_rect, art, 4.0, false, 1.0, 0.0);
-                        let label = Rect::new(art_rect.x + art_rect.w + 20.25, visual.y + 22.0, visual.w - 200.0, 39.0);
-                        let sub = if row.kind == "show" { String::new() } else if row.kind == "episode" { caption.clone() }
-                            else if row.duration > 0 { crate::ui::fmt::dur_short(row.duration) } else { String::new() };
-                        if sub.is_empty() { text(p, f.measure, Rect::new(label.x, visual.y, label.w, visual.h), &row.title,
-                            theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false); }
-                        else {
+                        let scale = if active { 1.025 } else { 1.0 };
+                        let mut right = visual.x + visual.w - 34.0 * scale;
+                        let ink = if active { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION };
+                        if artwork.is_some_and(|art| art.has_subtitles) {
+                            let badge = Rect::new(right - 60.0 * scale, visual.cy() - 20.0 * scale, 60.0 * scale, 40.0 * scale);
+                            widgets::draw_tv_media_badge(p, f.measure, badge, "CC");
+                            right = badge.x - 28.0 * scale;
+                        }
+                        if row.kind != "show" && row.duration > 0 {
+                            let duration = crate::ui::fmt::jellyfin_video_runtime(row.duration);
+                            let width = f.measure.width_str(&duration, theme::size::LABEL, false);
+                            text(p, f.measure, Rect::new(right - width, visual.y, width + 1.0, visual.h),
+                                &duration, theme::size::LABEL, ink, false);
+                            right -= width + 28.0;
+                        }
+                        let x = art_rect.x + art_rect.w + 20.25 * scale;
+                        let width = (right - x).max(1.0);
+                        if row.kind == "episode" {
+                            let label = Rect::new(x, visual.y + 22.0, width, 39.0);
                             text(p, f.measure, label, title, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
-                            let subframe = Rect::new(label.x, label.y + 39.0, label.w, 36.0);
-                            text(p, f.measure, subframe, &sub, theme::size::CAPTION, theme::JELLYFIN_CARD_CAPTION, false);
-                            if artwork.is_some_and(|art| art.has_subtitles) {
-                                let x = subframe.x + f.measure.width_str(&sub, theme::size::CAPTION, false) + 10.0;
-                                icons::draw(p, Icon::Cc, Rect::new(x, subframe.cy() - 13.0, 30.0, 26.0), theme::JELLYFIN_CARD_CAPTION);
-                            }
+                            text(p, f.measure, Rect::new(x, label.y + 39.0, width, 36.0), &caption,
+                                theme::size::CAPTION, theme::JELLYFIN_CARD_CAPTION, false);
+                        } else {
+                            text(p, f.measure, Rect::new(x, visual.y, width, visual.h), &row.title,
+                                theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
                         }
                     }
                     ViewMode::PosterCard | ViewMode::ThumbCard => {
@@ -723,7 +735,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         } else if self.grid_controls() && self.next.is_none() && self.rows.len() <= self.columns() * self.visible_rows() {
             let geometry = self.geometry();
             let rows = self.rows.len().div_ceil(geometry.columns);
-            let y = (geometry.y + rows as f32 * geometry.pitch_y).min(1025.0);
+            let bottom_gap = if self.view == ViewMode::List { 20.0 } else { 0.0 };
+            let y = (geometry.y + rows as f32 * geometry.pitch_y + bottom_gap).min(1025.0);
             text(p,f.measure,Rect::new(790.0,y,340.0,55.0),&count,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
         }
         for (index, letter) in LETTERS.iter().enumerate().filter(|_| self.grid_controls()) {

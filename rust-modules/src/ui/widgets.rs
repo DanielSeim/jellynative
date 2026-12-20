@@ -2571,6 +2571,15 @@ pub(crate) fn draw_tv_view_option(p: Painter, measure: &dyn nj_machine::machine:
     Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, ink).draw(p, frame);
 }
 
+/// A short media-information tag beside the runtime in the television video list.
+pub(crate) fn draw_tv_media_badge(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str) {
+    p.rrect(frame, 7.0, 7.0, theme::JELLYFIN_MEDIA_BADGE);
+    let label = measure.fit_line(label, frame.w - 8.0, theme::size::LABEL, true);
+    Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+        .bold().h(HAlign::Center).draw(p, frame);
+}
+
 /// The stock TV series card displays the viewer's remaining episode count on its artwork.
 pub(crate) fn draw_tv_remaining_count(p: Painter, measure: &dyn nj_machine::machine::Measure,
     card: Rect, count: i64) {
