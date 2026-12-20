@@ -301,6 +301,7 @@ pub struct BaseItemDto {
     /// `{"Primary": {"<tag>": "<blurhash>"}, …}`.
     pub image_blur_hashes: HashMap<String, HashMap<String, String>>,
     pub primary_image_aspect_ratio: Option<f64>,
+    pub has_subtitles: Option<bool>,
     pub series_primary_image_tag: Option<String>,
     pub series_thumb_image_tag: Option<String>,
     pub parent_backdrop_item_id: Option<String>,

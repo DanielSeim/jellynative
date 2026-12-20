@@ -285,6 +285,7 @@ pub(crate) enum PreferenceCmd {
     Language { language: nj_platform::i18n::Preference, reply: std::sync::mpsc::Sender<bool> },
     DateLocale { target: crate::jf::preferences::DateLocaleTarget, choice: nj_platform::i18n::DateLocale, reply: std::sync::mpsc::Sender<bool> },
     NetworkBitrate { target: crate::jf::video_preferences::BitrateTarget, choice: crate::jf::video_preferences::VideoBitrate, reply: std::sync::mpsc::Sender<bool> },
+    VideoBrowse { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, preferences: crate::jf::video_library::BrowsePreferences, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed
@@ -2690,7 +2691,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x798c_c175_ebbe_a186;
+const SCREEN_SHAPES_PIN: u64 = 0x4f4e_7660_60ad_4e9a;
 
 #[cfg(test)]
 mod arg_tests {

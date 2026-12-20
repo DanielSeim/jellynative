@@ -172,15 +172,20 @@ impl AlbumFacets {
         let reply: Reply = serde_json::from_slice(bytes).ok()?;
         let mut facets = Self([reply.genres, reply.official_ratings, reply.tags,
             reply.years.into_iter().map(|year| year.to_string()).collect()]);
+        facets.normalize();
+        Some(facets)
+    }
+
+    pub(crate) fn normalize(&mut self) {
         // The delimiter belongs to the server's query grammar. Do not present a single
         // metadata value as a choice if the server would interpret it as multiple values.
         for facet in AlbumFacet::ALL {
-            let values = &mut facets.0[facet as usize];
-            values.retain(|value| !value.trim().is_empty() && !value.contains(facet.query_key().1));
+            let values = &mut self.0[facet as usize];
+            values.retain(|value| !value.trim().is_empty() && !value.contains(facet.query_key().1)
+                && (facet != AlbumFacet::Year || value.parse::<u16>().is_ok_and(|year| year > 0)));
             values.sort_unstable();
             values.dedup();
         }
-        Some(facets)
     }
 }
 
@@ -207,12 +212,7 @@ impl AlbumQuery {
         if matches!(self.initial, Some(AlbumInitial::Letter(letter)) if !letter.is_ascii_uppercase()) {
             self.initial = None;
         }
-        for facet in AlbumFacet::ALL {
-            let values = &mut self.facets.0[facet as usize];
-            values.retain(|value| !value.trim().is_empty() && !value.contains(facet.query_key().1));
-            values.sort_unstable();
-            values.dedup();
-        }
+        self.facets.normalize();
     }
 
     fn apply(self, query: Q) -> Q {

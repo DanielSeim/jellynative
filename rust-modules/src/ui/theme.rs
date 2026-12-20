@@ -629,6 +629,8 @@ pub const JELLYFIN_ACTION_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
 /// Empty artwork block on a TV music artist detail.
 pub const JELLYFIN_DETAIL_PLACEHOLDER: [f32; 4] = rgb8(0x24, 0x24, 0x24);
 pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);
+/// Filled media information tag in the stock television video list.
+pub const JELLYFIN_MEDIA_BADGE: [f32; 4] = rgb8(0x3c, 0x3c, 0x3c);
 /// A Live TV guide cell: a programme yet to start (`screens::livetv`) — a quiet overlay weight, so
 /// the schedule reads as one sheet with seams rather than as rows of controls.
 pub const GUIDE_CELL: [f32; 4] = with_a(WHITE, 0.07);

@@ -64,6 +64,34 @@ fn read_music_browse<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Resul
     Ok(result)
 }
 
+const MAX_VIDEO_BROWSE_ENTRIES: usize = 128;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct VideoBrowse {
+    library: String,
+    tab: super::video_library::Tab,
+    preferences: super::video_library::BrowsePreferences,
+}
+
+fn read_video_browse<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<VideoBrowse>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let Some(entries) = value.as_array() else { return Ok(Vec::new()); };
+    let mut result = Vec::new();
+    let mut keys = Vec::new();
+    for value in entries.iter().rev() {
+        let Ok(mut entry) = serde_json::from_value::<VideoBrowse>(value.clone()) else { continue; };
+        entry.library = super::ids::normalize(&entry.library);
+        if entry.library.len() != 32 || !entry.library.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || keys.iter().any(|(library, tab)| library == &entry.library && *tab == entry.tab) { continue; }
+        keys.push((entry.library.clone(), entry.tab));
+        entry.preferences.normalize();
+        if entry.preferences != super::video_library::BrowsePreferences::defaults(entry.tab) { result.push(entry); }
+        if result.len() >= MAX_VIDEO_BROWSE_ENTRIES { break; }
+    }
+    result.reverse();
+    Ok(result)
+}
+
 /// **One card taken off Continue Watching on this television** — Jellyfin has no hide flag, so the
 /// removal is kept here. `key` is the series (for an episode) or the item, normalized; `seen` is
 /// the newest `LastPlayedDate` the server had for it when it was removed. Activity newer than that
@@ -137,6 +165,8 @@ pub struct Stored {
     pub deck_hidden: Vec<DeckHide>,
     #[serde(default, deserialize_with = "read_music_browse", skip_serializing_if = "Vec::is_empty")]
     pub(crate) music_browse: Vec<MusicBrowse>,
+    #[serde(default, deserialize_with = "read_video_browse", skip_serializing_if = "Vec::is_empty")]
+    pub(crate) video_browse: Vec<VideoBrowse>,
     #[serde(default, deserialize_with = "read_home_layout", skip_serializing_if = "Option::is_none")]
     pub(crate) home_layout: Option<super::home_preferences::Layout>,
     #[serde(default, deserialize_with = "read_home_orientation", skip_serializing_if = "Option::is_none")]
@@ -173,6 +203,7 @@ impl Stored {
             image_tag: s.image_tag.clone(),
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
+            video_browse: Vec::new(),
             home_layout: None,
             home_orientation: None,
             library_landing: Vec::new(),
@@ -283,6 +314,7 @@ impl Roster {
                 s.deck_hidden = old.deck_hidden.clone();
             }
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
+            if s.video_browse.is_empty() { s.video_browse = old.video_browse.clone(); }
             if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
             if s.home_orientation.is_none() { s.home_orientation = old.home_orientation; }
             if s.library_landing.is_empty() { s.library_landing = old.library_landing.clone(); }
@@ -562,6 +594,38 @@ pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> s
 pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &str,
     category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
     with_roster(|roster| roster.update_music_preferences(server, user_id, library, category, query, view))
+}
+
+pub(crate) fn video_browse(server: &str, user_id: &str, library: &str, tab: super::video_library::Tab)
+    -> super::video_library::BrowsePreferences {
+    let key = super::ids::normalize(library);
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && user.user_id == user_id)
+        .and_then(|user| user.video_browse.iter().find(|entry| entry.library == key && entry.tab == tab))
+        .map_or_else(|| super::video_library::BrowsePreferences::defaults(tab), |entry| entry.preferences.clone())
+}
+
+pub(crate) fn set_video_browse(server: &str, user_id: &str, library: &str, tab: super::video_library::Tab,
+    mut preferences: super::video_library::BrowsePreferences) -> bool {
+    let key = super::ids::normalize(library);
+    if key.len() != 32 || !key.bytes().all(|byte| byte.is_ascii_hexdigit()) { return false; }
+    preferences.normalize();
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.video_browse.clone();
+        let default = super::video_library::BrowsePreferences::defaults(tab);
+        let previous = old.iter().find(|entry| entry.library == key && entry.tab == tab).map_or(&default, |entry| &entry.preferences);
+        if previous == &preferences { return true; }
+        let mut next = old.clone();
+        next.retain(|entry| entry.library != key || entry.tab != tab);
+        if preferences != default { next.push(VideoBrowse { library: key, tab, preferences }); }
+        let over = next.len().saturating_sub(MAX_VIDEO_BROWSE_ENTRIES);
+        next.drain(..over);
+        roster.users[index].video_browse = next;
+        if persist(roster) { true } else { roster.users[index].video_browse = old; false }
+    })
 }
 
 pub(crate) fn video_audio_channels(server: &str, user_id: &str) -> super::video_preferences::AudioChannels {
@@ -1017,6 +1081,32 @@ mod tests {
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn video_browse_preferences_are_per_account_library_and_tab() {
+        use super::super::video_library::{BrowsePreferences, Facet, Sort, Tab, ViewMode};
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        let library = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned();
+        let mut preferences = BrowsePreferences { view: ViewMode::ThumbCard, sort: Sort::DatePlayed,
+            descending: true, ..Default::default() };
+        preferences.filters.facets.toggle(Facet::Genre, "Drama");
+        first.video_browse = vec![VideoBrowse { library: library.clone(), tab: Tab::Items, preferences },
+            VideoBrowse { library: library.clone(), tab: Tab::Episodes, preferences: BrowsePreferences { view: ViewMode::List, ..Default::default() } }];
+        let saved = first.video_browse.clone();
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert!(roster.current().unwrap().video_browse.is_empty());
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().video_browse, saved);
+        let mut value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.video_browse, saved);
+        value["video_browse"].as_array_mut().unwrap().push(serde_json::json!({"library":library,"tab":"items","preferences":{}}));
+        let restored: Stored = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.video_browse.len(), 1);
+        assert_eq!(restored.video_browse[0].tab, Tab::Episodes);
     }
 
     #[test]

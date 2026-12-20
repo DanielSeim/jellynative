@@ -874,6 +874,8 @@ fn live_stock_video_library_tabs_and_account_binding() {
     assert_eq!(page.total, 2);
     assert_eq!(page.rows.len(), 2);
     assert_eq!(page.rows[0].title, "Fixture Aurora");
+    assert!(page.artwork.get(&page.rows[0].rating_key).is_some_and(|art| art.has_subtitles));
+    assert!(!page.artwork.get(&page.rows[1].rating_key).is_some_and(|art| art.has_subtitles));
     let reversed = super::video_library::page(&movies, &Query { sort: Sort::Name, descending: true, ..Default::default() }, 0).expect("reversed");
     assert_eq!(reversed.rows[0].title, "Fixture Rapids");
     for (library, sorts, total) in [(&movies, &Sort::MOVIES[..], 2), (&series, &Sort::SERIES[..], 1)] {

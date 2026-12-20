@@ -2557,6 +2557,42 @@ pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::
     Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
 }
 
+/// The native stock view action sheet uses the selected check and focused cyan row.
+pub(crate) fn draw_tv_view_option(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    rect: Rect, label: &str, focused: bool, selected: bool) {
+    if focused { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    if selected {
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check,
+            Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), ink);
+    }
+    let frame = Rect::new(rect.x + 114.0, rect.y, rect.w - 120.0, rect.h);
+    let label = measure.fit_line(label, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
+    Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, ink).draw(p, frame);
+}
+
+/// A short media-information tag beside the runtime in the television video list.
+pub(crate) fn draw_tv_media_badge(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str) {
+    p.rrect(frame, 7.0, 7.0, theme::JELLYFIN_MEDIA_BADGE);
+    let label = measure.fit_line(label, frame.w - 8.0, theme::size::LABEL, true);
+    Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+        .bold().h(HAlign::Center).draw(p, frame);
+}
+
+/// The stock TV series card displays the viewer's remaining episode count on its artwork.
+pub(crate) fn draw_tv_remaining_count(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    card: Rect, count: i64) {
+    if count <= 0 { return; }
+    let text = count.to_string();
+    let size = theme::size::CAPTION;
+    let width = (measure.width_str(&text, size, false) + 18.0).max(36.0);
+    let frame = Rect::new(card.x + card.w - width - 8.0, card.y + 8.0, width, 36.0);
+    p.rrect(frame, 18.0, 18.0, theme::JELLYFIN_HEADER_ACTIVE);
+    let label = measure.fit_line(&text, frame.w, size, false);
+    Label::new(label.as_ptr(), size, theme::TINT_WHITE).h(HAlign::Center).draw(p, frame);
+}
+
 /// A centered row of text tabs for a Jellyfin TV library.
 pub(crate) struct TvLibraryTabs<'a> {
     pub frame: Rect,

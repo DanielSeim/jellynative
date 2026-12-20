@@ -56,6 +56,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::VideoBrowse { library, tab, preferences, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(preferences.save(&library, tab));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::DirectPlay { mode, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_direct_play_mode(mode));

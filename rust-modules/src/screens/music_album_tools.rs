@@ -312,15 +312,9 @@ impl AlbumTools<'_> {
             let key = self.key(OPTION + index as u32);
             let rect = Menu::View.row(index);
             let focused = f.focus.current == Some(key);
-            if focused { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
-            if view == self.artist_view {
-                icons::draw(p, Icon::Check, Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), theme::JELLYFIN_CARD_TITLE);
-            }
             let text = match view { ArtistView::List => msg::music_artist_view_list(),
                 ArtistView::Poster => msg::music_artist_view_poster(), ArtistView::PosterCard => msg::music_artist_view_card() };
-            let label = f.measure.fit_line(text, rect.w - 120.0, theme::size::JELLYFIN_CARD_TITLE, false);
-            Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
-                .draw(p, Rect::new(rect.x + 114.0, rect.y, rect.w - 120.0, rect.h));
+            crate::ui::widgets::draw_tv_view_option(p, f.measure, rect, text, focused, view == self.artist_view);
             f.stop(p, Stop { key, rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct });
         }
     }
