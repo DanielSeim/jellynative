@@ -75,6 +75,11 @@ pub struct DeckHide {
     pub seen: String,
 }
 
+fn read_video_channels<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::video_preferences::AudioChannels>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 fn read_home_layout<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::home_preferences::Layout>, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).ok())
@@ -113,6 +118,8 @@ pub struct Stored {
     pub(crate) music_browse: Vec<MusicBrowse>,
     #[serde(default, deserialize_with = "read_home_layout", skip_serializing_if = "Option::is_none")]
     pub(crate) home_layout: Option<super::home_preferences::Layout>,
+    #[serde(default, deserialize_with = "read_video_channels", skip_serializing_if = "Option::is_none")]
+    pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
 }
 
 impl Stored {
@@ -136,6 +143,7 @@ impl Stored {
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
             home_layout: None,
+            video_audio_channels: None,
         }
     }
 
@@ -240,6 +248,7 @@ impl Roster {
             }
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
             if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
+            if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -509,6 +518,32 @@ pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> s
 pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &str,
     category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
     with_roster(|roster| roster.update_music_preferences(server, user_id, library, category, query, view))
+}
+
+pub(crate) fn video_audio_channels(server: &str, user_id: &str) -> super::video_preferences::AudioChannels {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && user.user_id == user_id)
+        .and_then(|user| user.video_audio_channels).unwrap_or_default()
+}
+
+pub(crate) fn current_video_audio_channels() -> super::video_preferences::AudioChannels {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.video_audio_channels).unwrap_or_default()
+}
+
+pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: super::video_preferences::AudioChannels) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false };
+        let Some(user) = roster.users.get(index) else { return false };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.video_audio_channels;
+        if old.unwrap_or_default() == channels { return true; }
+        roster.users[index].video_audio_channels = Some(channels);
+        if persist(roster) { true } else {
+            roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
 }
 
 /// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
