@@ -71,7 +71,7 @@ pub(crate) const SHAPE: &str =
     "PlayerScreen{hud:{focus:i32,btn:i32,tab:i32,until:u32,dismissed:bool,visible_at_press:bool,\
      offer:Option<(u32,i64)>,was_standin:bool},scrub:{dir:i32,hold:bool,reveal:bool,drag:bool,\
      ns:i64,commit_at:u32},transport_tap:bool,seek_burst:Option<(i64,u32)>,queued_jump:Option<i64>,origin:Option<u32>,repair_alert:{open:bool,confirm:bool,scroll:u32},\
-     channel:{typed:str,on:Option<str>,previous:Option<str>,held:bool}}";
+     channel:{typed:str,on:Option<str>,previous:Option<str>,held:bool},playback_skip:Option<(u8,u8)>}";
 
 /// **The page this playback was launched from**, as the container's own identity.
 ///
@@ -1471,6 +1471,7 @@ impl LogicalState for PlayerScreen {
         c.option(self.on_channel.as_ref(), |c, rk| { c.str(rk); });
         c.option(self.previous_channel.as_ref(), |c, rk| { c.str(rk); });
         c.bool(self.entry_held);
+        c.option(crate::jf::store::active_skip_lengths(), |c, lengths| { c.u8(lengths.forward as u8).u8(lengths.back as u8); });
     }
     fn probe(&self, out: &mut String) {
         out.push_str(WORD);

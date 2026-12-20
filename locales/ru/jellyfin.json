@@ -260,5 +260,7 @@
   "jellyfin.livetv.no_channel": "Нет канала {number}",
   "jellyfin.livetv.favourites": "Избранное",
   "jellyfin.livetv.hold_to_add": "Удерживайте OK, чтобы добавить в избранное",
-  "jellyfin.livetv.hold_to_remove": "Удерживайте OK, чтобы убрать из избранного"
+  "jellyfin.livetv.hold_to_remove": "Удерживайте OK, чтобы убрать из избранного",
+  "jellyfin.user.skip_forward": "Время перемотки вперед",
+  "jellyfin.user.skip_back": "Время перемотки назад"
 }

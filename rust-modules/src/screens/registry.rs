@@ -256,6 +256,7 @@ pub(crate) enum PreferenceCmd {
     HomeOrientation { orientation: crate::jf::home_preferences::Orientation, reply: std::sync::mpsc::Sender<bool> },
     LibraryLanding { target: crate::jf::home_preferences::LandingTarget, choice: crate::jf::home_preferences::Landing, reply: std::sync::mpsc::Sender<bool> },
     VideoAudioChannels { channels: crate::jf::video_preferences::AudioChannels, reply: std::sync::mpsc::Sender<bool> },
+    PlaybackSkip { target: crate::jf::video_preferences::SkipTarget, length: crate::jf::video_preferences::SkipLength, reply: std::sync::mpsc::Sender<bool> },
     RootBack { choice: crate::catalog::session::RootBack, reply: std::sync::mpsc::Sender<bool> },
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },
     SubtitlePosition { position: crate::catalog::session::SubtitlePosition, reply: std::sync::mpsc::Sender<bool> },
@@ -1896,7 +1897,7 @@ pub(crate) enum AppArg {
     FirstRunConsent(u8),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8}})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8},PlaybackSkip:{sid:u32,instance:u32,token:u32,direction:u8}})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\

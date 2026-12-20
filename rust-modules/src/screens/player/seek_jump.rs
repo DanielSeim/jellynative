@@ -71,7 +71,8 @@ impl PlayerScreen {
 
     pub(super) fn click_jump<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
         forward: bool, now: u32, fx: &mut Effects<'_, H>) {
-        self.commit_jump_by(ps, if forward { 30_000_000_000 } else { -10_000_000_000 }, false, now, fx);
+        let delta = crate::jf::store::current_skip_lengths().delta_ms(forward) * 1_000_000;
+        self.commit_jump_by(ps, delta, false, now, fx);
     }
 
     pub(super) fn jump_key<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
@@ -115,7 +116,9 @@ impl PlayerScreen {
             Edge::Up => {
                 if self.transport_tap {
                     self.transport_tap = false;
-                    self.commit_jump(ps, forward, now, fx);
+                    if let Some(lengths) = crate::jf::store::active_skip_lengths() {
+                        self.commit_jump_by(ps, lengths.delta_ms(forward) * 1_000_000, true, now, fx);
+                    } else { self.commit_jump(ps, forward, now, fx); }
                 } else { self.key_scrub_release(now, fx); }
             }
         }

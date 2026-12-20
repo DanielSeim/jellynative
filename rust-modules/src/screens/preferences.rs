@@ -47,6 +47,7 @@ impl PickerKind {
         Self::HomeOrientation => nj_platform::i18n::msg::jellyfin_user_home_orientation(),
         Self::LibraryLanding(_) => nj_platform::i18n::msg::jellyfin_user_library_landing(),
         Self::VideoAudioChannels => nj_platform::i18n::msg::jellyfin_user_channels_title(),
+        Self::PlaybackSkip(target) => target.direction.label(),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality(), Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode(),
@@ -62,7 +63,7 @@ impl PickerKind {
     /// What this field's picker says about it under its title. The four account fields share the
     /// account note (it is about where those values are saved); each local one has its own.
     fn copy(self) -> &'static str { match self {
-        Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels => "",
+        Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => "",
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
@@ -79,7 +80,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -95,7 +96,7 @@ impl Kind {
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+enum Value { PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -233,6 +234,7 @@ impl Txn {
             Value::HomeOrientation(Some(orientation)) => PreferenceCmd::HomeOrientation { orientation, reply },
             Value::LibraryLanding(target, choice) => PreferenceCmd::LibraryLanding { target, choice, reply },
             Value::VideoAudioChannels(channels) => PreferenceCmd::VideoAudioChannels { channels, reply },
+            Value::PlaybackSkip(target, length) => PreferenceCmd::PlaybackSkip { target, length, reply },
             Value::HbrSupport(install) => {
                 let (reply, rx) = mpsc::channel();
                 self.pending = Some(Pending::Hbr(rx)); io.busy = true; self.saving = true;
@@ -328,6 +330,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::VideoAudioChannels) => 22,
             Self::Field(PickerKind::HomeOrientation) => 23,
             Self::Field(PickerKind::LibraryLanding(_)) => 24,
+            Self::Field(PickerKind::PlaybackSkip(target)) => 25 + target.direction as u32,
             Self::Retry => 6,
         })
     }
@@ -454,6 +457,7 @@ fn fields_of(inputs: &FieldListInputs<'_>) -> &'static [PickerKind] {
 fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Value {
     match field {
         PickerKind::VideoAudioChannels => Value::VideoAudioChannels(crate::jf::store::current_video_audio_channels()),
+        PickerKind::PlaybackSkip(target) => Value::PlaybackSkip(target, target.current()),
         PickerKind::HomeOrientation => Value::HomeOrientation(crate::jf::store::current_home_orientation()),
         PickerKind::LibraryLanding(target) => Value::LibraryLanding(target, target.current()),
         PickerKind::HomeSection(slot) => {
@@ -481,6 +485,8 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
 /// `PickerKind`'s picker options.
 fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Vec<(String, Value)> {
     match field {
+        PickerKind::PlaybackSkip(target) => crate::jf::video_preferences::SkipLength::OPTIONS.into_iter()
+            .map(|length| (length.label(), Value::PlaybackSkip(target, length))).collect(),
         PickerKind::VideoAudioChannels => crate::jf::video_preferences::AudioChannels::OPTIONS.into_iter()
             .map(|channels| (channels.label().into(), Value::VideoAudioChannels(channels))).collect(),
         PickerKind::LibraryLanding(target) => target.kind.options().iter()

@@ -260,5 +260,7 @@
   "jellyfin.livetv.no_channel": "Kein Sender mit Nummer {number}",
   "jellyfin.livetv.favourites": "Favoriten",
   "jellyfin.livetv.hold_to_add": "OK halten, um zu den Favoriten hinzuzufügen",
-  "jellyfin.livetv.hold_to_remove": "OK halten, um aus den Favoriten zu entfernen"
+  "jellyfin.livetv.hold_to_remove": "OK halten, um aus den Favoriten zu entfernen",
+  "jellyfin.user.skip_forward": "Sprungweite vorwärts",
+  "jellyfin.user.skip_back": "Sprungweite rückwärts"
 }
