@@ -289,6 +289,7 @@ pub(crate) enum PreferenceCmd {
     NextVideoOverlay { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
     EpisodeHomeImages { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
     DetailBackdrops { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
+    NextUp { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, change: crate::jf::home_preferences::NextUpChange, reply: std::sync::mpsc::Sender<bool> },
     VideoResolution { resolution: crate::catalog::session::VideoResolutionLimit, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoCodec { codec: crate::catalog::session::PreferredVideoCodec, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoAudioCodec { codec: crate::catalog::session::PreferredVideoAudioCodec, reply: std::sync::mpsc::Sender<bool> },

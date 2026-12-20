@@ -199,26 +199,10 @@ pub(crate) fn parse_utc_ms(value: &str) -> Option<i64> {
     if seconds <= 0 { return None; }
     let timestamp = seconds.checked_mul(1000)?.checked_add(ms)?;
     // Reject invalid civil dates rather than normalizing them into a different day.
-    if format_utc_ms(timestamp).get(..19)? != value.get(..19)? { return None; }
+    if super::ticks::format_utc_ms(timestamp).get(..19)? != value.get(..19)? { return None; }
     Some(timestamp)
 }
 
-fn format_utc_ms(millis: i64) -> String {
-    let seconds = millis.div_euclid(1000);
-    let day = seconds.div_euclid(86_400) + 719_468;
-    let era = day.div_euclid(146_097);
-    let doe = day - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let date = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year + i64::from(month <= 2);
-    let within = seconds.rem_euclid(86_400);
-    format!("{year:04}-{month:02}-{date:02}T{:02}:{:02}:{:02}.{:03}Z",
-        within / 3600, within % 3600 / 60, within % 60, millis.rem_euclid(1000))
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -383,7 +367,7 @@ impl Connection {
         if position_ticks < 0 || playlist_item_id.is_empty() { return Err(Error::Protocol); }
         let now = self.clock.ok_or(Error::Clock)?.now_ms();
         let path = if buffering { "/SyncPlay/Buffering" } else { "/SyncPlay/Ready" };
-        self.post(path, Some(json!({"When": format_utc_ms(now), "PositionTicks": position_ticks,
+        self.post(path, Some(json!({"When": super::ticks::format_utc_ms(now), "PositionTicks": position_ticks,
             "IsPlaying": playing, "PlaylistItemId": playlist_item_id}))).map(|_| ())
     }
 
@@ -421,7 +405,7 @@ mod tests {
     #[test]
     fn utc_wire_clock_round_trip_and_validation() {
         let at = parse_utc_ms("2026-02-28T23:59:59.9876543Z").unwrap();
-        assert_eq!(format_utc_ms(at), "2026-02-28T23:59:59.987Z");
+        assert_eq!(crate::jf::ticks::format_utc_ms(at), "2026-02-28T23:59:59.987Z");
         assert_eq!(parse_utc_ms("2026-02-28T23:59:59.987+00:00"), Some(at));
         assert!(parse_utc_ms("2026-02-30T23:59:59Z").is_none());
         assert!(parse_utc_ms("2026-02-28T23:59:59-05:00").is_none());

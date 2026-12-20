@@ -189,6 +189,8 @@ pub struct Stored {
     pub(crate) episode_home_images: Option<bool>,
     #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
     pub(crate) detail_backdrops: Option<bool>,
+    #[serde(default, deserialize_with = "read_next_up", skip_serializing_if = "Option::is_none")]
+    pub(crate) next_up: Option<super::home_preferences::NextUp>,
 }
 
 impl Stored {
@@ -223,6 +225,7 @@ impl Stored {
             next_video_overlay: None,
             episode_home_images: None,
             detail_backdrops: None,
+            next_up: None,
         }
     }
 
@@ -338,6 +341,7 @@ impl Roster {
             if s.next_video_overlay.is_none() { s.next_video_overlay = old.next_video_overlay; }
             if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
             if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
+            if s.next_up.is_none() { s.next_up = old.next_up; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -736,6 +740,12 @@ pub(crate) fn set_segment_action(server: &str, user_id: &str, kind: super::video
     })
 }
 
+fn read_next_up<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::home_preferences::NextUp>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<super::home_preferences::NextUp>(value).ok()
+        .filter(|value| value.days <= super::home_preferences::NextUp::MAX_DAYS))
+}
+
 fn read_optional_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
     Ok(serde_json::Value::deserialize(deserializer)?.as_bool())
 }
@@ -807,6 +817,39 @@ pub(crate) fn set_detail_backdrops(server: &str, user_id: &str, enabled: bool) -
         roster.users[index].detail_backdrops = Some(enabled);
         if persist(roster) { true } else {
             roster.users[index].detail_backdrops = old;
+            false
+        }
+    })
+}
+
+pub(crate) fn next_up(server: &str, token: &str) -> super::home_preferences::NextUp {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
+        .and_then(|user| user.next_up).unwrap_or_default()
+}
+
+pub(crate) fn current_next_up() -> super::home_preferences::NextUp {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.next_up).unwrap_or_default()
+}
+
+pub(crate) fn change_next_up(server: &str, user_id: &str, change: super::home_preferences::NextUpChange) -> bool {
+    use super::home_preferences::{NextUp, NextUpChange};
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.next_up;
+        let mut next = old.unwrap_or_default();
+        match change {
+            NextUpChange::Days(days) if days <= NextUp::MAX_DAYS => next.days = days,
+            NextUpChange::Days(_) => return false,
+            NextUpChange::Rewatch(rewatch) => next.rewatch = rewatch,
+        }
+        if old == Some(next) { return true; }
+        roster.users[index].next_up = Some(next);
+        if persist(roster) { true } else {
+            roster.users[index].next_up = old;
             false
         }
     })
@@ -1245,6 +1288,23 @@ mod tests {
         roster.remember(user("first", "new-token"));
         let saved = serde_json::to_value(roster.current().unwrap()).unwrap();
         assert_eq!(serde_json::from_value::<Stored>(saved).unwrap().episode_home_images, Some(true));
+    }
+
+    #[test]
+    fn next_up_preferences_are_account_scoped_and_validate_stored_limits() {
+        use super::super::home_preferences::NextUp;
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        let prefs = NextUp { days: 7, rewatch: true };
+        first.next_up = Some(prefs);
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().next_up.unwrap_or_default(), NextUp::default());
+        roster.remember(user("first", "new-token"));
+        let mut saved = serde_json::to_value(roster.current().unwrap()).unwrap();
+        assert_eq!(serde_json::from_value::<Stored>(saved.clone()).unwrap().next_up, Some(prefs));
+        saved["next_up"]["days"] = serde_json::json!(1001);
+        assert_eq!(serde_json::from_value::<Stored>(saved).unwrap().next_up, None);
     }
 
     #[test]
