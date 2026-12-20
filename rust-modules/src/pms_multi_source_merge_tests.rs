@@ -794,6 +794,9 @@ fn a_saved_home_layout_reorders_shelves_and_hides_unselected_families() {
         ["home.movies.recent", "home.mymedia"]);
     assert_eq!(items.len(), 2);
     assert_eq!(items[hubs[0].start].rk, "movie");
+    scope.home_layout.as_mut().unwrap().0[1] = Section::LibrarySmall;
+    let (_, compact, _) = merge_with_scope(&srcs, &scope);
+    assert_eq!(compact[1].hub_id, "home.mymedia.small");
 }
 
 /// Issue #395: a household with 17 Home rows saw 16. The shelf count has no ceiling of its own;

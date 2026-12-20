@@ -131,6 +131,10 @@
     "value": "The request could not be completed.",
     "description": "Native Jellyfin user preferences"
   },
+  "jellyfin.user.home_small_library": {
+    "value": "My Media (small)",
+    "description": "Compact library button Home section selector option"
+  },
   "jellyfin.user.home_section": {
     "value": "Home screen section",
     "description": "Television Home preference section title or selector option"
