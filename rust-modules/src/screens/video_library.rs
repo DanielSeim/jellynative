@@ -68,7 +68,13 @@ pub(crate) struct LibraryScreen {
 
 impl LibraryScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, library: Library) -> Self {
-        Self { entry, instance, library, query: Query::default(), rows: Vec::new(), shelves: Vec::new(), total: 0, next: Some(0), receipt: None,
+        let kind = if library.series { crate::jf::home_preferences::LandingKind::Series }
+            else { crate::jf::home_preferences::LandingKind::Movies };
+        let target = crate::jf::home_preferences::LandingTarget {
+            sid: library.sid, binding: library.binding, library: library.section, kind,
+        };
+        let query = Query { tab: target.current().video_tab().unwrap_or(Tab::Items), ..Default::default() };
+        Self { entry, instance, library, query, rows: Vec::new(), shelves: Vec::new(), total: 0, next: Some(0), receipt: None,
             failed: false, top: 0, list: false, menu: Menu::Closed }
     }
 

@@ -118,6 +118,7 @@ pub(crate) enum PickerKind {
     HomeSection(u8),
     VideoAudioChannels,
     HomeOrientation,
+    LibraryLanding(crate::jf::home_preferences::LandingTarget),
 }
 
 impl SettingsPage {
@@ -143,6 +144,7 @@ impl PickerKind {
             Self::HomeSection(slot)=>15u8.saturating_add(slot),
             Self::VideoAudioChannels=>25,
             Self::HomeOrientation=>26,
+            Self::LibraryLanding(_)=>27,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
@@ -150,7 +152,7 @@ impl PickerKind {
         match self {
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
-            PickerKind::HomeSection(_) | PickerKind::HomeOrientation => SettingsPage::Favourites,
+            PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
         }
     }
 }
@@ -216,6 +218,9 @@ impl LogicalState for SettingsPage {
             SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) => *i,
             SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => kind.code(),
         });
+        if let SettingsPage::Picker(PickerKind::LibraryLanding(target)) | SettingsPage::NativePicker(PickerKind::LibraryLanding(target)) = self {
+            target.write(w);
+        }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(match self {

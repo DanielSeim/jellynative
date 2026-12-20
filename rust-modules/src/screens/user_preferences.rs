@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -52,6 +52,7 @@ enum Action {
     HidePlayed,
     HomeLibrary(usize),
     HomeMedia(usize),
+    HomeLanding(usize, crate::jf::home_preferences::LandingTarget),
     SignOut,
     SwitchUser,
     AddUser,
@@ -60,7 +61,7 @@ enum Action {
 impl Action {
     fn home_library_index(self) -> Option<usize> {
         match self {
-            Self::HomeLibrary(index) | Self::HomeMedia(index) => Some(index),
+            Self::HomeLibrary(index) | Self::HomeMedia(index) | Self::HomeLanding(index, _) => Some(index),
             _ => None,
         }
     }
@@ -198,6 +199,11 @@ impl PreferencesScreen {
                         library.supports_media.then(|| row(msg::jellyfin_user_home_library_my_media(), Icon::Check, Action::HomeMedia(index))),
                         (library.supports_latest && (!library.supports_media || included)).then(|| row(
                             msg::jellyfin_user_home_library_visible(), Icon::Check, Action::HomeLibrary(index))),
+                        library.landing_kind.map(|kind| row(msg::jellyfin_user_library_landing(), Icon::Home,
+                            Action::HomeLanding(index, crate::jf::home_preferences::LandingTarget {
+                                sid: self.preferences.sid, binding: self.preferences.binding,
+                                library: library.key, kind,
+                            }))),
                     ].into_iter().flatten()
                 }))
                 .collect(),
@@ -375,12 +381,17 @@ impl PreferencesScreen {
                 _ => {
                     let mut y = 2510.0;
                     let mut previous = None;
+                    let mut previous_landing = false;
                     for row in self.rows().iter().skip(12).take(index - 11) {
                         let library = row.action.home_library_index();
+                        let landing = matches!(row.action, Action::HomeLanding(_, _));
                         if previous.is_some() {
-                            y += if previous == library { 76.0 } else { 218.0 };
+                            y += if previous == library {
+                                if landing { 134.0 } else { 76.0 }
+                            } else if previous_landing { 242.0 } else { 218.0 };
                         }
                         previous = library;
+                        previous_landing = landing;
                     }
                     y
                 },
@@ -524,10 +535,12 @@ impl PreferencesScreen {
                 crate::catalog::session::RootBack::Exit => msg::settings_root_back_exit().into(),
                 crate::catalog::session::RootBack::LaunchApp(name) => name,
             },
+            Action::HomeLanding(_, target) => target.current().label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::HomeOrientation =>
                     crate::jf::store::current_home_orientation().map_or_else(String::new, |value| value.label().into()),
+                PickerKind::LibraryLanding(target) => target.current().label().into(),
                 PickerKind::HomeSection(slot) => crate::jf::store::current_home_layout().unwrap_or_default()
                     .0.get(slot as usize).copied().unwrap_or_default().label().into(),
                 PickerKind::AudioLanguage => self.language_value(true),
@@ -682,6 +695,9 @@ impl PreferencesScreen {
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
+                        Action::HomeLanding(_, target) => self.request(fx,
+                            ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
+
                         Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) => self.toggle_account_checkbox(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
@@ -752,6 +768,12 @@ impl LogicalState for PreferencesScreen {
             c.seq(self.home_libraries().len());
             for library in self.home_libraries() {
                 c.bool(prefs.library_in_home(&library.id)).bool(prefs.library_in_my_media(&library.id));
+                c.option(library.landing_kind, |c, kind| {
+                    let target = crate::jf::home_preferences::LandingTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding, library: library.key, kind,
+                    };
+                    c.u8(target.current() as u8);
+                });
             }
         }
         let orientation = if self.preferences.page == Page::Home { crate::jf::store::current_home_orientation() } else { None };

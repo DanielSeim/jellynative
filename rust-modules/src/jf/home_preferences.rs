@@ -161,3 +161,156 @@ mod tests {
         assert_eq!(layout.rank("home.continue"), Some(1));
     }
 }
+
+/// Default screen choices offered by the stock movie, series and music library settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Landing {
+    Movies,
+    Shows,
+    Albums,
+    Suggestions,
+    Favorites,
+    Collections,
+    Genres,
+    Upcoming,
+    Networks,
+    Episodes,
+    AlbumArtists,
+    Artists,
+    Playlists,
+    Songs,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LandingKind {
+    Movies,
+    Series,
+    Music,
+}
+
+impl LandingKind {
+    pub(crate) fn from_collection(collection: &str) -> Option<Self> {
+        match collection {
+            "movies" => Some(Self::Movies),
+            "tvshows" => Some(Self::Series),
+            "music" => Some(Self::Music),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn options(self) -> &'static [Landing] {
+        use Landing::*;
+        match self {
+            Self::Movies => &[Movies, Suggestions, Favorites, Collections, Genres],
+            Self::Series => &[Shows, Suggestions, Upcoming, Genres, Networks, Episodes],
+            Self::Music => &[Albums, Suggestions, AlbumArtists, Artists, Playlists, Songs, Genres],
+        }
+    }
+}
+
+impl Landing {
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Movies => msg::browse_kind_movies(),
+            Self::Shows => msg::browse_kind_shows(),
+            Self::Albums => msg::music_albums(),
+            Self::Suggestions => msg::music_suggestions(),
+            Self::Favorites => msg::jellyfin_library_favorites(),
+            Self::Collections => msg::browse_kind_collections(),
+            Self::Genres => msg::music_genres(),
+            Self::Upcoming => msg::jellyfin_library_upcoming(),
+            Self::Networks => msg::jellyfin_library_networks(),
+            Self::Episodes => msg::browse_kind_episodes(),
+            Self::AlbumArtists => msg::music_album_artists(),
+            Self::Artists => msg::music_artists(),
+            Self::Playlists => msg::music_playlists(),
+            Self::Songs => msg::music_tracks(),
+        }
+    }
+
+    pub(crate) fn video_tab(self) -> Option<super::video_library::Tab> {
+        use super::video_library::Tab;
+        Some(match self {
+            Self::Movies | Self::Shows => Tab::Items,
+            Self::Suggestions => Tab::Suggestions,
+            Self::Favorites => Tab::Favorites,
+            Self::Collections => Tab::Collections,
+            Self::Genres => Tab::Genres,
+            Self::Upcoming => Tab::Upcoming,
+            Self::Networks => Tab::Networks,
+            Self::Episodes => Tab::Episodes,
+            _ => return None,
+        })
+    }
+
+    pub(crate) fn music_category(self) -> Option<super::music::Category> {
+        use super::music::Category;
+        Some(match self {
+            Self::Albums => Category::Albums,
+            Self::Suggestions => Category::Suggestions,
+            Self::AlbumArtists => Category::AlbumArtists,
+            Self::Artists => Category::Artists,
+            Self::Playlists => Category::Playlists,
+            Self::Songs => Category::Tracks,
+            Self::Genres => Category::Genres,
+            _ => return None,
+        })
+    }
+}
+
+/// A captured library and signed-in owner. The persisted key remains the original full GUID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LandingTarget {
+    pub sid: crate::catalog::ServerId,
+    pub binding: super::music::Binding,
+    pub library: i64,
+    pub kind: LandingKind,
+}
+
+impl LandingTarget {
+    pub(crate) fn write(self, c: &mut nj_machine::machine::Canon) {
+        c.u32(self.sid.raw().into()).u32(self.binding.0).u32(self.binding.1)
+            .u64(self.library as u64).u8(self.kind as u8);
+    }
+
+    pub(crate) fn current(self) -> Landing {
+        let options = self.kind.options();
+        if super::music::binding(self.sid) != Some(self.binding) {
+            return options[0];
+        }
+        super::ids::guid_of(self.library)
+            .and_then(|id| super::store::current_library_landing(&id))
+            .filter(|choice| options.contains(choice))
+            .unwrap_or(options[0])
+    }
+}
+
+pub(crate) fn change_landing(target: LandingTarget, landing: Landing) -> bool {
+    if !target.kind.options().contains(&landing) { return false; }
+    let Ok(seat) = super::signed_in::SignedIn::capture(target.sid) else { return false; };
+    if seat.binding() != target.binding || !seat.is_current() { return false; }
+    let Some(client) = crate::catalog::client_for(target.sid) else { return false; };
+    let Some(guid) = super::ids::guid_of(target.library) else { return false; };
+    let choice = (landing != target.kind.options()[0]).then_some(landing);
+    super::store::set_library_landing(&client.origin().server_url(), &seat.user, &guid, choice)
+}
+
+#[cfg(test)]
+mod landing_tests {
+    use super::*;
+    use super::super::{music::Category, video_library::Tab};
+
+    #[test]
+    fn stock_landing_options_have_a_matching_native_tab() {
+        assert_eq!(LandingKind::Movies.options().iter().filter_map(|choice| choice.video_tab()).collect::<Vec<_>>(),
+            Tab::for_library(false));
+        assert_eq!(LandingKind::Series.options().iter().filter_map(|choice| choice.video_tab()).collect::<Vec<_>>(),
+            Tab::for_library(true));
+        assert_eq!(LandingKind::Music.options().iter().filter_map(|choice| choice.music_category()).collect::<Vec<_>>(),
+            vec![Category::Albums, Category::Suggestions, Category::AlbumArtists, Category::Artists,
+                Category::Playlists, Category::Tracks, Category::Genres]);
+        assert!(Landing::Songs.video_tab().is_none());
+        assert!(Landing::Movies.music_category().is_none());
+    }
+}

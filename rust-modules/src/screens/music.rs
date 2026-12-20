@@ -347,6 +347,18 @@ pub(crate) struct MusicScreen {
 
 impl MusicScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, page: Page, binding: Option<music::Binding>) -> Self {
+        let page = match (page, binding) {
+            (Page::Categories { library, name }, Some(binding)) => {
+                let target = crate::jf::home_preferences::LandingTarget {
+                    sid, binding, library, kind: crate::jf::home_preferences::LandingKind::Music,
+                };
+                match target.current().music_category().unwrap_or(Category::Albums) {
+                    Category::Albums => Page::Categories { library, name },
+                    category => Page::List { library, listing: Listing::Category { library, category }, name },
+                }
+            }
+            (page, _) => page,
+        };
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);

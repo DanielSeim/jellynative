@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.library_landing": "Экран по умолчанию",
   "jellyfin.user.home_orientation": "Главный экран в ТВ-режиме",
   "jellyfin.user.home_horizontal": "Горизонтальный",
   "jellyfin.user.home_vertical": "Вертикальный",

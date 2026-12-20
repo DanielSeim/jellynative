@@ -365,6 +365,15 @@ saved and restored the music library and private playlist visibility. The isolat
 [50637764614](https://github.com/DanielSeim/jellynative/actions/runs/50637764614) passed 12 tests
 including the library read-modify-write. Physical television input remains to be verified.
 
+### Native per-library default screens
+
+The movie, music and series Default Screen pickers expose the stock options for the relevant
+library type. Choices belong to the native account and original library GUID. The ordinary Home
+library routes read the saved choice and load the corresponding native tab. Isolated native run
+[50640085512](https://github.com/DanielSeim/jellynative/actions/runs/50640085512) set movie Genres,
+music Songs and series Upcoming, restarted the process, and opened all three selected tabs.
+The separate Live TV default screen options and physical television verification remain open.
+
 ### Native Home preferences and compact libraries
 
 The stock TV orientation selector has Horizontal and Vertical options. The isolated official LG

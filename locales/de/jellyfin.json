@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.library_landing": "Standardansicht",
   "jellyfin.user.home_orientation": "Startseite im Fernsehmodus",
   "jellyfin.user.home_horizontal": "Horizontal",
   "jellyfin.user.home_vertical": "Vertikal",
