@@ -350,5 +350,29 @@
   "music.no_lyrics": {
     "value": "No lyrics available",
     "description": "Music lyrics page"
+  },
+  "music.queue_more": {
+    "value": "More",
+    "description": "Open the current music queue commands"
+  },
+  "music.queue_stop": {
+    "value": "Stop playback",
+    "description": "Stop native music playback"
+  },
+  "music.queue_clear": {
+    "value": "Clear queue",
+    "description": "Keep the currently playing occurrence and clear all other queue entries"
+  },
+  "music.media_info": {
+    "value": "Media Info",
+    "description": "Show active original audio format and song metadata"
+  },
+  "music.view_lyrics": {
+    "value": "View lyrics",
+    "description": "Open the current track's lyrics"
+  },
+  "music.album_artist_unavailable": {
+    "value": "Album artist unavailable",
+    "description": "The current track's album artist could not be read"
   }
 }

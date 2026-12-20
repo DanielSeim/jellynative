@@ -673,6 +673,29 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
+            ContentReq::MusicClearQueue { song } => {
+                if let AppArg::Music { sid, binding: Some(binding), page: crate::screens::music::Page::QueueMenu } = app.route() {
+                    if crate::jf::music::binding(sid) == Some(binding)
+                        && app.bridge.music.snapshot().is_some_and(|(row, _)| row.id == song) {
+                        app.bridge.music.clear_queue();
+                        bridge::nav_pop_with_return(&mut app.pages, ret);
+                    }
+                }
+            }
+            ContentReq::MusicMixCurrent { song } => {
+                if let AppArg::Music { sid, binding: Some(binding), page: crate::screens::music::Page::QueueMenu } = app.route() {
+                    if crate::jf::music::binding(sid) == Some(binding) {
+                        let row = app.bridge.music.snapshot().filter(|(row, _)| row.id == song).map(|(row, _)| row.clone());
+                        if let Some(row) = row {
+                            let mounted = bridge::player(&app.pages).is_some();
+                            let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
+                            let source = crate::player::music::QueueSource::Listing { listing: crate::jf::music::Listing::InstantMix, query: Default::default() };
+                            app.bridge.music.start(sid, binding, row, source, ready);
+                            bridge::nav_pop_with_return(&mut app.pages, ret);
+                        }
+                    }
+                }
+            }
             ContentReq::MusicStop => {
                 app.bridge.music.stop();
                 bridge::nav_pop_with_return(&mut app.pages, ret);

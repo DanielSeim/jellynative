@@ -1,7 +1,7 @@
 //! The fullscreen music player's native remote controls.
 
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
-    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE, LYRICS};
+    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE, LYRICS, QUEUE_MORE};
 use super::queue_panel::QueuePanel;
 use super::library_tabs::{ACCOUNT, SEARCH};
 use crate::ui::form::FormTable;
@@ -26,6 +26,8 @@ const SEARCH_BUTTON: Rect = Rect::new(1582.5, 21.6, BUTTON, BUTTON);
 const ACCOUNT_BUTTON: Rect = Rect::new(1673.3, 21.6, BUTTON, BUTTON);
 const CLOCK: Rect = Rect::new(1760.0, 21.6, 140.0, BUTTON);
 const SAVE_BUTTON: Rect = Rect::new(1683.0, 646.4, BUTTON, BUTTON);
+const MORE_BUTTON: Rect = Rect::new(1773.8, 646.4, BUTTON, BUTTON);
+const TOOLS: [u32; 2] = [SAVE_QUEUE, QUEUE_MORE];
 const HEADER: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
 
 pub(super) struct MusicControls<'a> {
@@ -56,6 +58,7 @@ impl<'a> MusicControls<'a> {
             SEARCH => return Some(SEARCH_BUTTON),
             ACCOUNT => return Some(ACCOUNT_BUTTON),
             SAVE_QUEUE => return Some(SAVE_BUTTON),
+            QUEUE_MORE => return Some(MORE_BUTTON),
             _ => {}
         }
         ROW.iter().find(|&&(key, _)| key == elem)
@@ -75,6 +78,7 @@ impl<'a> MusicControls<'a> {
             NEXT => (Icon::Next, false),
             SONG_FAVORITE => (Icon::FavoriteHeart, self.favorite == Some(true)),
             SAVE_QUEUE => (Icon::Save, false),
+            QUEUE_MORE => (Icon::MoreVertical, false),
             LYRICS => (Icon::Lyrics, false),
             SHUFFLE => (Icon::Shuffle, queue.shuffle),
             REPEAT => (Icon::Repeat, queue.repeat != Repeat::Off),
@@ -88,7 +92,7 @@ impl<'a> MusicControls<'a> {
         out.push(Link { from: GROUP_HEADER, dir: Dir::Down, to: GROUP_TRANSPORT });
         out.push(Link { from: GROUP_TRANSPORT, dir: Dir::Down, to: GROUP_QUEUE });
         out.push(Link { from: GROUP_QUEUE, dir: Dir::Up, to: GROUP_TRANSPORT });
-        if self.enabled(SAVE_QUEUE) {
+        if TOOLS.iter().any(|key| self.enabled(*key)) {
             out.extend([
                 Link { from: GROUP_TRANSPORT, dir: Dir::Right, to: GROUP_QUEUE_TOOLS },
                 Link { from: GROUP_QUEUE, dir: Dir::Right, to: GROUP_QUEUE_TOOLS },
@@ -101,11 +105,11 @@ impl<'a> MusicControls<'a> {
 
     pub(super) fn draw<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
-        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME, SAVE_QUEUE]) {
+        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME, SAVE_QUEUE, QUEUE_MORE]) {
             let Some(frame) = Self::rect(elem) else { continue; };
             let (icon, active) = self.presentation(elem);
             let enabled = self.enabled(elem);
-            if elem == SAVE_QUEUE && !enabled { continue; }
+            if TOOLS.contains(&elem) && !enabled { continue; }
             let focused = enabled && focus == Some(elem);
             let ink = if elem == SONG_FAVORITE && active { theme::DANGER } else if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
             if focused && !HEADER.contains(&elem) {
@@ -148,10 +152,10 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
                 seat: Seat::Remembered, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
                 extent: BACK_BUTTON.union(ACCOUNT_BUTTON), len: HEADER.iter().filter(|&&key| self.enabled(key)).count(), elem: ElemKind::Bare });
         }
-        if self.enabled(SAVE_QUEUE) {
+        if TOOLS.iter().any(|key| self.enabled(*key)) {
             out.push(GroupSpec { id: GROUP_QUEUE_TOOLS, kind: GroupKind::Row { wrap: false },
                 seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
-                extent: SAVE_BUTTON, len: 1, elem: ElemKind::Bare });
+                extent: SAVE_BUTTON.union(MORE_BUTTON), len: TOOLS.iter().filter(|key| self.enabled(**key)).count(), elem: ElemKind::Bare });
         }
         if self.queue.len() > 0 {
             out.push(GroupSpec { id: GROUP_QUEUE, kind: GroupKind::Column, seat: Seat::Remembered,
@@ -162,7 +166,7 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
         if self.queue.contains(*elem) { return Some(GROUP_QUEUE); }
-        if *elem == SAVE_QUEUE && self.enabled(*elem) { return Some(GROUP_QUEUE_TOOLS); }
+        if TOOLS.contains(elem) && self.enabled(*elem) { return Some(GROUP_QUEUE_TOOLS); }
         (self.enabled(*elem) && Self::rect(*elem).is_some())
             .then_some(if HEADER.contains(elem) { GROUP_HEADER } else { GROUP_TRANSPORT })
     }
@@ -172,6 +176,14 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
             let next = match dir {
                 Dir::Left => HEADER[..at].iter().rfind(|&&elem| self.enabled(elem)),
                 Dir::Right => HEADER[at + 1..].iter().find(|&&elem| self.enabled(elem)),
+                _ => None,
+            };
+            return next.map_or(Step::Edge, |&elem| Step::Move(self.key(elem)));
+        }
+        if let Some(at) = TOOLS.iter().position(|&elem| elem == key.elem) {
+            let next = match dir {
+                Dir::Left => TOOLS[..at].iter().rfind(|&&elem| self.enabled(elem)),
+                Dir::Right => TOOLS[at+1..].iter().find(|&&elem| self.enabled(elem)),
                 _ => None,
             };
             return next.map_or(Step::Edge, |&elem| Step::Move(self.key(elem)));
@@ -207,7 +219,7 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
         self.key(match group {
             GROUP_HEADER => BACK,
             GROUP_QUEUE => self.queue.seat(),
-            GROUP_QUEUE_TOOLS => SAVE_QUEUE,
+            GROUP_QUEUE_TOOLS => if self.enabled(SAVE_QUEUE) { SAVE_QUEUE } else { QUEUE_MORE },
             _ => TRANSPORT,
         })
     }

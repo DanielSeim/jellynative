@@ -38,6 +38,8 @@ mod library_search;
 mod album_grid;
 #[path = "music_lyrics.rs"]
 pub(crate) mod lyrics;
+#[path = "music_queue_menu.rs"]
+pub(crate) mod queue_menu;
 #[path = "music_album_detail.rs"]
 mod album_detail;
 #[path = "music_album_tools.rs"]
@@ -48,7 +50,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}},Lyrics};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -60,6 +62,7 @@ pub(crate) enum Page {
     Search { library: i64, name: String },
     PlaylistEditor(crate::jf::playlists::AudioIntent),
     Lyrics,
+    QueueMenu,
 }
 
 fn category_title(category: Category) -> &'static str {
@@ -85,7 +88,7 @@ impl Page {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
             Self::Categories { library, .. } => Some(Listing::Category { library: *library, category: Category::Albums }),
-            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } | Self::PlaylistEditor(_) | Self::Lyrics => None,
+            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } | Self::PlaylistEditor(_) | Self::Lyrics | Self::QueueMenu => None,
         }
     }
 
@@ -120,7 +123,7 @@ impl Page {
     }
 
     pub(crate) fn uses_tv_header(&self) -> bool {
-        matches!(self, Self::Search { .. } | Self::Playing(_) | Self::Lyrics) ||
+        matches!(self, Self::Search { .. } | Self::Playing(_) | Self::Lyrics | Self::QueueMenu) ||
             matches!(self.listing(), Some(Listing::Category { .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)))
             || self.artist_source().is_some()
     }
@@ -132,6 +135,7 @@ impl Page {
             Self::Track { row, .. } | Self::Playing(row) => &row.name,
             Self::PlaylistEditor(_) => msg::jellyfin_playlist_title(),
             Self::Lyrics => msg::music_lyrics(),
+            Self::QueueMenu => msg::music_queue_more(),
         }
     }
 
@@ -229,6 +233,7 @@ impl LogicalState for Page {
             Self::List { listing: Listing::ArtistTracks { .. }, .. } => "artist-songs",
             Self::PlaylistEditor(_) => "playlist-editor",
             Self::Lyrics => "lyrics",
+            Self::QueueMenu => "queue-menu",
             Self::Track { .. } => "song-info",
             Self::Playing(_) => "now-playing",
             Self::Search { .. } => "music-search",
@@ -247,6 +252,7 @@ impl LogicalState for Page {
             Self::Playing(row) => { c.u8(4); write_row(c, row); }
             Self::Search { library, name } => { c.u8(5).u64(*library as u64).str(name); }
             Self::Lyrics => { c.u8(7); }
+            Self::QueueMenu => { c.u8(8); }
             Self::PlaylistEditor(intent) => {
                 use crate::jf::playlists::AudioIntent;
                 c.u8(6);
@@ -263,7 +269,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Lyrics, SaveQueue, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Lyrics, SaveQueue, QueueMore, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -291,6 +297,7 @@ const SEEK_BACK: u32 = BAND - 20;
 const SEEK_FORWARD: u32 = BAND - 21;
 const SAVE_QUEUE: u32 = BAND - 22;
 const LYRICS: u32 = BAND - 23;
+const QUEUE_MORE: u32 = BAND - 25;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 216.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(370.0, 300.0, 1490.0, 36.0);
@@ -590,12 +597,13 @@ impl MusicScreen {
             let thumb = Rect::new(PLAYER_METER.x + fraction * PLAYER_METER.w - 14.5, PLAYER_METER.cy() - 14.5, 29.0, 29.0);
             p.rrect(thumb, 14.5, 14.5, theme::JELLYFIN_HEADER_ACTIVE);
         }
-        label(self.status(), Rect::new(PLAYER_TEXT.x, 572.0, PLAYER_TEXT.w, 36.0), false, HAlign::Left);
+        if !self.playing.is_some_and(|state| matches!(state.phase, AudioPhase::Active(_))) {
+            label(self.status(), Rect::new(PLAYER_TEXT.x, 572.0, PLAYER_TEXT.w, 36.0), false, HAlign::Left);
+        }
         let queue_status = self.playing.and_then(|state| {
             let queue = state.queue;
             if queue.loading { Some(Cow::Borrowed(msg::music_queue_loading())) }
             else if queue.failed { Some(Cow::Borrowed(msg::music_queue_failed())) }
-            else if queue.len > 1 { Some(Cow::Owned(format!("{} / {}", queue.index, queue.len))) }
             else { None }
         });
         if let Some(queue_status) = &queue_status {
@@ -658,6 +666,7 @@ impl MusicScreen {
                         let favorite = if self.song_favorite == Some(true) { msg::music_remove_album_favorite() } else { msg::music_add_album_favorite() };
                         section = button(section, Action::SongFavorite, SONG_FAVORITE, Row::new(favorite));
                         section = button(section, Action::Lyrics, LYRICS, Row::new(msg::music_lyrics()));
+                        section = button(section, Action::QueueMore, QUEUE_MORE, Row::new(msg::music_queue_more()));
                         let repeat = match state.queue.repeat {
                             Repeat::Off => msg::music_repeat_off(),
                             Repeat::All => msg::music_repeat_all(),
@@ -1227,6 +1236,7 @@ impl MusicScreen {
                 }
                 Some(Action::Lyrics) => ContentReq::Music(Page::Lyrics),
                 Some(Action::SaveQueue) => ContentReq::MusicSaveQueue,
+                Some(Action::QueueMore) => ContentReq::Music(Page::QueueMenu),
                 Some(Action::SeekBack) => ContentReq::MusicSeekRelative(-10_000),
                 Some(Action::SeekForward) => ContentReq::MusicSeekRelative(30_000),
                 Some(Action::Previous) => ContentReq::MusicPrevious,

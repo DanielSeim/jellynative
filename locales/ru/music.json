@@ -87,5 +87,11 @@
   "music.seek_forward": "Вперёд на 30 секунд",
   "music.save_queue": "Сохранить очередь воспроизведения",
   "music.lyrics": "Текст песни",
-  "music.no_lyrics": "Текст песни недоступен"
+  "music.no_lyrics": "Текст песни недоступен",
+  "music.queue_more": "Ещё",
+  "music.queue_stop": "Остановить воспроизведение",
+  "music.queue_clear": "Очистить очередь",
+  "music.media_info": "Информация о медиа",
+  "music.view_lyrics": "Показать текст песни",
+  "music.album_artist_unavailable": "Исполнитель альбома недоступен"
 }

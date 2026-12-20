@@ -55,6 +55,11 @@ impl Queue {
 
     pub(super) fn cycle_repeat(&mut self) { self.repeat = self.repeat.cycle(); }
 
+    pub(super) fn clear_except_current(&mut self) {
+        let current = self.current().clone();
+        self.replace(vec![current], 0);
+    }
+
     /// Replace the initial single-song view with the ordered server result.
     /// Transport stays on the same occurrence and queue preferences survive.
     pub(super) fn replace(&mut self, tracks: Vec<Row>, selected: usize) {
@@ -159,6 +164,21 @@ mod tests {
     fn song(id: i64, pos: usize) -> Row {
         Row { id, position: pos, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None }
+    }
+
+    #[test]
+    fn clearing_a_shuffled_queue_retains_the_exact_current_occurrence() {
+        let mut queue = Queue::new(vec![song(1, 0), song(1, 1), song(2, 2)], 1, 33).unwrap();
+        queue.toggle_shuffle();
+        let current = queue.current().clone();
+        queue.cycle_repeat();
+        let repeat = queue.repeat();
+        queue.clear_except_current();
+        assert_eq!(queue.len(), 1);
+        assert_eq!(queue.place(), 1);
+        assert_eq!(queue.current(), &current);
+        assert_eq!(queue.repeat(), repeat);
+        assert!(queue.shuffle_enabled());
     }
 
     #[test]
