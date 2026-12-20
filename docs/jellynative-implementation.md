@@ -597,7 +597,7 @@ compared with stock x816–844, y306–334. Physical television input remains pe
 Movie and series libraries use the stock collapsible Filters, Features, Genres, Ratings, Tags,
 Video Types, Years and series Status groups when applicable. Episode-specific choices are
 scoped to the episode tab. Dynamic choices come from the signed-in library
- endpoint, and the same bound query drives the displayed page and complete
+`/Items/Filters` endpoint, and the same bound query drives the displayed page and complete
 Play All queue. Selected values remain removable if the server facet catalog changes.
 The stock server contract [50668553222](https://github.com/DanielSeim/jellynative/actions/runs/50668553222)
 exercised actual item filters, resolutions, combined genre/year membership, the filtered queue
