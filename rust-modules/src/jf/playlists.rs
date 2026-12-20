@@ -46,6 +46,7 @@ pub(crate) enum Request {
         playlist: String,
         name: String,
     },
+    Delete { playlist: String },
     Add {
         playlist: String,
         item: String,
@@ -85,11 +86,21 @@ impl From<RequestError> for Error {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PlaylistAccess { pub(crate) can_edit: bool, pub(crate) can_delete: bool }
+
+static AUDIO_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn audio_revision() -> u64 {
+    AUDIO_REVISION.load(std::sync::atomic::Ordering::Acquire)
+}
+
 pub(crate) struct Session(SignedIn);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum AudioIntent {
     Edit { playlist: i64, name: String },
+    Delete { playlist: i64, name: String },
     Add { song: i64 },
     SaveQueue { songs: Vec<i64> },
 }
@@ -105,11 +116,22 @@ impl Session {
         Ok(Self(session))
     }
 
-    pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
-        request.run_kind(&self.0.user, true, &mut |method, path, payload| {
+    pub(crate) fn audio_access(&self, playlist: i64) -> Result<PlaylistAccess, Error> {
+        let id = ids::guid_of(playlist).ok_or(Error::Failed)?;
+        playlist_access(&id, &self.0.user, &mut |method, path, payload| {
             let bytes = payload.map(|json| json.to_string());
             Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
         })
+    }
+
+    pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
+        let mutation = !matches!(&request, Request::List | Request::Entries { .. });
+        let result = request.run_kind(&self.0.user, true, &mut |method, path, payload| {
+            let bytes = payload.map(|json| json.to_string());
+            Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+        });
+        if mutation && result.is_ok() { AUDIO_REVISION.fetch_add(1, std::sync::atomic::Ordering::AcqRel); }
+        result
     }
 
     pub fn execute(self, request: Request) -> Result<Reply, Error> {
@@ -320,6 +342,25 @@ pub(super) fn can_edit(playlist: &str, user: &str, send: &mut SendRequest<'_>) -
     serde_json::from_slice::<Permission>(&bytes).is_ok_and(|permission| permission.can_edit)
 }
 
+fn playlist_access(playlist: &str, user: &str, send: &mut SendRequest<'_>) -> Result<PlaylistAccess, Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Item {
+        id: String,
+        #[serde(rename = "Type")]
+        kind: String,
+        media_type: Option<String>,
+        #[serde(default)]
+        can_delete: bool,
+    }
+    let path = Q::new(format!("/Items/{}", segment(playlist)?)).s("userId", user).build();
+    let bytes = send(Method::Get, &path, None)?;
+    let item: Item = serde_json::from_slice(&bytes).map_err(|_| Error::Failed)?;
+    if ids::normalize(&item.id) != ids::normalize(playlist) || item.kind != "Playlist"
+        || item.media_type.as_deref() != Some("Audio") { return Err(Error::Forbidden); }
+    Ok(PlaylistAccess { can_edit: can_edit(playlist, user, send), can_delete: item.can_delete })
+}
+
 fn create_playlist(user: &str, audio: bool, name: &str, ids: &[String], send: &mut SendRequest<'_>)
     -> Result<Reply, Error> {
     #[derive(Deserialize)]
@@ -345,7 +386,7 @@ impl Request {
             let playlist = match &self {
                 Self::Entries { playlist } | Self::Rename { playlist, .. } | Self::Add { playlist, .. }
                 | Self::Remove { playlist, .. } | Self::Move { playlist, .. } => Some(playlist.as_str()),
-                Self::List | Self::Create { .. } | Self::CreateAudioQueue { .. } => None,
+                Self::List | Self::Create { .. } | Self::CreateAudioQueue { .. } | Self::Delete { .. } => None,
             };
             if playlist.is_some_and(|id| !can_edit(id, user, send)) { return Err(Error::Forbidden); }
         }
@@ -387,6 +428,11 @@ impl Request {
                 let ids = songs.into_iter().map(|song| ids::guid_of(song).ok_or(Error::Failed))
                     .collect::<Result<Vec<_>, _>>()?;
                 create_playlist(user, true, &name, &ids, send)
+            }
+            Self::Delete { playlist } => {
+                if !audio || !playlist_access(&playlist, user, send)?.can_delete { return Err(Error::Forbidden); }
+                send(Method::Delete, &format!("/Items/{}", segment(&playlist)?), None)?;
+                Ok(Reply::Saved)
             }
             Self::Rename { playlist, name } => {
                 // Omitted fields preserve membership, existing shares and public visibility.
@@ -445,6 +491,24 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_audio_playlist_requires_the_current_item_delete_permission() {
+        let id = "e311100000000000000000000000001";
+        for allowed in [false, true] {
+            let mut deleted = false;
+            let reply = Request::Delete { playlist: id.into() }.run_kind("viewer", true, &mut |method, path, _| {
+                match method {
+                    Method::Get if path.starts_with("/Items/") => Ok(serde_json::to_vec(&json!({"Id":id,"Type":"Playlist","MediaType":"Audio","CanDelete":allowed})).unwrap()),
+                    Method::Get if path.starts_with("/Playlists/") => Ok(serde_json::to_vec(&json!({"CanEdit":true})).unwrap()),
+                    Method::Delete => { assert_eq!(path, format!("/Items/{id}")); deleted = true; Ok(Vec::new()) }
+                    _ => panic!("unexpected playlist request"),
+                }
+            });
+            assert_eq!(deleted, allowed);
+            assert_eq!(reply, if allowed { Ok(Reply::Saved) } else { Err(Error::Forbidden) });
+        }
+    }
 
     #[test]
     fn audio_playlist_creation_and_duplicate_addition_are_audio_and_permission_bound() {

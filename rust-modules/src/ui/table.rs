@@ -81,6 +81,8 @@ pub struct Row {
     /// section after the first is preceded by a gap and a hairline, headed or not, so a
     /// `Row::separator` beside a section boundary would draw two rules.)
     pub sep: bool,
+    /// A single stock action divider rather than the paired group divider.
+    pub(crate) single_sep: bool,
     /// The row's action is **destructive** — it ends or removes something (Sign out, Remove from
     /// Deck). Semantics only, never drawn: it exists so a menu never OPENS with its focus on one
     /// ([`TableView::opening_row`]). A stray OK on a freshly opened menu must be harmless; the row
@@ -108,6 +110,7 @@ impl Row {
             licon: None,
             dim: false,
             sep: false,
+            single_sep: false,
             destructive: false,
             note_lines: std::cell::Cell::new(1),
         }
@@ -123,6 +126,10 @@ impl Row {
             ..Self::new("")
         }
     }
+    pub(crate) fn single_separator() -> Self {
+        Self { single_sep: true, ..Self::separator() }
+    }
+
     /// **A non-selectable INFORMATIONAL line** — the same "cannot be focused" contract as
     /// [`Row::separator`] (skipped by every selection/hit walk that checks [`Self::sep`]), but it
     /// carries a label and draws quiet CAPTION text instead of a hairline. For a reason attached to
@@ -595,7 +602,7 @@ impl TableView {
         if row.sep && row.label.is_empty() {
             // Keep the measured divider gap in proportion to the stock television row
             // (30.8px for a 77px action row); the original 60px rows still use 24px.
-            self.plain_row_h * (SEP_H / ROW_H)
+            self.plain_row_h * (SEP_H / ROW_H) * if row.single_sep { 0.5 } else { 1.0 }
         } else if row.detail.is_empty() && !row.sep && !row.is_note() {
             self.plain_row_h
         } else {
@@ -705,17 +712,20 @@ impl TableView {
         selected: Option<usize>, measure: &dyn nj_machine::machine::Measure) {
         use crate::ui::{icons, label::Label};
         let rows: Vec<_> = self.sections.iter().flat_map(|section| section.rows.iter()).collect();
-        let mut previous: Option<f32> = None;
+        let mut previous: Option<(usize, f32)> = None;
+        let divider = |x, w, middle, single| {
+            let offsets: &[f32] = if single { &[0.0] } else { &[-7.7, 7.7] };
+            for offset in offsets {
+                p.rrect(Rect::new(x, middle + offset - 1.0, w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
+            }
+        };
         self.visible_row_frames(frame, |index, rect| {
-            if let Some(bottom) = previous {
+            if let Some((_, bottom)) = previous {
                 if rect.y > bottom + 2.0 {
-                    let middle = (rect.y + bottom) * 0.5;
-                    for offset in [-7.7, 7.7] {
-                        p.rrect(Rect::new(rect.x, middle + offset - 1.0, rect.w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
-                    }
+                    divider(rect.x, rect.w, (rect.y + bottom) * 0.5, rect.y - bottom < 23.0);
                 }
             }
-            previous = Some(rect.y + rect.h);
+            previous = Some((index, rect.y + rect.h));
             let Some(row) = rows.get(index) else { return; };
             let active = selected == Some(index);
             if active { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
@@ -727,6 +737,10 @@ impl TableView {
             let label = measure.fit_line(&row.label, label_rect.w, theme::size::LABEL, false);
             Label::new(label.as_ptr(), theme::size::LABEL, ink).draw(p, label_rect);
         });
+        if let (Some(row), Some((index, bottom))) = (rows.last().filter(|row| row.sep), previous) {
+            if index + 2 != rows.len() { return; }
+            divider(frame.x + SIDE, frame.w - 2.0 * SIDE, bottom + self.row_height_for(row) * 0.5, row.single_sep);
+        }
     }
 
     /// The next SELECTABLE row from `i` in direction `delta` (−1/+1; 0 answers `i` itself if

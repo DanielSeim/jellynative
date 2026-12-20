@@ -1105,5 +1105,17 @@
   "jellyfin.user.skip_back": {
     "value": "Skip back length",
     "description": "Length of a backward playback jump in Jellyfin settings"
+  },
+  "jellyfin.playlist.context_edit": {
+    "value": "Edit",
+    "description": "Private audio playlist context action or deletion confirmation"
+  },
+  "jellyfin.playlist.delete": {
+    "value": "Delete",
+    "description": "Private audio playlist context action or deletion confirmation"
+  },
+  "jellyfin.playlist.delete_confirm": {
+    "value": "Delete this playlist?",
+    "description": "Private audio playlist context action or deletion confirmation"
   }
 }

@@ -28,7 +28,7 @@ pub(crate) const ADD_NAME: &str = "playlist_add";
 pub(crate) const SHAPE: &str = "Playlists{sid:u32,item:str,audio:bool,audio_direct:bool,audio_queue:opt<[u64]>,page:u8,list:str,entry:str,editing:bool,draft:str,caret:u32,notice:u8,busy:u8,lists:[{id:str,name:str,thumb:str,member_thumb:?str,overview:str,count:?u32}],entries:[{id:str,name:str,rk:str,thumb:str,overview:str,year:?u32,runtime:?u64,rating:?u64,certificate:str,genres:[str]}],sel:u32,scroll:f32,velocity:f32}";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Page { Lists, Entries, Actions, ConfirmRemove, Create, Rename, Added, Edit, QuickRemove }
+enum Page { Lists, Entries, Actions, ConfirmRemove, Create, Rename, Added, Edit, QuickRemove, ConfirmDelete }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Action {
@@ -111,6 +111,12 @@ impl PlaylistsScreen {
                 screen.list = ids::guid_of(playlist).map(|id| Playlist { id, name, ..Default::default() });
                 if screen.list.is_none() { screen.notice = Notice::Failed; }
             }
+            AudioIntent::Delete { playlist, name } => {
+                screen.audio_direct = true;
+                screen.page = Page::ConfirmDelete;
+                screen.list = ids::guid_of(playlist).map(|id| Playlist { id, name, ..Default::default() });
+                if screen.list.is_none() { screen.notice = Notice::Failed; }
+            }
             AudioIntent::SaveQueue { songs } => {
                 screen.audio_queue = Some(songs);
                 screen.page = Page::Create;
@@ -159,6 +165,12 @@ impl PlaylistsScreen {
                 rows = command(rows, Action::Cancel, 7, msg::settings_cancel());
                 rows = button(rows, Action::Confirm, 8, Row::new(msg::jellyfin_playlist_remove()).destructive(true));
             }
+            Page::ConfirmDelete => {
+                if let Some(list) = &self.list { rows = named(&list.name); }
+                rows = command(rows, Action::Cancel, 7, msg::settings_cancel());
+                rows = button(rows, Action::Confirm, 8, Row::new(msg::jellyfin_playlist_delete()).destructive(true))
+                    .disabled(self.list.is_none());
+            }
             Page::Create | Page::Rename => {
                 let mut field = Row::new(msg::jellyfin_playlist_name());
                 if self.editing {
@@ -195,6 +207,7 @@ impl PlaylistsScreen {
                     Page::Lists if self.item.is_some() => msg::jellyfin_playlist_pick(),
                     Page::Entries | Page::Edit if self.entries.is_empty() => msg::jellyfin_playlist_empty(),
                     Page::ConfirmRemove | Page::QuickRemove => msg::jellyfin_playlist_confirm(),
+                    Page::ConfirmDelete => msg::jellyfin_playlist_delete_confirm(),
                     Page::Added => msg::jellyfin_playlist_saved(),
                     _ => "",
                 },
@@ -215,6 +228,7 @@ impl PlaylistsScreen {
             Page::Rename => msg::jellyfin_playlist_rename(),
             Page::Edit | Page::Actions | Page::ConfirmRemove => msg::jellyfin_playlist_edit(),
             Page::QuickRemove => msg::jellyfin_playlist_remove(),
+            Page::ConfirmDelete => msg::jellyfin_playlist_delete(),
             _ if self.item.is_some() => msg::jellyfin_playlist_add(),
             _ => msg::jellyfin_playlist_title(),
         };
@@ -301,6 +315,12 @@ impl PlaylistsScreen {
                 self.page = Page::Added;
                 seat = None;
             }
+            (Request::Delete { .. }, Ok(Reply::Saved)) => {
+                self.list = None;
+                fx.push(Fx::App(AppFx::MusicFavoritesChanged));
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                return;
+            }
             (Request::Rename { playlist, name }, Ok(Reply::Saved)) => {
                 if let Some(p) = self.lists.iter_mut().find(|p| p.id == playlist) { p.name.clone_from(&name); }
                 if let Some(p) = &mut self.list { p.name = name; }
@@ -381,6 +401,10 @@ impl PlaylistsScreen {
             Page::Edit => (Page::Entries, self.selected.clone().map(Action::Entry).or(Some(Action::Edit))),
             Page::Rename => (Page::Edit, Some(Action::Rename)),
             Page::Actions => (Page::Edit, self.selected.clone().map(Action::Entry)),
+            Page::ConfirmDelete => {
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                return Handled::Yes;
+            }
             Page::ConfirmRemove => (Page::Actions, Some(Action::Remove)),
             Page::QuickRemove => (Page::Entries, self.selected.clone().map(Action::Entry)),
         };
@@ -470,6 +494,10 @@ impl PlaylistsScreen {
                 } else { self.open_member(fx); }
             }
             Action::Open => self.open_member(fx),
+            Action::Confirm if self.page == Page::ConfirmDelete => {
+                let Some(list) = &self.list else { return };
+                self.request(Request::Delete { playlist: list.id.clone() }, fx);
+            }
             Action::Up | Action::Down | Action::Confirm => {
                 let Some((position, member)) = self.member() else { return };
                 let Some(list) = &self.list else { return };
@@ -532,6 +560,8 @@ impl<H: AppLike> Machine<H> for PlaylistsScreen {
                 if self.audio_queue.is_some() {
                     self.keyboard(true, fx);
                     self.rebuild(Some(Action::Field), fx);
+                } else if self.page == Page::ConfirmDelete {
+                    self.rebuild(Some(Action::Cancel), fx);
                 } else if self.audio_direct {
                     self.load_entries(fx);
                     self.rebuild(Some(Action::Rename), fx);
@@ -653,7 +683,7 @@ impl LogicalState for PlaylistsScreen {
         let busy = match self.pending.as_ref().map(|p| &p.request) {
             None => 0, Some(Request::List) => 1, Some(Request::Entries { .. }) => 2,
             Some(Request::Create { .. }) => 3, Some(Request::CreateAudioQueue { .. }) => 8, Some(Request::Rename { .. }) => 4,
-            Some(Request::Add { .. }) => 5, Some(Request::Remove { .. }) => 6, Some(Request::Move { .. }) => 7,
+            Some(Request::Add { .. }) => 5, Some(Request::Remove { .. }) => 6, Some(Request::Move { .. }) => 7, Some(Request::Delete { .. }) => 9,
         };
         c.u32(u32::from(self.sid.raw())).str(self.item.as_deref().unwrap_or("")).bool(self.audio_binding.is_some()).bool(self.audio_direct)
             .option(self.audio_queue.as_ref(), |c, songs| { c.seq(songs.len()); for song in songs { c.u64(*song as u64); } }).u8(self.page as u8)

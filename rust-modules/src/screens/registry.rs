@@ -97,6 +97,20 @@ pub(crate) enum AppFx {
         key: String,
         reply: std::sync::mpsc::Sender<Option<crate::jf::media_info::Info>>,
     },
+    MusicRefreshPlaylist {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        listing: crate::jf::music::Listing,
+        loaded: usize,
+        want_detail: bool,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
+    },
+    MusicPlaylistAccessRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        playlist: i64,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::playlists::PlaylistAccess>>,
+    },
     MusicAlbumRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -2655,7 +2669,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xab5b_2ab4_bc72_5c38;
+const SCREEN_SHAPES_PIN: u64 = 0x052e_8b14_d6f4_67bb;
 
 #[cfg(test)]
 mod arg_tests {

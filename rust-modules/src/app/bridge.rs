@@ -1720,6 +1720,22 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicRefreshPlaylist { sid, binding, listing, loaded, want_detail, reply } => {
+                nj_base::task::spawn_small("music-playlist-refresh", move || {
+                    let result = crate::jf::music::Session::capture(sid, binding)
+                        .and_then(|session| session.refresh_playlist_prefix(listing, loaded, want_detail));
+                    let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MusicPlaylistAccessRead { sid, binding, playlist, reply } => {
+                nj_base::task::spawn_small("music-playlist-access", move || {
+                    let access = crate::jf::playlists::Session::capture_audio(sid, binding)
+                        .and_then(|session| session.audio_access(playlist)).ok();
+                    let _ = reply.send(access);
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicAlbumRead { sid, binding, item, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-album-link", move || {

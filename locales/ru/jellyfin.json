@@ -262,5 +262,8 @@
   "jellyfin.livetv.hold_to_add": "Удерживайте OK, чтобы добавить в избранное",
   "jellyfin.livetv.hold_to_remove": "Удерживайте OK, чтобы убрать из избранного",
   "jellyfin.user.skip_forward": "Время перемотки вперед",
-  "jellyfin.user.skip_back": "Время перемотки назад"
+  "jellyfin.user.skip_back": "Время перемотки назад",
+  "jellyfin.playlist.context_edit": "Редактировать",
+  "jellyfin.playlist.delete": "Удалить",
+  "jellyfin.playlist.delete_confirm": "Удалить этот плейлист?"
 }

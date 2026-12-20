@@ -262,5 +262,8 @@
   "jellyfin.livetv.hold_to_add": "Утрымлівайце OK, каб дадаць у абранае",
   "jellyfin.livetv.hold_to_remove": "Утрымлівайце OK, каб прыбраць з абранага",
   "jellyfin.user.skip_forward": "Працягласць перамоткі наперад",
-  "jellyfin.user.skip_back": "Працягласць перамоткі назад"
+  "jellyfin.user.skip_back": "Працягласць перамоткі назад",
+  "jellyfin.playlist.context_edit": "Рэдагаваць",
+  "jellyfin.playlist.delete": "Выдаліць",
+  "jellyfin.playlist.delete_confirm": "Выдаліць гэты спіс прайгравання?"
 }
