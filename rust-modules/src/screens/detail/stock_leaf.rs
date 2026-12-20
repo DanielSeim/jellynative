@@ -1,4 +1,4 @@
-//! Poster-first movie details at the LG webOS NativeShell television scale.
+//! Poster-first movie and episode details at the LG webOS NativeShell television scale.
 
 use super::hero::{self, HeroCtl, HeroSet, HeroWidths};
 use crate::metadata::{Detail, Stream};
@@ -78,13 +78,16 @@ pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widg
 }
 
 pub(super) fn applies(detail: &Detail) -> bool {
-    detail.kind == "movie"
+    matches!(detail.kind.as_str(), "movie" | "episode")
         && (crate::jf::convert::media_source_id(&detail.part).is_some()
             || crate::catalog::client_for(detail.sid).is_some_and(|client| client.jf().is_some()))
 }
 
-pub(super) fn chain() -> HeroChain {
-    HeroChain { meta_y: 179.0, ratings_y: 215.0, syn_y: OVERVIEW_Y, facts_y: 401.0, btn_y: 245.0 }
+fn offset(detail: &Detail) -> f32 { if detail.kind == "episode" { 53.0 } else { 0.0 } }
+
+pub(super) fn chain(detail: &Detail) -> HeroChain {
+    let shift = offset(detail);
+    HeroChain { meta_y: 179.0 + shift, ratings_y: 215.0 + shift, syn_y: OVERVIEW_Y + shift, facts_y: 401.0 + shift, btn_y: 245.0 + shift }
 }
 
 fn overview<'a>(detail: &'a Detail, measure: &'a dyn Measure) -> TextView<'a> {
@@ -92,7 +95,7 @@ fn overview<'a>(detail: &'a Detail, measure: &'a dyn Measure) -> TextView<'a> {
 }
 
 pub(super) fn content_top(detail: &Detail, measure: &dyn Measure) -> f32 {
-    (OVERVIEW_Y + overview(detail, measure).measure_h(W) + 32.0).max(Rect::FULL.h + 20.0)
+    (OVERVIEW_Y + offset(detail) + overview(detail, measure).measure_h(W) + 32.0).max(Rect::FULL.h + 20.0)
 }
 
 fn line(p: Painter, measure: &dyn Measure, text: &str, frame: Rect, size: i32,
@@ -156,42 +159,52 @@ pub(super) fn neighbour(controls: &[HeroCtl], index: usize, dir: Dir) -> Option<
 }
 
 pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure, ends: Option<&str>) {
-    widgets::card(p, POSTER, widgets::Art::Jellyfin {
-        sid: detail.sid.raw(), key: &detail.thumb, res: (480, 720), title: &detail.title,
-        fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMovie), watched: false },
+    let episode = detail.kind == "episode";
+    let shift = offset(detail);
+    let poster = if episode { Rect::new(POSTER.x, POSTER.y, POSTER.w, 270.0) } else { POSTER };
+    let resolution = if episode { (480, 270) } else { (480, 720) };
+    widgets::card(p, poster, widgets::Art::Jellyfin {
+        sid: detail.sid.raw(), key: &detail.thumb, res: resolution, title: &detail.title,
+        fallback: widgets::JellyfinCard::Media { icon: Some(if episode { Icon::Play } else { Icon::LibraryMovie }), watched: false },
     }, 6.0, false, 1.0, 0.0);
     let primary = theme::JELLYFIN_CARD_TITLE;
     let secondary = theme::JELLYFIN_CARD_CAPTION;
-    line(p, measure, &detail.title, Rect::new(X, 129.0, W, 66.0), 48, true, primary);
+    let title = if episode && !detail.show_title.is_empty() { &detail.show_title } else { &detail.title };
+    line(p, measure, title, Rect::new(X, 129.0, W, 66.0), 48, true, primary);
+    if episode {
+        let caption = format!("{} - {}. {}", msg::browse_detail_season_number(detail.season), detail.index, detail.title);
+        line(p, measure, &caption, Rect::new(X, 193.0, W, 46.0), 31, true, primary);
+    }
     let meta = [
-        (detail.year > 0).then(|| detail.year.to_string()),
+        (!episode && detail.year > 0).then(|| detail.year.to_string()),
         (detail.dur_ms > 0).then(|| crate::ui::fmt::dur_short(detail.dur_ms.saturating_add(30_000).max(60_000))),
         ends.map(msg::jellyfin_detail_ends_at),
         (!detail.rating.is_empty()).then(|| detail.rating.clone()),
     ].into_iter().flatten().collect::<Vec<_>>().join("    ");
-    line(p, measure, &meta, Rect::new(X, 187.0, W, 36.0), 27, false, primary);
+    line(p, measure, &meta, Rect::new(X, 187.0 + shift, W, 36.0), 27, false, primary);
     let video = if detail.height > 0 && !detail.vcodec.is_empty() {
         format!("{}p {} {}", detail.height, detail.vcodec.to_ascii_uppercase(), if detail.hdr { "HDR" } else { "SDR" })
     } else { detail.vcodec.to_ascii_uppercase() };
     let audio = if detail.audio.is_empty() { String::new() } else { audio_value(detail) };
     let subtitle = subtitle_value(detail);
     if detail.versions.len() > 1 {
-        line(p, measure, msg::browse_detail_version(), Rect::new(X, 351.0, 174.0, 47.0), 27, false, primary);
+        line(p, measure, msg::browse_detail_version(), Rect::new(X, 351.0 + shift, 174.0, 47.0), 27, false, primary);
     }
     for (index, (heading, value)) in [
         (msg::jellyfin_detail_video(), video),
         (msg::widgets_tracks_audio(), audio),
         (msg::widgets_tracks_subtitles(), subtitle),
     ].into_iter().enumerate() {
-        let y = 414.0 + index as f32 * 55.0;
+        if index == 1 && detail.audio.is_empty() || index == 2 && detail.subs.is_empty() { continue; }
+        let y = 414.0 + shift + index as f32 * 55.0;
         line(p, measure, heading, Rect::new(X, y, 174.0, 47.0), 27, false, primary);
         line(p, measure, &value, Rect::new(X + 174.0, y, W - 174.0, 47.0), 27, false, secondary);
     }
     if !detail.genres.is_empty() {
-        line(p, measure, msg::browse_library_genre(), Rect::new(X, 635.0, 184.0, 48.0), 27, false, primary);
-        line(p, measure, &detail.genres.join(" · "), Rect::new(X + 184.0, 635.0, W - 184.0, 48.0), 27, true, primary);
+        line(p, measure, msg::browse_library_genre(), Rect::new(X, 635.0 + shift, 184.0, 48.0), 27, false, primary);
+        line(p, measure, &detail.genres.join(" · "), Rect::new(X + 184.0, 635.0 + shift, W - 184.0, 48.0), 27, true, primary);
     }
-    overview(detail, measure).draw(p, Rect::new(X, OVERVIEW_Y, W, 0.0));
+    overview(detail, measure).draw(p, Rect::new(X, OVERVIEW_Y + shift, W, 0.0));
 }
 
 pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, set: HeroSet, selected: Option<u32>, y: f32, widths: HeroWidths, favorite_pending: bool) {
@@ -242,18 +255,33 @@ mod tests {
     use crate::ui::fixture::FixtureMeasure;
 
     #[test]
+    fn original_jellyfin_episode_uses_still_and_lower_transport() {
+        let detail = Detail {
+            kind: "episode".into(), part: "/Videos/fixture/stream.mp4?MediaSourceId=fixture".into(),
+            ..Default::default()
+        };
+        assert!(applies(&detail));
+        let chain = chain(&detail);
+        assert_eq!(chain.btn_y, 298.0);
+        let set = HeroSet { stock_leaf: true, tracks: true, ..Default::default() };
+        let widths = hero::hero_widths(&FixtureMeasure, set, false, [0.0; 3], false);
+        let audio = hero::index_of(set, HeroCtl::Tracks).unwrap();
+        assert_eq!(hero::hero_btn_rect_at(set, audio, chain.btn_y, widths).y, 511.0);
+    }
+
+    #[test]
     fn original_jellyfin_movie_uses_poster_first_layout() {
         let detail = Detail {
             kind: "movie".into(), part: "/Videos/fixture/stream.mp4?MediaSourceId=fixture".into(),
             ..Default::default()
         };
         assert!(applies(&detail));
-        assert_eq!(chain().btn_y, 245.0);
+        assert_eq!(chain(&detail).btn_y, 245.0);
         assert!(content_top(&detail, &FixtureMeasure) > POSTER.y + POSTER.h);
-        let set = HeroSet { stock_movie: true, tracks: true, subtitles: true, playlist: true, ..Default::default() };
+        let set = HeroSet { stock_leaf: true, tracks: true, subtitles: true, playlist: true, ..Default::default() };
         let widths = hero::hero_widths(&FixtureMeasure, set, false, [0.0; 3], false);
-        let play = hero::hero_btn_rect_at(set, 0, chain().btn_y, widths);
-        let watch = hero::hero_btn_rect_at(set, 1, chain().btn_y, widths);
+        let play = hero::hero_btn_rect_at(set, 0, chain(&detail).btn_y, widths);
+        let watch = hero::hero_btn_rect_at(set, 1, chain(&detail).btn_y, widths);
         assert!((play.cx() - 671.1).abs() < 0.1);
         assert!((watch.cx() - 767.3).abs() < 0.1);
         assert_eq!(hero::ctl_at(set, 1), Some(HeroCtl::MarkWatched));
@@ -264,7 +292,7 @@ mod tests {
         assert_eq!(neighbour(&controls[..count], 0, Dir::Down), Some(hero::ELEM_TRACKS));
         assert_eq!(neighbour(&controls[..count], audio_index, Dir::Down), Some(hero::ELEM_SUBTITLES));
         assert_eq!(neighbour(&controls[..count], subs_index, Dir::Up), Some(hero::ELEM_TRACKS));
-        assert_eq!(hero::hero_btn_rect_at(set, audio_index, chain().btn_y, widths).y, 458.0);
-        assert_eq!(hero::hero_btn_rect_at(set, subs_index, chain().btn_y, widths).y, 513.0);
+        assert_eq!(hero::hero_btn_rect_at(set, audio_index, chain(&detail).btn_y, widths).y, 458.0);
+        assert_eq!(hero::hero_btn_rect_at(set, subs_index, chain(&detail).btn_y, widths).y, 513.0);
     }
 }
