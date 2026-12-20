@@ -949,6 +949,7 @@ fn an_unpinned_library_spends_no_card_budget() {
         src(1, "friend", HubState::Ready, Some(built(1, &[], shelves_in(1, 1, 30, 12)))),
     ];
     let scope = BrowseScope {
+        home_layout: None,
         sections_gen: 0,
         pins: vec![(sid(0), 1, true), (sid(1), 1, false)],
     };

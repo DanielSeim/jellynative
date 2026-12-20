@@ -1106,6 +1106,7 @@ fn merge(srcs: &[Src]) -> HubBuild {
 
 fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
     let pins = &scope.pins;
+    let rank = |hub: &str| scope.home_layout.as_ref().map_or(Some(0), |layout| layout.rank(hub));
     let live: Vec<(&str, &SourceBuild)> = srcs
         .iter()
         .filter_map(|s| s.last.as_ref().map(|b| (s.handle.as_str(), b)))
@@ -1124,7 +1125,7 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
     let mut cw: Vec<(&str, &CwItem)> = live
         .iter()
         .flat_map(|(h, b)| b.cw.iter().map(move |c| (*h, c)))
-        .filter(|(_, c)| item_pinned(pins, &c.m))
+        .filter(|(_, c)| rank("home.continue").is_some() && item_pinned(pins, &c.m))
         .collect();
     // stable: equal timestamps keep source order, so the owned server wins a tie
     cw.sort_by(|a, b| b.1.last_viewed_at.cmp(&a.1.last_viewed_at));
@@ -1159,6 +1160,7 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
             b.shelves
                 .iter()
                 .map(|sh| {
+                    if rank(&sh.hub_id).is_none() { return Vec::new(); }
                     sh.items
                         .iter()
                         .filter(|m| item_pinned(pins, m))
@@ -1209,7 +1211,11 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
     // makes a poor billboard). Capped at HERO_MAX.
     let mut new_pool: Vec<HeroSlot> = Vec::new();
     // Keep source/card storage stable. Only the displayed shelf order puts My Media first.
-    new_hubs.sort_by_key(|row| row.hub_id != crate::jf::MY_MEDIA_SHELF);
+    if scope.home_layout.is_some() {
+        new_hubs.sort_by_key(|row| rank(&row.hub_id).unwrap_or(usize::MAX));
+    } else {
+        new_hubs.sort_by_key(|row| row.hub_id != crate::jf::MY_MEDIA_SHELF);
+    }
     for hub in &new_hubs {
         // Match on the locale-independent hubIdentifier, not the localized display title:
         // "home.continue" plus every Recently Added variant (home.movies.recent,
@@ -1509,15 +1515,17 @@ fn feeds_home(sid: ServerId, pinned: &[ServerId], known: &[ServerId]) -> bool {
 struct BrowseScope {
     sections_gen: u32,
     pins: Vec<(ServerId, i64, bool)>,
+    home_layout: Option<crate::jf::home_preferences::Layout>,
 }
 
 impl BrowseScope {
     fn standalone() -> Self {
-        Self { sections_gen: 0, pins: Vec::new() }
+        Self { sections_gen: 0, pins: Vec::new(), home_layout: None }
     }
 
     fn retained(directory: crate::stores::browse::DirectoryView<'_>) -> Self {
-        Self { sections_gen: directory.sections_gen(), pins: directory.favorite_sections().to_vec() }
+        Self { sections_gen: directory.sections_gen(), pins: directory.favorite_sections().to_vec(),
+            home_layout: crate::jf::store::current_home_layout() }
     }
 
     /// Semantic pin-table identity. Browse generations are owner-local, so two independent stores
@@ -1525,7 +1533,7 @@ impl BrowseScope {
     /// are fixed-width atomics; fold the actual `(server, section, pin)` input into that existing
     /// shape instead of adding a global owner selector.
     fn cache_key(&self) -> u32 {
-        if self.pins.is_empty() {
+        if self.pins.is_empty() && self.home_layout.is_none() {
             return 0;
         }
         let mut hash = 0x811c_9dc5u32;
@@ -1540,6 +1548,9 @@ impl BrowseScope {
             fold(&sid.raw().to_le_bytes());
             fold(&section.to_le_bytes());
             fold(&[*pinned as u8]);
+        }
+        if let Some(layout) = self.home_layout.as_ref() {
+            for section in layout.0 { fold(&[section as u8]); }
         }
         hash
     }

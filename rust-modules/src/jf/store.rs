@@ -75,6 +75,11 @@ pub struct DeckHide {
     pub seen: String,
 }
 
+fn read_home_layout<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::home_preferences::Layout>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stored {
     #[serde(default)]
@@ -106,6 +111,8 @@ pub struct Stored {
     pub deck_hidden: Vec<DeckHide>,
     #[serde(default, deserialize_with = "read_music_browse", skip_serializing_if = "Vec::is_empty")]
     pub(crate) music_browse: Vec<MusicBrowse>,
+    #[serde(default, deserialize_with = "read_home_layout", skip_serializing_if = "Option::is_none")]
+    pub(crate) home_layout: Option<super::home_preferences::Layout>,
 }
 
 impl Stored {
@@ -128,6 +135,7 @@ impl Stored {
             image_tag: s.image_tag.clone(),
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
+            home_layout: None,
         }
     }
 
@@ -231,6 +239,7 @@ impl Roster {
                 s.deck_hidden = old.deck_hidden.clone();
             }
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
+            if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -251,7 +260,33 @@ impl Roster {
         }
     }
 
-    /// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
+    /// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
+pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
+    with_roster(|roster| roster.current().and_then(|user| user.home_layout.clone()))
+}
+
+/// The storage worker calls this with the account captured by the picker. Publish the layout
+/// only after the account's existing private roster persistence accepts it.
+pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
+    section: super::home_preferences::Section) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false };
+        let Some(user) = roster.users.get(index) else { return false };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.home_layout.clone();
+        let mut layout = old.clone().unwrap_or_default();
+        let Some(choice) = layout.0.get_mut(slot) else { return false; };
+        if *choice == section { return true; }
+        *choice = section;
+        roster.users[index].home_layout = Some(layout);
+        if persist(roster) { true } else {
+            roster.users[index].home_layout = old;
+            false
+        }
+    })
+}
+
+/// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
     pub fn forget(&mut self, server: &str, user_id: &str) -> bool {
         let probe = Stored { server: server.to_owned(), user_id: user_id.to_owned(), ..Stored::default() };
         let Some(i) = self.users.iter().position(|u| u.same_user(&probe)) else { return false };
