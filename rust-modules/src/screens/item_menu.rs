@@ -93,6 +93,7 @@ pub(crate) enum Action {
     /// `plex::Client::remove_from_continue_watching`).
     RemoveFromDeck(String),
     AddToPlaylist(String),
+    Play(String),
 }
 
 impl Action {
@@ -122,7 +123,8 @@ impl Action {
             | Action::MarkUnwatched(rk)
             | Action::PlayFromStart(rk)
             | Action::RemoveFromDeck(rk)
-            | Action::AddToPlaylist(rk) => rk,
+            | Action::AddToPlaylist(rk)
+            | Action::Play(rk) => rk,
             Action::PlayTrailer { rk, .. } => rk,
         }
     }
@@ -138,6 +140,7 @@ impl Action {
             Action::RemoveFromDeck(_) => 6,
             Action::PlayTrailer { .. } => 7,
             Action::AddToPlaylist(_) => 8,
+            Action::Play(_) => 9,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
@@ -158,6 +161,13 @@ impl Action {
 
 /// The pinned ~20px corner radius.
 const PANEL_RAD: f32 = 20.0;
+const STOCK_ROW_HEIGHT: f32 = 77.0;
+const STOCK_BACK: u32 = u32::MAX - 1;
+const STOCK_BACK_FRAME: Rect = Rect::new(22.0, 22.0, 75.0, 75.0);
+
+pub(crate) fn stock_menu(sid: crate::catalog::ServerId) -> bool {
+    crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())
+}
 /// Air between the focused card's drawn edge and the panel — one `space` rung, like every other gap.
 const CARD_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a shelf near the bottom still gets a fully-visible panel.
@@ -169,7 +179,7 @@ const EDGE: f32 = theme::space::XL;
 const EDGE_X: f32 = crate::ui::consts::MARGIN_X;
 
 pub(crate) const SHAPE: &str =
-    "ItemMenu{arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str}>],sel:i32,\
+    "ItemMenu{stock:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str}>],sel:i32,\
      table:TableViewMotion}";
 
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
@@ -193,6 +203,7 @@ pub(crate) enum ItemRow {
     PlayTrailer,
     RemoveFromDeck,
     AddToPlaylist,
+    Play,
 }
 
 impl ItemRow {
@@ -214,6 +225,7 @@ impl FormId for ItemRow {
             ItemRow::PlayTrailer => 6,
             ItemRow::RemoveFromDeck => 7,
             ItemRow::AddToPlaylist => 8,
+            ItemRow::Play => 9,
         })
     }
 }
@@ -234,7 +246,11 @@ fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
 
 fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool) -> ItemForm {
     let leaf = m.kind == 0 || m.kind == 3;
-    let mut sec = FormSection::new(""); // no header: the card behind the panel IS the title
+    let mut sec = FormSection::new("");
+    if jellyfin && leaf {
+        sec = sec.item(ItemRow::Play, RowKind::Button, Action::Play(m.rk.clone()),
+            Row::new(nj_platform::i18n::msg::music_play()).licon(Icon::Play));
+    }
 
     // ---- navigation: this tile's own page, then the show it belongs to ----
     // A row whose TARGET is missing is simply absent: a hub row can arrive without a
@@ -465,6 +481,7 @@ pub(crate) struct ItemMenuScreen {
     /// four take, reused rather than copied.
     repeat: RepeatGate,
     built: bool,
+    stock: bool,
 }
 
 /// Play Trailer only when the already-loaded Detail is this movie/show and already has a trailer.
@@ -486,12 +503,14 @@ fn cached_trailer(
 
 impl ItemMenuScreen {
     pub(crate) fn new(entry: EntryId, arg: ItemMenuArg) -> Self {
+        let stock = stock_menu(arg.sid);
         Self {
             entry,
             arg,
             form: FormTable::new(crate::screens::registry::BAND),
             repeat: RepeatGate::IDLE,
             built: false,
+            stock,
         }
     }
 
@@ -503,7 +522,7 @@ impl ItemMenuScreen {
             return;
         }
         self.built = true;
-        let jellyfin = crate::catalog::client_for(self.arg.sid).is_some_and(|c| c.jf().is_some());
+        let jellyfin = self.stock;
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
                 let trailer = cached_trailer(self.arg.sid, row, meta);
@@ -515,6 +534,7 @@ impl ItemMenuScreen {
         // a short list of one-line actions — BODY labels, not menu-size HEADLINE
         self.form.table.compact = true;
         self.form.set(form, None);
+        if self.stock { self.form.table.set_plain_row_height(STOCK_ROW_HEIGHT); }
     }
 
     /// Where focus starts, and where it falls back to when the key it had is gone — the table's
@@ -525,6 +545,11 @@ impl ItemMenuScreen {
     }
 
     fn frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock {
+            let w = self.form.table.measured_width(measure).clamp(386.5, 1176.0);
+            let h = self.form.table.measured_height().min(718.0);
+            return Rect::new((SCR_W - w) * 0.5, (SCR_H - h) * 0.5, w, h);
+        }
         let [x, y, w, h] = self.arg.anchor.map(f32::from_bits);
         panel_at(Rect::new(x, y, w, h), self.form.table.measured_width(measure), self.form.table.measured_height())
     }
@@ -586,6 +611,8 @@ impl ItemMenuScreen {
     /// The page this menu hangs off, and the element on it the panel is anchored beside and lifted
     /// back out of the dim. ONE owner: the entry's own argument, captured when the menu was
     /// presented. It was `Bridge::menu_opener`, a second copy of the same pair on the side.
+    pub(crate) fn is_stock(&self) -> bool { self.stock }
+
     pub(crate) fn opener(&self) -> (EntryId, Option<FocusKey<u32>>) {
         (self.arg.host, self.arg.focus)
     }
@@ -730,6 +757,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
     /// rest of the shelf stay where they are, visible behind it", which a scrim over the card
     /// itself quietly contradicts. The un-dimmed copy is also what the host snapshot holds.
     fn scrim(&self) -> Scrim {
+        if self.stock { return Scrim::NONE; }
         // The COMPACT role — the lightest dim in `theme::underlay`: the design's whole point is that
         // the card and the shelf stay legible behind the popover, so this recesses them rather
         // than blanking them.
@@ -739,8 +767,21 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
-        crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
-        self.form.table.draw(p, r, f.measure);
+        if self.stock {
+            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::JELLYFIN_CARD_TITLE);
+            let selected = f.focus.current.filter(|key| key.entry == self.entry)
+                .and_then(|key| self.form.index_of_key(RowKey(key.elem)));
+            {
+                let _clip = f.clip(p, r);
+                self.form.table.draw_webos_actions(p, r, selected, f.measure);
+            }
+            f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: STOCK_BACK }, rect: STOCK_BACK_FRAME,
+                rest_rect: STOCK_BACK_FRAME, clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
+        } else {
+            crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
+            self.form.table.draw(p, r, f.measure);
+        }
         for elem in self.focusable().collect::<Vec<_>>() {
             if let Some(placed) = <Self as Focusable<H>>::place(self, &elem, f.cx, At::Drawn) {
                 f.stop(
@@ -767,6 +808,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
 
 impl LogicalState for ItemMenuScreen {
     fn write(&self, c: &mut Canon) {
+        c.bool(self.stock);
         self.arg.write(c);
         let n = self.form.table.n_rows() as usize;
         c.seq(n);

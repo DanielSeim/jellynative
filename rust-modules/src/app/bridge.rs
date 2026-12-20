@@ -1044,7 +1044,7 @@ impl Bridge {
     /// what is left here is the half only the page that drew the element can answer — a `fn()` lift
     /// has nothing to borrow a `&Dispatcher` through.
     pub(crate) fn redraw_opener(&self, d: &Dispatcher<AppHost>) {
-        let Some((entry, focus)) = item_menu(d).map(|menu| menu.opener()) else { return };
+        let Some((entry, focus)) = item_menu(d).filter(|menu| !menu.is_stock()).map(|menu| menu.opener()) else { return };
         if d.nav.top_page().map(|e| e.id) != Some(entry) { return; }
         let Some(screen) = d.nav.entry(entry).and_then(|e| e.inst.as_ref()).map(|i| &i.screen) else { return };
         // The page pass may be submitting a cached host quad. Opener lifts are live paint
@@ -2660,7 +2660,9 @@ pub(crate) fn open_item_menu(d: &mut Dispatcher<AppHost>, arg: crate::screens::r
     if surface_up(d, |a| matches!(a, AppArg::ItemMenu(_))) {
         return;
     }
-    d.nav.next_style = Style::Compact;
+    d.nav.next_style = if crate::screens::item_menu::stock_menu(arg.sid) {
+        Style::Opaque { snapshot: true }
+    } else { Style::Compact };
     d.request(MachineId::Nav, NavOp::Present(AppArg::ItemMenu(arg)));
 }
 

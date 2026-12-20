@@ -696,6 +696,12 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                 detail: None, guid: String::new(),
             });
         }
+        Action::Play(rk) => {
+            if let Some(row) = item.as_ref().filter(|row| row.rk == rk) {
+                super::playback::play_item_now_with(ps, pa, row, false, Origin::Here, HUD_LINGER_MS,
+                    None, pages, bridge, playback.0);
+            }
+        }
         Action::PlayFromStart(rk) => {
             // On the detail page the target is an episode of the LOADED SEASON, which the hub
             // catalog usually doesn't hold at all (only the one Continue Watching is showing
