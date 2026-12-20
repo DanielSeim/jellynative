@@ -622,6 +622,8 @@ pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;
 pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
 /// Divider below a collapsible Jellyfin TV filter group.
 pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
+/// Flat Dark TV movie detail surface.
+pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x12, 0x12, 0x12);
 /// Empty artwork block on a TV music artist detail.
 pub const JELLYFIN_DETAIL_PLACEHOLDER: [f32; 4] = rgb8(0x24, 0x24, 0x24);
 pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);

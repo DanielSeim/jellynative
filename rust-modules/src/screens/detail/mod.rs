@@ -11,6 +11,7 @@ mod collection;
 mod episodes;
 mod extras;
 mod hero;
+mod stock_movie;
 mod related;
 mod season;
 mod section;
@@ -353,6 +354,9 @@ impl LayoutStamp {
         }
         if !d.ratings.is_empty() {
             flags |= 2;
+        }
+        if stock_movie::applies(d) {
+            flags |= 4;
         }
         Self {
             episodes: d.episodes.as_ptr() as usize,
@@ -762,6 +766,9 @@ impl DetailScreen {
         d: Option<&Detail>,
         measure: &dyn nj_machine::machine::Measure,
     ) -> crate::ui::detail_layout::HeroChain {
+        if d.is_some_and(stock_movie::applies) {
+            return stock_movie::chain();
+        }
         let (lead, synopsis) = hero_blurb(d, self.selected());
         let synopsis_h = crate::ui::hero_synopsis(&synopsis, &lead)
             .with_measure(measure)
@@ -875,7 +882,11 @@ impl DetailScreen {
         stamp: LayoutStamp,
     ) -> LayoutCache {
         let chain = self.compute_hero_chain(Some(d), measure);
-        let content_top = chain.btn_y + hero::CD + theme::space::XL;
+        let content_top = if stock_movie::applies(d) {
+            stock_movie::content_top(d, measure)
+        } else {
+            chain.btn_y + hero::CD + theme::space::XL
+        };
         let (sections, n) = self.sections(Some(d));
         let live = &sections[..n];
         let mut top = [0.0f32; section::SLOTS];
@@ -1141,6 +1152,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         );
         let (_, hero_n) = hero::visible_ctls(set, self.full_trailer());
         let hero_y = self.hero_chain(measure, meta).btn_y;
+        let hero_first = hero::hero_btn_rect_at(set, 0, hero_y, widths);
         let hero_last = hero::hero_btn_rect_at(set, hero_n.saturating_sub(1), hero_y, widths);
         out.push(GroupSpec {
             id: hero::HERO_GROUP,
@@ -1154,10 +1166,10 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 EdgeRule::Stop,
             ],
             extent: Rect::new(
-                crate::ui::consts::MARGIN_X,
+                hero_first.x,
                 hero_y - self.scroll_target,
-                hero_last.x + hero_last.w - crate::ui::consts::MARGIN_X,
-                hero::CD,
+                hero_last.x + hero_last.w - hero_first.x,
+                hero_first.h,
             ),
             len: hero_n,
             elem: ElemKind::Control,
@@ -1395,11 +1407,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 );
                 let base =
                     hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y - vertical, widths);
-                (
-                    base.scaled(self.ctl_pop.scale(i)),
-                    base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE),
-                    Some(i as u32),
-                )
+                if set.stock_movie {
+                    (base, base, Some(i as u32))
+                } else {
+                    (base.scaled(self.ctl_pop.scale(i)),
+                        base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE), Some(i as u32))
+                }
             }
             Located::Season(i) => {
                 let base = self.season_metrics.rect(
@@ -2156,13 +2169,23 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let p = f.painter;
         let nav_page_alpha = f.nav_page_alpha;
         let d = self.detail(meta);
-        self.draw_backdrop(p, d, f.measure, preview, meta);
-        let hero_vis = hero_alpha(self.scroll.pos, HERO_FADE);
-        if hero_vis > 0.01 {
-            self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d, nav_page_alpha);
+        let stock = d.filter(|detail| stock_movie::applies(detail));
+        let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
+        if let Some(detail) = stock {
+            if !preview.picture {
+                p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            }
+            let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
+            stock_movie::draw(hero, detail, measure);
+            self.draw_buttons(hero, f, stock_movie::chain().btn_y, nav_page_alpha);
+        } else {
+            self.draw_backdrop(p, d, f.measure, preview, meta);
+            if hero_vis > 0.01 {
+                self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d, nav_page_alpha);
+            }
         }
         if let Some(d) = d {
-            self.draw_compact_title(p, d, hero_vis, f.measure);
+            if stock.is_none() { self.draw_compact_title(p, d, hero_vis, f.measure); }
             let focus = f
                 .focus
                 .current
@@ -2659,6 +2682,10 @@ impl DetailScreen {
             self.named_show(meta),
         );
         let current = cx.focus.current.map(|k| k.elem);
+        if set.stock_movie {
+            stock_movie::draw_actions(p, set, current, y, widths);
+            return;
+        }
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
         // to Play the instant `full_trailer()` flips (that gate lives in `valid`/`focusable` and
         // is unchanged), but what's DRAWN must not narrow in the same frame — the caller already
@@ -3525,6 +3552,7 @@ impl DetailScreen {
         let blocked = crate::player::preview::blocked(self.sid, &self.preview_cache_rk(meta));
         let already_played = preview_already_played(self.preview_played_for.as_deref(), &self.preview_cache_rk(meta));
         let can_dwell = hero_active
+            && !self.detail(meta).is_some_and(stock_movie::applies)
             && !self.preview_promoted
             && !view.playing
             && !crate::player::preview::occupies()
@@ -3787,6 +3815,7 @@ impl DetailScreen {
         // `!hero_set().trailer` and then drive `ELEM_TRAILER` directly to prove `activate_hero`'s
         // handling stays correct even though the disc itself is never shown.)
         hero::HeroSet {
+            stock_movie: self.detail(meta).is_some_and(stock_movie::applies),
             restart,
             trailer: false,
             version,
