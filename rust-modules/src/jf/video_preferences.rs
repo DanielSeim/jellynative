@@ -254,10 +254,11 @@ impl BitrateTarget {
 }
 
 pub(crate) fn capture_video_bitrates(sid: crate::catalog::ServerId) -> VideoBitrates {
-    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return VideoBitrates::default(); };
-    let Some(client) = crate::catalog::client_for(sid) else { return VideoBitrates::default(); };
-    if !session.is_current() { return VideoBitrates::default(); }
-    super::store::video_bitrates(&client.origin().server_url(), &session.user)
+    if crate::catalog::current_server() != sid { return VideoBitrates::default(); }
+    let Some(client) = crate::catalog::client_for(sid).filter(|client| client.jf().is_some()) else {
+        return VideoBitrates::default();
+    };
+    super::store::video_bitrates(&client.origin().server_url(), &client.current_token())
 }
 
 /// A browser-style bitrate cap combines with the existing native route ladder. It never

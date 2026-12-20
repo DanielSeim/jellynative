@@ -595,9 +595,9 @@ fn read_video_bitrates<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Res
     Ok(serde_json::from_value(value).ok())
 }
 
-pub(crate) fn video_bitrates(server: &str, user_id: &str) -> super::video_preferences::VideoBitrates {
+pub(crate) fn video_bitrates(server: &str, token: &str) -> super::video_preferences::VideoBitrates {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
-    roster.current().filter(|user| user.server == server && user.user_id == user_id)
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
         .and_then(|user| user.video_bitrates).unwrap_or_default()
 }
 

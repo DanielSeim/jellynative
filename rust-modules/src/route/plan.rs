@@ -1338,6 +1338,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // decide with its own complete source metadata.
     let account_requires_encode = account_quality.and_then(|choice| choice.max_kbps())
         .is_some_and(|limit| plan.transport_kbps > limit);
+    plan.contract.no_video_copy |= account_requires_encode;
     let direct_candidate = if account_requires_encode { false } else if live {
         allowed.direct_play
     } else {
