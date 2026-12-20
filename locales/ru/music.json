@@ -71,5 +71,6 @@
   "music.song_order.play_count": "Число воспроизведений",
   "music.song_order.runtime": "Длительность",
   "music.song_order.random": "Случайно",
-  "music.shuffle_library": "Перемешать библиотеку"
+  "music.shuffle_library": "Перемешать библиотеку",
+  "music.album_order.sort_by": "Сортировать по"
 }

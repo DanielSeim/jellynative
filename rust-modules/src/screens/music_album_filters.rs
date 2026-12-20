@@ -13,10 +13,11 @@ const BASE: u32 = super::BAND - 0x0080_0000;
 const STRIDE: u32 = 1 << 20;
 const FIRST: u32 = BASE;
 const RETRY: u32 = BASE + 5 * STRIDE;
-pub(super) const PANEL: Rect = Rect::new(758.0, 108.0, 404.0, 702.0);
-const VIEWPORT: Rect = Rect::new(788.0, 140.0, 344.0, 638.0);
-const HEADING: f32 = 80.0;
-const CHOICE: f32 = 48.0;
+// Jellyfin's 1080p TV filter dialog uses a common wide panel across music categories.
+pub(super) const PANEL: Rect = Rect::new(688.0, 117.0, 544.0, 693.0);
+const VIEWPORT: Rect = Rect::new(742.0, 154.0, 436.0, 620.0);
+const HEADING: f32 = 107.0;
+const CHOICE: f32 = 64.0;
 const FACETS: [AlbumFacet; 4] = [AlbumFacet::Genre, AlbumFacet::Rating, AlbumFacet::Tag, AlbumFacet::Year];
 
 #[derive(Default)]
@@ -252,18 +253,20 @@ impl View<'_> {
         let ink = theme::JELLYFIN_CARD_TITLE;
         if focused { p.rrect(rect.inset(2.0), 4.0, 4.0, ground); }
         if let Some(icon) = icon {
-            icons::draw(p, icon, Rect::new((rect.x + rect.w) - 34.0, rect.cy() - 12.0, 24.0, 24.0), ink);
+            icons::draw(p, icon, Rect::new(rect.x + rect.w - 51.0, rect.cy() - 14.0, 28.0, 28.0), ink);
+            let divider = Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 2.0);
+            p.rrect(divider, 1.0, 1.0, theme::JELLYFIN_DIALOG_DIVIDER);
         }
         if let Some(checked) = checked {
-            let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 10.0, 20.0, 20.0);
+            let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 13.5, 27.0, 27.0);
             let mark = if checked { theme::JELLYFIN_HEADER_ACTIVE } else { ink };
             p.rrect(box_frame, 2.0, 2.0, mark);
             if checked { icons::draw(p, Icon::Check, box_frame.inset(2.0), ground); }
             else { p.rrect(box_frame.inset(2.0), 1.0, 1.0, ground); }
         }
-        let left = if checked.is_some() { 45.0 } else { 12.0 };
+        let left = if checked.is_some() { 53.0 } else if icon.is_some() { 2.0 } else { 12.0 };
         let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 38.0, rect.h);
-        let size = if icon.is_some() { theme::JELLYFIN_SHELF_HEADING_SIZE } else { theme::size::JELLYFIN_CARD_TITLE };
+        let size = if icon.is_some() { theme::size::HEADLINE } else { theme::size::LABEL };
         let text = f.measure.fit_line(label, label_frame.w, size, false);
         Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
         f.stop(p, Stop { key, rect, rest_rect: rect, clip: VIEWPORT, hover: Hover::Focus, activate: Activate::Direct });
@@ -273,6 +276,29 @@ impl View<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn television_filter_headings_and_long_choice_lists_share_the_viewport() {
+        let query = AlbumQuery::default();
+        let mut filters = Filters::default();
+        let (reply, receipt) = std::sync::mpsc::channel();
+        filters.requesting(receipt);
+        let mut server = AlbumFacets::default();
+        for index in 0..20 { server.toggle(AlbumFacet::Genre, &format!("Genre {index:02}")); }
+        reply.send(Some(server)).unwrap();
+        assert!(filters.poll(&query));
+        let genre = BASE + STRIDE;
+        let view = View { entry: EntryId(1), query: &query, filters: &filters };
+        assert_eq!(view.place(FIRST).unwrap().rect, Rect::new(742.0, 154.0, 436.0, 107.0));
+        assert_eq!(view.place(genre).unwrap().rect, Rect::new(742.0, 261.0, 436.0, 107.0));
+        assert!(matches!(view.action(genre), Some(Action::Expand(1))));
+        filters.expanded |= 1 << 1;
+        let view = View { entry: EntryId(1), query: &query, filters: &filters };
+        let last = view.place(genre + 20).unwrap();
+        assert_eq!(last.rect.y + last.rect.h, VIEWPORT.y + VIEWPORT.h);
+        assert_eq!(last.clip, VIEWPORT);
+        assert!(matches!(view.action(genre + 20), Some(Action::Facet(AlbumFacet::Genre, 19))));
+    }
 
     #[test]
     fn retired_saved_facets_can_be_removed_even_if_the_server_cannot_supply_them() {

@@ -181,11 +181,11 @@
     "description": "Album catalog ordering choice"
   },
   "music.album_order.artist": {
-    "value": "Album artist",
+    "value": "Album Artist",
     "description": "Album catalog ordering choice"
   },
   "music.album_order.community": {
-    "value": "Community rating",
+    "value": "Community Rating",
     "description": "Album catalog ordering choice"
   },
   "music.album_order.critics": {
@@ -193,11 +193,11 @@
     "description": "Album catalog ordering choice"
   },
   "music.album_order.added": {
-    "value": "Date added",
+    "value": "Date Added",
     "description": "Album catalog ordering choice"
   },
   "music.album_order.released": {
-    "value": "Release date",
+    "value": "Release Date",
     "description": "Album catalog ordering choice"
   },
   "music.album_order.ascending": {
@@ -209,7 +209,7 @@
     "description": "Album catalog ordering choice"
   },
   "music.album_order.direction": {
-    "value": "Sort order",
+    "value": "Sort Order",
     "description": "Heading for the album sort direction"
   },
   "music.album_filters": {
@@ -217,7 +217,7 @@
     "description": "Heading in the album filters dialog"
   },
   "music.album_filter.ratings": {
-    "value": "Parental ratings",
+    "value": "Parental Ratings",
     "description": "Heading in the album filters dialog"
   },
   "music.album_filter.tags": {
@@ -300,5 +300,9 @@
   "music.shuffle_library": {
     "value": "Shuffle library",
     "description": "Songs library toolbar option"
+  },
+  "music.album_order.sort_by": {
+    "value": "Sort By",
+    "description": "Heading of the music library sort dialog"
   }
 }

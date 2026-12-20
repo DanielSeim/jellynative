@@ -303,14 +303,20 @@ impl AlbumTools<'_> {
         let frame = menu.frame();
         p.rrect(frame, 4.0, 4.0, theme::SURFACE_APP);
         let draw = |text, y| {
-            let size = if menu == Menu::SongSort { theme::size::DISPLAY } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let inset = if menu == Menu::SongSort { 40.0 } else { MENU_INSET };
-            let width = frame.w - 2.0 * inset;
+            let width = if menu == Menu::SongSort { frame.w - inset - 12.0 } else { frame.w - 2.0 * inset };
+            let size = if menu == Menu::SongSort {
+                // The reference title is left-aligned, and longer translated headings
+                // may need a smaller typography rung to remain fully readable.
+                [theme::size::DISPLAY, theme::size::TITLE, theme::size::HEADLINE, theme::size::BODY, theme::size::LABEL]
+                    .into_iter().find(|&size| f.measure.width_str(text, size, false) <= width)
+                    .unwrap_or(theme::size::LABEL)
+            } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let label = f.measure.fit_line(text, width, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                 .draw(p, Rect::new(frame.x + inset, y, width, 42.0));
         };
-        draw(msg::browse_library_sort_by(), frame.y + if menu == Menu::SongSort { 47.0 } else { 24.0 });
+        draw(msg::music_album_order_sort_by(), frame.y + if menu == Menu::SongSort { 47.0 } else { 24.0 });
         draw(msg::music_album_order_direction(), if menu == Menu::SongSort { 738.0 } else { 632.0 });
     }
 
@@ -327,22 +333,32 @@ impl AlbumTools<'_> {
             else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
             if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
-            icons::draw(p, icon, Rect::new(rect.cx() - 15.0, rect.cy() - 15.0, 30.0, 30.0), ink);
+            let icon_size = if self.songs() { 40.0 } else { 30.0 };
+            icons::draw(p, icon, Rect::new(rect.cx() - icon_size / 2.0, rect.cy() - icon_size / 2.0, icon_size, icon_size), ink);
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
                 Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_TITLE)
                     .h(HAlign::Center).draw(p, Rect::new(rect.cx() - 74.0, rect.y + rect.h + 1.0, 148.0, 19.0));
             }
         } else if group == POPUP {
-            if focused { p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER); }
-            let ring = Rect::new(rect.x + 10.0, rect.cy() - 10.0, 20.0, 20.0);
-            let mark = if focused || selected { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            p.rrect(ring, 10.0, 10.0, mark);
-            let inside = ring.inset(2.0);
-            let ground = if focused { theme::JELLYFIN_HEADER } else { theme::SURFACE_APP };
-            p.rrect(inside, 8.0, 8.0, ground);
-            if selected { p.rrect(ring.inset(6.0), 4.0, 4.0, mark); }
-            let label_frame = Rect::new(rect.x + 42.0, rect.y, rect.w - 50.0, rect.h);
+            let large = self.menu == Some(Menu::SongSort);
+            let radius = if large { 14.0 } else { 10.0 };
+            let ring = Rect::new(rect.x + 10.0, rect.cy() - radius, radius * 2.0, radius * 2.0);
+            if focused {
+                if large {
+                    let halo = Rect::new(ring.cx() - 26.0, ring.cy() - 26.0, 52.0, 52.0);
+                    p.rrect(halo, 26.0, 26.0, theme::JELLYFIN_DIALOG_FOCUS);
+                } else { p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER); }
+            }
+            let mark = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+            p.rring(ring, radius, if large { 3.5 } else { 2.0 }, mark);
+            if selected {
+                let dot_radius = if large { 7.0 } else { 4.0 };
+                let dot = ring.inset(radius - dot_radius);
+                p.rrect(dot, dot_radius, dot_radius, mark);
+            }
+            let left = if large { 54.0 } else { 42.0 };
+            let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 8.0, rect.h);
             let label = f.measure.fit_line(text, label_frame.w, size, false);
             Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
         } else {
