@@ -9,6 +9,12 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+/// Account-validated media with the original audio metadata preserved for the PCM path.
+pub(crate) enum MediaItem {
+    Video(Box<crate::catalog::Metadata>),
+    Audio(super::music::Row),
+}
+
 pub(crate) mod worker;
 
 pub(crate) type Binding = (u32, u32);
@@ -265,7 +271,7 @@ impl Connection {
         serde_json::from_slice(&data).map_err(|_| Error::Protocol)
     }
 
-    pub(crate) fn item(&self, guid: &str) -> Result<crate::catalog::Metadata, Error> {
+    pub(crate) fn item(&self, guid: &str) -> Result<MediaItem, Error> {
         if !guid.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') { return Err(Error::Protocol); }
         let guid = super::ids::normalize(guid);
         if guid.len() != 32 { return Err(Error::Protocol); }
@@ -273,7 +279,11 @@ impl Connection {
         let data = self.seat.send(Method::Get, &path, None)?;
         let item: super::models::BaseItemDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
         if super::ids::normalize(&item.id) != guid { return Err(Error::Protocol); }
-        Ok(super::convert::item(&item, 0))
+        if item.kind == "Audio" {
+            super::music::Row::from_item(item, 0).map(MediaItem::Audio).ok_or(Error::Protocol)
+        } else {
+            Ok(MediaItem::Video(Box::new(super::convert::item(&item, 0))))
+        }
     }
 
     pub(crate) fn ignore_wait(&self, ignore: bool) -> Result<(), Error> {
