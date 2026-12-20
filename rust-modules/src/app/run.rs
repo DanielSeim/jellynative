@@ -2650,7 +2650,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                     | crate::screens::registry::ContentArg::RecentlyAdded(_)
                     | crate::screens::registry::ContentArg::Favorites(_)) =>
                     crate::focusprobe::Screen::Collection,
-                AppArg::Content(crate::screens::registry::ContentArg::VideoLibrary(_)) => crate::focusprobe::Screen::Library,
+                AppArg::Content(crate::screens::registry::ContentArg::VideoLibrary(_) | crate::screens::registry::ContentArg::UserPreferences(_)) => crate::focusprobe::Screen::Library,
                 AppArg::Search => crate::focusprobe::Screen::Search,
                 AppArg::Playlists { item: None, .. } => crate::focusprobe::Screen::Playlists,
                 AppArg::LiveTv { .. } => crate::focusprobe::Screen::LiveTv,

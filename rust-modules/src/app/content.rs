@@ -626,6 +626,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             if app.bridge.video_shuffle.take().is_some() { nj_machine::idle::invalidate(); }
         }
         match request {
+            ContentReq::NativeSettings(page) => bridge::open_settings_at(&mut app.pages,page),
             ContentReq::VideoLibraryCancel => {},
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
             ContentReq::VideoLibraryQueue { library, query, shuffle } => begin_video_library_queue(app, entry, ret, library, query, shuffle),

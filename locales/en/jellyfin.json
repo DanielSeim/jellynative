@@ -1,4 +1,108 @@
 {
+  "jellyfin.user.about": {
+    "value": "About",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.add": {
+    "value": "Add User",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.authorize": {
+    "value": "Authorize",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.code": {
+    "value": "Quick Connect Code",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.confirm_password": {
+    "value": "Confirm new password",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.controls": {
+    "value": "Controls",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.current_password": {
+    "value": "Current password",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.display": {
+    "value": "Display",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.display_language": {
+    "value": "Display language",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.failed": {
+    "value": "The request could not be completed.",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.heading": {
+    "value": "User",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.legal": {
+    "value": "Legal",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.localization": {
+    "value": "Localization",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.new_password": {
+    "value": "New password",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.playback": {
+    "value": "Playback",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.privacy": {
+    "value": "Privacy",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.profile": {
+    "value": "Profile",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.quick_connect": {
+    "value": "Quick Connect",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.quick_instruction": {
+    "value": "Enter the code displayed on the device you want to authorize.",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.root_back": {
+    "value": "Back button on home",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.save_password": {
+    "value": "Save Password",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.sign_out": {
+    "value": "Sign Out",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.subtitles": {
+    "value": "Subtitles",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.success": {
+    "value": "Saved successfully.",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.switch": {
+    "value": "Switch User",
+    "description": "Native Jellyfin user preferences"
+  },
+  "jellyfin.user.working": {
+    "value": "Please wait…",
+    "description": "Native Jellyfin user preferences"
+  },
   "jellyfin.library.recent_episodes": {
     "value": "Recently Added Episodes",
     "description": "Stock television library suggestion title"
@@ -158,10 +262,29 @@
       "name": "str"
     }
   },
-  "jellyfin.detail.shuffle_loading": {"value": "Preparing shuffled episodes…", "description": "Native TV episode shuffle queue feedback"}, "jellyfin.detail.shuffle_failed": {"value": "Could not load the episode queue. Try again.", "description": "Native TV episode shuffle queue feedback"},
-  "jellyfin.detail.ends_at": {"value": "Ends at {time}", "description": "Estimated local end time in Jellyfin video details", "args": {"time": "str"}},
-  "jellyfin.detail.default_track": {"value": "Default", "description": "Default audio or subtitle stream in Jellyfin details"},
-  "jellyfin.detail.media_info": {"value": "Media Info", "description": "Media information in the Jellyfin TV movie action menu"},
+  "jellyfin.detail.shuffle_loading": {
+    "value": "Preparing shuffled episodes…",
+    "description": "Native TV episode shuffle queue feedback"
+  },
+  "jellyfin.detail.shuffle_failed": {
+    "value": "Could not load the episode queue. Try again.",
+    "description": "Native TV episode shuffle queue feedback"
+  },
+  "jellyfin.detail.ends_at": {
+    "value": "Ends at {time}",
+    "description": "Estimated local end time in Jellyfin video details",
+    "args": {
+      "time": "str"
+    }
+  },
+  "jellyfin.detail.default_track": {
+    "value": "Default",
+    "description": "Default audio or subtitle stream in Jellyfin details"
+  },
+  "jellyfin.detail.media_info": {
+    "value": "Media Info",
+    "description": "Media information in the Jellyfin TV movie action menu"
+  },
   "jellyfin.detail.video": {
     "value": "Video",
     "description": "Video track label in the Jellyfin TV movie details"

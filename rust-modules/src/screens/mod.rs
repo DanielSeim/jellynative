@@ -47,3 +47,5 @@ pub(crate) mod preferences;
 pub(crate) mod root_back;
 
 pub(crate) mod video_library;
+
+pub(crate) mod user_preferences;

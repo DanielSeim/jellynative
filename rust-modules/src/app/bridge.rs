@@ -867,7 +867,7 @@ impl Bridge {
         let route = &route;
         let draws_strip = Self::draws_chrome_for(route);
         let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_tv_header());
-        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. }));
+        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
         if draws_strip || music_library || detail {
             self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
             if let Some(io) = &self.home_io {
@@ -1657,6 +1657,12 @@ impl Bridge {
                 nj_base::task::spawn_small("playlist", move || {
                     let result = session.and_then(|s| s.execute(request));
                     let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::UserPreferenceAction { preferences,request,reply } => {
+                nj_base::task::spawn_small("jf-user-preference-action",move || {
+                    let _=reply.send(crate::jf::user_preferences::perform(&preferences,request));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -2686,6 +2692,18 @@ pub(super) fn open_syncplay_menu(d: &mut Dispatcher<AppHost>, ret: ReturnState<u
 }
 
 pub(crate) fn open_account_menu(d: &mut Dispatcher<AppHost>) {
+    if let Some(viewer)=crate::jf::store::current() {
+        use crate::jf::user_preferences::{Page,Preferences};
+        let sid=crate::catalog::current_server();
+        if let Some(binding)=crate::jf::favorites::binding(sid) {
+            if let Some(AppArg::Content(ContentArg::UserPreferences(current)))=d.top_arg() {
+                if current.page!=Page::Root { nav_pop(d); }
+                return;
+            }
+            nav_push(d,AppArg::Content(ContentArg::UserPreferences(Preferences {sid,binding,name:viewer.user_name,server:viewer.server_name,page:Page::Root})));
+            return;
+        }
+    }
     if surface_up(d, |a| matches!(a, AppArg::AccountMenu)) {
         return;
     }
