@@ -487,3 +487,7 @@ Linux run 50639938374.
 Native movie, music and series library default screen settings change the combined fingerprint
 from 14374979188382548788 to 2516038138140077804. All three anchors passed the recording vocabulary
 check in isolated Linux run 50640774687.
+
+Native stock library ordering and folder grouping controls change the combined fingerprint
+from 2516038138140077804 to 11641462333085609407. All three anchors passed the recording vocabulary
+check in isolated Linux run 50642612838.
