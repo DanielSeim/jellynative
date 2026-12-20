@@ -484,3 +484,19 @@ The library refreshed after the server acknowledged removal. The idle Play butto
 x820.5–1099 and y332.5–408, compared with stock x820.8–1099.2 and y332.4–409.3.
 The active Play button measured x776.5–1143 and y255.5–331, compared with stock
 x777.2–1142.8 and y255.5–332.4. Physical television input remains pending.
+
+### Native television playlist track actions
+
+A held playlist track additionally exposes Remove from playlist, Move to top and Move to bottom
+when the signed-in viewer can edit the captured playlist and the corresponding position exists.
+The complete visible prefix and unfiltered membership must agree. Each command rechecks the
+membership fingerprint and uses the unique server occurrence ID when supplied. For ambiguous
+legacy audio occurrences, a positional replacement is refused if the remaining list contains
+duplicates that Jellyfin 10.11.11 would discard. Existing video occurrence editing remains
+compatible. The stock reference [50650640019](https://github.com/DanielSeim/jellynative/actions/runs/50650640019)
+and native proof [50658635717](https://github.com/DanielSeim/jellynative/actions/runs/50658635717)
+verified the idle and active action order, removal of the final selected track, movement to both
+ends, exact ordered membership, nearest surviving row focus and original audio playback.
+The idle button measured x760.5–1159.5 and y217–293, compared with stock x760–1160 and y217–293.9.
+The long active menu measured x760.5–1159.5 and y202–278, compared with stock x760–1160
+and y201.3–278.2. The device input and on-device rendering check remains open.
