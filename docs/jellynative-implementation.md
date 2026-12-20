@@ -510,3 +510,13 @@ restart notice. The native proof [50655275241](https://github.com/DanielSeim/jel
 selected German and English, verified the applied language after two independent process
 restarts, and restored Auto. The official selector contains additional translations that are
 not shipped in the native client. Physical television localization remains pending.
+
+### Native television date and time locale
+
+The account Display form provides the 71 locale choices from the official webOS selector. The
+selected date and time format is stored separately for each account and independently of the
+installation language. Auto restores the platform default. The native ICU formatter retains
+minute precision for the clock, detail end times and guide. The isolated native proof
+[50659491637](https://github.com/DanielSeim/jellynative/actions/runs/50659491637) selected German
+and US English, checked persistence across restart and restored Auto. Physical television
+rendering remains pending.
