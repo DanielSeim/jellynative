@@ -471,3 +471,7 @@ check in isolated Linux run 50630535107.
 Native context menu actions and captured shelf queues change the combined fingerprint from
 12643740338463240041 to 12080901931341899645. All three anchors passed the recording vocabulary
 check in isolated Linux run 50633186349.
+
+The native media information document and captured source argument change the combined fingerprint
+from 12080901931341899645 to 160805441695250565. All three anchors passed the recording vocabulary
+check in isolated Linux run 50635320514.
