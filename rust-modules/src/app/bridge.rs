@@ -333,6 +333,7 @@ pub(crate) struct Bridge {
     /// of a stale publication be a single assignment rather than a per-frame one.
     playback_live: bool,
     pub(crate) music: crate::player::music::Owner,
+    pub(super) syncplay: super::syncplay::Owner,
     /// **Is the hardware video plane bound?** `Player::video_plane_bound`, published here by the
     /// loop on its edges — the rig's own copy of the one bit, for the privileged call at draw
     /// entry (`clear_opaque_region`), which the `Rig` trait gives no argument.
@@ -562,6 +563,7 @@ impl Bridge {
             playback: crate::route::PlaybackSession::IDLE,
             playback_live: false,
             music: Default::default(),
+            syncplay: Default::default(),
             video_plane: false,
             measure: crate::ui::rec::Measurements::Live(measure),
             hubs: reads.hubs,

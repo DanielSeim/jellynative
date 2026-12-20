@@ -783,6 +783,8 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             // answers it itself, over the entry a `Pop` would reveal (`NavStack::continuous_for`).
             ContentReq::Back => bridge::nav_pop_with_return(&mut app.pages, ret),
             ContentReq::Play { play, resume_ns, tracks } => {
+                let (sid, rk) = match &play { crate::screens::registry::PlayIntent::Item { sid, rk, .. } => (*sid, rk.as_str()), crate::screens::registry::PlayIntent::Movie(movie) => (movie.sid, movie.rk.as_str()) };
+                if app.bridge.syncplay.play(sid, rk, resume_ns) { continue; }
                 let mounted = bridge::player(&app.pages).is_some();
                 if !clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
                     hold_feature_with(play, resume_ns, Some(ret), tracks);
