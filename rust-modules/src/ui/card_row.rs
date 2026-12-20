@@ -87,6 +87,13 @@ impl RowStyle {
         ..Self::EPISODE
     };
 
+    /// The original LG webOS shell uses four 393×221 library tiles at 451px pitch.
+    pub(crate) const WEBOS_LIBRARY: RowStyle = RowStyle { w: 393.0, h: 221.0, gap: 58.0,
+        margin_x: 76.0, radius: 5.0, focus_scale: 1.07, ..Self::MY_MEDIA };
+    /// Six portrait slots with the same 76px leading inset and 300px pitch.
+    pub(crate) const WEBOS_POSTER: RowStyle = RowStyle { w: 241.0, h: 362.0, gap: 59.0,
+        ..Self::WEBOS_LIBRARY };
+
     /// The Jellyfin TV horizontal poster slots are 15.6vw including the 24px gap.
     pub(crate) const JELLYFIN_POSTER: RowStyle = RowStyle {
         w: 275.52,
@@ -532,6 +539,7 @@ pub(crate) const HEADING_SOURCE_PAD: f32 = theme::space::XS;
 pub(crate) enum HeadingStyle {
     Standard,
     Jellyfin,
+    WebOs,
 }
 
 impl HeadingStyle {
@@ -539,13 +547,14 @@ impl HeadingStyle {
         match self {
             Self::Standard => (theme::size::HEADLINE, 1),
             Self::Jellyfin => (theme::JELLYFIN_SHELF_HEADING_SIZE, 0),
+            Self::WebOs => (46, 0),
         }
     }
 
     fn ink(self) -> [f32; 4] {
         match self {
             Self::Standard => theme::TEXT_HEADING,
-            Self::Jellyfin => theme::JELLYFIN_CARD_TITLE,
+            Self::Jellyfin | Self::WebOs => theme::JELLYFIN_CARD_TITLE,
         }
     }
 }
@@ -737,6 +746,28 @@ pub(crate) fn draw_tile(
     card(p, rect.scaled(1.0 / s), art, rad, true, s, f);
     if let Some(frac) = resume {
         resume_bar(p, rect, frac, rad);
+    }
+}
+
+/// NativeShell keeps the artwork in its slot and adds a cyan margin around the focused image.
+pub(crate) fn draw_webos_tile(p: Painter, art: Art, rect: Rect, focused: bool, resume: Option<f32>) {
+    if focused {
+        let border = Rect::new(rect.x - 13.0, rect.y - 13.0, rect.w + 26.0, rect.h + 26.0);
+        p.rrect(border, 18.0, 18.0, theme::JELLYFIN_HEADER_ACTIVE);
+    }
+    card(p, rect, art, 5.0, false, 1.0, 0.0);
+    if let Some(frac) = resume { resume_bar(p, rect, frac, 5.0); }
+}
+
+pub(crate) fn draw_webos_tile_labels(p: Painter, rect: Rect, title: &str, caption: &str,
+    measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::label::{HAlign, Label};
+    let y = rect.y + rect.h + 12.0;
+    for (index, text) in [title, caption].into_iter().enumerate() {
+        if text.is_empty() { continue; }
+        let measured = measure.fit_line(text, rect.w, 27, false);
+        Label::new(measured.as_ptr(), 27, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION })
+            .h(HAlign::Center).draw(p, Rect::new(rect.x, y + index as f32 * 35.0, rect.w, 44.0));
     }
 }
 

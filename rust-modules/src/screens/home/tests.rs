@@ -125,7 +125,7 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     let mut page = HomeScreen::new(EntryId(7), InstanceId(9));
     page.sync_catalog(&cx(view, None));
     assert_eq!(page.snap.pos, 1.0);
-    assert_eq!(page.grid.shelf(0).base_y, GRID_TOP_Y);
+    assert_eq!(page.grid.shelf(0).base_y, 254.0);
     assert_eq!(hero_group_len(view), 0);
     assert!(HomeScreen::first_hero(view).is_none());
     let first = page.rows[0].elems[0];
@@ -134,9 +134,11 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     let context = cx(view, Some(focus));
     let a = Focusable::<TestHost>::place(&page, &first, &context, At::Drawn).unwrap();
     let b = Focusable::<TestHost>::place(&page, &second, &context, At::Drawn).unwrap();
-    assert_eq!((b.rect.w, b.rect.h), (RowStyle::MY_MEDIA.w, RowStyle::MY_MEDIA.h));
-    assert_eq!(b.rect.x - a.rect.x, RowStyle::MY_MEDIA.w + RowStyle::MY_MEDIA.gap);
+    assert_eq!((b.rect.w, b.rect.h), (393.0, 221.0));
+    assert_eq!((a.rect.x, a.rect.y), (76.0, 305.0));
+    assert_eq!(b.rect.x - a.rect.x, 451.0);
     let home_span = page.shelf_top(1, Some(0));
+    assert_eq!(home_span, 455.0);
     assert_eq!(home_span, page.shelf_top(1, None), "library labels do not change the row pitch on focus");
     let mut out = Vec::new();
     let mut present = nj_machine::present::Present::new();
@@ -162,7 +164,7 @@ fn jellyfin_playback_rows_use_fixed_two_line_landscape_labels() {
             identity: HomeHubIdentity::ContinueWatching, layout,
             group: GroupId(FIRST_HUB_GROUP), elems: vec![], link: None, basis: vec![],
         };
-        assert_eq!((projection.style().w, projection.style().h), (420.0, 236.0));
+        assert_eq!((projection.style().w, projection.style().h), (393.0, 221.0));
         assert_eq!(projection.label_band(&CardRow::new()), card_row::TileLabel::height(true));
     }
     let movie = PmsMovie { title: "The Journey".into(), year: 2011, ..Default::default() };
