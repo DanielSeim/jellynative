@@ -292,10 +292,11 @@ const SEEK_FORWARD: u32 = BAND - 21;
 const SAVE_QUEUE: u32 = BAND - 22;
 const LYRICS: u32 = BAND - 23;
 
-const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
-const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
-const PLAYER_METER: Rect = Rect::new(436.0, 390.0, 1350.0, 4.0);
-const PLAYER_TYPE: i32 = 20;
+const PLAYER_COVER: Rect = Rect::new(63.0, 216.0, 287.0, 430.0);
+const PLAYER_TEXT: Rect = Rect::new(370.0, 300.0, 1490.0, 36.0);
+const PLAYER_METER: Rect = Rect::new(464.5, 452.0, 1298.5, 5.0);
+// The stock webOS NativeShell applies a larger TV type scale than browser TV mode.
+const PLAYER_TYPE: i32 = 27;
 
 pub(crate) struct MusicScreen {
     entry: EntryId,
@@ -583,13 +584,13 @@ impl MusicScreen {
             let fraction = elapsed as f32 / duration as f32;
             let left = time(elapsed);
             let right = time(duration);
-            label(&left, Rect::new(PLAYER_TEXT.x, 383.0, 70.0, 27.0), false, HAlign::Left);
-            label(&right, Rect::new(PLAYER_METER.x + PLAYER_METER.w, 383.0, 71.0, 27.0), false, HAlign::Right);
+            label(&left, Rect::new(PLAYER_TEXT.x, 433.0, 86.0, 36.0), false, HAlign::Left);
+            label(&right, Rect::new(PLAYER_METER.x + PLAYER_METER.w, 433.0, 94.0, 36.0), false, HAlign::Right);
             widgets::meter(p, PLAYER_METER, fraction, theme::JELLYFIN_HEADER_ACTIVE, theme::JELLYFIN_CARD_CAPTION);
-            let thumb = Rect::new(PLAYER_METER.x + fraction * PLAYER_METER.w - 10.5, PLAYER_METER.cy() - 10.5, 21.0, 21.0);
-            p.rrect(thumb, 10.5, 10.5, theme::JELLYFIN_HEADER_ACTIVE);
+            let thumb = Rect::new(PLAYER_METER.x + fraction * PLAYER_METER.w - 14.5, PLAYER_METER.cy() - 14.5, 29.0, 29.0);
+            p.rrect(thumb, 14.5, 14.5, theme::JELLYFIN_HEADER_ACTIVE);
         }
-        label(self.status(), Rect::new(PLAYER_TEXT.x, 496.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
+        label(self.status(), Rect::new(PLAYER_TEXT.x, 572.0, PLAYER_TEXT.w, 36.0), false, HAlign::Left);
         let queue_status = self.playing.and_then(|state| {
             let queue = state.queue;
             if queue.loading { Some(Cow::Borrowed(msg::music_queue_loading())) }
@@ -598,7 +599,7 @@ impl MusicScreen {
             else { None }
         });
         if let Some(queue_status) = &queue_status {
-            label(queue_status, Rect::new(PLAYER_TEXT.x, 528.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
+            label(queue_status, Rect::new(PLAYER_TEXT.x, 608.0, PLAYER_TEXT.w, 36.0), false, HAlign::Left);
         }
         self.controls().draw(f, p);
         if self.binding == music::binding(self.sid) { self.queue_panel.draw(f, p, self.entry, self.sid); }

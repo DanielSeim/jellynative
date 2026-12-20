@@ -16,17 +16,17 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 pub(crate) const SHAPE: &str = "MusicLyrics{song:opt<u64>,busy:bool,lines:[{text:str,start:opt<u64>}],current:opt<u64>,selected:u32,manual:bool,scroll:f32}";
 const HEADER_GROUP: GroupId = GroupId(0);
 const LINE_GROUP: GroupId = GroupId(1);
-const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, 1920.0, 88.0);
-const VIEWPORT: Rect = Rect::new(0.0, 88.0, 1920.0, 992.0);
+const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, 1920.0, 118.45);
+const VIEWPORT: Rect = Rect::new(0.0, 118.45, 1920.0, 961.55);
 const CONTROLS: [Rect; 4] = [
-    Rect::new(23.0, 15.0, 56.0, 56.0), Rect::new(88.0, 15.0, 56.0, 56.0),
-    Rect::new(1667.0, 15.0, 56.0, 56.0), Rect::new(1735.0, 15.0, 56.0, 56.0),
+    Rect::new(29.4, 21.6, 75.0, 75.0), Rect::new(120.1, 21.6, 75.0, 75.0),
+    Rect::new(1582.5, 21.6, 75.0, 75.0), Rect::new(1673.3, 21.6, 75.0, 75.0),
 ];
 const NOW_PLAYING: u32 = super::BAND - 24;
-const NOW_PLAYING_RECT: Rect = Rect::new(1600.0, 15.0, 56.0, 56.0);
+const NOW_PLAYING_RECT: Rect = Rect::new(1491.8, 21.6, 75.0, 75.0);
 const FOCUS_HEADER: [u32; 5] = [BACK, HOME, NOW_PLAYING, SEARCH, ACCOUNT];
 const FIRST_LINE: u32 = 3;
-const TYPE: i32 = 38;
+const TYPE: i32 = 51;
 
 pub(crate) struct LyricsScreen {
     entry: EntryId,
@@ -68,16 +68,16 @@ impl LyricsScreen {
 
     fn layout(&mut self, measure: &dyn nj_machine::machine::Measure) {
         let max_width = self.lines.iter().map(|line| measure.width_str(&line.text, TYPE, false))
-            .fold(0.0f32, f32::max).clamp(1.0, 1540.0).ceil() + 38.5;
+            .fold(0.0f32, f32::max).clamp(1.0, 1540.0).ceil() + 51.625;
         let left = (Rect::FULL.w - max_width) / 2.0;
         let mut y = VIEWPORT.y;
         self.frames = self.lines.iter().map(|line| {
-            let width = (measure.width_str(&line.text, TYPE, false).ceil() + 38.5).clamp(37.5, max_width);
+            let width = (measure.width_str(&line.text, TYPE, false).ceil() + 51.625).clamp(50.625, max_width);
             let text = TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(measure).break_long_words();
-            let height = (text.measure_h((width - 37.5).max(1.0)) + 23.0).max(75.0);
+            let height = (text.measure_h((width - 50.625).max(1.0)) + 31.0).max(101.25);
             let rect = Rect::new(left, y, width, height);
-            y += height + 7.5;
+            y += height + 10.125;
             rect
         }).collect();
     }
@@ -283,13 +283,13 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
         p.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
         p.rrect(HEADER_FRAME, 0.0, 0.0, theme::JELLYFIN_HEADER);
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|focus| focus.elem);
-        MusicHeader { frame: HEADER_FRAME, controls: CONTROLS, clock: Rect::new(1790.0, 15.0, 100.0, 56.0),
-            icon_size: 28.0, clock_size: super::PLAYER_TYPE }.draw(f, p, self.entry, focus, H::music_chrome(f.cx));
-        TextView::new(msg::music_lyrics(), 24, theme::JELLYFIN_CARD_TITLE)
-            .with_measure(f.measure).max_lines(1).draw(p, Rect::new(162.0, 30.0, 500.0, 44.0));
+        MusicHeader { frame: HEADER_FRAME, controls: CONTROLS, clock: Rect::new(1760.0, 21.6, 140.0, 75.0),
+            icon_size: 38.0, clock_size: super::PLAYER_TYPE }.draw(f, p, self.entry, focus, H::music_chrome(f.cx));
+        TextView::new(msg::music_lyrics(), theme::size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
+            .with_measure(f.measure).max_lines(1).draw(p, Rect::new(219.0, 40.5, 700.0, 58.0));
         let ink = if focus == Some(NOW_PLAYING) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
         crate::ui::icons::draw(p, crate::ui::icons::Icon::LibraryMusic,
-            Rect::new(NOW_PLAYING_RECT.cx() - 14.0, NOW_PLAYING_RECT.cy() - 14.0, 28.0, 28.0), ink);
+            Rect::new(NOW_PLAYING_RECT.cx() - 19.0, NOW_PLAYING_RECT.cy() - 19.0, 38.0, 38.0), ink);
         f.stop(p, Stop { key: self.key(NOW_PLAYING), rect: NOW_PLAYING_RECT, rest_rect: NOW_PLAYING_RECT,
             clip: HEADER_FRAME, hover: Hover::Focus, activate: Activate::Direct });
         if self.lines.is_empty() {
@@ -312,9 +312,9 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
                 Some(current) if index > current => 0.3,
                 _ => 1.0,
             };
-            if focused { clipped.rrect(rect, 9.0, 9.0, theme::JELLYFIN_LYRICS_FOCUS); }
+            if focused { clipped.rrect(rect, 12.0, 12.0, theme::JELLYFIN_LYRICS_FOCUS); }
             TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
-                .with_measure(f.measure).break_long_words().draw(clipped.alpha(if focused { 1.0 } else { opacity }), Rect::new(rect.x + 18.75, rect.y + 24.0, (rect.w - 37.5).max(1.0), rect.h - 24.0));
+                .with_measure(f.measure).break_long_words().draw(clipped.alpha(if focused { 1.0 } else { opacity }), Rect::new(rect.x + 25.3125, rect.y + 32.4, (rect.w - 50.625).max(1.0), rect.h - 32.4));
             f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: VIEWPORT,
                 hover: Hover::Focus, activate: Activate::Direct });
         }
