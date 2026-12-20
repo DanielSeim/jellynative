@@ -116,6 +116,7 @@ pub(crate) enum PickerKind {
     TruehdPassthrough,
     HbrSupport,
     HomeSection(u8),
+    VideoAudioChannels,
 }
 
 impl SettingsPage {
@@ -139,12 +140,13 @@ impl PickerKind {
             Self::DefaultAudioTrack=>9, Self::InstantDpadSeeking=>10, Self::EpisodeNavigation=>11,
             Self::DtsPassthrough=>12, Self::TruehdPassthrough=>13, Self::HbrSupport=>14,
             Self::HomeSection(slot)=>15u8.saturating_add(slot),
+            Self::VideoAudioChannels=>25,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) => SettingsPage::Favourites,
         }
