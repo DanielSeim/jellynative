@@ -82,6 +82,7 @@ pub(crate) const STRIP_SHOWS_ELEM: u32 = HomeTab::Shows.strip_elem();
 #[cfg(test)]
 pub(crate) const STRIP_SEARCH_ELEM: u32 = HomeTab::Search.strip_elem();
 pub(crate) const STRIP_ACCOUNT_ELEM: u32 = crate::ui::dispatch::STRIP_BASE + 4;
+pub(crate) const STRIP_PLAYER_ELEM: u32 = crate::ui::dispatch::STRIP_BASE + 11;
 
 const MAX_ITEMS: usize = crate::catalog_fetch::MAX_SHELF_ITEMS;
 const HERO_FLIP_CD: f32 = 0.35;
@@ -119,7 +120,7 @@ const HERO_ICON_GAP: f32 = 12.0;
 const SHELF_CLIP: Rect = Rect::new(0.0, crate::ui::widgets::TOP_BAR_BOTTOM,
     SCR_W, SCR_H - crate::ui::widgets::TOP_BAR_BOTTOM);
 
-pub(crate) const SHAPE: &str = "HomeScreen{snap_target:f32,snap:{pos:f32,vel:f32},hero_flip_cd:f32,hero_auto:f32,covered:bool,visible_activation:Option<u32>,cta_available:bool,strip_chosen:bool,next_group:u32,next_elem:u32,groups:[HomeGroupKey{identity:HomeHubIdentity,group:u32}],items:[HomeItemKey{identity:HomeItemIdentity,elem:u32,last_row:u32,last_col:u32}],carousel:Option<(sid:u32,rk:str)>,outgoing:Option<(sid:u32,rk:str)>,hero_slide:{pos:f32,vel:f32},hero_dir:f32,hero_pop:{sp:[Spring{pos:f32,vel:f32};2],focused:Option<u32>},projected_generation:Option<u32>,grid:{scroll_y:{pos:f32,vel:f32},scroll_target:f32,rows:[{identity:HomeHubIdentity,group:u32,elems:[u32],motion:CardRow{scale:[Spring;24],overflow:Spring,scroll_x:Spring,lift:Spring,band:Spring,focus:i32,base_y:f32}}]},restored_scroll:[(group:u32,scroll:f32)],restore_reveal:bool}";
+pub(crate) const SHAPE: &str = "HomeScreen{snap_target:f32,snap:{pos:f32,vel:f32},hero_flip_cd:f32,hero_auto:f32,covered:bool,visible_activation:Option<u32>,cta_available:bool,strip_chosen:bool,next_group:u32,next_elem:u32,groups:[HomeGroupKey{identity:HomeHubIdentity,group:u32}],items:[HomeItemKey{identity:HomeItemIdentity,elem:u32,last_row:u32,last_col:u32}],carousel:Option<(sid:u32,rk:str)>,outgoing:Option<(sid:u32,rk:str)>,hero_slide:{pos:f32,vel:f32},hero_dir:f32,hero_pop:{sp:[Spring{pos:f32,vel:f32};2],focused:Option<u32>},projected_generation:Option<u32>,grid:{scroll_y:{pos:f32,vel:f32},scroll_target:f32,rows:[{identity:HomeHubIdentity,group:u32,elems:[u32],motion:CardRow{scale:[Spring;24],overflow:Spring,scroll_x:Spring,lift:Spring,band:Spring,focus:i32,base_y:f32}}]},restored_scroll:[(group:u32,scroll:f32)],restore_reveal:bool,restore_player:bool}";
 
 #[derive(Clone)]
 struct HubProjection {
@@ -524,6 +525,7 @@ pub(crate) struct HomeScreen {
     volatile_keys: usize,
     restored_scroll: Vec<(u32, f32)>,
     restore_reveal: bool,
+    restore_player: bool,
 
     /// Selected hero ITEM identity. It is data, not focus.
     carousel: Option<(crate::catalog::ServerId, String)>,
@@ -594,6 +596,7 @@ impl HomeScreen {
             volatile_keys: 0,
             restored_scroll: Vec::new(),
             restore_reveal: false,
+            restore_player: false,
             carousel: None,
             outgoing: None,
             hero_flip_cd: 0.0,
@@ -649,6 +652,7 @@ impl HomeScreen {
         self.grid.scroll_target = memory.scroll_y;
         self.restored_scroll = memory.row_scroll.clone();
         self.restore_reveal = true;
+        self.restore_player = memory.return_player;
         self.projection_stale = true;
         self.projected_generation = None;
     }
@@ -1235,6 +1239,12 @@ impl HomeScreen {
         self.sync_catalog(cx);
         let view = H::hubs(cx);
         let cta_available = self.has_initial_group(view);
+        if self.restore_player && H::tv_home_header(cx) {
+            self.restore_player = false;
+            self.strip_chosen = true;
+            let elem = if H::tv_home_player(cx) { STRIP_PLAYER_ELEM } else { HomeTab::Search.strip_elem() };
+            self.reseat(FocusTarget::Elem(FocusKey { entry: self.entry, elem }), cx, fx);
+        }
         let current = cx.focus.current;
         let obsolete_hero = self.flat_shelves()
             && matches!(self.focused_loc(current), Some(Located::Hero(_)));
@@ -1413,6 +1423,7 @@ impl HomeScreen {
 
     fn request_for_strip(elem: u32) -> Option<HomeReq> {
         if elem == STRIP_ACCOUNT_ELEM { Some(HomeReq::Account) }
+        else if elem == STRIP_PLAYER_ELEM { Some(HomeReq::MusicPlayer) }
         else { HomeTab::from_strip_elem(elem).map(HomeReq::Tab) }
     }
 
@@ -2139,7 +2150,7 @@ impl LogicalState for HomeScreen {
         let Self { entry: _, instance: _, groups: _, items: _, next_group: _, next_elem: _,
             // `elem_at` is derived from `rows`, which the census already covers via its elems.
             // `item_index` / `group_index` are caches of `items` / `groups`, which are covered.
-            rows: _, elem_at: _, item_index: _, group_index: _, projected_generation: _, projection_stale: _, volatile_keys: _, restored_scroll: _, restore_reveal: _, carousel: _,
+            rows: _, elem_at: _, item_index: _, group_index: _, projected_generation: _, projection_stale: _, volatile_keys: _, restored_scroll: _, restore_reveal: _, restore_player: _, carousel: _,
             outgoing: _, hero_flip_cd: _, hero_slide: _, hero_dir: _, hero_auto: _, hero_pinned: _, covered: _,
             snap_target: _,
             // Whether the tick pulls the scroll to the focused shelf. What it decides is
@@ -2194,7 +2205,7 @@ impl LogicalState for HomeScreen {
         }
         c.seq(self.restored_scroll.len());
         for &(group, scroll) in &self.restored_scroll { c.u32(group).f32(scroll); }
-        c.bool(self.restore_reveal);
+        c.bool(self.restore_reveal).bool(self.restore_player);
     }
 
     fn probe(&self, out: &mut String) {
@@ -2889,6 +2900,7 @@ impl<H: HomeLike> Screen<H> for HomeScreen {
             next_elem: self.next_elem,
             carousel: self.carousel.clone(),
             strip_chosen: self.strip_chosen,
+            return_player: false,
             scroll_y: self.grid.scroll_y.pos,
             row_scroll: self.rows.iter().enumerate()
                 .map(|(index, row)| (row.group.0, self.grid.shelf(index).scroll_x()))

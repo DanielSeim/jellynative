@@ -2334,17 +2334,24 @@ pub(crate) fn hero_ground(
 
 /// Focus stops shared by the Jellyfin Home header's renderer and the strip input map.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum TvHomeControl { Home, Favorites, Menu, Search, Account }
+pub(crate) enum TvHomeControl { Home, Favorites, Menu, Player, Search, Account }
 
 impl TvHomeControl {
-    pub(crate) const ORDER: [Self; 5] = [Self::Home, Self::Favorites, Self::Menu, Self::Search, Self::Account];
+    pub(crate) const ORDER: [Self; 6] = [Self::Home, Self::Favorites, Self::Menu, Self::Player, Self::Search, Self::Account];
     pub(crate) const HEIGHT: f32 = 117.0;
 
-    pub(crate) const fn frame(self) -> Rect {
+    pub(crate) fn controls(player_available: bool) -> impl Iterator<Item = Self> {
+        Self::ORDER.into_iter().filter(move |control| *control != Self::Player || player_available)
+    }
+
+    pub(crate) const fn frame(self) -> Rect { self.frame_active(false) }
+
+    pub(crate) const fn frame_active(self, player_available: bool) -> Rect {
         let (x, width) = match self {
             Self::Home => (786.0, 146.0),
             Self::Favorites => (965.0, 146.0),
-            Self::Menu => (1492.0, 75.0),
+            Self::Menu => (if player_available { 1401.3 } else { 1492.0 }, 75.0),
+            Self::Player => (1492.0, 75.0),
             Self::Search => (1582.0, 75.0),
             Self::Account => (1673.0, 75.0),
         };
@@ -2356,9 +2363,11 @@ impl TvHomeControl {
         Rect::new(frame.cx() - 19.0, frame.cy() - 19.0, 38.0, 38.0)
     }
 
-    fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool) {
+    fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool, player_available: bool) {
         let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-        crate::ui::icons::draw(p, icon, self.icon_frame(), ink);
+        let frame = self.frame_active(player_available);
+        let size = if focused && self == Self::Player { 38.0 * 1.3 } else { 38.0 };
+        crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
@@ -2385,7 +2394,7 @@ pub(crate) struct TvHomeHeader { logo: u32, prepared: bool }
 
 impl TvHomeHeader {
     pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
-        favorites: bool, focus: Option<TvHomeControl>, syncplay: bool, group_active: bool) {
+        favorites: bool, focus: Option<TvHomeControl>, syncplay: bool, group_active: bool, player_available: bool) {
         use crate::ui::icons::Icon;
         if !self.prepared {
             self.prepared = true;
@@ -2409,10 +2418,12 @@ impl TvHomeHeader {
             Label::new(label.as_ptr(), size, ink).bold().h(HAlign::Center).draw(p, control.frame());
         }
         if syncplay {
-            let frame = TvHomeControl::Menu.icon_frame();
-            crate::ui::icons::draw(p, Icon::SyncPlayGroup, frame, if group_active || focus == Some(TvHomeControl::Menu) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
-        } else { TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu)); }
-        TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search));
+            let frame = TvHomeControl::Menu.frame_active(player_available);
+            crate::ui::icons::draw(p, Icon::SyncPlayGroup, Rect::new(frame.cx()-19.0,frame.cy()-19.0,38.0,38.0),
+                if group_active || focus == Some(TvHomeControl::Menu) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+        } else { TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu), player_available); }
+        if player_available { TvHomeControl::Player.draw_icon(p, Icon::LibraryMusic, focus == Some(TvHomeControl::Player), true); }
+        TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search), player_available);
         TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
         Label::new(clock.as_ptr(), 27, theme::JELLYFIN_CARD_TITLE)
             .h(HAlign::Right).draw(p, Rect::new(1758.0, 22.0, 119.0, 75.0));

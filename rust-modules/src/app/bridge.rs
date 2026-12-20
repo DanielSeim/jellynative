@@ -98,6 +98,7 @@ fn refresh_chrome(
 #[derive(Clone, Copy)]
 pub(crate) struct AppViews<'a> {
     tv_home_header: bool,
+    tv_home_player: bool,
     pub(crate) auth: crate::auth::SessionRead<'a>,
     pub(crate) hubs: crate::catalog_fetch::HubsView<'a>,
     pub(crate) listing: crate::stores::browse::ListingView<'a>,
@@ -135,7 +136,7 @@ impl Bridge {
     /// [`Self::views`] reading `session` as the playback publication — what a test rig with no
     /// player of its own passes.
     pub(crate) fn views_with<'a>(&'a self, session: &'a crate::route::PlaybackSession) -> AppViews<'a> {
-        AppViews { tv_home_header: self.chrome.tv_home(), auth: self.session.read(), hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(),
+        AppViews { tv_home_header: self.chrome.tv_home(), tv_home_player: self.chrome.music_player(), auth: self.session.read(), hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(),
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
@@ -182,6 +183,7 @@ impl Host for AppHost {
 
 impl HomeLike for AppHost {
     fn tv_home_header(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_header }
+    fn tv_home_player(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_player }
     fn hubs<'a>(cx: &Cx<'a, Self>) -> crate::catalog_fetch::HubsView<'a> { cx.views.hubs }
 }
 
@@ -885,7 +887,7 @@ impl Bridge {
                 refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
             }
         }
-        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library || detail || matches!(route, AppArg::Player));
+        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library || detail || matches!(route, AppArg::Player), self.music.view().is_some());
         if draws_strip {
             let tab = match route {
                 AppArg::Home if self.favorites.active() => HomeTab::Favorites,
@@ -1387,7 +1389,7 @@ impl Rig<AppHost> for Bridge {
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         if chrome.tv_home && matches!(arg, AppArg::Home) {
             self.tv_home_header.draw(p, chrome, self.chrome.clock(), self.favorites.active(),
-                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current), self.syncplay.enabled(), self.syncplay.member());
+                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current), self.syncplay.enabled(), self.syncplay.member(), self.chrome.music_player());
             return;
         }
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
@@ -1421,7 +1423,7 @@ impl Rig<AppHost> for Bridge {
     fn split(&mut self) -> Split<'_, AppHost> {
         Split {
             mounter: &mut self.mounter,
-            views: AppViews { tv_home_header: self.chrome.tv_home(), auth: self.session.read(),
+            views: AppViews { tv_home_header: self.chrome.tv_home(), tv_home_player: self.chrome.music_player(), auth: self.session.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
@@ -1454,7 +1456,7 @@ impl Rig<AppHost> for Bridge {
             // The owner reads its retained publication, not a borrow through its own mutable
             // field. Every other view still comes from this same Bridge frame boundary.
             let publication = self.session.publication();
-            let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
+            let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), tv_home_player: self.chrome.music_player(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
                 section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), syncplay: self.syncplay.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
             }, &self.measure);
@@ -2299,6 +2301,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
                 Some(TvHomeControl::Home) => "home",
                 Some(TvHomeControl::Favorites) => "favorites",
                 Some(TvHomeControl::Menu) => "menu",
+                Some(TvHomeControl::Player) => "player",
                 Some(TvHomeControl::Search) => "search",
                 Some(TvHomeControl::Account) => "account",
                 None => "-",

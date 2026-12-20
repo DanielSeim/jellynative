@@ -219,11 +219,12 @@ fn every_tab_pill_round_trips_through_the_focus_packing() {
         (HomeTab::Music.strip_elem(), HomeReq::Tab(HomeTab::Music)),
         (HomeTab::Favorites.strip_elem(), HomeReq::Tab(HomeTab::Favorites)),
         (STRIP_ACCOUNT_ELEM, HomeReq::Account),
+        (STRIP_PLAYER_ELEM, HomeReq::MusicPlayer),
     ];
     for (elem, want) in cases {
         assert_eq!(HomeScreen::request_for_strip(elem), Some(want));
     }
-    assert_eq!(HomeScreen::request_for_strip(HomeTab::Favorites.strip_elem() + 1), None);
+    assert_eq!(HomeScreen::request_for_strip(STRIP_PLAYER_ELEM + 1), None);
     for page_key in [HERO_PLAY_ELEM, HERO_INFO_ELEM, FIRST_ITEM_ELEM] {
         assert_eq!(HomeScreen::request_for_strip(page_key), None);
     }

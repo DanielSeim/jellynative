@@ -520,3 +520,7 @@ help string in the fixture alphabet.
 The native date and time locale selector changes the combined fingerprint from
 7464892119806180459 to 12831060400944211175. All three anchors passed the recording vocabulary
 check in isolated Linux run 50658722392.
+
+The active Home and Favorites Player shortcut return memory changes the combined fingerprint
+from 12831060400944211175 to 9350964152391730667. All three anchors passed the recording vocabulary
+check in isolated Linux run 50661401615.
