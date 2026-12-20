@@ -68,11 +68,11 @@ impl LyricsScreen {
 
     fn layout(&mut self, measure: &dyn nj_machine::machine::Measure) {
         let max_width = self.lines.iter().map(|line| measure.width_str(&line.text, TYPE, false))
-            .fold(0.0f32, f32::max).clamp(1.0, 1540.0) + 37.5;
+            .fold(0.0f32, f32::max).clamp(1.0, 1540.0).ceil() + 38.5;
         let left = (Rect::FULL.w - max_width) / 2.0;
         let mut y = VIEWPORT.y;
         self.frames = self.lines.iter().map(|line| {
-            let width = (measure.width_str(&line.text, TYPE, false) + 37.5).clamp(37.5, max_width);
+            let width = (measure.width_str(&line.text, TYPE, false).ceil() + 38.5).clamp(37.5, max_width);
             let text = TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(measure).break_long_words();
             let height = (text.measure_h((width - 37.5).max(1.0)) + 23.0).max(75.0);
@@ -242,7 +242,8 @@ impl<H: AppLike> Focusable<H> for LyricsScreen {
         if *elem == NOW_PLAYING { return Some(Placed { rect: NOW_PLAYING_RECT, rest_rect: NOW_PLAYING_RECT, clip: HEADER_FRAME, index: Some(2) }); }
         if let Some(index) = HEADER_KEYS.iter().position(|key| key == elem) {
             let rect = CONTROLS[index];
-            return Some(Placed { rect, rest_rect: rect, clip: HEADER_FRAME, index: Some(index as u32) });
+            let position = FOCUS_HEADER.iter().position(|key| key == elem)?;
+            return Some(Placed { rect, rest_rect: rect, clip: HEADER_FRAME, index: Some(position as u32) });
         }
         let index = self.index(*elem)?;
         let rect = self.line_rect(index)?;
