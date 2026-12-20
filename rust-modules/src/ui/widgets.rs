@@ -2366,7 +2366,8 @@ impl TvHomeControl {
     fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool, player_available: bool) {
         let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
         let frame = self.frame_active(player_available);
-        crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-19.0, frame.cy()-19.0, 38.0, 38.0), ink);
+        let size = if focused && self == Self::Player { 38.0 * 1.3 } else { 38.0 };
+        crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
