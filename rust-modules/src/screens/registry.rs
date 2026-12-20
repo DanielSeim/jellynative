@@ -1376,6 +1376,7 @@ pub(crate) trait CollectionLike: AppLike + Sized {
 /// that needs `crate::metadata::MetadataView` rather than the app-concrete `Bridge`.
 pub(crate) trait SyncPlayLike: AppLike + Sized {
     fn syncplay<'a>(cx: &Cx<'a, Self>) -> crate::jf::syncplay::View<'a>;
+    fn music_player_available(_: &Cx<'_, Self>) -> bool { false }
 }
 
 pub(crate) trait MetadataLike: AppLike + Sized {

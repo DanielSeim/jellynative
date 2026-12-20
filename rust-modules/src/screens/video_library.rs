@@ -21,6 +21,7 @@ const HOME: u32 = 2;
 const GROUP: u32 = 3;
 const SEARCH: u32 = 4;
 const ACCOUNT: u32 = 5;
+const PLAYER: u32 = 6;
 const TAB: u32 = 16;
 const PLAY: u32 = 30;
 const SHUFFLE: u32 = 31;
@@ -128,13 +129,19 @@ impl LibraryScreen {
         }
     }
 
-    fn tab_frames(&self, measure: &dyn nj_machine::machine::Measure) -> Vec<Rect> {
+    fn tab_track<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Rect {
+        if H::music_player_available(cx) && self.enabled(cx) {
+            Rect::new(TAB_TRACK.x, TAB_TRACK.y, TAB_TRACK.w - 90.7, TAB_TRACK.h)
+        } else { TAB_TRACK }
+    }
+
+    fn tab_frames(&self, measure: &dyn nj_machine::machine::Measure, track: Rect) -> Vec<Rect> {
         let widths: Vec<_> = self.tabs().iter().map(|&tab| measure.width_str(self.tab_label(tab), theme::size::LABEL, true) + 82.0).collect();
         let total: f32 = widths.iter().sum();
         let selected = self.tab_index();
         let before: f32 = widths[..selected].iter().sum();
-        let offset = (before + widths[selected] / 2.0 - TAB_TRACK.w / 2.0).clamp(0.0, (total - TAB_TRACK.w).max(0.0));
-        let mut x = TAB_TRACK.x - offset;
+        let offset = (before + widths[selected] / 2.0 - track.w / 2.0).clamp(0.0, (total - track.w).max(0.0));
+        let mut x = track.x - offset;
         widths.into_iter().map(|w| { let rect = Rect::new(x, 0.0, w, HEADER_RECT.h); x += w; rect }).collect()
     }
 
@@ -144,6 +151,7 @@ impl LibraryScreen {
         let mut keys = vec![BACK, HOME];
         keys.extend((0..self.tabs().len()).map(|i| TAB + i as u32));
         if self.enabled(cx) { keys.push(GROUP); }
+        if H::music_player_available(cx) { keys.push(PLAYER); }
         keys.extend([SEARCH, ACCOUNT]);
         keys
     }
@@ -172,13 +180,14 @@ impl LibraryScreen {
         }
         match elem {
             BACK => Some(Rect::new(29.0, 22.0, 75.0, 75.0)), HOME => Some(Rect::new(120.0, 22.0, 75.0, 75.0)),
-            GROUP if self.enabled(cx) => Some(Rect::new(1492.0, 22.0, 75.0, 75.0)),
-            SEARCH => Some(Rect::new(1583.0, 22.0, 75.0, 75.0)), ACCOUNT => Some(Rect::new(1673.0, 22.0, 75.0, 75.0)),
+            GROUP if self.enabled(cx) => Some(widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1 + u32::from(H::music_player_available(cx)))),
+            PLAYER if H::music_player_available(cx) => Some(widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1)),
+            SEARCH => Some(widgets::TvLibraryChrome::SEARCH_FRAME), ACCOUNT => Some(widgets::TvLibraryChrome::ACCOUNT_FRAME),
             PLAY if self.tool_keys().contains(&PLAY) => Some(Rect::new(787.0, 208.0, 75.0, 75.0)),
             SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0, 208.0, 75.0, 75.0)),
             VIEW if self.grid_controls() => Some(Rect::new(968.0, 208.0, 75.0, 75.0)), SORT if self.grid_controls() => Some(Rect::new(1059.0, 208.0, 75.0, 75.0)), FILTER if self.grid_controls() => Some(Rect::new(1150.0, 208.0, 75.0, 75.0)),
             RETRY if self.failed => Some(Rect::new(810.0, 540.0, 300.0, 82.0)),
-            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure).get((elem-TAB) as usize).copied(),
+            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure, self.tab_track(cx)).get((elem-TAB) as usize).copied(),
             elem if self.grid_controls() && (LETTER..LETTER + LETTERS.len() as u32).contains(&elem) => Some(Rect::new(1862.0, 340.0 + (elem-LETTER) as f32 * 27.0, 35.0, 27.0)),
             elem if (HEADING..HEADING+self.shelves.len() as u32).contains(&elem) => self.shelves.get((elem-HEADING) as usize).filter(|shelf| shelf.facet.is_some()).map(|_| self.heading_rect((elem-HEADING) as usize)),
             elem => self.index(elem).map(|index| self.card_rect(index)),
@@ -219,6 +228,7 @@ impl LibraryScreen {
         match elem {
             BACK => { if self.query.facet.take().is_some() { self.reload(fx); } else { self.content(fx, ContentReq::Back); } },
             HOME => self.content(fx, ContentReq::MainTab(HomeTab::Home)), GROUP => self.content(fx, ContentReq::SyncPlayOpen),
+            PLAYER => self.content(fx, ContentReq::MusicShow),
             SEARCH => self.content(fx, ContentReq::MainTab(HomeTab::Search)), ACCOUNT => self.content(fx, ContentReq::Account),
             RETRY => self.request(fx),
             PLAY | SHUFFLE => self.content(fx, ContentReq::VideoLibraryQueue { library: self.library.clone(), query: self.query.clone(), shuffle: elem == SHUFFLE }),
@@ -368,11 +378,12 @@ impl<H: SyncPlayLike> Focusable<H> for LibraryScreen {
     }
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
         let rect = self.rect(*elem, cx)?;
-        let clip = if self.index(*elem).is_some() { CARDS_CLIP } else if (TAB..TAB + self.tabs().len() as u32).contains(elem) { TAB_TRACK } else { Rect::FULL };
+        let clip = if self.index(*elem).is_some() { CARDS_CLIP } else if (TAB..TAB + self.tabs().len() as u32).contains(elem) { self.tab_track(cx) } else { Rect::FULL };
         Some(Placed { rect, rest_rect: rect, clip, index: self.index(*elem).map(|i| i as u32) })
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if self.rect(want.elem, cx).is_some() { return self.key(want.elem); }
+        if want.elem == PLAYER { return self.key(SEARCH); }
         self.key(if self.menu != Menu::Closed { OPTION } else if self.rows.is_empty() { TAB + self.tab_index() as u32 } else { CARD })
     }
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
@@ -404,11 +415,14 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             }
         }
         {
+            if let Some(rect) = self.rect(PLAYER, f.cx) {
+                widgets::TvLibraryChrome::draw_audio_player(p, rect, focused == Some(PLAYER));
+            }
             widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [Rect::new(1583.0,22.0,75.0,75.0),Rect::new(1673.0,22.0,75.0,75.0),Rect::new(1758.0,22.0,119.0,75.0)], [focused == Some(SEARCH),focused == Some(ACCOUNT)],38.0,theme::size::LABEL);
         }
         {
-            let _clip = f.clip(p, TAB_TRACK);
-            for (index, rect) in self.tab_frames(f.measure).into_iter().enumerate() {
+            let _clip = f.clip(p, self.tab_track(f.cx));
+            for (index, rect) in self.tab_frames(f.measure, self.tab_track(f.cx)).into_iter().enumerate() {
                 let focus = focused == Some(TAB + index as u32);
                 let selected = index == self.tab_index();
                 let size=if focus {theme::size::HEADLINE} else {theme::size::LABEL};

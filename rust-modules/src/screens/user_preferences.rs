@@ -38,6 +38,7 @@ const HOME: u32 = 2;
 const GROUP: u32 = 3;
 const SEARCH: u32 = 4;
 const ACCOUNT: u32 = 5;
+const PLAYER: u32 = 7;
 const ROW: u32 = 16;
 const FIELD: u32 = 64;
 const SUBMIT: u32 = 68;
@@ -330,11 +331,11 @@ impl PreferencesScreen {
         }
     }
     fn header_keys<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Vec<u32> {
-        if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied {
-            vec![BACK, HOME, GROUP, SEARCH, ACCOUNT]
-        } else {
-            vec![BACK, HOME, SEARCH, ACCOUNT]
-        }
+        let mut keys = vec![BACK, HOME];
+        if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied { keys.push(GROUP); }
+        if H::music_player_available(cx) { keys.push(PLAYER); }
+        keys.extend([SEARCH, ACCOUNT]);
+        keys
     }
     fn keys(&self) -> Vec<u32> {
         match self.preferences.page {
@@ -345,30 +346,17 @@ impl PreferencesScreen {
     }
     fn rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
         if self.header_keys(cx).contains(&elem) {
-            let root = self.preferences.page == Page::Root;
-            if root && elem == ACCOUNT {
-                return Some(Rect::new(1670.0, 11.0, 98.0, 98.0));
-            }
-            let x = match elem {
-                BACK => 30.0,
-                HOME => 120.0,
-                GROUP => {
-                    if root {
-                        1499.0
-                    } else {
-                        1477.0
-                    }
-                }
-                SEARCH => {
-                    if root {
-                        1590.0
-                    } else {
-                        1568.0
-                    }
-                }
-                _ => 1658.0,
-            };
-            return Some(Rect::new(x, 22.0, 75.0, 75.0));
+            let search = widgets::TvLibraryChrome::SEARCH_FRAME;
+            let account = widgets::TvLibraryChrome::ACCOUNT_FRAME;
+            return Some(match elem {
+                BACK => Rect::new(30.0, 22.0, 75.0, 75.0),
+                HOME => Rect::new(120.0, 22.0, 75.0, 75.0),
+                GROUP => widgets::TvLibraryChrome::auxiliary_frame(search, 1 + u32::from(H::music_player_available(cx))),
+                PLAYER => widgets::TvLibraryChrome::auxiliary_frame(search, 1),
+                SEARCH => search,
+                _ if self.preferences.page == Page::Root => account.scaled(1.3),
+                _ => account,
+            });
         }
         if !self.keys().contains(&elem) {
             return None;
@@ -765,6 +753,7 @@ impl PreferencesScreen {
             BACK => self.request(fx, ContentReq::Back),
             HOME => self.request(fx, ContentReq::MainTab(HomeTab::Home)),
             GROUP => self.request(fx, ContentReq::SyncPlayOpen),
+            PLAYER => self.request(fx, ContentReq::MusicShow),
             SEARCH => self.request(fx, ContentReq::MainTab(HomeTab::Search)),
             ACCOUNT => self.request(fx, ContentReq::Account),
             SUBMIT if matches!(self.preferences.page, Page::Profile | Page::QuickConnect) => self.submit(fx),
@@ -1151,6 +1140,8 @@ impl<H: SyncPlayLike> Focusable<H> for PreferencesScreen {
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if self.rect(want.elem, cx).is_some() {
             self.key(want.elem)
+        } else if want.elem == PLAYER {
+            self.key(SEARCH)
         } else {
             self.key(self.keys().first().copied().unwrap_or(BACK))
         }
@@ -1238,6 +1229,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     },
                 );
             }
+        }
+        if let Some(rect) = self.rect(PLAYER, f.cx) {
+            widgets::TvLibraryChrome::draw_audio_player(p, rect, focus == Some(PLAYER));
         }
         let account = self.rect(ACCOUNT, f.cx).unwrap();
         if self.preferences.page == Page::Root {

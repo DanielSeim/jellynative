@@ -259,6 +259,7 @@ impl crate::screens::registry::PersonLike for AppHost {
 
 impl crate::screens::registry::SyncPlayLike for AppHost {
     fn syncplay<'a>(cx: &Cx<'a, Self>) -> crate::jf::syncplay::View<'a> { cx.views.syncplay }
+    fn music_player_available(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_player }
 }
 
 impl crate::screens::registry::MetadataLike for AppHost {
