@@ -420,3 +420,7 @@ and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
 Native original audio seeking updates the controlled playback shape fingerprint
 from 11935458271263801217 to 2071298535695320965. All three anchors were rerecorded in
 [run 50587388975](https://github.com/DanielSeim/jellynative/actions/runs/50587388975).
+
+The Save Queue audio playlist editor updates the controlled playback shape fingerprint
+from 2071298535695320965 to 8542363366579195862. All three anchors were rerecorded in
+[run 50587831364](https://github.com/DanielSeim/jellynative/actions/runs/50587831364).
