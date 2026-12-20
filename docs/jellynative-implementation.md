@@ -660,3 +660,31 @@ requested the correct 17 s and 28 s destinations but the existing native seek fa
 reopened at earlier decoder keyframes (10.4 s and 20.8 s). The aligned-GOP run verifies
 policy dispatch and advancing playback. Arbitrary-GOP landing accuracy and actual LG
 hardware behavior remain acceptance items.
+
+### Independent maximum video resolution
+
+The installation retains Auto, Screen Resolution, 360p, 480p, 720p, 1080p, 4K and 8K
+as the eight stock maximum video width choices. The separate Limit supported video
+resolution switch defaults to off. The selected width limits every video conversion
+profile independently of its bitrate; enabling the switch also applies the width to
+advertised source capability and the native direct-play decision. The measured decoder
+limits and lower bitrate rungs continue to constrain the attempt. Strict Original keeps
+its explicit override, and the original music path remains independent of video encoding.
+
+Screen Resolution uses the existing boot probe's reported physical webOS panel width,
+with the reported window width as fallback when the panel API is unavailable. The UI
+canvas, drawable and video resolution policy remain separate. The existing firmware
+evidence for the panel API is recorded in the [webOS 10 lab report](webos10-lab-report.md).
+No new dynamically loaded symbol or firmware ABI was introduced.
+
+Official English [50676321017](https://github.com/DanielSeim/jellynative/actions/runs/50676321017)
+and German [50677625841](https://github.com/DanielSeim/jellynative/actions/runs/50677625841)
+references established the selector widths (368.52 and 389.5 logical pixels), exact choices
+and stock persistence behavior. The native English focused row measured x776–1143.5,
+y297–372.5 against stock x776–1143, y297–373.
+Native proof [50679411008](https://github.com/DanielSeim/jellynative/actions/runs/50679411008)
+verified the 1920px reported simulator window, durable 360p choice and original playback
+of a 1280px movie with the supported-resolution switch off. After enabling that switch
+and restarting, a stock Jellyfin session reported an actual video conversion at or below
+640px and its playback clock advanced. The B4 physical panel, performance and native
+decoder behavior remain pending.

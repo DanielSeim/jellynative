@@ -577,6 +577,11 @@ pub struct Session {
     /// instead of making the credentials file fail to parse.
     #[serde(default, deserialize_with = "de_soft_playback_quality")]
     pub(crate) playback_quality: Option<PlaybackQuality>,
+    /// Install-wide maximum video width; stored independently of the bitrate ladder.
+    #[serde(default, deserialize_with = "de_soft_video_resolution", skip_serializing_if = "VideoResolutionLimit::is_auto")]
+    pub(crate) video_resolution: VideoResolutionLimit,
+    #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
+    pub(crate) limit_supported_resolution: bool,
     /// Install-wide original-stream override; malformed/future values remain automatic.
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     pub(crate) direct_play_mode: DirectPlayMode,
@@ -738,6 +743,10 @@ struct CanonicalSessionPreferences {
     language: nj_platform::i18n::Preference,
     #[serde(default, deserialize_with = "de_soft_playback_quality")]
     playback_quality: Option<PlaybackQuality>,
+    #[serde(default, deserialize_with = "de_soft_video_resolution", skip_serializing_if = "VideoResolutionLimit::is_auto")]
+    video_resolution: VideoResolutionLimit,
+    #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
+    limit_supported_resolution: bool,
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     direct_play_mode: DirectPlayMode,
     #[serde(default, deserialize_with = "de_soft_bool")]
@@ -799,6 +808,8 @@ impl Default for CanonicalSessionPreferences {
         Self {
             language: nj_platform::i18n::Preference::System,
             playback_quality: None,
+            video_resolution: VideoResolutionLimit::Auto,
+            limit_supported_resolution: false,
             direct_play_mode: DirectPlayMode::Auto,
             auto_sign_in: false,
             last_library: Vec::new(),
@@ -866,6 +877,8 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
     let preferences = serde_json::to_value(CanonicalSessionPreferences {
         language: session.language,
         playback_quality: session.playback_quality,
+        video_resolution: session.video_resolution,
+        limit_supported_resolution: session.limit_supported_resolution,
         direct_play_mode: session.direct_play_mode,
         auto_sign_in: session.auto_sign_in,
         last_library: session.last_library.clone(),
@@ -945,6 +958,8 @@ pub(crate) fn join_canonical(
         recent_searches,
         language: preferences.language,
         playback_quality: preferences.playback_quality,
+        video_resolution: preferences.video_resolution,
+        limit_supported_resolution: preferences.limit_supported_resolution,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -983,6 +998,8 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         client_id: public.client_id.clone().unwrap_or_default(),
         language: preferences.language,
         playback_quality: preferences.playback_quality,
+        video_resolution: preferences.video_resolution,
+        limit_supported_resolution: preferences.limit_supported_resolution,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -1178,6 +1195,85 @@ pub(crate) enum DirectPlayMode {
     Auto,
     Forced,
     Disabled,
+}
+
+/// The exact independent maximum-width choices of the stock television playback form.
+#[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub(crate) enum VideoResolutionLimit {
+    #[default]
+    Auto,
+    Screen,
+    P360,
+    P480,
+    P720,
+    P1080,
+    Uhd4k,
+    Uhd8k,
+}
+
+impl VideoResolutionLimit {
+    pub(crate) const OPTIONS: [Self; 8] = [Self::Auto, Self::Screen, Self::P360, Self::P480,
+        Self::P720, Self::P1080, Self::Uhd4k, Self::Uhd8k];
+
+    pub(crate) fn is_auto(&self) -> bool { *self == Self::Auto }
+
+    pub(crate) fn width(self, screen_width: Option<u32>) -> Option<u32> {
+        match self {
+            Self::Auto => None,
+            Self::Screen => screen_width.filter(|width| *width > 0),
+            Self::P360 => Some(640),
+            Self::P480 => Some(852),
+            Self::P720 => Some(1280),
+            Self::P1080 => Some(1920),
+            Self::Uhd4k => Some(3840),
+            Self::Uhd8k => Some(7680),
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Auto => msg::settings_playback_auto(),
+            Self::Screen => msg::jellyfin_user_screen_resolution(),
+            Self::P360 => "360p",
+            Self::P480 => "480p",
+            Self::P720 => "720p",
+            Self::P1080 => "1080p",
+            Self::Uhd4k => "4K",
+            Self::Uhd8k => "8K",
+        }
+    }
+}
+
+static LIMIT_SUPPORTED_RESOLUTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn current_limit_supported_resolution() -> bool {
+    LIMIT_SUPPORTED_RESOLUTION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn restore_limit_supported_resolution(limit: bool) {
+    LIMIT_SUPPORTED_RESOLUTION.store(limit, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn current_supported_video_width_limit() -> Option<u32> {
+    current_limit_supported_resolution().then(current_video_width_limit).flatten()
+}
+
+static VIDEO_RESOLUTION_LIMIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(VideoResolutionLimit::Auto as u8);
+
+pub(crate) fn current_video_resolution() -> VideoResolutionLimit {
+    VideoResolutionLimit::OPTIONS.get(VIDEO_RESOLUTION_LIMIT.load(std::sync::atomic::Ordering::Relaxed) as usize)
+        .copied().unwrap_or_default()
+}
+
+pub(crate) fn current_video_width_limit() -> Option<u32> {
+    current_video_resolution().width(nj_base::surface::video_screen_width())
+}
+
+pub(crate) fn restore_video_resolution(resolution: VideoResolutionLimit) {
+    VIDEO_RESOLUTION_LIMIT.store(resolution as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Persisted quality names are a file-format contract and must survive refactors.
@@ -2360,6 +2456,12 @@ where D: Deserializer<'de> {
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+fn de_soft_video_resolution<'de, D>(d: D) -> Result<VideoResolutionLimit, D::Error>
+where D: Deserializer<'de> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 /// Playback quality is a preference, not a credential gate. A value written by a newer build or
 /// damaged by a hand edit therefore degrades to the legacy-safe Original mode rather than making
 /// the enclosing [`Session`] disappear.
@@ -2492,6 +2594,8 @@ where
     Ok(v.as_bool().unwrap_or(false))
 }
 
+fn is_false(value: &bool) -> bool { !*value }
+
 fn default_true() -> bool {
     true
 }
@@ -2572,6 +2676,22 @@ impl Session {
     pub(crate) fn with_playback_quality(&self, quality: PlaybackQuality) -> Self {
         let mut next = self.clone();
         next.playback_quality = Some(quality);
+        next
+    }
+
+    pub(crate) fn video_resolution(&self) -> VideoResolutionLimit {
+        self.video_resolution
+    }
+
+    pub(crate) fn with_video_resolution(&self, resolution: VideoResolutionLimit) -> Self {
+        let mut next = self.clone();
+        next.video_resolution = resolution;
+        next
+    }
+
+    pub(crate) fn with_limit_supported_resolution(&self, limit: bool) -> Self {
+        let mut next = self.clone();
+        next.limit_supported_resolution = limit;
         next
     }
 

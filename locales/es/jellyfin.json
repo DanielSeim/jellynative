@@ -311,5 +311,9 @@
   "jellyfin.user.segment_actions": "Acciones del segmento de medios",
   "jellyfin.user.segment_none": "Ninguno",
   "jellyfin.user.segment_ask": "Solicitar saltar",
-  "jellyfin.user.segment_skip": "Saltar"
+  "jellyfin.user.segment_skip": "Saltar",
+  "jellyfin.user.maximum_video_resolution": "Resolución máxima permitida para recodificar vídeo",
+  "jellyfin.user.screen_resolution": "Resolución de pantalla",
+  "jellyfin.user.limit_supported_resolution": "Limitar resolución de video máxima soportada",
+  "jellyfin.user.limit_supported_resolution_help": "Utilice \"Resolución de transcodificación de vídeo máxima permitida\" como resolución de vídeo máxima admitida."
 }

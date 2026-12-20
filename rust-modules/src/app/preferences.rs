@@ -56,6 +56,18 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::LimitSupportedResolution { limit, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::route::set_limit_supported_resolution(limit));
+                nj_machine::idle::invalidate();
+            });
+        }
+        PreferenceCmd::VideoResolution { resolution, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::route::set_video_resolution(resolution));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::SegmentAction { target, action, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(target.change(action));

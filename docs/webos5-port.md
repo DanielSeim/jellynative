@@ -386,7 +386,7 @@ SEEKDONE: ASYNC_DONE with the pending-seek flag set -> app callback type 25
 - **Codec capability is still asserted, not probed.** `profile_extra()` tells PMS "HEVC + 4K +
   10-bit" unconditionally because that is what the author's panel does. On a lower-end webOS 5 set
   that is wrong, and so is the transcode fallback, which also targets HEVC.
-- **Resolution: do NOT use `SDL_webOSGetPanelResolution`.** It exists on both eras, which makes it
+- **UI resolution: keep layout sizing independent of `SDL_webOSGetPanelResolution`.** It exists on both eras, which makes it
   an inviting answer and the wrong one — it reports the **panel**, not your drawable. Measured on
   the dev TV (a 4K set): `window=1920x1080 drawable=1920x1080 panel=3840x2160`. Sizing the UI from
   the panel would render a 4K interface into a 1080p buffer.

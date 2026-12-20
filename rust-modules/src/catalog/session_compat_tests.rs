@@ -636,3 +636,24 @@ fn a_new_build_reconsiders_stored_refusals_and_the_record_is_bounded() {
     assert_eq!(many.native_audio_refused.len(), MAX_NATIVE_AUDIO_REFUSALS);
     assert_eq!(many.native_audio_refused[0].channels, 4, "the oldest rows were trimmed");
 }
+
+#[test]
+fn maximum_video_resolution_is_an_optional_install_preference() {
+    use crate::catalog::session::VideoResolutionLimit;
+    let legacy = Session::default();
+    assert_eq!(legacy.video_resolution(), VideoResolutionLimit::Auto);
+    let absent = serde_json::to_value(&legacy).unwrap();
+    assert!(absent.get("video_resolution").is_none());
+    for (choice, width) in VideoResolutionLimit::OPTIONS.into_iter().zip(
+        [None, Some(3840), Some(640), Some(852), Some(1280), Some(1920), Some(3840), Some(7680)]) {
+        let json = serde_json::to_value(legacy.with_video_resolution(choice)).unwrap();
+        let recovered: Session = serde_json::from_value(json).unwrap();
+        assert_eq!(recovered.video_resolution(), choice);
+        assert_eq!(choice.width(Some(3840)), width);
+    }
+    let mut invalid = absent;
+    invalid["video_resolution"] = serde_json::json!({"future":"value"});
+    let recovered: Session = serde_json::from_value(invalid).unwrap();
+    assert_eq!(recovered.video_resolution(), VideoResolutionLimit::Auto);
+    assert_eq!(VideoResolutionLimit::Screen.width(None), None);
+}

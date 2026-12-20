@@ -124,6 +124,7 @@ pub(crate) enum PickerKind {
     DateTimeLocale(crate::jf::preferences::DateLocaleTarget),
     NetworkBitrate(crate::jf::video_preferences::BitrateTarget),
     SegmentAction(crate::jf::video_preferences::SegmentTarget),
+    VideoResolution,
 }
 
 impl SettingsPage {
@@ -155,12 +156,13 @@ impl PickerKind {
             Self::DateTimeLocale(_)=>30,
             Self::NetworkBitrate(_)=>31,
             Self::SegmentAction(_)=>32,
+            Self::VideoResolution=>33,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
             PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) => SettingsPage::Language,

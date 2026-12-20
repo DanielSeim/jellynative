@@ -345,6 +345,9 @@ fn drop_session(key: &str) -> Option<Session> {
 }
 
 pub(crate) struct ProfileAsk {
+    /// The install's maximum video width, independent of the current adaptive bitrate rung.
+    pub max_video_width: Option<u32>,
+    pub limit_supported_video_resolution: bool,
     /// Offer direct play (and the Embed/External subtitle methods that go with it).
     pub direct: bool,
     /// Strict Original: the software feed's formats, no device limits, no transcode target.
@@ -383,6 +386,10 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
         target_codecs.iter().copied().filter(|c| !matches!(*c, "vp9" | "av1")).collect::<Vec<_>>().join(",");
     let target_audio = caps.transcode_audio_codecs();
     let (mut w, mut h) = caps.max_resolution();
+    let transcode_width = (!ask.forced).then_some(ask.max_video_width).flatten().map(|limit| w.min(limit));
+    if ask.limit_supported_video_resolution {
+        if let Some(width) = transcode_width { w = w.min(width); }
+    }
     let device_bps = caps.max_bitrate_bps().unwrap_or(UNBOUNDED_BPS);
     // Both rates, not just the streaming one. `MaxStreamingBitrate` bounds a re-encode;
     // `MaxStaticBitrate` is what the server weighs direct play against. Leaving the latter
@@ -412,7 +419,7 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
         Vec::new()
     };
     let target_audio = if target_audio.is_empty() { "aac".to_string() } else { target_audio.join(",") };
-    let transcoding = match (ask.forced, ask.hls) {
+    let mut transcoding = match (ask.forced, ask.hls) {
         (true, _) => Vec::new(),
         // MPEG-TS segments: the player's HLS cursor demuxes nothing else.
         (false, Some(secs)) => vec![json!({
@@ -437,6 +444,11 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
             "BreakOnNonKeyFrames": false,
         })],
     };
+    if let Some(width) = transcode_width {
+        for target in &mut transcoding {
+            target["Conditions"] = json!([cond("LessThanEqual", "Width", &width.min(w).to_string())]);
+        }
+    }
     let mut codec = Vec::new();
     if ask.forced {
         for (c, ch) in caps.forced_audio_channel_limits() {
@@ -915,6 +927,8 @@ impl Jf<'_> {
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| nj_base::eventlog::log(&format!("jf: capabilities {}", caps.summary())));
         let mut profile = device_profile(&caps, &ProfileAsk {
+            max_video_width: crate::catalog::session::current_video_width_limit(),
+            limit_supported_video_resolution: crate::catalog::session::current_limit_supported_resolution(),
             direct: ask.direct_play,
             forced: ask.forced,
             ceiling: ask.ceiling,
@@ -1514,7 +1528,7 @@ mod tests {
         let mut d = device();
         d.audio_channels.insert("aac".into(), 2);
         let caps = crate::catalog::capabilities::Capabilities::of(&d, nj_platform::devcaps::dv::DvCapability::Unknown);
-        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
         let mut offered = device_profile(&caps, &ask);
         constrain_video_audio(&mut offered, &caps.audio_codecs(), 6);
         let rows = offered["CodecProfiles"].as_array().unwrap();
@@ -1534,7 +1548,7 @@ mod tests {
         let mut device = device();
         device.native_audio_limits.insert("aac".into(), 2);
         let caps = crate::catalog::capabilities::Capabilities::of(&device, nj_platform::devcaps::dv::DvCapability::Unknown);
-        let profile = device_profile(&caps, &ProfileAsk { direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let profile = device_profile(&caps, &ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         let rows = profile["CodecProfiles"].as_array().unwrap();
         assert!(rows.iter().any(|row| row["Type"] == "VideoAudio" && row["Codec"] == "aac"
             && row["Conditions"][0]["Property"] == "AudioChannels"
@@ -1547,7 +1561,7 @@ mod tests {
     fn a_full_core_dts_decoder_is_advertised_for_dts_hd_7_1() {
         let dts_ceiling = |device: &nj_platform::devcaps::Caps, forced: bool| {
             let caps = crate::catalog::capabilities::Capabilities::of(device, nj_platform::devcaps::dv::DvCapability::Unknown);
-            let p = device_profile(&caps, &ProfileAsk { direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+            let p = device_profile(&caps, &ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
             p["CodecProfiles"].as_array().unwrap().iter()
                 .find(|row| row["Codec"] == "dts" && row["Conditions"][0]["Property"] == "AudioChannels")
                 .map(|row| row["Conditions"][0]["Value"].as_str().unwrap().to_owned())
@@ -1570,7 +1584,7 @@ mod tests {
         device.audio_converter = true;
         let caps = crate::catalog::capabilities::Capabilities::of(&device, nj_platform::devcaps::dv::DvCapability::Unknown);
         for forced in [false, true] {
-            let p = device_profile(&caps, &ProfileAsk { direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+            let p = device_profile(&caps, &ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
             let dp = p["DirectPlayProfiles"][0]["AudioCodec"].as_str().unwrap().to_string();
             for codec in ["truehd", "flac", "pcm_s24le", "pcm_bluray"] {
                 assert!(dp.split(',').any(|c| c == codec), "{codec} in {dp} (forced={forced})");
@@ -1582,14 +1596,14 @@ mod tests {
                 assert!(!target["AudioCodec"].as_str().unwrap().contains("truehd"));
             }
         }
-        let off = profile(&ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let off = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         assert_eq!(off["DirectPlayProfiles"][0]["AudioCodec"], "aac,ac3,eac3,dts", "no converter, no claim");
     }
 
     #[test]
     fn opus_payload_support_alone_does_not_enable_server_profiles() {
         for forced in [false, true] {
-            let p = profile(&ProfileAsk { direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+            let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
             assert!(!p["DirectPlayProfiles"][0]["AudioCodec"].as_str().unwrap().split(',').any(|c| c == "opus"));
             for target in p["TranscodingProfiles"].as_array().unwrap() {
                 assert!(!target["AudioCodec"].as_str().unwrap().split(',').any(|c| c == "opus"));
@@ -1599,7 +1613,7 @@ mod tests {
 
     #[test]
     fn the_direct_profile_advertises_the_panels_own_decode_limits() {
-        let p = profile(&ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         let dp = &p["DirectPlayProfiles"][0];
         assert_eq!(dp["VideoCodec"], "h264,hevc");
         assert_eq!(dp["AudioCodec"], "aac,ac3,eac3,dts");
@@ -1645,7 +1659,7 @@ mod tests {
     fn the_profile_states_the_measured_panels_video_ranges() {
         use nj_platform::devcaps::{dv::DvCapability, hdr::HdrCapability};
         let d = device();
-        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
         let caps = crate::catalog::capabilities::Capabilities::of(&d, DvCapability::Unknown);
         let unmeasured = device_profile(&caps, &ask);
         assert_eq!(range_condition(&unmeasured, "hevc"), None);
@@ -1664,7 +1678,7 @@ mod tests {
     #[test]
     fn av1_dolby_negotiation_requires_an_av1_decoder() {
         use nj_platform::devcaps::{dv::DvCapability, hdr::HdrCapability};
-        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
         let mut d = device();
         for av1 in [false, true] {
             d.av1 = av1;
@@ -1688,7 +1702,7 @@ mod tests {
     #[test]
     fn a_ceiling_bounds_the_original_file_as_well_as_the_encode() {
         let c = Ceiling { max_kbps: 4000, max_w: 1280, max_h: 720 };
-        let p = profile(&ProfileAsk { direct: false, forced: false, ceiling: Some(c), burn: true, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: Some(c), burn: true, hls: None, embed_bitmap: true, live: false });
         assert_eq!(p["MaxStreamingBitrate"], 4_000_000);
         // The whole point: an explicit ask the direct-play branch cannot ignore.
         assert_eq!(p["MaxStaticBitrate"], 4_000_000);
@@ -1709,7 +1723,7 @@ mod tests {
     #[test]
     fn a_live_channel_is_converted_to_mpeg_ts() {
         let caps = crate::catalog::capabilities::Capabilities::of(&nj_platform::devcaps::caps(), nj_platform::devcaps::dv::DvCapability::Unknown);
-        let ask = |live| ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live };
+        let ask = |live| ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live };
         assert_eq!(device_profile(&caps, &ask(true))["TranscodingProfiles"][0]["Container"], "ts");
         assert_eq!(device_profile(&caps, &ask(false))["TranscodingProfiles"][0]["Container"], "mkv");
     }
@@ -1717,7 +1731,7 @@ mod tests {
     #[test]
     fn mpeg_ts_is_offered_for_direct_play() {
         let caps = crate::catalog::capabilities::Capabilities::of(&nj_platform::devcaps::caps(), nj_platform::devcaps::dv::DvCapability::Unknown);
-        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
         let p = device_profile(&caps, &ask);
         let containers = p["DirectPlayProfiles"][0]["Container"].as_str().unwrap().to_string();
         assert!(containers.split(',').any(|c| c == "ts"), "{containers}");
@@ -1732,7 +1746,7 @@ mod tests {
         d.av1_row = (1920, 1080, 60);
         let caps = crate::catalog::capabilities::Capabilities::of(&d, nj_platform::devcaps::dv::DvCapability::Unknown)
             .with_hdr(nj_platform::devcaps::hdr::HdrCapability::Supported);
-        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
         let p = device_profile(&caps, &ask);
         let dp = &p["DirectPlayProfiles"][0];
         assert_eq!(dp["VideoCodec"], "h264,hevc,vp9,av1");
@@ -1755,7 +1769,7 @@ mod tests {
 
         let hls = device_profile(
             &caps,
-            &ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: Some(2), embed_bitmap: true, live: false },
+            &ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: None, burn: false, hls: Some(2), embed_bitmap: true, live: false },
         );
         assert_eq!(hls["TranscodingProfiles"][0]["VideoCodec"], "h264,hevc", "TS segments carry no VP9/AV1 lane");
 
@@ -1765,7 +1779,7 @@ mod tests {
 
     #[test]
     fn an_hls_ask_offers_an_hls_conversion() {
-        let p = profile(&ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: Some(2), embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: None, burn: false, hls: Some(2), embed_bitmap: true, live: false });
         let t = &p["TranscodingProfiles"][0];
         assert_eq!(p["TranscodingProfiles"].as_array().unwrap().len(), 1);
         assert_eq!(t["Protocol"], "hls");
@@ -1778,15 +1792,34 @@ mod tests {
     }
 
     #[test]
+    fn the_maximum_video_width_is_independent_of_the_bitrate_rung() {
+        let ask = ProfileAsk { max_video_width: Some(852), limit_supported_video_resolution: true, direct: true, forced: false, ceiling: None,
+            burn: false, hls: None, embed_bitmap: true, live: false };
+        let p = profile(&ask);
+        assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "852");
+        assert_eq!(p["MaxStreamingBitrate"], UNBOUNDED_BPS);
+        assert_eq!(p["MaxStaticBitrate"], UNBOUNDED_BPS);
+        assert_eq!(p["TranscodingProfiles"][0]["Conditions"][0]["Value"], "852");
+        let p = profile(&ProfileAsk { limit_supported_video_resolution: false, ..ask });
+        assert_ne!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "852");
+        assert_eq!(p["TranscodingProfiles"][0]["Conditions"][0]["Value"], "852");
+        let ceiling = Ceiling { max_kbps: 4_000, max_w: 640, max_h: 360 };
+        let p = profile(&ProfileAsk { ceiling: Some(ceiling), ..ask });
+        assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "640");
+        assert_eq!(p["TranscodingProfiles"][0]["Conditions"][0]["Value"], "640");
+        assert_eq!(p["MaxStreamingBitrate"], 4_000_000);
+    }
+
+    #[test]
     fn no_ceiling_leaves_both_rates_unbounded() {
-        let p = profile(&ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         assert_eq!(p["MaxStreamingBitrate"], UNBOUNDED_BPS);
         assert_eq!(p["MaxStaticBitrate"], UNBOUNDED_BPS);
     }
 
     #[test]
     fn a_conversion_still_offers_the_soft_subtitle_methods() {
-        let p = profile(&ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         let subs = p["SubtitleProfiles"].as_array().unwrap();
         assert!(!subs.is_empty(), "an empty list asks the server to burn the item's default track");
         // Text travels as a sidecar, so the video lane stays copyable...
@@ -1864,7 +1897,7 @@ mod tests {
 
     #[test]
     fn forced_original_offers_no_target_and_no_limits() {
-        let p = profile(&ProfileAsk { direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         assert!(p["TranscodingProfiles"].as_array().unwrap().is_empty());
         assert!(p["CodecProfiles"].as_array().unwrap().is_empty());
     }
@@ -1875,7 +1908,7 @@ mod tests {
     fn forced_original_offers_dts_only_with_a_dts_row() {
         let audio = |c: &nj_platform::devcaps::Caps| {
             let caps = crate::catalog::capabilities::Capabilities::of(c, nj_platform::devcaps::dv::DvCapability::Unknown);
-            let ask = ProfileAsk { direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+            let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, forced: true, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
             device_profile(&caps, &ask)["DirectPlayProfiles"][0]["AudioCodec"].as_str().unwrap().to_string()
         };
         assert_eq!(audio(&device()), "aac,ac3,eac3,dts");
@@ -1940,7 +1973,7 @@ mod tests {
     /// H.264 to a pipeline loaded for HEVC (live 12.0, 2026-10-08).
     #[test]
     fn an_encoded_lane_is_the_codec_the_server_encodes() {
-        let p = profile(&ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
+        let p = profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false });
         assert_eq!(p["TranscodingProfiles"][0]["VideoCodec"], "h264,hevc");
         let url = "/videos/x/stream.mkv?VideoCodec=h264,hevc&AudioCodec=ac3,eac3,aac";
         let hevc = MediaStream { kind: "Video".into(), codec: Some("hevc".into()), ..Default::default() };
@@ -2031,7 +2064,7 @@ mod tests {
                 .map(|s| (s["Format"].as_str().unwrap().to_string(), s["Method"].as_str().unwrap().to_string()))
                 .collect()
         };
-        let conversion = |embed_bitmap| ProfileAsk { direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap, live: false };
+        let conversion = |embed_bitmap| ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: false, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap, live: false };
         let reask = methods(&profile(&conversion(false)));
         assert!(!reask.is_empty(), "an empty list would ask the server to burn");
         assert!(reask.iter().all(|(_, m)| m == "External"), "{reask:?}");
@@ -2039,7 +2072,7 @@ mod tests {
         assert_eq!(sidecars, crate::catalog::capabilities::SIDECAR_SUBTITLES);
         // The first ask is unchanged: a PGS track is still muxed rather than burned.
         assert!(methods(&profile(&conversion(true))).contains(&("pgssub".into(), "Embed".into())));
-        let direct = methods(&profile(&ProfileAsk { direct: true, embed_bitmap: false, ..conversion(false) }));
+        let direct = methods(&profile(&ProfileAsk { max_video_width: None, limit_supported_video_resolution: false, direct: true, embed_bitmap: false, ..conversion(false) }));
         assert!(direct.contains(&("pgssub".into(), "Embed".into())), "a direct ask is not what the flag governs");
     }
 

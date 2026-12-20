@@ -16,7 +16,7 @@
 //! on a 2019 4K set whose UI surface is 1080p. It is present on every webOS release, which makes
 //! it an inviting answer to "what resolution are we on", and it is the wrong one: sizing the UI
 //! from it would render a 4K interface into a 1080p buffer on hardware that has run correctly for
-//! the life of this project. It is logged here for diagnosis and used for nothing.
+//! the life of this project. It is logged here and used for the explicitly selected Screen Resolution video limit only.
 //!
 //! # What this actually guards against
 //!
@@ -45,6 +45,13 @@ pub const LOGICAL_H: f32 = 1080.0;
 /// today's behaviour rather than a zero.
 static DRAWABLE_W: AtomicI32 = AtomicI32::new(LOGICAL_W as i32);
 static DRAWABLE_H: AtomicI32 = AtomicI32::new(LOGICAL_H as i32);
+/// The reported physical panel width, or the real window width when that API is absent.
+static VIDEO_SCREEN_W: AtomicI32 = AtomicI32::new(0);
+
+/// Width for video resolution policy. Never use this value for the logical UI or GL viewport.
+pub fn video_screen_width() -> Option<u32> {
+    u32::try_from(VIDEO_SCREEN_W.load(Ordering::Relaxed)).ok().filter(|width| *width > 0)
+}
 
 /// The viewport rect and the scale, COMPUTED ONCE by [`probe`] rather than on every read.
 ///
@@ -412,6 +419,7 @@ pub fn probe(win: *mut c_void) {
         // The panel, for the log only. See the module doc: this is the number it is tempting and
         // wrong to build on. Resolved through dlsym because webOS releases below 4.4.2 lack it.
         let panel = panel_resolution();
+        VIDEO_SCREEN_W.store(panel.map_or(ww, |(width, _)| width).max(0), Ordering::Relaxed);
         let p = panel.map_or("unknown".to_string(), |(w, h)| format!("{w}x{h}"));
         log(&format!(
             "surface: window={ww}x{wh} drawable={dw}x{dh} panel={p} logical={}x{} scale={:.3}",
@@ -559,7 +567,7 @@ mod tests {
     }
 }
 
-/// `SDL_webOSGetPanelResolution`, if this SDL has it. Diagnostic only — never a layout input.
+/// `SDL_webOSGetPanelResolution`, if this SDL has it. Never a layout input; used only by the explicit Screen Resolution video limit.
 fn panel_resolution() -> Option<(i32, i32)> {
     let h = crate::dynlib::Handle::self_handle();
     let f = h.sym("SDL_webOSGetPanelResolution")?;

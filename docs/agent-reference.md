@@ -1159,8 +1159,9 @@ every thin back-edge with `file:line` (the work list for breaking it up); `--dot
   `glViewport` uses; it has been 1920x1080 on every device so far, so `surface::scale()` is 1.0 and
   nothing scales. The **panel** is a third number entirely: `SDL_webOSGetPanelResolution` reports
   `3840x2160` on the dev TV, whose UI surface is 1080p. It is a diagnostic — **never a layout
-  input**, since sizing the UI from it renders a 4K interface into a 1080p buffer. The boot log
-  prints all three on one `surface:` line. Do not render at panel resolution even if a set offers
+  input**, since sizing the UI from it renders a 4K interface into a 1080p buffer. The independently
+  selected Screen Resolution video preference uses the reported panel width, with the window width
+  as fallback when the panel API is unavailable. The boot log prints all three on one `surface:` line. Do not render at panel resolution even if a set offers
   it: 4x the fill rate through shaders that needed work to reach 60 fps at 1080p, versus a free
   hardware upscale.
 
