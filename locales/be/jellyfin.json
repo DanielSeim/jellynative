@@ -329,5 +329,8 @@
   "jellyfin.user.remember_audio_help": "Паспрабуйце ўсталяваць аўдыёдарожку, якая найбольш адпавядае апошняму відэа.",
   "jellyfin.user.remember_subtitle": "Усталюйце дарожку субтытраў на аснове папярэдняга элемента",
   "jellyfin.user.remember_subtitle_help": "Паспрабуйце ўсталяваць дарожку субтытраў, якая найбольш адпавядае апошняму відэа.",
-  "jellyfin.user.playback_advanced": "Пашыраныя"
+  "jellyfin.user.playback_advanced": "Пашыраныя",
+  "jellyfin.user.auto_next_episode": "Прайграць наступны эпізод аўтаматычна",
+  "jellyfin.user.next_video_overlay": "Паказаць інфармацыю пра наступнае відэа падчас прайгравання",
+  "jellyfin.user.next_video_overlay_help": "У канцы відэа паказаць інфармацыю аб наступным відэа ў бягучым спісе прайгравання."
 }

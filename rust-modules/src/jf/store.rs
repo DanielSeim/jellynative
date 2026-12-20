@@ -183,6 +183,8 @@ pub struct Stored {
     pub(crate) video_bitrates: Option<super::video_preferences::VideoBitrates>,
     #[serde(default, deserialize_with = "read_segment_actions", skip_serializing_if = "Option::is_none")]
     pub(crate) segment_actions: Option<super::video_preferences::SegmentActions>,
+    #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
+    pub(crate) next_video_overlay: Option<bool>,
 }
 
 impl Stored {
@@ -214,6 +216,7 @@ impl Stored {
             date_locale: Default::default(),
             video_bitrates: None,
             segment_actions: None,
+            next_video_overlay: None,
         }
     }
 
@@ -326,6 +329,7 @@ impl Roster {
             if s.date_locale.is_auto() { s.date_locale = old.date_locale; }
             if s.video_bitrates.is_none() { s.video_bitrates = old.video_bitrates; }
             if s.segment_actions.is_none() { s.segment_actions = old.segment_actions; }
+            if s.next_video_overlay.is_none() { s.next_video_overlay = old.next_video_overlay; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -719,6 +723,36 @@ pub(crate) fn set_segment_action(server: &str, user_id: &str, kind: super::video
         roster.users[index].segment_actions = Some(updated);
         if persist(roster) { true } else {
             roster.users[index].segment_actions = old;
+            false
+        }
+    })
+}
+
+fn read_optional_bool<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<bool>, D::Error> {
+    Ok(serde_json::Value::deserialize(deserializer)?.as_bool())
+}
+
+pub(crate) fn next_video_overlay(server: &str, token: &str) -> Option<bool> {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
+        .and_then(|user| user.next_video_overlay)
+}
+
+pub(crate) fn current_next_video_overlay() -> Option<bool> {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.next_video_overlay)
+}
+
+pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.next_video_overlay;
+        if old == Some(enabled) { return true; }
+        roster.users[index].next_video_overlay = Some(enabled);
+        if persist(roster) { true } else {
+            roster.users[index].next_video_overlay = old;
             false
         }
     })
@@ -1144,6 +1178,22 @@ mod tests {
         let restored: Stored = serde_json::from_value(value).unwrap();
         assert_eq!(restored.video_browse.len(), 1);
         assert_eq!(restored.video_browse[0].tab, Tab::Episodes);
+    }
+
+    #[test]
+    fn next_video_overlay_is_independent_per_account_and_malformed_legacy_data_is_soft() {
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.next_video_overlay = Some(false);
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().next_video_overlay, None);
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().next_video_overlay, Some(false));
+        let mut value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        assert_eq!(serde_json::from_value::<Stored>(value.clone()).unwrap().next_video_overlay, Some(false));
+        value["next_video_overlay"] = serde_json::json!("bad");
+        assert_eq!(serde_json::from_value::<Stored>(value).unwrap().next_video_overlay, None);
     }
 
     #[test]

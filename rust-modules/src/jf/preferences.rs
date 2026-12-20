@@ -78,6 +78,7 @@ pub(crate) struct AudioPreferences {
     pub play_default_audio_track: bool,
     pub remember_audio: bool,
     pub remember_subtitle: bool,
+    pub auto_next_episode: bool,
     pub subtitle_language: Option<String>,
     pub subtitle_mode: SubtitleMode,
     pub hide_played_in_latest: bool,
@@ -91,7 +92,7 @@ pub(crate) struct AudioPreferences {
 
 impl Default for AudioPreferences {
     fn default() -> Self {
-        Self { audio_language: None, play_default_audio_track: false, remember_audio: false, remember_subtitle: false, subtitle_language: None,
+        Self { audio_language: None, play_default_audio_track: false, remember_audio: false, remember_subtitle: false, auto_next_episode: false, subtitle_language: None,
             subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), my_media_excludes: Vec::new(), ordered_views: Vec::new(), grouped_folders: Vec::new(), cultures: Arc::default() }
     }
 }
@@ -106,6 +107,7 @@ impl AudioPreferences {
             play_default_audio_track: config.get("PlayDefaultAudioTrack").and_then(Value::as_bool).unwrap_or(true),
             remember_audio: config.get("RememberAudioSelections").and_then(Value::as_bool).unwrap_or(false),
             remember_subtitle: config.get("RememberSubtitleSelections").and_then(Value::as_bool).unwrap_or(false),
+            auto_next_episode: config.get("EnableNextEpisodeAutoPlay").and_then(Value::as_bool).unwrap_or(false),
             subtitle_language: lang("SubtitleLanguagePreference"),
             subtitle_mode: SubtitleMode::parse(config.get("SubtitleMode").and_then(Value::as_str).unwrap_or("")),
             hide_played_in_latest: config.get("HidePlayedInLatest").and_then(Value::as_bool).unwrap_or(true),
@@ -127,6 +129,7 @@ impl AudioPreferences {
             && self.play_default_audio_track == other.play_default_audio_track
             && self.remember_audio == other.remember_audio
             && self.remember_subtitle == other.remember_subtitle
+            && self.auto_next_episode == other.auto_next_episode
             && self.subtitle_language == other.subtitle_language
             && self.subtitle_mode == other.subtitle_mode
             && self.hide_played_in_latest == other.hide_played_in_latest
@@ -143,7 +146,7 @@ impl AudioPreferences {
         config.insert("PlayDefaultAudioTrack".into(), Value::Bool(self.play_default_audio_track));
         config.insert("SubtitleLanguagePreference".into(), lang(&self.subtitle_language));
         config.insert("SubtitleMode".into(), Value::String(self.subtitle_mode.as_str().into()));
-        for (key, value) in [("RememberAudioSelections", self.remember_audio), ("RememberSubtitleSelections", self.remember_subtitle)] {
+        for (key, value) in [("RememberAudioSelections", self.remember_audio), ("RememberSubtitleSelections", self.remember_subtitle), ("EnableNextEpisodeAutoPlay", self.auto_next_episode)] {
             if config.contains_key(key) || value {
                 config.insert(key.into(), Value::Bool(value));
             }
@@ -207,6 +210,7 @@ pub(crate) struct PreferenceUpdate {
     pub play_default_audio_track: Option<bool>,
     pub remember_audio: Option<bool>,
     pub remember_subtitle: Option<bool>,
+    pub auto_next_episode: Option<bool>,
     pub subtitle_language: Option<String>,
     pub subtitle_mode: Option<SubtitleMode>,
     pub hide_played_in_latest: Option<bool>,
@@ -474,6 +478,7 @@ impl PreferenceUpdate {
         if let Some(v) = self.play_default_audio_track { next.play_default_audio_track = v; }
         if let Some(v) = self.remember_audio { next.remember_audio = v; }
         if let Some(v) = self.remember_subtitle { next.remember_subtitle = v; }
+        if let Some(v) = self.auto_next_episode { next.auto_next_episode = v; }
         if let Some(v) = self.subtitle_mode { next.subtitle_mode = v; }
         if let Some(v) = self.hide_played_in_latest { next.hide_played_in_latest = v; }
         if let Some((id, grouped)) = self.group_folder {

@@ -55,6 +55,8 @@ enum Action {
     DefaultTrack,
     RememberAudio,
     RememberSubtitle,
+    AutoNextEpisode,
+    NextVideoOverlay,
     LimitSupportedResolution,
     DtsToggle,
     TruehdToggle,
@@ -74,6 +76,7 @@ impl Action {
         match self {
             Self::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
             Self::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
+            Self::NextVideoOverlay => Some(msg::jellyfin_user_next_video_overlay_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
             Self::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
@@ -92,6 +95,11 @@ impl Action {
 enum PendingHomeFocus {
     Order { id: String, down: bool },
     Group { id: String },
+}
+
+fn next_video_overlay_enabled() -> bool {
+    crate::jf::store::current_next_video_overlay()
+        .unwrap_or(crate::route::next_episode_mode() == crate::route::NextEpisodeMode::Countdown)
 }
 
 struct MenuRow {
@@ -314,13 +322,10 @@ impl PreferencesScreen {
                     Icon::Play,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DirectPlay)),
                 ),
-                row(
-                    msg::settings_playback_next_episode(),
-                    Icon::Play,
-                    Action::Settings(SettingsPage::NativePicker(PickerKind::NextEpisode)),
-                ),
+                row(msg::jellyfin_user_auto_next_episode(), Icon::Check, Action::AutoNextEpisode),
                 row(msg::jellyfin_user_remember_audio(), Icon::Check, Action::RememberAudio),
                 row(msg::jellyfin_user_remember_subtitle(), Icon::Check, Action::RememberSubtitle),
+                row(msg::jellyfin_user_next_video_overlay(), Icon::Check, Action::NextVideoOverlay),
                 row(msg::jellyfin_user_enable_dts(), Icon::Check, Action::DtsToggle),
                 row(msg::jellyfin_user_enable_truehd(), Icon::Check, Action::TruehdToggle),
                 row(msg::jellyfin_user_preferred_video_codec(), Icon::Play,
@@ -427,9 +432,11 @@ impl PreferencesScreen {
                 2 => 697.0,
                 _ => 1086.0 + (index - 3) as f32 * 158.0
                     + if index >= 9 { 90.0 } else { 0.0 }
-                    + if index >= 16 { 90.0 } else { 0.0 }
-                    + if index >= 18 { 90.0 } else { 0.0 }
-                    - if index >= 17 { 9.5 } else { 0.0 },
+                    + if index >= 15 { 90.0 } else { 0.0 }
+                    + if index >= 19 { 90.0 } else { 0.0 }
+                    - if index >= 16 { 45.5 } else { 0.0 }
+                    - if index >= 17 { 9.5 } else { 0.0 }
+                    - if index >= 18 { 9.5 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -566,6 +573,7 @@ impl PreferencesScreen {
         };
         let update = match action {
             Action::RememberAudio => PreferenceUpdate { remember_audio: Some(!base.preferences.remember_audio), ..Default::default() },
+            Action::AutoNextEpisode => PreferenceUpdate { auto_next_episode: Some(!base.preferences.auto_next_episode), ..Default::default() },
             Action::RememberSubtitle => PreferenceUpdate { remember_subtitle: Some(!base.preferences.remember_subtitle), ..Default::default() },
             Action::DefaultTrack => PreferenceUpdate { play_default_audio_track: Some(!base.preferences.play_default_audio_track), ..Default::default() },
             Action::HidePlayed => PreferenceUpdate { hide_played_in_latest: Some(!base.preferences.hide_played_in_latest), ..Default::default() },
@@ -787,6 +795,10 @@ impl PreferencesScreen {
             Action::LimitSupportedResolution => PreferenceCmd::LimitSupportedResolution {
                 limit: !crate::catalog::session::current_limit_supported_resolution(), reply,
             },
+            Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
+                sid: self.preferences.sid, binding: self.preferences.binding,
+                enabled: !next_video_overlay_enabled(), reply,
+            },
             Action::DtsToggle => PreferenceCmd::DtsPassthrough { value: toggle(crate::route::dts_passthrough()), reply },
             Action::TruehdToggle => PreferenceCmd::TruehdPassthrough { value: toggle(crate::route::truehd_passthrough()), reply },
             _ => return,
@@ -824,8 +836,8 @@ impl PreferencesScreen {
                         Action::HomeLanding(_, target) => self.request(fx,
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
-                        Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
-                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle => self.save_install_toggle(row.action, fx),
+                        Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
+                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -891,6 +903,7 @@ impl LogicalState for PreferencesScreen {
                 .bool(prefs.play_default_audio_track)
                 .bool(prefs.remember_audio)
                 .bool(prefs.remember_subtitle)
+                .bool(prefs.auto_next_episode)
                 .bool(prefs.hide_played_in_latest)
                 .str(prefs.subtitle_language.as_deref().unwrap_or_default())
                 .str(prefs.subtitle_mode.as_str());
@@ -970,6 +983,7 @@ impl LogicalState for PreferencesScreen {
                 crate::catalog::session::current_limit_supported_resolution());
             let _ = write!(out, " dts_passthrough={} truehd_passthrough={}",
                 crate::route::dts_passthrough().is_on(), crate::route::truehd_passthrough().is_on());
+            let _ = write!(out, " next_video_overlay={}", next_video_overlay_enabled());
             let codecs = crate::catalog::session::current_transcode_codecs();
             let _ = write!(out, " preferred_video_codec={:?} preferred_video_audio_codec={:?}", codecs.video, codecs.audio);
             let actions = crate::jf::store::current_segment_actions();
@@ -988,10 +1002,11 @@ impl LogicalState for PreferencesScreen {
             if let Some(prefs) = self.account_prefs() {
                 let _ = write!(
                     out,
-                    " default_audio={} remember_audio={} remember_subtitle={} subtitle_mode={} hide_played={}",
+                    " default_audio={} remember_audio={} remember_subtitle={} auto_next_episode={} subtitle_mode={} hide_played={}",
                     prefs.play_default_audio_track,
                     prefs.remember_audio,
                     prefs.remember_subtitle,
+                    prefs.auto_next_episode,
                     prefs.subtitle_mode.as_str(), prefs.hide_played_in_latest
                 );
                 if self.preferences.page == Page::Home {
@@ -1589,7 +1604,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
-                        if matches!(row.action, Action::RememberAudio) {
+                        if matches!(row.action, Action::AutoNextEpisode) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::jellyfin_user_playback_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
                         }
@@ -1636,7 +1651,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1659,11 +1674,13 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             }
                             let checked = match row.action {
                                 Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
+                                Action::NextVideoOverlay => next_video_overlay_enabled(),
                                 Action::DtsToggle => crate::route::dts_passthrough().is_on(),
                                 Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {
                                 Action::RememberAudio => prefs.remember_audio,
                                 Action::RememberSubtitle => prefs.remember_subtitle,
+                                Action::AutoNextEpisode => prefs.auto_next_episode,
                                 Action::HidePlayed => prefs.hide_played_in_latest,
                                 Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
                                 Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),

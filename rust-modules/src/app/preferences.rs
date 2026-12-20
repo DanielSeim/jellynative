@@ -86,6 +86,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::NextVideoOverlay { sid, binding, enabled, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::jf::video_preferences::set_next_video_overlay(sid, binding, enabled));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::VideoBrowse { library, tab, preferences, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(preferences.save(&library, tab));

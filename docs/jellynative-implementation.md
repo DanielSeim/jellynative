@@ -732,3 +732,23 @@ verified actual advancing playback with remembered German audio and external Ger
 independent account checkbox writes, persistence across process restarts, and a return to the
 configured English audio and English sidecar when memory was disabled. The physical television
 subtitle composition and playback acceptance remain pending.
+
+### Independent next-episode autoplay and next-video overlay
+
+The account Playback page has the stock Play next episode automatically checkbox and
+Show next video info during playback checkbox. The first is a standard signed-account
+server configuration field. The second is persisted per local signed-in account; an
+older installation preference supplies the fallback until edited. Both remain independent.
+Each logical video start resolves its account autoplay and captured overlay into the
+existing native playback modes, with the result carried through retries. Explicit queues
+continue to advance in their authored order.
+
+Official webOS proof [50686132120](https://github.com/DanielSeim/jellynative/actions/runs/50686132120)
+verified the independent checkbox values, persistence and 409 logical-pixel distance from
+the autoplay row to the overlay row. Native proof [50687123302](https://github.com/DanielSeim/jellynative/actions/runs/50687123302)
+used two 96-second fixture episodes. With autoplay disabled the first drained naturally and
+returned to its detail page. With autoplay enabled and overlay disabled it reached EOS and
+started the actual second episode without an Up Next control. With both enabled the existing
+native Up Next control appeared during the tail and started the actual second episode. The
+local overlay setting survived a process restart. The stock overlay's own geometry and
+remaining-duration behavior are a separate still-open refinement; physical device checks remain pending.

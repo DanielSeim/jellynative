@@ -329,5 +329,8 @@
   "jellyfin.user.remember_audio_help": "Intentar seleccionar la pista de audio con la más parecida al anterior vídeo.",
   "jellyfin.user.remember_subtitle": "Seleccionar la pista de subtítulos basado en el anterior ítem",
   "jellyfin.user.remember_subtitle_help": "Intentar establecer los subtítulos con coincidencia más cercana al último video.",
-  "jellyfin.user.playback_advanced": "Avanzado"
+  "jellyfin.user.playback_advanced": "Avanzado",
+  "jellyfin.user.auto_next_episode": "Reproducir siguiente episodio automáticamente",
+  "jellyfin.user.next_video_overlay": "Muestra la información del siguiente video durante la reproducción",
+  "jellyfin.user.next_video_overlay_help": "Al finalizar un vídeo, mostrar información sobre el siguiente de la lista de reproducción actual."
 }

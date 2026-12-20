@@ -803,7 +803,7 @@ pub(crate) fn finish_playback(
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
     if bridge.syncplay.advance(false) { return true; }
-    if (crate::route::explicit_queue_active(ps) || crate::route::next_episode_mode() != crate::route::NextEpisodeMode::Off)
+    if (crate::route::explicit_queue_active(ps) || crate::route::playing_next_episode_mode(ps) != crate::route::NextEpisodeMode::Off)
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
         return true;
