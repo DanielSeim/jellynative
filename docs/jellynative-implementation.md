@@ -148,7 +148,7 @@ Album captions show the production year when Jellyfin provides one. A paging req
 control focused while it loads and advances to the first new cover if the viewer stays on that
 control. Playlist results open in their saved track order, albums and artists open their music
 pages, and choosing a song opens the fullscreen player. Back restores focus to the library search
-button. SyncPlay is pending.
+button. The shared group owner also supports music playback; the scoped search header still needs its group affordance.
 Suggestions loads the library's recently added music and two account-scoped playback history
 shelves independently. The recently added shelf groups new tracks by album. The two played
 shelves use Jellyfin's playback date and play count, and start an Instant Mix from the
@@ -239,7 +239,7 @@ The stock LG webOS NativeShell 1.2.2 reports physical volume control, uses the l
 
 ### Movie details on LG webOS
 
-The Jellyfin movie detail page uses the pinned official NativeShell reference at 1080p: a 480×720 poster, 48px title, Dark TV background, 96.2px action pitch, and a separate audio and subtitle selector. A native header offers Back, Home, Search and Account. The user favorite is read from the signed-in account and updated through an account-bound asynchronous request. Only an acknowledged result changes the heart. The More action sheet offers Media Info, video playlist addition, and the available trailer and synopsis actions. Administrative editing actions and SyncPlay are open. The first poster/header candidate was exercised against the stock server in [run 50596367956](https://github.com/DanielSeim/jellynative/actions/runs/50596367956). The official detail and More reference captures are [50592491602](https://github.com/DanielSeim/jellynative/actions/runs/50592491602) and [50597072503](https://github.com/DanielSeim/jellynative/actions/runs/50597072503). The expanded native movie controls passed [50606887691](https://github.com/DanielSeim/jellynative/actions/runs/50606887691), including separate stream selections, favorite confirmation, More and native playback. Physical television acceptance remains pending.
+The Jellyfin movie detail page uses the pinned official NativeShell reference at 1080p: a 480×720 poster, 48px title, Dark TV background, 96.2px action pitch, and a separate audio and subtitle selector. A native header offers Back, Home, Search and Account, with SyncPlay for viewers whose server policy permits it. The user favorite is read from the signed-in account and updated through an account-bound asynchronous request. Only an acknowledged result changes the heart. The More action sheet offers Media Info, video playlist addition, and the available trailer and synopsis actions. Administrative editing actions are open. The first poster/header candidate was exercised against the stock server in [run 50596367956](https://github.com/DanielSeim/jellynative/actions/runs/50596367956). The official detail and More reference captures are [50592491602](https://github.com/DanielSeim/jellynative/actions/runs/50592491602) and [50597072503](https://github.com/DanielSeim/jellynative/actions/runs/50597072503). The expanded native movie controls passed [50606887691](https://github.com/DanielSeim/jellynative/actions/runs/50606887691), including separate stream selections, favorite confirmation, More and native playback. Physical television acceptance remains pending.
 
 
 ### Series, seasons and episode details on LG webOS
@@ -252,6 +252,18 @@ permute once and retain the queue through native playback. The official server p
 [detail navigation and playback](https://github.com/DanielSeim/jellynative/actions/runs/50607012342)
 and [automatic advancement through three shuffled episodes](https://github.com/DanielSeim/jellynative/actions/runs/50608019141).
 Physical television verification remains pending.
+
+### Television video library
+
+The signed-in movie and series library uses account-bound paged Jellyfin queries and a retained
+native television grid. The measured NativeShell reference and native proof are
+[50608122732](https://github.com/DanielSeim/jellynative/actions/runs/50608122732),
+[50613456103](https://github.com/DanielSeim/jellynative/actions/runs/50613456103) and
+[50614207769](https://github.com/DanielSeim/jellynative/actions/runs/50614207769). The proofs
+exercised the movie tabs, favorites, genres, retained detail-return focus and a two-movie Play All
+queue in server order. The ARM candidate and Linux replay gates for the merged tree are
+[50616260756](https://github.com/DanielSeim/jellynative/actions/runs/50616260756) and
+[50616260746](https://github.com/DanielSeim/jellynative/actions/runs/50616260746).
 
 ### Native group video playback
 
