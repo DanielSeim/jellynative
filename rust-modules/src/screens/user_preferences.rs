@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -195,11 +195,14 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::About),
                 ),
             ],
-            Page::Display => vec![row(
-                msg::jellyfin_user_display_language(),
-                Icon::SettingsGear,
-                Action::Settings(SettingsPage::NativePicker(PickerKind::DisplayLanguage)),
-            )],
+            Page::Display => vec![
+                row(msg::jellyfin_user_display_language(), Icon::SettingsGear,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::DisplayLanguage))),
+                row(msg::jellyfin_user_date_locale(), Icon::SettingsGear,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding,
+                    })))),
+            ],
             Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))))
                 .chain(std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed)))
@@ -438,6 +441,8 @@ impl PreferencesScreen {
                     y
                 },
             }
+        } else if self.preferences.page == Page::Display && index == 1 {
+            580.0
         } else if self.preferences.page == Page::Subtitles && index >= 2 {
             775.0 + (index - 2) as f32 * 158.0
         } else {
@@ -609,6 +614,7 @@ impl PreferencesScreen {
             Action::HomeLanding(_, target) => target.current().label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(nj_platform::i18n::saved_preference()).into(),
+                PickerKind::DateTimeLocale(target) => target.current().label().into(),
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
@@ -867,6 +873,9 @@ impl LogicalState for PreferencesScreen {
         c.option((self.preferences.page == Page::Display).then(nj_platform::i18n::saved_preference), |c, language| {
             c.str(language.tag());
         });
+        c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_date_locale), |c, choice| {
+            c.str(choice.tag());
+        });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -880,6 +889,8 @@ impl LogicalState for PreferencesScreen {
         if self.preferences.page == Page::Display {
             let _ = write!(out, " display_language={} applied_language={}",
                 nj_platform::i18n::saved_preference().tag(), nj_platform::i18n::current().preference().tag());
+            let _ = write!(out, " date_locale={} applied_date_locale={}",
+                crate::jf::store::current_date_locale().tag(), nj_platform::i18n::current().date_locale().tag());
         }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());

@@ -80,7 +80,8 @@ pub(crate) fn local_offset_s(unix_s: i64) -> i64 {
 /// on the 24-hour clock.
 pub(crate) fn time_of_day(unix_s: i64, offset_s: i64) -> String {
     let s = (unix_s + offset_s).rem_euclid(86_400);
-    format!("{:02}:{:02}", s / 3600, s % 3600 / 60)
+    nj_platform::i18n::current().localized_time(s / 60)
+        .unwrap_or_else(|| format!("{:02}:{:02}", s / 3600, s % 3600 / 60))
 }
 
 /// Playback clock — "1:23:45" past the hour, else "3:45" (scrubber clocks, chapter stamps).

@@ -80,6 +80,7 @@
   "jellyfin.user.controls": "Steuerung",
   "jellyfin.user.current_password": "Aktuelles Passwort",
   "jellyfin.user.display": "Anzeige",
+  "jellyfin.user.date_locale": "Spracheinstellung für Datums-/Zeitangaben",
   "jellyfin.user.display_language": "Anzeigesprache",
   "jellyfin.user.failed": "Die Anfrage konnte nicht abgeschlossen werden.",
   "jellyfin.user.home_small_library": "Meine Medien (klein)",

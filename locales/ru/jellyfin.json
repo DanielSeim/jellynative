@@ -80,6 +80,7 @@
   "jellyfin.user.controls": "Controls",
   "jellyfin.user.current_password": "Current password",
   "jellyfin.user.display": "Display",
+  "jellyfin.user.date_locale": "Локаль даты и времени",
   "jellyfin.user.display_language": "Display language",
   "jellyfin.user.failed": "The request could not be completed.",
   "jellyfin.user.home_small_library": "Мои медиа (маленькие)",

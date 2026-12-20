@@ -27,7 +27,7 @@ pub(crate) struct ChromeSnapshot {
     name: std::ffi::CString,
     name_w: f32,
     tv_home: bool,
-    clock_key: Option<(i64, bool)>,
+    clock_key: Option<(i64, bool, nj_platform::i18n::DateLocale)>,
     clock_now: Option<i64>,
     clock: std::ffi::CString,
 }
@@ -67,10 +67,11 @@ impl ChromeSnapshot {
             Clock::Locale => locale.format_locale().eq_ignore_ascii_case("en-US"),
         };
         let minute = now.div_euclid(60);
-        if self.clock_key == Some((minute, twelve_hour)) { return; }
+        let date_locale = locale.date_locale();
+        if self.clock_key == Some((minute, twelve_hour, date_locale)) { return; }
         let local_minute = (now + crate::ui::fmt::local_offset_s(now)).div_euclid(60);
-        self.clock = std::ffi::CString::new(tv_clock(local_minute, twelve_hour)).unwrap_or_default();
-        self.clock_key = Some((minute, twelve_hour));
+        self.clock = std::ffi::CString::new(locale.localized_time(local_minute).unwrap_or_else(|| tv_clock(local_minute, twelve_hour))).unwrap_or_default();
+        self.clock_key = Some((minute, twelve_hour, date_locale));
         nj_machine::idle::invalidate();
     }
 
