@@ -79,6 +79,8 @@ pub(crate) struct AudioPreferences {
     pub subtitle_language: Option<String>,
     pub subtitle_mode: SubtitleMode,
     pub hide_played_in_latest: bool,
+    pub latest_items_excludes: Vec<String>,
+    pub my_media_excludes: Vec<String>,
     /// The server's languages, in its order. Shared by every snapshot of one load.
     pub cultures: Arc<Vec<Culture>>,
 }
@@ -86,7 +88,7 @@ pub(crate) struct AudioPreferences {
 impl Default for AudioPreferences {
     fn default() -> Self {
         Self { audio_language: None, play_default_audio_track: false, subtitle_language: None,
-            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, cultures: Arc::default() }
+            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), my_media_excludes: Vec::new(), cultures: Arc::default() }
     }
 }
 
@@ -101,6 +103,10 @@ impl AudioPreferences {
             subtitle_language: lang("SubtitleLanguagePreference"),
             subtitle_mode: SubtitleMode::parse(config.get("SubtitleMode").and_then(Value::as_str).unwrap_or("")),
             hide_played_in_latest: config.get("HidePlayedInLatest").and_then(Value::as_bool).unwrap_or(true),
+            latest_items_excludes: config.get("LatestItemsExcludes").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+            my_media_excludes: config.get("MyMediaExcludes").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             cultures,
         }
     }
@@ -112,6 +118,8 @@ impl AudioPreferences {
             && self.subtitle_language == other.subtitle_language
             && self.subtitle_mode == other.subtitle_mode
             && self.hide_played_in_latest == other.hide_played_in_latest
+            && self.latest_items_excludes == other.latest_items_excludes
+            && self.my_media_excludes == other.my_media_excludes
     }
 
     /// Write the edited fields into `config`, leaving every other field as it is.
@@ -134,10 +142,29 @@ pub(crate) struct PreferenceRequest {
     user_id: String,
 }
 
+/// A visible or hidden library granted to the signed-in viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct HomeLibrary {
+    pub id: String,
+    pub name: String,
+    pub supports_latest: bool,
+    pub supports_media: bool,
+}
+
+impl AudioPreferences {
+    pub(crate) fn library_in_home(&self, id: &str) -> bool {
+        !self.latest_items_excludes.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
+    }
+    pub(crate) fn library_in_my_media(&self, id: &str) -> bool {
+        !self.my_media_excludes.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
+    }
+}
+
 /// What a load or save confirmed, for the sign-in it was made under.
 #[derive(Clone, Debug)]
 pub(crate) struct PreferenceSnapshot {
     pub preferences: AudioPreferences,
+    pub home_libraries: Arc<Vec<HomeLibrary>>,
     owner: PreferenceRequest,
 }
 
@@ -149,6 +176,8 @@ pub(crate) struct PreferenceUpdate {
     pub subtitle_language: Option<String>,
     pub subtitle_mode: Option<SubtitleMode>,
     pub hide_played_in_latest: Option<bool>,
+    pub latest_library: Option<(String, bool)>,
+    pub media_library: Option<(String, bool)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -197,12 +226,33 @@ impl PreferenceRequest {
         -> (Self, PreferenceSnapshot)
     {
         let request = Self { server: server.into(), user_id: super::ids::normalize(user_id) };
-        (request.clone(), PreferenceSnapshot { preferences, owner: request })
+        (request.clone(), PreferenceSnapshot { preferences, home_libraries: Arc::default(), owner: request })
     }
 
     pub(crate) fn load(&self) -> Result<PreferenceSnapshot, PreferenceError> {
         let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
         self.with_server(|send| self.load_with(send))
+    }
+
+    pub(crate) fn load_home(&self) -> Result<PreferenceSnapshot, PreferenceError> {
+        let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
+        self.with_server(|send| {
+            let mut snapshot = self.load_with(send)?;
+            let path = super::api::Q::new("/UserViews").s("userId", &self.user_id).b("IncludeHidden", true).build();
+            let bytes = accepted(send(Method::Get, &path, None))?;
+            let result: super::models::QueryResult<super::models::BaseItemDto> =
+                serde_json::from_slice(&bytes).map_err(|_| PreferenceError::InvalidResponse)?;
+            snapshot.home_libraries = Arc::new(result.items.into_iter()
+                .filter(|item| !item.id.is_empty() && !item.name.is_empty())
+                .map(|item| {
+                    let collection = item.collection_type.as_deref().unwrap_or_default();
+                    HomeLibrary { id: item.id, name: item.name,
+                        supports_latest: !matches!(collection, "playlists" | "livetv" | "boxsets" | "channels"),
+                        supports_media: item.kind == "Channel" || matches!(collection, "boxsets" | "playlists"),
+                    }
+                }).filter(|library| library.supports_latest || library.supports_media).collect());
+            Ok(snapshot)
+        })
     }
 
     pub(crate) fn save(&self, base: &PreferenceSnapshot, update: PreferenceUpdate)
@@ -218,12 +268,19 @@ impl PreferenceRequest {
     {
         if !self.is_current() { return Err(PreferenceError::Stale); }
         let client = crate::catalog::client_opt().ok_or(PreferenceError::Unavailable)?;
-        let jf = client.jf().ok_or(PreferenceError::Unavailable)?;
-        if jf.origin().server_url() != self.server { return Err(PreferenceError::Stale); }
+        if client.origin().server_url() != self.server { return Err(PreferenceError::Stale); }
+        let seat = super::signed_in::SignedIn::capture(client.id()).map_err(|_| PreferenceError::Stale)?;
+        if super::ids::normalize(&seat.user) != self.user_id { return Err(PreferenceError::Stale); }
         let mut send = |method: Method, path: &str, body: Option<&[u8]>| {
-            jf.reply(path, method, body).map(|r| (r.status, r.body))
+            match seat.send(method, path, body) {
+                Ok(body) => Some((200, body)),
+                Err(super::signed_in::RequestError::Refused) => Some((403, Vec::new())),
+                Err(_) => None,
+            }
         };
-        f(&mut send)
+        let result = f(&mut send);
+        if !seat.is_current() || !self.is_current() { return Err(PreferenceError::Stale); }
+        result
     }
 
     fn load_with(&self, send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
@@ -239,16 +296,32 @@ impl PreferenceRequest {
         -> Result<PreferenceSnapshot, PreferenceError>
     {
         if base.owner != *self { return Err(PreferenceError::Stale); }
+        for (request, latest) in [(&update.latest_library, true), (&update.media_library, false)] {
+            if let Some((id, _)) = request {
+                if !base.home_libraries.iter().any(|library|
+                    super::ids::normalize(&library.id) == super::ids::normalize(id)
+                    && if latest { library.supports_latest } else { library.supports_media }) {
+                    return Err(PreferenceError::InvalidPreference);
+                }
+            }
+        }
         let next = update.apply(&base.preferences)?;
         let mut config = self.configuration(send)?;
         let now = AudioPreferences::read(&Value::Object(config.clone()), base.preferences.cultures.clone());
         if !now.same_fields(&base.preferences) { return Err(PreferenceError::Stale); }
-        if next.same_fields(&now) { return Ok(self.snapshot(next)); }
+        let snapshot = PreferenceSnapshot { preferences: next.clone(), home_libraries: base.home_libraries.clone(), owner: self.clone() };
+        if next.same_fields(&now) { return Ok(snapshot); }
         next.write(&mut config);
+        if next.latest_items_excludes != now.latest_items_excludes {
+            config.insert("LatestItemsExcludes".into(), serde_json::json!(next.latest_items_excludes));
+        }
+        if next.my_media_excludes != now.my_media_excludes {
+            config.insert("MyMediaExcludes".into(), serde_json::json!(next.my_media_excludes));
+        }
         let body = serde_json::to_vec(&Value::Object(config)).map_err(|_| PreferenceError::InvalidPreference)?;
         let path = format!("/Users/Configuration?userId={}", self.user_id);
         accepted(send(Method::Post, &path, Some(&body)))?;
-        Ok(self.snapshot(next))
+        Ok(snapshot)
     }
 
     /// `/Users/Me`'s `Configuration`, after proving the server's answer is this request's user.
@@ -266,7 +339,7 @@ impl PreferenceRequest {
     }
 
     fn snapshot(&self, preferences: AudioPreferences) -> PreferenceSnapshot {
-        PreferenceSnapshot { preferences, owner: self.clone() }
+        PreferenceSnapshot { preferences, home_libraries: Arc::default(), owner: self.clone() }
     }
 }
 
@@ -324,6 +397,17 @@ impl PreferenceUpdate {
         if let Some(v) = self.play_default_audio_track { next.play_default_audio_track = v; }
         if let Some(v) = self.subtitle_mode { next.subtitle_mode = v; }
         if let Some(v) = self.hide_played_in_latest { next.hide_played_in_latest = v; }
+        for (request, exclusions) in [(self.latest_library, &mut next.latest_items_excludes),
+            (self.media_library, &mut next.my_media_excludes)] {
+            if let Some((id, visible)) = request {
+                let key = super::ids::normalize(&id);
+                if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(PreferenceError::InvalidPreference);
+                }
+                exclusions.retain(|entry| super::ids::normalize(entry) != key);
+                if !visible { exclusions.push(id); }
+            }
+        }
         Ok(next)
     }
 }

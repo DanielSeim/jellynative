@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV2>,account_pending:bool,account_failed:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool)]}>,account_pending:bool,account_failed:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -50,9 +50,20 @@ enum Action {
     Settings(SettingsPage),
     DefaultTrack,
     HidePlayed,
+    HomeLibrary(usize),
+    HomeMedia(usize),
     SignOut,
     SwitchUser,
     AddUser,
+}
+
+impl Action {
+    fn home_library_index(self) -> Option<usize> {
+        match self {
+            Self::HomeLibrary(index) | Self::HomeMedia(index) => Some(index),
+            _ => None,
+        }
+    }
 }
 
 struct MenuRow {
@@ -176,9 +187,18 @@ impl PreferencesScreen {
                 Icon::SettingsGear,
                 Action::Settings(SettingsPage::Language),
             )],
-            Page::Home => (0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
-                Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot)))))
-                .chain(std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed))).collect(),
+            Page::Home => std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed))
+                .chain((0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))))))
+                .chain(self.home_libraries().iter().enumerate().flat_map(|(index, library)| {
+                    let included = self.account_prefs().is_some_and(|prefs| prefs.library_in_my_media(&library.id));
+                    [
+                        library.supports_media.then(|| row(msg::jellyfin_user_home_library_my_media(), Icon::Check, Action::HomeMedia(index))),
+                        (library.supports_latest && (!library.supports_media || included)).then(|| row(
+                            msg::jellyfin_user_home_library_visible(), Icon::Check, Action::HomeLibrary(index))),
+                    ].into_iter().flatten()
+                }))
+                .collect(),
             Page::Controls => vec![
                 row(
                     msg::settings_playback_skip_interval(),
@@ -346,7 +366,22 @@ impl PreferencesScreen {
                 _ => 1086.0 + (index - 3) as f32 * 158.0,
             }
         } else if self.preferences.page == Page::Home {
-            377.0 + index as f32 * 158.0
+            match index {
+                0 => 530.5,
+                1..=10 => 716.0 + (index - 1) as f32 * 158.0,
+                _ => {
+                    let mut y = 2510.0;
+                    let mut previous = None;
+                    for row in self.rows().iter().skip(11).take(index - 10) {
+                        let library = row.action.home_library_index();
+                        if previous.is_some() {
+                            y += if previous == library { 76.0 } else { 218.0 };
+                        }
+                        previous = library;
+                    }
+                    y
+                },
+            }
         } else if self.preferences.page == Page::Subtitles && index >= 2 {
             775.0 + (index - 2) as f32 * 158.0
         } else {
@@ -364,6 +399,10 @@ impl PreferencesScreen {
             .map(|(_, snapshot)| &snapshot.preferences)
     }
 
+    fn home_libraries(&self) -> &[crate::jf::preferences::HomeLibrary] {
+        self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.home_libraries.as_slice())
+    }
+
     fn load_account<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if !self.account_page() || self.account_receipt.is_some() {
             return;
@@ -371,7 +410,9 @@ impl PreferencesScreen {
         let (reply, receiver) = std::sync::mpsc::channel();
         self.account_receipt = Some(receiver);
         self.account_failed = false;
-        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::Load { reply })));
+        let command = if self.preferences.page == Page::Home { PreferenceCmd::LoadHome { reply } }
+            else { PreferenceCmd::Load { reply } };
+        fx.push(Fx::App(AppFx::Preferences(command)));
         fx.invalidate(Provenance::Input);
     }
 
@@ -385,7 +426,9 @@ impl PreferencesScreen {
                 match (reply.request, reply.outcome) {
                     (Some(request), Ok(snapshot)) if request.is_current() => {
                         if self.account_prefs().is_some_and(|previous|
-                            previous.hide_played_in_latest != snapshot.preferences.hide_played_in_latest) {
+                            previous.hide_played_in_latest != snapshot.preferences.hide_played_in_latest
+                            || previous.latest_items_excludes != snapshot.preferences.latest_items_excludes
+                            || previous.my_media_excludes != snapshot.preferences.my_media_excludes) {
                             fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
                                 crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                         }
@@ -421,6 +464,14 @@ impl PreferencesScreen {
         let update = match action {
             Action::DefaultTrack => PreferenceUpdate { play_default_audio_track: Some(!base.preferences.play_default_audio_track), ..Default::default() },
             Action::HidePlayed => PreferenceUpdate { hide_played_in_latest: Some(!base.preferences.hide_played_in_latest), ..Default::default() },
+            Action::HomeLibrary(index) => {
+                let Some(library) = base.home_libraries.get(index) else { return; };
+                PreferenceUpdate { latest_library: Some((library.id.clone(), !base.preferences.library_in_home(&library.id))), ..Default::default() }
+            },
+            Action::HomeMedia(index) => {
+                let Some(library) = base.home_libraries.get(index) else { return; };
+                PreferenceUpdate { media_library: Some((library.id.clone(), !base.preferences.library_in_my_media(&library.id))), ..Default::default() }
+            },
             _ => return,
         };
         let (reply, receiver) = std::sync::mpsc::channel();
@@ -613,8 +664,8 @@ impl PreferencesScreen {
             GROUP => self.request(fx, ContentReq::SyncPlayOpen),
             SEARCH => self.request(fx, ContentReq::MainTab(HomeTab::Search)),
             ACCOUNT => self.request(fx, ContentReq::Account),
-            SUBMIT => self.submit(fx),
-            elem if (FIELD..FIELD + 3).contains(&elem) => self.open_keyboard(elem, fx),
+            SUBMIT if matches!(self.preferences.page, Page::Profile | Page::QuickConnect) => self.submit(fx),
+            elem if matches!(self.preferences.page, Page::Profile | Page::QuickConnect) && (FIELD..FIELD + 3).contains(&elem) => self.open_keyboard(elem, fx),
             elem if elem >= ROW => {
                 if let Some(row) = self.rows().get((elem - ROW) as usize) {
                     match row.action {
@@ -626,7 +677,7 @@ impl PreferencesScreen {
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
-                        Action::DefaultTrack | Action::HidePlayed => self.toggle_account_checkbox(row.action, fx),
+                        Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) => self.toggle_account_checkbox(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -693,6 +744,10 @@ impl LogicalState for PreferencesScreen {
                 .bool(prefs.hide_played_in_latest)
                 .str(prefs.subtitle_language.as_deref().unwrap_or_default())
                 .str(prefs.subtitle_mode.as_str());
+            c.seq(self.home_libraries().len());
+            for library in self.home_libraries() {
+                c.bool(prefs.library_in_home(&library.id)).bool(prefs.library_in_my_media(&library.id));
+            }
         }
     }
     fn probe(&self, out: &mut String) {
@@ -722,6 +777,12 @@ impl LogicalState for PreferencesScreen {
                     prefs.play_default_audio_track,
                     prefs.subtitle_mode.as_str(), prefs.hide_played_in_latest
                 );
+                if self.preferences.page == Page::Home {
+                    let libraries = self.home_libraries();
+                    let visible = libraries.iter().filter(|library| library.supports_latest && prefs.library_in_home(&library.id)).count();
+                    let media_visible = libraries.iter().filter(|library| library.supports_media && prefs.library_in_my_media(&library.id)).count();
+                    let _ = write!(out, " home_libraries={} home_visible={visible} my_media_visible={media_visible}", libraries.len());
+                }
             }
         }
     }
@@ -1277,12 +1338,14 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             false,
                         );
                     }
-                    for (index, row) in self.rows().iter().enumerate() {
+                    let rows = self.rows();
+                    for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
                         let selected = focus == Some(elem);
+                        let heading_room = if row.action.home_library_index().is_some() { 113.0 } else { 40.0 };
                         if rect.y + rect.h < BODY_CLIP.y - 40.0
-                            || rect.y > BODY_CLIP.y + BODY_CLIP.h + 40.0
+                            || rect.y > BODY_CLIP.y + BODY_CLIP.h + heading_room
                         {
                             continue;
                         }
@@ -1291,9 +1354,21 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         } else {
                             theme::JELLYFIN_CARD_TITLE
                         };
-                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed) {
+                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_)) {
+                            let library_index = row.action.home_library_index();
+                            let library = library_index.and_then(|index| self.home_libraries().get(index));
+                            if let Some(library) = library {
+                                let previous_library = index.checked_sub(1).and_then(|index| rows.get(index))
+                                    .and_then(|row| row.action.home_library_index());
+                                if previous_library != library_index {
+                                    text(p, f.measure, Rect::new(rect.x, rect.y - 113.0, rect.w, 72.0),
+                                        &library.name, theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                }
+                            }
                             let checked = self.account_prefs().is_some_and(|prefs| match row.action {
                                 Action::HidePlayed => prefs.hide_played_in_latest,
+                                Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
+                                Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),
                                 _ => prefs.play_default_audio_track,
                             });
                             let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);

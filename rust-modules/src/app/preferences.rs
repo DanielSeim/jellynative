@@ -4,24 +4,27 @@
 use crate::jf::preferences::{PreferenceError, PreferenceRequest};
 use crate::screens::registry::{AccountPreferenceReply, PreferenceCmd};
 
+fn load(reply: std::sync::mpsc::Sender<AccountPreferenceReply>, home: bool) {
+    let Some(request) = PreferenceRequest::capture() else {
+        let _ = reply.send(AccountPreferenceReply {
+            request: None, outcome: Err(PreferenceError::Unavailable),
+        });
+        nj_machine::idle::invalidate();
+        return;
+    };
+    // A refused spawn drops the reply sender. The screen reports its disconnected
+    // receipt as retryable without claiming that an account call ran.
+    nj_base::task::spawn_small("account preferences", move || {
+        let outcome = if home { request.load_home() } else { request.load() };
+        let _ = reply.send(AccountPreferenceReply { request: Some(request), outcome });
+        nj_machine::idle::invalidate();
+    });
+}
+
 pub(super) fn execute(command: PreferenceCmd) {
     match command {
-        PreferenceCmd::Load { reply } => {
-            let Some(request) = PreferenceRequest::capture() else {
-                let _ = reply.send(AccountPreferenceReply {
-                    request: None, outcome: Err(PreferenceError::Unavailable),
-                });
-                nj_machine::idle::invalidate();
-                return;
-            };
-            // A refused spawn drops the reply sender. The screen reports its disconnected
-            // receipt as retryable without claiming that an account call ran.
-            nj_base::task::spawn_small("account preferences", move || {
-                let outcome = request.load();
-                let _ = reply.send(AccountPreferenceReply { request: Some(request), outcome });
-                nj_machine::idle::invalidate();
-            });
-        }
+        PreferenceCmd::Load { reply } => load(reply, false),
+        PreferenceCmd::LoadHome { reply } => load(reply, true),
         PreferenceCmd::Save { request, base, update, reply } => {
             nj_base::task::spawn_small("account preferences", move || {
                 let outcome = request.save(&base, update);

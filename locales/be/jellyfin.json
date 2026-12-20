@@ -1,4 +1,6 @@
 {
+  "jellyfin.user.home_library_my_media": "Паказваць на галоўным экране",
+  "jellyfin.user.home_library_visible": "Паказваць на галоўным экране ў раздзелах «Нядаўна дададзеныя» і «Працягнуць прагляд»",
   "jellyfin.media_info.container": "Кантэйнер",
   "jellyfin.media_info.size": "Памер",
   "jellyfin.media_info.title": "Назва",

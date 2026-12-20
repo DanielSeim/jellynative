@@ -324,6 +324,38 @@ fn live_stock_original_media_info() {
 
 #[test]
 #[ignore]
+fn live_stock_account_home_library_visibility() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("stock viewer");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let req = super::preferences::PreferenceRequest::capture().expect("stock viewer");
+    let base = req.load_home().expect("stock Home account preferences");
+    let music = base.home_libraries.iter().find(|library| library.name == "Fixture Music").expect("music view").id.clone();
+    assert!(base.preferences.library_in_home(&music));
+    let original: serde_json::Value = j.get("/Users/Me").expect("stock account");
+    let hidden = req.save(&base, super::preferences::PreferenceUpdate {
+        latest_library: Some((music.clone(), false)), ..Default::default()
+    }).expect("stock library hidden");
+    assert!(!hidden.preferences.library_in_home(&music));
+    let raw: serde_json::Value = j.get("/Users/Me").expect("stock account after save");
+    assert!(raw["Configuration"]["LatestItemsExcludes"].as_array().unwrap().iter()
+        .any(|value| value.as_str().is_some_and(|id| ids::normalize(id) == ids::normalize(&music))));
+    let restored = req.save(&hidden, super::preferences::PreferenceUpdate {
+        latest_library: Some((music.clone(), true)), ..Default::default()
+    }).expect("restore stock visibility");
+    assert!(restored.preferences.library_in_home(&music));
+    let raw: serde_json::Value = j.get("/Users/Me").expect("stock account after restore");
+    assert_eq!(raw["Configuration"]["LatestItemsExcludes"], original["Configuration"]["LatestItemsExcludes"]);
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
+
+#[test]
+#[ignore]
 fn live_stock_home_played_and_library_exclusions() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
     let _guard = nj_base::testlock::serial();

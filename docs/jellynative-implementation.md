@@ -354,6 +354,17 @@ The final landscape playback capture [50626134080](https://github.com/DanielSeim
 On-device audio output and physical television Home acceptance remain pending.
 
 
+### Native account library visibility
+
+The stock user Home form lists the granted libraries and exposes the eligible recent-media and My
+Media visibility controls. The native form reads the current signed-in library views, applies each
+individual change to the original account configuration, and preserves unrelated fields. The
+stock reference [50637147207](https://github.com/DanielSeim/jellynative/actions/runs/50637147207)
+verified the real exclusion field. The native regular-viewer proof [50638040921](https://github.com/DanielSeim/jellynative/actions/runs/50638040921)
+saved and restored the music library and private playlist visibility. The isolated stock contract
+[50637764614](https://github.com/DanielSeim/jellynative/actions/runs/50637764614) passed 12 tests
+including the library read-modify-write. Physical television input remains to be verified.
+
 ### Native Home preferences and compact libraries
 
 The television Home preference page uses the shared native fullscreen selector for each of ten
