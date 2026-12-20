@@ -441,3 +441,9 @@ The native SyncPlay group menu changes the controlled playback shape fingerprint
 61650820324954022 to 1578686315741654484. The three synthetic anchor recordings were refreshed
 in isolated Linux run 50611220966 and each passed the recording vocabulary check. The separate
 stock-server two-client proof 50607428243 exercised actual native group video transport.
+
+The native television video library and conditional group header change the controlled playback
+shape fingerprint from 1578686315741654484 to 11060579178370460282. All three anchors were
+recorded in isolated Linux run 50615221754 and passed the recording vocabulary check.
+Stock-server native proof runs 50613456103 and 50614207769 verified the library navigation,
+favorite and genre shelves, detail return focus and the two-movie Play All queue.
