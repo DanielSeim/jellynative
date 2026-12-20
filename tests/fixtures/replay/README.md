@@ -549,6 +549,6 @@ Native media segment settings and target choices change the combined fingerprint
 3886812222116614340 to 9124984378831319735. All three anchors passed the recording vocabulary
 check in isolated Linux run 50675394663.
 
-The independent maximum video resolution setting changes the combined fingerprint from
-9124984378831319735 to 3476218503436732481. All three anchors passed the recording vocabulary
-check in isolated Linux run 50677721075.
+The independent maximum video resolution and supported-resolution switch change the combined
+fingerprint from 9124984378831319735 to 15472582936921835145. All three anchors passed the recording vocabulary
+check in isolated Linux run 50679970481.
