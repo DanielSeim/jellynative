@@ -797,3 +797,22 @@ part of the frame. Native proof [50695134411](https://github.com/DanielSeim/jell
 verified the same four detail routes, disabled default, persistence across restart and
 rendered colors within seven intensity levels per RGB channel. Physical display
 verification and backdrop behavior on other stock library screens remain open.
+
+### Next Up age and rewatch preferences
+
+The account Display page supports the stock maximum age for Next Up (0–1000 days,
+default 365) and independent rewatch checkbox (default off). The native numeric field
+accepts remote keyboard digits, rejects values outside the range, and confirms on OK.
+A successful signed-account storage write refreshes Home. The authenticated Home request
+passes the rolling UTC date cutoff and rewatch value to the unmodified Jellyfin
+Next Up endpoint; series-specific playback selection and explicit queues are independent.
+
+Official NativeShell proof [50695090373](https://github.com/DanielSeim/jellynative/actions/runs/50695090373)
+used four synthetic shows with distinct last-played dates and a rewatchable episode. It verified
+the actual official 365-day result, seven-day result and rewatching. Native proof
+[50696174292](https://github.com/DanielSeim/jellynative/actions/runs/50696174292)
+verified the same actual Home card set at both settings, rejected 1001, applied seven days
+through retained native keyboard input, applied rewatching independently and verified both
+settings after restarting. The first run exposed that Display text was sent to the legacy
+queue, corrected by explicitly routing Display input while keeping account credential
+fields private. Physical remote and keyboard checks remain open.
