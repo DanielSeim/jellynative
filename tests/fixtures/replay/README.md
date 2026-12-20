@@ -376,3 +376,8 @@ The state fingerprint changes from 2384383990139574171 to 15698341900403258232.
 The old three anchors were refused before playback. All three were recorded again with
 tests/focusfp.sh --rec --only 1,6,12 against the synthetic loopback server and imported with
 tools/nativejelly-rec rerecord. Their original anchor flags are preserved.
+
+Artist view selection changes the screen state fingerprint from 15698341900403258232
+to 684367136285797783. All three synthetic anchors were freshly captured on the
+Linux simulator against the loopback mock and imported with the rerecord command.
+The original anchor flags and route inputs are preserved.

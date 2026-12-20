@@ -44,7 +44,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]};3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};3],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4]};3],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};3],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -248,6 +248,7 @@ pub(crate) struct MusicScreen {
     player_status: String,
     queue_panel: queue_panel::QueuePanel,
     category_queries: [music::AlbumQuery; 3],
+    artist_views: [album_grid::ArtistView; 3],
     album_menu: Option<album_tools::Menu>,
     category_filters: [album_filters::Filters; 3],
     suggestions: suggestions::Shelves,
@@ -264,7 +265,7 @@ impl MusicScreen {
         let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, total: None, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: Default::default(), album_menu: None,
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: Default::default(), artist_views: Default::default(), album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
             form: FormTable::new(BAND),
@@ -311,7 +312,7 @@ impl MusicScreen {
         let index = Self::category_option_index(category)?;
         Some(album_tools::AlbumTools { entry: self.entry, category,
             query: &self.category_queries[index], filters: &self.category_filters[index],
-            menu: self.album_menu, count: self.total.map(|total| (self.rows.len(), total)) })
+            menu: self.album_menu, artist_view: self.artist_views[index], count: self.total.map(|total| (self.rows.len(), total)) })
     }
 
     fn suggestions(&self) -> Option<suggestions::Suggestions<'_>> {
@@ -346,6 +347,11 @@ impl MusicScreen {
                 }
                 self.focus_on(elem, fx);
             }
+            Some(album_tools::Command::View(view)) => {
+                self.artist_views[index] = view;
+                self.album_menu = None;
+                self.focus_on(album_tools::Menu::View.opener(), fx);
+            }
             Some(album_tools::Command::Filter(action)) => {
                 if matches!(action, album_filters::Action::Retry) {
                     self.request_album_facets(fx);
@@ -362,7 +368,10 @@ impl MusicScreen {
     }
 
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
-        let kind = album_grid::Kind::from_category(self.tabs()?.active)?;
+        let category = self.tabs()?.active;
+        let kind = if category.has_artist_options() {
+            self.artist_views[Self::category_option_index(category)?].kind()
+        } else { album_grid::Kind::from_category(category)? };
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
             Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))
         } else if self.form.index_of_key(RowKey(BACK)).is_some() {
@@ -371,7 +380,8 @@ impl MusicScreen {
             None
         };
         Some(album_grid::MusicGrid { entry: self.entry, kind, rows: &self.rows,
-            selected: self.form.selected_key().map(|key| key.0), footer })
+            selected: self.form.selected_key().map(|key| key.0), footer,
+            artist_count: category.has_artist_options().then_some(self.total).flatten().map(|total| (self.rows.len(), total)) })
     }
 
     fn search_view(&self) -> Option<library_search::SearchView<'_>> {
@@ -636,6 +646,7 @@ impl MusicScreen {
             self.changed = true;
             self.album_menu = None;
             self.category_queries = Default::default();
+            self.artist_views = Default::default();
             self.category_filters = Default::default();
             self.total = None;
             self.suggestions = Default::default();
@@ -1143,6 +1154,10 @@ impl LogicalState for MusicScreen {
         self.page.probe(out);
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+        if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options()) {
+            let index = Self::category_option_index(tabs.active).expect("artist category");
+            let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
+        }
         if let Some(search) = &self.search { search.probe(out); }
         if let Some(state) = self.playing {
             let mode = match state.phase {
@@ -1188,6 +1203,7 @@ impl LogicalState for MusicScreen {
             c.u8(query.sort as u8).bool(query.descending).bool(query.favorites).u8(initial);
             query.facets.write(c);
         }
+        for view in self.artist_views { c.u8(view as u8); }
         c.u8(self.album_menu.map_or(0, |menu| menu as u8));
         for filters in &self.category_filters { filters.write(c); }
         self.suggestions.write(c);

@@ -2,7 +2,7 @@
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ROW_BASE};
 use crate::jf::music::{self, Category};
-use crate::ui::label::HAlign;
+use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
 use crate::ui::text_view::TextView;
@@ -22,17 +22,31 @@ struct GridGeometry {
     size: f32,
     pitch_x: f32,
     pitch_y: f32,
+    cols: usize,
+    visible_rows: usize,
 }
 
 impl GridGeometry {
     fn frame(&self) -> Rect {
-        Rect::new(self.x, self.y, self.size + (COLS - 1) as f32 * self.pitch_x,
-            VISIBLE_ROWS as f32 * self.pitch_y)
+        Rect::new(self.x, self.y, self.size + (self.cols - 1) as f32 * self.pitch_x,
+            self.visible_rows as f32 * self.pitch_y)
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind { Album, Artist, Playlist, Genre }
+pub(super) enum Kind { Album, Artist, ArtistCard, ArtistList, Playlist, Genre }
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum ArtistView { List = 0, #[default] Poster = 1, PosterCard = 2 }
+
+impl ArtistView {
+    pub const ALL: [Self; 3] = [Self::List, Self::Poster, Self::PosterCard];
+
+    pub fn kind(self) -> Kind {
+        match self { Self::List => Kind::ArtistList, Self::Poster => Kind::Artist, Self::PosterCard => Kind::ArtistCard }
+    }
+}
 
 impl Kind {
     pub fn from_category(category: Category) -> Option<Self> {
@@ -49,17 +63,21 @@ impl Kind {
         // Measured on Jellyfin 10.11.11 with the TV browser layout at 1920 × 1080.
         match self {
             Self::Album => GridGeometry { x: FRAME.x, y: FRAME.y, size: SIZE,
-                pitch_x: PITCH_X, pitch_y: PITCH_Y },
+                pitch_x: PITCH_X, pitch_y: PITCH_Y, cols: COLS, visible_rows: VISIBLE_ROWS },
             Self::Artist => GridGeometry { x: 76.0, y: 334.0, size: 227.0,
-                pitch_x: 285.5, pitch_y: 352.0 },
+                pitch_x: 285.5, pitch_y: 352.0, cols: COLS, visible_rows: VISIBLE_ROWS },
+            Self::ArtistCard => GridGeometry { x: 76.0, y: 334.0, size: 227.0,
+                pitch_x: 285.5, pitch_y: 335.0, cols: COLS, visible_rows: VISIBLE_ROWS },
+            Self::ArtistList => GridGeometry { x: 63.0, y: 310.0, size: 1713.0,
+                pitch_x: 0.0, pitch_y: 121.5, cols: 1, visible_rows: 5 },
             Self::Playlist | Self::Genre => GridGeometry { x: 76.0, y: 232.0, size: 240.5,
-                pitch_x: 299.0, pitch_y: 365.0 },
+                pitch_x: 299.0, pitch_y: 365.0, cols: COLS, visible_rows: VISIBLE_ROWS },
         }
     }
 
     fn tile(self, row: &music::Row) -> MusicTile<'_> {
         let icon = match self {
-            Self::Artist => Icon::User,
+            Self::Artist | Self::ArtistCard | Self::ArtistList => Icon::User,
             Self::Playlist => Icon::LibraryPlaylists,
             Self::Album | Self::Genre => Icon::LibraryMusic,
         };
@@ -77,6 +95,7 @@ pub(super) struct MusicGrid<'a> {
     pub rows: &'a [music::Row],
     pub selected: Option<u32>,
     pub footer: Option<(u32, &'a str)>,
+    pub artist_count: Option<(usize, usize)>,
 }
 
 impl MusicGrid<'_> {
@@ -99,42 +118,72 @@ impl MusicGrid<'_> {
     }
 
     fn first_row(&self) -> usize {
-        self.selection().unwrap_or(0).div_euclid(COLS).saturating_sub(VISIBLE_ROWS - 1)
+        let geometry = self.kind.geometry();
+        self.selection().unwrap_or(0).div_euclid(geometry.cols).saturating_sub(geometry.visible_rows - 1)
     }
 
     fn cell(&self, index: usize) -> Rect {
-        let col = index % COLS;
-        let row = index / COLS;
         let geometry = self.kind.geometry();
-        let row_len = self.rows.len().saturating_sub(row * COLS).min(COLS);
+        let col = index % geometry.cols;
+        let row = index / geometry.cols;
+        let row_len = self.rows.len().saturating_sub(row * geometry.cols).min(geometry.cols);
         let leading = if self.kind == Kind::Playlist {
             (COLS - row_len) as f32 * geometry.pitch_x / 2.0
         } else { 0.0 };
         Rect::new(geometry.x + leading + col as f32 * geometry.pitch_x,
             geometry.y + (row as f32 - self.first_row() as f32) * geometry.pitch_y,
-            geometry.size, geometry.size)
+            geometry.size, if self.kind == Kind::ArtistList { geometry.pitch_y } else { geometry.size })
+    }
+
+    fn clip(&self) -> Rect {
+        let frame = self.kind.geometry().frame();
+        if self.kind == Kind::ArtistCard {
+            Rect::new(frame.x - 13.0, frame.y - 13.0, frame.w + 26.0, frame.h + 13.0)
+        } else { frame }
     }
 
     fn cell_hit(&self, index: usize) -> Rect {
         let card = self.cell(index);
-        Rect::new(card.x, card.y, card.w, self.kind.geometry().pitch_y - 15.0)
+        match self.kind {
+            Kind::ArtistList => card,
+            Kind::ArtistCard => Rect::new(card.x - 13.0, card.y - 13.0, card.w + 26.0, 314.0),
+            _ => Rect::new(card.x, card.y, card.w, self.kind.geometry().pitch_y - 15.0),
+        }
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
         sid: ServerId, show_artwork: bool, status: &str) {
         TextView::new(status, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
             .with_measure(f.measure).h(HAlign::Center).max_lines(1).draw(painter, STATUS);
-        let first = self.first_row() * COLS;
-        let last = (first + VISIBLE_ROWS * COLS).min(self.rows.len());
+        let geometry = self.kind.geometry();
+        let first = self.first_row() * geometry.cols;
+        let last = (first + geometry.visible_rows * geometry.cols).min(self.rows.len());
         for index in first..last {
             let row = &self.rows[index];
             let key = self.key(ROW_BASE + index as u32);
             let focused = f.focus.current == Some(key);
             let card = self.cell(index);
-            self.kind.tile(row).draw(f, painter, card, sid, show_artwork, focused);
+            let tile = self.kind.tile(row);
             let rect = self.cell_hit(index);
-            f.stop(painter, Stop { key, rect, rest_rect: rect, clip: self.kind.geometry().frame(),
+            match self.kind {
+                Kind::ArtistList => tile.draw_list(f, painter, rect, sid, show_artwork, focused),
+                Kind::ArtistCard => tile.draw_poster_card(f, painter, card, rect, sid, show_artwork, focused),
+                _ => tile.draw(f, painter, card, sid, show_artwork, focused),
+            }
+            f.stop(painter, Stop { key, rect, rest_rect: rect, clip: self.clip(),
                 hover: Hover::Focus, activate: Activate::Direct });
+        }
+        if let Some((loaded, total)) = self.artist_count.filter(|_| self.footer.is_none() && last == self.rows.len()) {
+            let rows = (last.saturating_sub(first)).div_ceil(geometry.cols);
+            let y = geometry.y + rows as f32 * geometry.pitch_y
+                + if self.kind == Kind::ArtistList { 26.0 } else { 0.0 };
+            if y + 42.0 <= Rect::FULL.h {
+                let count = nj_platform::i18n::msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
+                let frame = Rect::new(790.0, y, 340.0, 42.0);
+                let label = f.measure.fit_line(&count, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
+                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+                    .h(HAlign::Center).draw(painter, frame);
+            }
         }
         if let Some((elem, label)) = self.footer {
             let key = self.key(elem);
@@ -163,15 +212,45 @@ pub(super) struct MusicTile<'a> {
 impl MusicTile<'_> {
     pub fn draw<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
         sid: ServerId, show_artwork: bool, focused: bool) {
-        let art = widgets::Art::Jellyfin {
-            sid: sid.raw(), key: if show_artwork { &self.row.artwork } else { "" },
-            res: (card.w as i32, card.h as i32), title: &self.row.name,
-            fallback: widgets::JellyfinCard::Media { icon: Some(self.icon), watched: false },
-        };
+        let art = self.art(card, sid, show_artwork);
         let scale = if focused { 1.035 } else { 1.0 };
         widgets::card(painter, card, art, 4.0, focused, scale, f32::from(focused));
         card_row::draw_tile_labels(painter, card.scaled(scale), scale,
             &self.row.name, self.subtitle, true, f.measure);
+    }
+
+    fn art(&self, card: Rect, sid: ServerId, show_artwork: bool) -> widgets::Art<'_> {
+        widgets::Art::Jellyfin {
+            sid: sid.raw(), key: if show_artwork { &self.row.artwork } else { "" },
+            res: (card.w as i32, card.h as i32), title: &self.row.name,
+            fallback: widgets::JellyfinCard::Media { icon: Some(self.icon), watched: false },
+        }
+    }
+
+    fn draw_list<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, rect: Rect,
+        sid: ServerId, show_artwork: bool, focused: bool) {
+        if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+        let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
+        widgets::card(painter, card, self.art(card, sid, show_artwork), 4.0, false, 1.0, 0.0);
+        let label = Rect::new(card.x + card.w + 20.0, rect.y, rect.w - 245.0, rect.h);
+        let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
+        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        if self.row.duration_ms > 0 {
+            let duration = crate::ui::fmt::dur_short(self.row.duration_ms);
+            let duration_frame = Rect::new(rect.x + rect.w - 200.0, rect.y, 166.0, rect.h);
+            let text = f.measure.fit_line(&duration, duration_frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
+            Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION)
+                .h(HAlign::Right).draw(painter, duration_frame);
+        }
+    }
+
+    fn draw_poster_card<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
+        panel: Rect, sid: ServerId, show_artwork: bool, focused: bool) {
+        painter.rrect(panel, 19.0, 19.0, theme::JELLYFIN_HEADER);
+        widgets::card(painter, card, self.art(card, sid, show_artwork), 4.0, focused, 1.0, f32::from(focused));
+        let label = Rect::new(card.x + 21.0, card.y + card.h + 6.0, card.w - 32.0, 48.0);
+        let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
+        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
     }
 }
 
@@ -179,11 +258,11 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let len = self.rows.len() + usize::from(self.footer.is_some());
         if len == 0 { return; }
-        out.push(GroupSpec { id: CONTENT, kind: GroupKind::Grid { cols: COLS, holes: &[] },
+        out.push(GroupSpec { id: CONTENT, kind: GroupKind::Grid { cols: self.kind.geometry().cols, holes: &[] },
             // The form already retains the selected card. The focus engine remembers the same
             // group across category changes, where an old card or footer key may be invalid.
             seat: Seat::First, reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4],
-            extent: self.kind.geometry().frame(), len, elem: ElemKind::Bare });
+            extent: self.clip(), len, elem: ElemKind::Bare });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
@@ -192,7 +271,7 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         if let Some(index) = self.index(key.elem) {
-            if let Some(next) = poster_grid::neighbour(index, self.rows.len(), COLS, dir) {
+            if let Some(next) = poster_grid::neighbour(index, self.rows.len(), self.kind.geometry().cols, dir) {
                 return Step::Move(self.key(ROW_BASE + next as u32));
             }
             if dir == Dir::Down {
@@ -209,7 +288,7 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
         if let Some(index) = self.index(*elem) {
             let rect = self.cell_hit(index);
-            return Some(Placed { rect, rest_rect: rect, clip: self.kind.geometry().frame(), index: Some(index as u32) });
+            return Some(Placed { rect, rest_rect: rect, clip: self.clip(), index: Some(index as u32) });
         }
         self.footer.filter(|(key, _)| key == elem).map(|_| Placed {
             rect: FOOTER, rest_rect: FOOTER, clip: Rect::FULL, index: Some(self.rows.len() as u32),
@@ -237,8 +316,13 @@ mod tests {
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
         let rows = [row];
         let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Artist, rows: &rows,
-            selected: Some(ROW_BASE), footer: None };
+            selected: Some(ROW_BASE), footer: None, artist_count: None };
         assert_eq!(grid.cell(0), Rect::new(76.0, 334.0, 227.0, 227.0));
+        grid.kind = ArtistView::PosterCard.kind();
+        assert_eq!(grid.cell_hit(0), Rect::new(63.0, 321.0, 253.0, 314.0));
+        grid.kind = ArtistView::List.kind();
+        assert_eq!(grid.cell(0), Rect::new(63.0, 310.0, 1713.0, 121.5));
+        assert_eq!(grid.cell(1).y, 431.5);
         grid.kind = Kind::Genre;
         assert_eq!(grid.cell(0), Rect::new(76.0, 232.0, 240.5, 240.5));
         grid.kind = Kind::Playlist;
@@ -250,7 +334,7 @@ mod tests {
         let row = music::Row { id: 1, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
         let rows = vec![row; 17];
-        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Album, rows: &rows, selected: Some(ROW_BASE), footer: None };
+        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Album, rows: &rows, selected: Some(ROW_BASE), footer: None, artist_count: None };
         assert_eq!(grid.cell(0), Rect::new(54.0, 231.0, 279.0, 279.0));
         assert_eq!(grid.cell(5).x + SIZE, FRAME.x + FRAME.w);
         assert_eq!(grid.cell(6).y, FRAME.y + PITCH_Y);
