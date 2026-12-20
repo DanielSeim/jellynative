@@ -90,6 +90,9 @@ impl RowStyle {
     /// The original LG webOS shell uses four 393×221 library tiles at 451px pitch.
     pub(crate) const WEBOS_LIBRARY: RowStyle = RowStyle { w: 393.0, h: 221.0, gap: 58.0,
         margin_x: 76.0, radius: 5.0, focus_scale: 1.07, ..Self::MY_MEDIA };
+    /// The original TV compact library buttons have 323px slots at 350px pitch.
+    pub(crate) const WEBOS_LIBRARY_SMALL: RowStyle = RowStyle { w: 323.0, h: 85.0, gap: 27.0,
+        focus_scale: 1.2, ..Self::WEBOS_LIBRARY };
     /// Six portrait slots with the same 76px leading inset and 300px pitch.
     pub(crate) const WEBOS_POSTER: RowStyle = RowStyle { w: 241.0, h: 362.0, gap: 59.0,
         ..Self::WEBOS_LIBRARY };
@@ -750,6 +753,27 @@ pub(crate) fn draw_tile(
     if let Some(frac) = resume {
         resume_bar(p, rect, frac, rad);
     }
+}
+
+/// Stock TV compact library shortcut. Icon and title share the center of the button; the same
+/// row geometry supplies focus, pointer hit targets and the resting/popped scale.
+pub(crate) fn draw_webos_library_button(p: Painter, rect: Rect, icon: crate::ui::icons::Icon,
+    title: &str, focused: bool, measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::label::{HAlign, Label};
+    let scale = rect.h / RowStyle::WEBOS_LIBRARY_SMALL.h;
+    let size = (26.0 * scale).round() as i32;
+    let icon_size = 37.0 * scale;
+    let gap = 18.0 * scale;
+    let pad = 25.0 * scale;
+    let measured = measure.fit_line(title, (rect.w - pad * 2.0 - icon_size - gap).max(0.0), size, true);
+    let text_width = measure.width(&measured, size, true);
+    let left = rect.cx() - (icon_size + gap + text_width) * 0.5;
+    let color = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    let background = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_LIBRARY_BUTTON };
+    p.rrect(rect, 5.0 * scale, 5.0 * scale, background);
+    crate::ui::icons::draw(p, icon, Rect::new(left, rect.cy() - icon_size * 0.5, icon_size, icon_size), color);
+    Label::new(measured.as_ptr(), size, color).bold().h(HAlign::Left)
+        .draw(p, Rect::new(left + icon_size + gap, rect.y, text_width, rect.h));
 }
 
 /// NativeShell keeps the artwork in its slot and adds a cyan margin around the focused image.

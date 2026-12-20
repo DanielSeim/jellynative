@@ -1195,7 +1195,10 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
             rows_left -= new_cat.len() - start;
             new_hubs.push(HubRow {
                 title: sh.title.clone(),
-                hub_id: sh.hub_id.clone(),
+                hub_id: if sh.hub_id == crate::jf::MY_MEDIA_SHELF
+                    && scope.home_layout.as_ref().is_some_and(|layout| layout.library_small()) {
+                    "home.mymedia.small".into()
+                } else { sh.hub_id.clone() },
                 key: sh.key.clone(),
                 source: (*handle).to_string(),
                 total: sh.total,

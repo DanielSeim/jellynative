@@ -13,11 +13,13 @@ pub(crate) enum Section {
     LiveTv,
     #[default]
     None,
+    LibrarySmall,
 }
 
 impl Section {
-    pub(crate) const OPTIONS: [Self; 7] = [
+    pub(crate) const OPTIONS: [Self; 8] = [
         Self::Library,
+        Self::LibrarySmall,
         Self::ContinueWatching,
         Self::ContinueListening,
         Self::RecentlyAdded,
@@ -30,6 +32,7 @@ impl Section {
         use nj_platform::i18n::msg;
         match self {
             Self::Library => msg::browse_home_hub_my_media(),
+            Self::LibrarySmall => msg::jellyfin_user_home_small_library(),
             Self::ContinueWatching => msg::browse_home_continue_watching(),
             Self::ContinueListening => msg::jellyfin_user_home_listening(),
             Self::RecentlyAdded => msg::jellyfin_user_home_recent(),
@@ -64,9 +67,21 @@ impl Default for Layout {
 impl Layout {
     /// A shelf family can occur once. Keep the first selected slot, as each family
     /// owns its own stable row identities and source query. Unknown extension hubs stay available.
+    pub(crate) fn library_small(&self) -> bool {
+        self.0
+            .iter()
+            .find(|choice| matches!(choice, Section::Library | Section::LibrarySmall))
+            == Some(&Section::LibrarySmall)
+    }
+
     pub(crate) fn rank(&self, hub: &str) -> Option<usize> {
+        if matches!(hub, "home.mymedia" | "home.mymedia.small") {
+            return self
+                .0
+                .iter()
+                .position(|choice| matches!(choice, Section::Library | Section::LibrarySmall));
+        }
         let section = match hub {
-            "home.mymedia" => Section::Library,
             "home.continue" => Section::ContinueWatching,
             "home.audio.resume" => Section::ContinueListening,
             "home.nextup" => Section::NextUp,

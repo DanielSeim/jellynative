@@ -32,6 +32,7 @@
   "jellyfin.user.display": "Display",
   "jellyfin.user.display_language": "Display language",
   "jellyfin.user.failed": "The request could not be completed.",
+  "jellyfin.user.home_small_library": "Mis medios (pequeño)",
   "jellyfin.user.home_section": "Sección de inicio",
   "jellyfin.user.home_section_number": "Sección de inicio {number}",
   "jellyfin.user.home_listening": "Continuar escuchando",
