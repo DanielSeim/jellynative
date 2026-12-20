@@ -287,6 +287,7 @@ pub(crate) enum PreferenceCmd {
     NetworkBitrate { target: crate::jf::video_preferences::BitrateTarget, choice: crate::jf::video_preferences::VideoBitrate, reply: std::sync::mpsc::Sender<bool> },
     SegmentAction { target: crate::jf::video_preferences::SegmentTarget, action: crate::jf::video_preferences::SegmentAction, reply: std::sync::mpsc::Sender<bool> },
     NextVideoOverlay { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
+    EpisodeHomeImages { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
     VideoResolution { resolution: crate::catalog::session::VideoResolutionLimit, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoCodec { codec: crate::catalog::session::PreferredVideoCodec, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoAudioCodec { codec: crate::catalog::session::PreferredVideoAudioCodec, reply: std::sync::mpsc::Sender<bool> },

@@ -763,3 +763,19 @@ showed the actual 660-second episode continuing after the dialog appeared, verif
 with the remote and natural EOS, then verified Start Now advancing before EOS. The dialog
 is drawn in the native video HUD independently of its legacy installation countdown.
 Hardware video-plane composition and physical remote checks remain pending.
+
+### Episode artwork in Continue Watching and Next Up
+
+The account Display page exposes the stock Use episode images in Next Up and Continue
+Watching checkbox. Its default is off. The signed account's durable choice selects either
+inherited series thumbnail/backdrop artwork or the episode's own thumbnail, backdrop, or
+primary artwork when available. Other shelves retain their existing image ordering. Home
+refreshes after a successful storage receipt, and an account change cannot apply the old
+account's setting to the new account.
+
+Official NativeShell proof [50692477940](https://github.com/DanielSeim/jellynative/actions/runs/50692477940)
+verified the actual series Thumb and episode Primary image URLs on both stock Home sections.
+Native proof [50692618573](https://github.com/DanielSeim/jellynative/actions/runs/50692618573)
+used the same generated artwork and actual Jellyfin resume and Next Up endpoints. It verified
+rendered inherited series images and rendered individual episode images for both episode cards,
+and checked that the preference survived a process restart. Physical display acceptance remains pending.

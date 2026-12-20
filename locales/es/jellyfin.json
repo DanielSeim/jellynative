@@ -339,5 +339,7 @@
   "jellyfin.player.next_hide": "Ocultar",
   "jellyfin.player.next_episode_countdown": "Próximo episodio empezará en {seconds} segundos",
   "jellyfin.player.next_video_countdown": "Próximo vídeo empezará en {seconds} segundos",
-  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}"
+  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}",
+  "jellyfin.user.episode_home_images": "Utilizar las imágenes de los episodios en las secciones \"A continuación\" y \"Seguir viendo\"",
+  "jellyfin.user.episode_home_images_help": "Las secciones \"A continuación\" y \"Seguir viendo\" utilizarán las imágenes de los episodios como miniaturas en lugar de la miniatura principal de la serie."
 }

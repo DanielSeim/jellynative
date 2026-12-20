@@ -57,6 +57,7 @@ enum Action {
     RememberSubtitle,
     AutoNextEpisode,
     NextVideoOverlay,
+    EpisodeHomeImages,
     LimitSupportedResolution,
     DtsToggle,
     TruehdToggle,
@@ -77,6 +78,7 @@ impl Action {
             Self::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
             Self::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
             Self::NextVideoOverlay => Some(msg::jellyfin_user_next_video_overlay_help()),
+            Self::EpisodeHomeImages => Some(msg::jellyfin_user_episode_home_images_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
             Self::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
@@ -121,6 +123,7 @@ pub(crate) struct PreferencesScreen {
     account_receipt: Option<std::sync::mpsc::Receiver<AccountPreferenceReply>>,
     account_failed: bool,
     pending_home_focus: Option<PendingHomeFocus>,
+    refresh_home_on_receipt: bool,
 }
 
 impl PreferencesScreen {
@@ -138,6 +141,7 @@ impl PreferencesScreen {
             account_receipt: None,
             account_failed: false,
             pending_home_focus: None,
+            refresh_home_on_receipt: false,
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -227,6 +231,7 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
+                row(msg::jellyfin_user_episode_home_images(), Icon::Check, Action::EpisodeHomeImages),
             ],
             Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))))
@@ -795,6 +800,10 @@ impl PreferencesScreen {
             Action::LimitSupportedResolution => PreferenceCmd::LimitSupportedResolution {
                 limit: !crate::catalog::session::current_limit_supported_resolution(), reply,
             },
+            Action::EpisodeHomeImages => PreferenceCmd::EpisodeHomeImages {
+                sid: self.preferences.sid, binding: self.preferences.binding,
+                enabled: !crate::jf::store::current_episode_home_images(), reply,
+            },
             Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !next_video_overlay_enabled(), reply,
@@ -804,6 +813,7 @@ impl PreferencesScreen {
             _ => return,
         };
         self.receipt = Some(receipt);
+        self.refresh_home_on_receipt = matches!(action, Action::EpisodeHomeImages);
         self.result = None;
         fx.push(Fx::App(AppFx::Preferences(command)));
         fx.invalidate(Provenance::Input);
@@ -837,7 +847,7 @@ impl PreferencesScreen {
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
-                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.save_install_toggle(row.action, fx),
+                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay | Action::EpisodeHomeImages => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -891,7 +901,7 @@ impl LogicalState for PreferencesScreen {
         for field in &self.fields {
             c.u64(field.text().len() as u64);
         }
-        c.bool(self.receipt.is_some())
+        c.bool(self.receipt.is_some()).bool(self.refresh_home_on_receipt)
             .option(self.result, |c, result| {
                 c.bool(result);
             });
@@ -939,6 +949,7 @@ impl LogicalState for PreferencesScreen {
         c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_date_locale), |c, choice| {
             c.str(choice.tag());
         });
+        c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_video_bitrates), |c, choices| {
             use crate::jf::video_preferences::VideoNetwork;
             for network in [VideoNetwork::Home, VideoNetwork::Internet] {
@@ -968,6 +979,7 @@ impl LogicalState for PreferencesScreen {
                 nj_platform::i18n::saved_preference().tag(), nj_platform::i18n::current().preference().tag());
             let _ = write!(out, " date_locale={} applied_date_locale={}",
                 crate::jf::store::current_date_locale().tag(), nj_platform::i18n::current().date_locale().tag());
+            let _ = write!(out, " episode_home_images={}", crate::jf::store::current_episode_home_images());
         }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
@@ -1059,6 +1071,10 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         Err(std::sync::mpsc::TryRecvError::Empty) => return Handled::Yes,
                     };
                     self.receipt = None;
+                    if std::mem::take(&mut self.refresh_home_on_receipt) && result {
+                        fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
+                            crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
+                    }
                     self.result = Some(result);
                     fx.invalidate(Provenance::Input);
                 }
@@ -1651,7 +1667,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1675,6 +1691,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             let checked = match row.action {
                                 Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
                                 Action::NextVideoOverlay => next_video_overlay_enabled(),
+                                Action::EpisodeHomeImages => crate::jf::store::current_episode_home_images(),
                                 Action::DtsToggle => crate::route::dts_passthrough().is_on(),
                                 Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {

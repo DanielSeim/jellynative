@@ -1425,5 +1425,13 @@
       "episode": "i64",
       "title": "str"
     }
+  },
+  "jellyfin.user.episode_home_images": {
+    "value": "Use episode images in 'Next Up' and 'Continue Watching' sections",
+    "description": "Stock display preference for episode artwork on Home"
+  },
+  "jellyfin.user.episode_home_images_help": {
+    "value": "'Next Up' and 'Continue Watching' sections will use episode images as thumbnails instead of the primary thumbnail of the show.",
+    "description": "Stock display preference for episode artwork on Home"
   }
 }

@@ -267,8 +267,24 @@ mod tests {
             library: String::new(),
             items: vec![channel, film],
         };
-        let built = super::super::project_jf(&[crate::jf::JfHomeShelf::Items(shelf)], &[], ServerId::from_raw(2));
+        let built = super::super::project_jf(&[crate::jf::JfHomeShelf::Items(shelf)], &[], ServerId::from_raw(2), false);
         let titles: Vec<&str> = built.shelves[0].items.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(titles, ["No Logo"]);
     }
+    #[test]
+    fn home_episode_images_apply_to_continue_watching_and_next_up() {
+        let episode = dto(r#"{"Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Name":"Episode","Type":"Episode","SeriesId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","SeriesName":"Show","SeriesThumbImageTag":"series-art","ImageTags":{"Primary":"episode-art"}}"#);
+        for (enabled, owner, slot) in [(false,"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Thumb"),
+            (true,"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Primary")] {
+            let shelf = crate::jf::JfShelf { identifier: crate::jf::NEXT_UP_SHELF.into(),
+                title: "Next Up".into(), key: String::new(), section: 0, library: String::new(), items: vec![episode.clone()] };
+            let built = super::super::project_jf(&[crate::jf::JfHomeShelf::Items(shelf)], &[episode.clone()], ServerId::from_raw(2), enabled);
+            let expected = format!("/Items/{owner}/Images/{slot}?");
+            for row in [&built.cw[0].m, &built.shelves[0].items[0]] {
+                let request = crate::jf::images::jf_image_path(&row.still, 420, 236, false).unwrap();
+                assert!(request.starts_with(&expected), "{request}");
+            }
+        }
+    }
+
 }

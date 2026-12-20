@@ -90,14 +90,20 @@ pub fn backdrop(it: &BaseItemDto) -> String {
     }
 }
 
-/// Thumbnail selection for the TV Home playback rows, with inherited episode images enabled.
+/// Thumbnail selection for the TV playback rows, with inherited episode images enabled.
 pub fn home_playback_image(it: &BaseItemDto) -> String {
+    home_playback_image_with_episode(it, false)
+}
+
+/// The stock Home preference disables inherited thumbs/backdrops when showing episode images.
+pub(crate) fn home_playback_image_with_episode(it: &BaseItemDto, episode_images: bool) -> String {
+    let inherit = !episode_images || it.kind != "Episode";
     let picks = [
         (Some(it.id.as_str()), "thumbLand", it.image_tags.get("Thumb").map(String::as_str)),
-        (it.series_id.as_deref(), "thumbLand", it.series_thumb_image_tag.as_deref()),
-        (it.parent_thumb_item_id.as_deref(), "thumbLand", it.parent_thumb_image_tag.as_deref()),
+        (it.series_id.as_deref().filter(|_| inherit), "thumbLand", it.series_thumb_image_tag.as_deref()),
+        (it.parent_thumb_item_id.as_deref().filter(|_| inherit), "thumbLand", it.parent_thumb_image_tag.as_deref()),
         (Some(it.id.as_str()), "art", it.backdrop_image_tags.first().map(String::as_str)),
-        (it.parent_backdrop_item_id.as_deref().filter(|_| it.kind == "Episode"), "art",
+        (it.parent_backdrop_item_id.as_deref().filter(|_| inherit && it.kind == "Episode"), "art",
             it.parent_backdrop_image_tags.first().map(String::as_str)),
         (Some(it.id.as_str()), "thumb", it.image_tags.get("Primary").map(String::as_str)),
         (it.series_id.as_deref(), "thumb", it.series_primary_image_tag.as_deref()),
@@ -120,6 +126,8 @@ fn playback_thumbnail_keeps_the_jellyfin_owner_and_image_type() {
     }"#).unwrap();
     let request = |item: &BaseItemDto| jf_image_path(&home_playback_image(item), 420, 236, false).unwrap();
     assert!(request(&item).starts_with("/Items/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/Images/Thumb?"));
+    let episode = jf_image_path(&home_playback_image_with_episode(&item, true), 420, 236, false).unwrap();
+    assert!(episode.starts_with("/Items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Images/Primary?"));
     item.image_tags.insert("Thumb".into(), "own-tag".into());
     assert!(request(&item).starts_with("/Items/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/Images/Thumb?"));
     item.image_tags.remove("Thumb");
