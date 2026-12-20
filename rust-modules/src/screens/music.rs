@@ -970,8 +970,13 @@ impl MusicScreen {
         let refresh_revision = self.refreshing_playlist.take();
         let refreshing = refresh_revision.is_some();
         let previous = self.form.selected_id().copied();
-        let playlist_selected = if refreshing && !self.is_playlist_detail() {
-            match previous { Some(Action::Item(index)) => self.rows.get(index).map(|row| row.id), _ => None }
+        let playlist_selected = if refreshing {
+            match previous {
+                Some(Action::Item(index)) => self.rows.get(index).filter(|selected| {
+                    !self.is_playlist_detail() || self.rows.iter().filter(|row| row.id == selected.id).count() == 1
+                }).map(|row| row.id),
+                _ => None,
+            }
         } else { None };
         let mut prefer = previous;
         if let Some(reply) = result {
@@ -986,6 +991,11 @@ impl MusicScreen {
             }
             if self.rows.is_empty() && self.is_artist_detail() && self.parent_detail.is_some() && prefer.is_none() { prefer = Some(Action::PlayTrackList); }
             self.rows.extend(page.rows);
+            if refreshing && self.is_playlist_detail() {
+                if let Some(Action::Item(index)) = previous {
+                    prefer = self.rows.len().checked_sub(1).map(|last| Action::Item(index.min(last)));
+                }
+            }
             if let Some(id) = playlist_selected {
                 if let Some(index) = self.rows.iter().position(|row| row.id == id) { prefer = Some(Action::Item(index)); }
             }
