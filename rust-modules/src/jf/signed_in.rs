@@ -60,7 +60,12 @@ impl SignedIn {
         let resolve = self.client.resolve_pin().map(|pin| pin.entry(nj_net::net::curl_version_num()));
         let socket = nj_net::net::websocket::WebSocket::connect(self.client.origin(), &self.socket_path,
             std::slice::from_ref(&self.auth), resolve.as_deref(), std::time::Duration::from_secs(8),
-            nj_net::net::Tls::Ca).map_err(|_| RequestError::Unavailable)?;
+            nj_net::net::Tls::Ca).map_err(|error| {
+                // The transport error contains only the typed failure or numeric curl status,
+                // never the credential-bearing socket path or headers.
+                eprintln!("Jellyfin SyncPlay WebSocket: {error:?}");
+                RequestError::Unavailable
+            })?;
         if !self.is_current() { return Err(RequestError::Changed); }
         Ok(socket)
     }

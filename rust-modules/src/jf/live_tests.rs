@@ -573,6 +573,7 @@ fn live_syncplay_clock_queue_and_transport() {
     use std::time::{Duration, Instant};
     if std::env::var_os("NJ_STOCK_FIXTURE").is_none() { return; }
     let _serial = nj_base::testlock::serial();
+    assert!(nj_net::net::global_init(), "libcurl for the native WebSocket");
     let l = need_live!();
     let c = &l.client;
     let j = c.jf().expect("Jellyfin seat");
