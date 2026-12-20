@@ -877,6 +877,10 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if self.preferences.page == Page::Display {
+            let _ = write!(out, " display_language={} applied_language={}",
+                nj_platform::i18n::saved_preference().tag(), nj_platform::i18n::current().preference().tag());
+        }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
             let skip = crate::jf::store::current_skip_lengths();
