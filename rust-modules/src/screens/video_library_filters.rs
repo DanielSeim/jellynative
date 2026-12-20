@@ -379,15 +379,26 @@ impl<'a> View<'a> {
         checked: Option<bool>,
     ) {
         let key = self.key(elem);
-        widgets::draw_tv_filter_row(
-            painter,
-            f.measure,
-            rect,
-            label,
-            f.focus.current == Some(key),
-            icon,
-            checked,
-        );
+        if let Some(checked) = checked {
+            widgets::draw_tv_filter_checkbox(
+                painter,
+                f.measure,
+                rect,
+                label,
+                f.focus.current == Some(key),
+                checked,
+            );
+        } else {
+            widgets::draw_tv_filter_row(
+                painter,
+                f.measure,
+                rect,
+                label,
+                f.focus.current == Some(key),
+                icon,
+                None,
+            );
+        }
         f.stop(
             painter,
             Stop {

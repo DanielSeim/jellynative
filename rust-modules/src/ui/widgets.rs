@@ -2523,6 +2523,24 @@ pub(crate) fn draw_tv_filter_heading(p: Painter, measure: &dyn nj_machine::machi
         Rect::new(rect.x + rect.w - inset - glyph, rect.cy() - glyph / 2.0, glyph, glyph), ink);
 }
 
+/// Stock television video-filter checkbox. Focus enlarges the outline independently of the row.
+pub(crate) fn draw_tv_filter_checkbox(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, checked: bool) {
+    let center = (frame.x + 39.0, frame.cy() - 3.5);
+    let size = match (focused, checked) { (true, false) => 49.0, (true, true) => 43.2, _ => 36.0 };
+    let square = Rect::new(center.0 - size / 2.0, center.1 - size / 2.0, size, size);
+    let mark = if focused || checked { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    p.rrect(square, 2.0, 2.0, mark);
+    if checked {
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, square.inset(6.0), theme::TINT_WHITE);
+    } else {
+        p.rrect(square.inset(if focused { 3.0 } else { 2.5 }), 1.0, 1.0, theme::JELLYFIN_HEADER);
+    }
+    let text_frame = Rect::new(frame.x + 76.0, frame.y - 3.5, frame.w - 88.0, frame.h);
+    let text = measure.fit_line(label, text_frame.w, theme::size::LABEL, false);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, text_frame);
+}
+
 /// The radio row used in the stock television library sorting panels.
 pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, selected: bool) {
