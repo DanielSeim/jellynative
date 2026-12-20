@@ -54,6 +54,8 @@ enum Action {
     Settings(SettingsPage),
     DefaultTrack,
     LimitSupportedResolution,
+    DtsToggle,
+    TruehdToggle,
     HidePlayed,
     HomeLibrary(usize),
     HomeMedia(usize),
@@ -304,16 +306,8 @@ impl PreferencesScreen {
                     Icon::Play,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::NextEpisode)),
                 ),
-                row(
-                    msg::settings_playback_dts_passthrough(),
-                    Icon::LibraryMusic,
-                    Action::Settings(SettingsPage::NativePicker(PickerKind::DtsPassthrough)),
-                ),
-                row(
-                    msg::settings_playback_truehd_passthrough(),
-                    Icon::LibraryMusic,
-                    Action::Settings(SettingsPage::NativePicker(PickerKind::TruehdPassthrough)),
-                ),
+                row(msg::jellyfin_user_enable_dts(), Icon::Check, Action::DtsToggle),
+                row(msg::jellyfin_user_enable_truehd(), Icon::Check, Action::TruehdToggle),
                 row(msg::jellyfin_user_preferred_video_codec(), Icon::Play,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoCodec))),
                 row(msg::jellyfin_user_preferred_audio_codec(), Icon::LibraryMusic,
@@ -416,7 +410,9 @@ impl PreferencesScreen {
                 0 => 377.0,
                 1 => 537.0,
                 2 => 697.0,
-                _ => 1086.0 + (index - 3) as f32 * 158.0 + if index >= 9 { 90.0 } else { 0.0 },
+                _ => 1086.0 + (index - 3) as f32 * 158.0
+                    + if index >= 9 { 90.0 } else { 0.0 }
+                    + if index >= 16 { 90.0 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -763,6 +759,25 @@ impl PreferencesScreen {
         }));
         fx.invalidate(Provenance::Input);
     }
+    fn save_install_toggle<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
+        use crate::catalog::session::DtsPassthrough;
+        if self.receipt.is_some() { return; }
+        let (reply, receipt) = std::sync::mpsc::channel();
+        let toggle = |current: DtsPassthrough| if current.is_on() { DtsPassthrough::Off } else { DtsPassthrough::On };
+        let command = match action {
+            Action::LimitSupportedResolution => PreferenceCmd::LimitSupportedResolution {
+                limit: !crate::catalog::session::current_limit_supported_resolution(), reply,
+            },
+            Action::DtsToggle => PreferenceCmd::DtsPassthrough { value: toggle(crate::route::dts_passthrough()), reply },
+            Action::TruehdToggle => PreferenceCmd::TruehdPassthrough { value: toggle(crate::route::truehd_passthrough()), reply },
+            _ => return,
+        };
+        self.receipt = Some(receipt);
+        self.result = None;
+        fx.push(Fx::App(AppFx::Preferences(command)));
+        fx.invalidate(Provenance::Input);
+    }
+
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         if self.editing.is_some() && self.editing != Some(elem) {
             self.close_keyboard(fx);
@@ -791,16 +806,7 @@ impl PreferencesScreen {
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
                         Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
-                        Action::LimitSupportedResolution => {
-                            if self.receipt.is_none() {
-                                let (reply, receipt) = std::sync::mpsc::channel();
-                                self.receipt = Some(receipt);
-                                self.result = None;
-                                let limit = !crate::catalog::session::current_limit_supported_resolution();
-                                fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::LimitSupportedResolution { limit, reply })));
-                                fx.invalidate(Provenance::Input);
-                            }
-                        }
+                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -1555,6 +1561,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
+                        if matches!(row.action, Action::DtsToggle) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::jellyfin_user_video_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                        }
                         if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SegmentAction(target))) if target.kind == crate::jf::video_preferences::SegmentKind::Intro) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::jellyfin_user_segment_actions(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
@@ -1594,7 +1604,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::LimitSupportedResolution | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1615,9 +1625,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 text(p, f.measure, Rect::new(231.0, rect.y - 83.0, 1458.0, 50.0),
                                     msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
                             }
-                            let checked = if matches!(row.action, Action::LimitSupportedResolution) {
-                                crate::catalog::session::current_limit_supported_resolution()
-                            } else { self.account_prefs().is_some_and(|prefs| match row.action {
+                            let checked = match row.action {
+                                Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
+                                Action::DtsToggle => crate::route::dts_passthrough().is_on(),
+                                Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
+                                _ => self.account_prefs().is_some_and(|prefs| match row.action {
                                 Action::HidePlayed => prefs.hide_played_in_latest,
                                 Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
                                 Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),
@@ -1640,8 +1652,14 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 label_ink,
                                 false,
                             );
-                            if matches!(row.action, Action::LimitSupportedResolution) {
-                                TextView::new(msg::jellyfin_user_limit_supported_resolution_help(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                            let install_help = match row.action {
+                                Action::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
+                                Action::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
+                                Action::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
+                                _ => None,
+                            };
+                            if let Some(help) = install_help {
+                                TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x + 65.0, rect.y + rect.h, rect.w - 65.0, 68.0));
                             }

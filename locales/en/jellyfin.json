@@ -1333,5 +1333,25 @@
   "jellyfin.user.preferred_audio_codec_help": {
     "value": "Select the preferred audio codec to transcode to for video content. If the preferred codec is not supported, the server will use the next best available codec.",
     "description": "Jellyfin television preferred transcoding codec setting"
+  },
+  "jellyfin.user.video_advanced": {
+    "value": "Video Advanced",
+    "description": "Jellyfin television advanced video playback setting"
+  },
+  "jellyfin.user.enable_dts": {
+    "value": "Enable DTS (DCA)",
+    "description": "Jellyfin television advanced video playback setting"
+  },
+  "jellyfin.user.enable_dts_help": {
+    "value": "Only enable if your device supports DTS or is connected to a compatible audio receiver, otherwise it may cause playback failure.",
+    "description": "Jellyfin television advanced video playback setting"
+  },
+  "jellyfin.user.enable_truehd": {
+    "value": "Enable TrueHD",
+    "description": "Jellyfin television advanced video playback setting"
+  },
+  "jellyfin.user.enable_truehd_help": {
+    "value": "Only enable if your device supports TrueHD or is connected to a compatible audio receiver, otherwise it may cause playback failure.",
+    "description": "Jellyfin television advanced video playback setting"
   }
 }
