@@ -428,6 +428,7 @@ pub(crate) enum HomeReq {
     FoldToHero,
     RetryFavorites,
     Account,
+    MusicPlayer,
     Tab(HomeTab),
 }
 

@@ -1128,6 +1128,15 @@ fn home_requests(app: &mut App, now: u32) {
             HomeReq::RetryFavorites if app.bridge.favorites.active() => app.bridge.refresh_favorites(),
             HomeReq::RetryFavorites => {},
             HomeReq::Account => bridge::open_account_menu_with_return(&mut app.pages, Some(ret)),
+            HomeReq::MusicPlayer => {
+                let sid = crate::catalog::current_server();
+                let Some(binding) = crate::jf::music::binding(sid) else { continue; };
+                if !app.bridge.music.bound_to(sid, binding) { continue; }
+                if let Some((row, _)) = app.bridge.music.snapshot() {
+                    let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
+                    bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                }
+            }
             HomeReq::Tab(HomeTab::Sidebar) if app.bridge.syncplay.enabled() => open_syncplay(app, ret),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The

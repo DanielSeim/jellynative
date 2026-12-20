@@ -82,6 +82,7 @@ pub(crate) const STRIP_SHOWS_ELEM: u32 = HomeTab::Shows.strip_elem();
 #[cfg(test)]
 pub(crate) const STRIP_SEARCH_ELEM: u32 = HomeTab::Search.strip_elem();
 pub(crate) const STRIP_ACCOUNT_ELEM: u32 = crate::ui::dispatch::STRIP_BASE + 4;
+pub(crate) const STRIP_PLAYER_ELEM: u32 = crate::ui::dispatch::STRIP_BASE + 11;
 
 const MAX_ITEMS: usize = crate::catalog_fetch::MAX_SHELF_ITEMS;
 const HERO_FLIP_CD: f32 = 0.35;
@@ -1413,6 +1414,7 @@ impl HomeScreen {
 
     fn request_for_strip(elem: u32) -> Option<HomeReq> {
         if elem == STRIP_ACCOUNT_ELEM { Some(HomeReq::Account) }
+        else if elem == STRIP_PLAYER_ELEM { Some(HomeReq::MusicPlayer) }
         else { HomeTab::from_strip_elem(elem).map(HomeReq::Tab) }
     }
 

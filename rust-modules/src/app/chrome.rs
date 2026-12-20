@@ -27,6 +27,7 @@ pub(crate) struct ChromeSnapshot {
     name: std::ffi::CString,
     name_w: f32,
     tv_home: bool,
+    music_player: bool,
     clock_key: Option<(i64, bool, nj_platform::i18n::DateLocale)>,
     clock_now: Option<i64>,
     clock: std::ffi::CString,
@@ -37,6 +38,7 @@ fn tv_key(control: TvHomeControl) -> u32 {
         TvHomeControl::Home => HomeTab::Home.strip_elem(),
         TvHomeControl::Favorites => HomeTab::Favorites.strip_elem(),
         TvHomeControl::Menu => HomeTab::Sidebar.strip_elem(),
+        TvHomeControl::Player => crate::screens::home::STRIP_PLAYER_ELEM,
         TvHomeControl::Search => HomeTab::Search.strip_elem(),
         TvHomeControl::Account => STRIP_BASE + 4,
     }
@@ -54,8 +56,9 @@ pub(super) fn tv_clock(minute: i64, twelve_hour: bool) -> String {
 }
 
 impl ChromeSnapshot {
-    pub(crate) fn refresh_tv_header(&mut self, on_home: bool, music_library: bool) {
+    pub(crate) fn refresh_tv_header(&mut self, on_home: bool, music_library: bool, music_player: bool) {
         self.tv_home = on_home && self.playlist_server.is_some();
+        if self.music_player != music_player { self.music_player = music_player; nj_machine::idle::invalidate(); }
         if !self.tv_home && !music_library { return; }
         let Some(now) = nj_platform::unix_seconds() else { return };
         self.clock_now = Some(now);
@@ -78,6 +81,8 @@ impl ChromeSnapshot {
     pub(super) fn detail_clock(&self) -> Option<(i64, bool)> { Some((self.clock_now?, self.clock_key?.1)) }
 
     pub(crate) fn tv_home(&self) -> bool { self.tv_home }
+
+    pub(crate) fn music_player(&self) -> bool { self.music_player }
 
     pub(crate) fn clock(&self) -> &std::ffi::CStr { &self.clock }
 
@@ -224,8 +229,8 @@ impl ChromeSnapshot {
     pub(crate) fn members(&self, selected: i32, focus: Option<FocusKey<u32>>, scroll: f32, out: &mut Vec<StripMember<u32>>) {
         out.clear();
         if self.tv_home {
-            out.extend(TvHomeControl::ORDER.into_iter()
-                .map(|control| StripMember::new(tv_key(control), control.frame())));
+            out.extend(TvHomeControl::controls(self.music_player)
+                .map(|control| StripMember::new(tv_key(control), control.frame_active(self.music_player))));
             return;
         }
         out.push(StripMember::new(STRIP_BASE + 4, widgets::CHIP_FRAME));
@@ -270,9 +275,18 @@ mod tests {
         let mut members = Vec::new();
         chrome.members(0, None, 0.0, &mut members);
         assert_eq!(members.len(), 5);
-        assert!(members.iter().zip(TvHomeControl::ORDER).all(|(m, control)| {
+        assert!(members.iter().zip(TvHomeControl::controls(false)).all(|(m, control)| {
             m.elem == tv_key(control) && m.drawn == control.frame() && m.target == m.drawn
         }));
+        chrome.music_player = true;
+        chrome.members(0, None, 0.0, &mut members);
+        assert_eq!(members.len(), 6);
+        assert!(members.iter().zip(TvHomeControl::controls(true)).all(|(m, control)| {
+            m.elem == tv_key(control) && m.drawn == control.frame_active(true)
+        }));
+        let player = members.iter().find(|member| member.elem == tv_key(TvHomeControl::Player)).unwrap();
+        let menu = members.iter().find(|member| member.elem == tv_key(TvHomeControl::Menu)).unwrap();
+        assert!((player.drawn.x - menu.drawn.x - 90.7).abs() < 0.01);
         assert!(chrome.destinations().any(|tab| tab == HomeTab::Music));
         assert!(chrome.destinations().any(|tab| tab == HomeTab::Movies));
         assert_eq!(tv_clock(0, true), "12:00 AM");

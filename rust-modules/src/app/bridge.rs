@@ -885,7 +885,7 @@ impl Bridge {
                 refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
             }
         }
-        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library || detail || matches!(route, AppArg::Player));
+        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library || detail || matches!(route, AppArg::Player), self.music.view().is_some());
         if draws_strip {
             let tab = match route {
                 AppArg::Home if self.favorites.active() => HomeTab::Favorites,
@@ -1387,7 +1387,7 @@ impl Rig<AppHost> for Bridge {
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         if chrome.tv_home && matches!(arg, AppArg::Home) {
             self.tv_home_header.draw(p, chrome, self.chrome.clock(), self.favorites.active(),
-                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current), self.syncplay.enabled(), self.syncplay.member());
+                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current), self.syncplay.enabled(), self.syncplay.member(), self.chrome.music_player());
             return;
         }
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
@@ -2299,6 +2299,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
                 Some(TvHomeControl::Home) => "home",
                 Some(TvHomeControl::Favorites) => "favorites",
                 Some(TvHomeControl::Menu) => "menu",
+                Some(TvHomeControl::Player) => "player",
                 Some(TvHomeControl::Search) => "search",
                 Some(TvHomeControl::Account) => "account",
                 None => "-",
