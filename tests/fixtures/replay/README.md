@@ -381,3 +381,8 @@ Artist view selection changes the screen state fingerprint from 1569834190040325
 to 684367136285797783. All three synthetic anchors were freshly captured on the
 Linux simulator against the loopback mock and imported with the rerecord command.
 The original anchor flags and route inputs are preserved.
+
+The native album detail records parent metadata and changes the combined state fingerprint from
+14729001276682316769 to 5325085403643223929. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50580472296](https://github.com/DanielSeim/jellynative/actions/runs/50580472296)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
