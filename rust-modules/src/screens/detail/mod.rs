@@ -2348,6 +2348,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         if let Some(detail) = stock {
             if !preview.picture {
                 p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+                if crate::jf::store::current_detail_backdrops() && !detail.art.is_empty() {
+                    let (texture, width, height) = crate::ui::widgets::resolve_tex_wh_on(detail.sid.raw(), &detail.art, 1920, 1080, 0);
+                    if texture != 0 && width > 0.0 && height > 0.0 {
+                        p.tex(texture, Rect::FULL.cover(width, height), 0.0, theme::dim(theme::TINT_WHITE, 0.14));
+                    }
+                }
             }
             let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
             stock_leaf::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem), H::detail_chrome(f.cx), (self.group_access,self.group_member), self.player_available);

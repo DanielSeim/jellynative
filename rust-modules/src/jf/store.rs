@@ -187,6 +187,8 @@ pub struct Stored {
     pub(crate) next_video_overlay: Option<bool>,
     #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
     pub(crate) episode_home_images: Option<bool>,
+    #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
+    pub(crate) detail_backdrops: Option<bool>,
 }
 
 impl Stored {
@@ -220,6 +222,7 @@ impl Stored {
             segment_actions: None,
             next_video_overlay: None,
             episode_home_images: None,
+            detail_backdrops: None,
         }
     }
 
@@ -334,6 +337,7 @@ impl Roster {
             if s.segment_actions.is_none() { s.segment_actions = old.segment_actions; }
             if s.next_video_overlay.is_none() { s.next_video_overlay = old.next_video_overlay; }
             if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
+            if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -788,6 +792,26 @@ pub(crate) fn set_episode_home_images(server: &str, user_id: &str, enabled: bool
     })
 }
 
+pub(crate) fn current_detail_backdrops() -> bool {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.detail_backdrops).unwrap_or(false)
+}
+
+pub(crate) fn set_detail_backdrops(server: &str, user_id: &str, enabled: bool) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.detail_backdrops;
+        if old == Some(enabled) { return true; }
+        roster.users[index].detail_backdrops = Some(enabled);
+        if persist(roster) { true } else {
+            roster.users[index].detail_backdrops = old;
+            false
+        }
+    })
+}
+
 pub(crate) fn current_date_locale() -> nj_platform::i18n::DateLocale {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
     roster.current().map_or_else(Default::default, |user| user.date_locale)
@@ -1221,6 +1245,21 @@ mod tests {
         roster.remember(user("first", "new-token"));
         let saved = serde_json::to_value(roster.current().unwrap()).unwrap();
         assert_eq!(serde_json::from_value::<Stored>(saved).unwrap().episode_home_images, Some(true));
+    }
+
+    #[test]
+    fn detail_backdrops_are_independent_per_account_and_soft_on_malformed_data() {
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.detail_backdrops = Some(true);
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().detail_backdrops, None);
+        roster.remember(user("first", "new-token"));
+        let mut saved = serde_json::to_value(roster.current().unwrap()).unwrap();
+        assert_eq!(serde_json::from_value::<Stored>(saved.clone()).unwrap().detail_backdrops, Some(true));
+        saved["detail_backdrops"] = serde_json::json!("bad");
+        assert_eq!(serde_json::from_value::<Stored>(saved).unwrap().detail_backdrops, None);
     }
 
     #[test]
