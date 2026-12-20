@@ -1,4 +1,5 @@
 {
+  "jellyfin.search.loading": "Suche läuft…",
   "jellyfin.search.partial": "Einige Suchergebnisse sind nicht verfügbar",
   "jellyfin.search.people": "Personen",
   "jellyfin.search.videos": "Videos",

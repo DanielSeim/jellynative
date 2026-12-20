@@ -1,4 +1,8 @@
 {
+  "jellyfin.search.loading": {
+    "value": "Searching…",
+    "description": "Native Jellyfin television search in progress"
+  },
   "jellyfin.search.partial": {
     "value": "Some search results are unavailable",
     "description": "Partial native Jellyfin television search failure"

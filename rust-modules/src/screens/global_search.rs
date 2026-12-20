@@ -351,7 +351,11 @@ impl<H: SyncPlayLike> Machine<H> for SearchScreen {
                     } else if col >= self.left[row] + visible {
                         self.left[row] = col + 1 - visible;
                     }
-                    self.scroll = (self.shelf_y(row) - 145.0).max(0.0) as u32;
+                    if let Some(rect) = self.rect(to.elem, cx) {
+                        if rect.y < BODY.y || rect.y + rect.h + 85.0 > BODY.y + BODY.h {
+                            self.scroll = (self.shelf_y(row) - 145.0).max(0.0) as u32;
+                        }
+                    }
                 } else if to.elem == FIELD || self.header_keys(cx).contains(&to.elem) {
                     self.scroll = 0;
                 } else if let Some(rect) = self.rect(to.elem, cx) {
@@ -743,6 +747,28 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     card_row::draw_webos_tile_labels(p, rect, &hit.title, &hit.subtitle, f.measure);
                     stops.push(elem);
                 }
+            }
+            if self.results.as_ref().is_some_and(|result| result.partial) {
+                label(
+                    p,
+                    f.measure,
+                    Rect::new(63.0, field.y - 42.0, 1794.0, 32.0),
+                    msg::jellyfin_search_partial(),
+                    theme::size::CAPTION,
+                    theme::JELLYFIN_CARD_CAPTION,
+                    true,
+                );
+            }
+            if self.receipt.is_some() && self.results.is_none() {
+                label(
+                    p,
+                    f.measure,
+                    Rect::new(63.0, 340.0, 1794.0, 80.0),
+                    msg::jellyfin_search_loading(),
+                    theme::size::LABEL,
+                    theme::JELLYFIN_CARD_TITLE,
+                    true,
+                );
             }
             if self.failed
                 || self

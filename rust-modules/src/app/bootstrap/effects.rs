@@ -174,6 +174,7 @@ fn wire(value: &impl serde::Serialize) -> Result<Value, &'static str> {
 fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Value, &'static str> {
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
+        ContentReq::GlobalSearchOpen { .. } => return Err("unsupported controlled native global search navigation"),
         ContentReq::NativeSettings(_) => return Err("unsupported controlled native settings navigation"),
         ContentReq::VideoShuffle | ContentReq::VideoLibraryCancel | ContentReq::VideoLibraryQueue { .. } => return Err("unsupported controlled video shuffle"),
         ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
