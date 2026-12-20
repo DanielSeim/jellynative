@@ -301,6 +301,12 @@ fn remembered_tracks_use_read_only_defaults_and_explicit_choices_win() {
     let mut info: serde_json::Value = serde_json::from_str(&playback_info(true, "mkv", streams, None)).unwrap();
     info["MediaSources"][0]["DefaultAudioStreamIndex"] = serde_json::json!(2);
     info["MediaSources"][0]["DefaultSubtitleStreamIndex"] = serde_json::json!(4);
+    info["MediaSources"][0]["Id"] = serde_json::json!("01234567-89AB-CDEF-0123-456789ABCDEF");
+    let mut alternate = info["MediaSources"][0].clone();
+    alternate["Id"] = serde_json::json!("abcdefabcdefabcdefabcdefabcdefab");
+    alternate["DefaultAudioStreamIndex"] = serde_json::json!(1);
+    alternate["DefaultSubtitleStreamIndex"] = serde_json::json!(-1);
+    info["MediaSources"].as_array_mut().unwrap().insert(0, alternate);
     let mut me: serde_json::Value = serde_json::from_str(&user_config(Some("eng"), false, Some("eng"), "Always")).unwrap();
     me["Configuration"]["RememberAudioSelections"] = serde_json::json!(true);
     me["Configuration"]["RememberSubtitleSelections"] = serde_json::json!(true);

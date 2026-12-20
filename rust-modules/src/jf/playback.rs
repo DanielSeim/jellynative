@@ -1359,7 +1359,10 @@ impl Jf<'_> {
         let path = super::api::Q::new(format!("/Items/{guid}/PlaybackInfo")).s("userId", &uid).build();
         let info: PlaybackInfoResponse = self.get(&path)?;
         let source = match source_id {
-            Some(id) => info.media_sources.iter().find(|source| source.id.eq_ignore_ascii_case(id)),
+            Some(id) => {
+                let requested = ids::normalize(id);
+                info.media_sources.iter().find(|source| !requested.is_empty() && ids::normalize(&source.id) == requested)
+            },
             None if info.media_sources.len() == 1 => info.media_sources.first(),
             None => None,
         }?;
