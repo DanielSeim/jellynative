@@ -115,9 +115,11 @@ impl HeaderActions {
         focus: Option<u32>, frame: Rect, search: Rect) {
         for (elem, icon, size) in [(SYNCPLAY, Icon::SyncPlayGroup, 46.0), (PLAYER, Icon::LibraryMusic, 38.0)] {
             let Some(rect) = self.rect(elem, search, search) else { continue; };
-            let ink = if focus == Some(elem) || elem == SYNCPLAY && self.group_member {
+            let focused = focus == Some(elem);
+            let ink = if focused || elem == SYNCPLAY && self.group_member {
                 theme::JELLYFIN_HEADER_ACTIVE
             } else { theme::JELLYFIN_CARD_TITLE };
+            let size = if focused && elem == PLAYER { size * 1.3 } else { size };
             icons::draw(painter, icon, Rect::new(rect.cx()-size*0.5, rect.cy()-size*0.5, size, size), ink);
             f.stop(painter, Stop { key: FocusKey{entry,elem}, rect, rest_rect:rect, clip:frame,
                 hover:Hover::Focus, activate:Activate::Direct });
