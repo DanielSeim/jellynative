@@ -275,6 +275,7 @@ impl PlayerScreen {
         measure: &dyn nj_machine::machine::Measure,
         meta: crate::metadata::MetadataView<'_>,
         local_clock: Option<&std::ffi::CStr>,
+        stock_end_time: Option<&str>,
     ) {
         crate::appkit::player_hud::draw_hud(
             ps,
@@ -291,6 +292,7 @@ impl PlayerScreen {
             measure,
             meta,
             local_clock,
+            stock_end_time,
         );
     }
 
@@ -349,6 +351,9 @@ impl PlayerScreen {
     /// transport's MIDDLE, which an open Info card or Chapters strip hides.
     fn group_drawn(&self, g: GroupId, hud_drawn: bool) -> bool {
         let failed = player_hud::readout_owns_frame(self.busy);
+        if matches!(self.slot, ControlSlot::StockUpNext(_)) && !failed && !self.repair_alert.visible() {
+            return g == GROUP_ROW && hud_drawn && self.transport;
+        }
         match g {
             GROUP_REPAIR => self.repair_alert.is_open() && self.repair_alert.settled(),
             GROUP_FAILURE => !self.repair_alert.visible() && player_hud::failure_row_drawn(self.busy),
@@ -434,6 +439,7 @@ impl PlayerScreen {
             ControlSlot::Discs(c) => 1 | (c.fingerprint() << 8),
             ControlSlot::Skip(_) => 2,
             ControlSlot::UpNext(_) => 3,
+            ControlSlot::StockUpNext(_) => 4 + (((crate::player::duration_ns().saturating_sub(pos) / 1_000_000_000).max(0) as u64) << 8),
         });
         mix(match crate::appkit::player_hud::busy(ps) {
             crate::appkit::player_hud::Busy::None => 1,
@@ -450,7 +456,15 @@ impl PlayerScreen {
     /// ([`HudPolicy::Hidden`], the Timing capsule) regardless of what the timer/dismissal say —
     /// gated HERE, not just at the draw call site, so [`Self::clock_fingerprint`] (which calls this
     /// too) sees the same answer the frame draws.
+    pub(crate) fn hide_stock_overlay(&mut self) {
+        self.hud.until = 0;
+        self.hud.dismissed = true;
+        self.hud.nav.focus = 0;
+        self.publish();
+    }
+
     pub(crate) fn hud_up(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
+        if matches!(self.slot, ControlSlot::StockUpNext(_)) && self.transport && self.hud_policy != HudPolicy::Hidden { return true; }
         self.hud.visible(ps, now, crate::player::TX.paused.load(std::sync::atomic::Ordering::Relaxed))
             && self.hud_policy != HudPolicy::Hidden
     }
@@ -471,13 +485,13 @@ impl PlayerScreen {
     /// Does the caption block lift clear of the transport this frame? While the transport is up,
     /// or while a panel is being read over it.
     fn subs_lift(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
-        self.hud_up(ps, now) || self.hud_policy == HudPolicy::Lifted
+        (self.hud_up(ps, now) && !matches!(self.slot, ControlSlot::StockUpNext(_))) || self.hud_policy == HudPolicy::Lifted
     }
 
     /// Is the transport actually DRAWN this frame? Whenever the captions lift for it, unless the
     /// repair alert has the screen.
     fn hud_drawn(&self, ps: &crate::route::PlaybackSession, now: u32) -> bool {
-        self.subs_lift(ps, now) && !self.repair_alert.visible()
+        (self.subs_lift(ps, now) || (matches!(self.slot, ControlSlot::StockUpNext(_)) && self.transport)) && !self.repair_alert.visible()
     }
 }
 
@@ -976,6 +990,25 @@ impl PlayerScreen {
             // Swallowed either way: that is what "the read-out owns the frame" means.
             return Handled::Yes;
         }
+        if matches!(self.slot, ControlSlot::StockUpNext(_)) && self.transport {
+            match key {
+                Key::Back => {
+                    if edge == Edge::Down { Self::ask(fx, PlayerReq::HideStockNext); }
+                    return Handled::Yes;
+                }
+                Key::Up | Key::Down => return Handled::Yes,
+                Key::Left { .. } | Key::Right { .. } => {
+                    if edge != Edge::Up {
+                        self.hud.nav.focus = 1;
+                        self.hud.nav.btn = if matches!(key, Key::Left { .. }) { 0 } else { 1 };
+                        nj_machine::idle::invalidate();
+                    }
+                    return Handled::Yes;
+                }
+                Key::Ok => { self.hud.nav.focus = 1; }
+                _ => {}
+            }
+        }
         if !matches!(key, Key::Left { .. } | Key::Right { .. }) && edge == Edge::Down {
             self.drop_transport_tap();
             self.seek_burst.reset();
@@ -1307,6 +1340,14 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
                 reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: self.repair_rect(false, cx.measure).union(self.repair_rect(true, cx.measure)), len, elem: crate::ui::screen::ElemKind::Control });
             return;
         }
+        if matches!(self.slot, ControlSlot::StockUpNext(_)) && !player_hud::readout_owns_frame(self.busy) {
+            let extent = crate::appkit::up_next::stock_button_rect(0, cx.measure)
+                .union(crate::appkit::up_next::stock_button_rect(1, cx.measure));
+            out.push(GroupSpec { id: GROUP_ROW, kind: GroupKind::Row { wrap: false }, seat: Seat::First,
+                reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent, len: 2,
+                elem: crate::ui::screen::ElemKind::Control });
+            return;
+        }
         out.push(GroupSpec {
             id: GROUP_SCRUB,
             kind: GroupKind::Free,
@@ -1536,7 +1577,11 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // and so cannot be carried by a bare `ScreenEvent::Activate` at all.
         let hud_drawn = self.hud_drawn(ps, now);
         if hud_drawn {
-            self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock));
+            let stock_end_time = if matches!(self.slot, ControlSlot::StockUpNext(_)) {
+                crate::route::up_next(ps).and_then(|next| H::detail_end_time(f.cx, next.dur_ms
+                    .saturating_add(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)))
+            } else { None };
+            self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock), stock_end_time.as_deref());
         } else {
             self.row.reset_title();
         }

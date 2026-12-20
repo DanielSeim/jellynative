@@ -400,6 +400,7 @@ pub(crate) enum PlayerReq {
     /// activate_player_row(...)`) is unchanged and performs whatever the row decides once the
     /// spring-back has played.
     ArmControlRow,
+    HideStockNext,
     /// CH▲ (`up`) or CH▼ on a Live TV channel: tune the neighbouring channel
     /// (`route::adjacent_channel`). Nothing happens while the channel list has not landed.
     Tune { up: bool },

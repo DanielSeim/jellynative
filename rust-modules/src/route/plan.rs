@@ -833,6 +833,7 @@ pub(crate) struct ResolveEnv {
     pub video_width_limit: Option<u32>,
     pub next_video_overlay: bool,
     pub next_episode_mode_override: Option<crate::catalog::session::NextEpisodeMode>,
+    pub stock_next_overlay_override: Option<super::decision::StockNextOverlay>,
     /// Captured with the quality preference; never re-read by a worker.
     pub direct_play_mode: DirectPlayMode,
     /// The SOURCE's whole-stream bitrate in **kbps**, or `0` when nobody has measured it — the
@@ -954,6 +955,7 @@ pub(super) fn resolve_src_kbps(
 pub(crate) struct Plan {
     pub direct_play_mode: DirectPlayMode,
     pub account_next_episode_mode: Option<crate::catalog::session::NextEpisodeMode>,
+    pub stock_next_overlay: Option<super::decision::StockNextOverlay>,
     /// The capability snapshot this plan was resolved under ([`ResolveEnv::caps`]); `apply_plan`
     /// installs it as the attempt's (`PlaybackSession::attempt_caps`). `None` only on the default
     /// `Plan` a panicking resolve lands.
@@ -1227,6 +1229,13 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
                 NextEpisodeMode::Countdown
             } else { NextEpisodeMode::AfterCredits })
         });
+        if plan.account_next_episode_mode == Some(NextEpisodeMode::Countdown) {
+            plan.stock_next_overlay = env.stock_next_overlay_override.or_else(|| {
+                Some(super::decision::StockNextOverlay {
+                    auto_play: user_prefs.as_ref()?.auto_next_episode?, ..Default::default()
+                })
+            });
+        }
     }
     let recall_audio = env.audio_sid <= 0 && user_prefs.as_ref().is_some_and(|p| p.remember_audio);
     // Embedded language/default picks already run locally. Ask the server for remembered

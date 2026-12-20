@@ -116,6 +116,13 @@ pub(crate) unsafe fn run(app: &mut App) {
         // the restructure moves this loop onto (spec §3.3/§8.4); on THIS loop navcommit
         // precedes tick_drain, and the FRAMEDROP line prints them in the algorithm's order.
         let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
+        if let crate::appkit::player_hud::ControlSlot::StockUpNext(marker) = fr.ctrl {
+            if super::bridge::player(&app.pages).is_some_and(|player| player.transport) {
+                crate::route::show_stock_next(&mut app.player.session, marker);
+            } else {
+                fr.ctrl = crate::appkit::player_hud::ControlSlot::Discs(crate::appkit::player_hud::Controls::live(&app.player.session));
+            }
+        }
         let first_controlled_frame = app.boot_initial.is_some() && app.prev == 0;
         let fr = &mut fr;
         app.instr.mark(nj_base::diag::heartbeat::Phase::Top);

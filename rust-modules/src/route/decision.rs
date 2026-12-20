@@ -104,6 +104,13 @@ pub(crate) enum StartRefusal {
     ReleaseTimeout,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct StockNextOverlay {
+    pub(crate) auto_play: bool,
+    pub(crate) offered: Option<crate::metadata::Marker>,
+    pub(crate) hidden: bool,
+}
+
 pub(crate) struct PlaybackSession {
     /// Frozen for one logical playback, including its retries and track changes.
     direct_play_mode: DirectPlayMode,
@@ -111,6 +118,7 @@ pub(crate) struct PlaybackSession {
     segment_actions: crate::jf::video_preferences::SegmentActions,
     /// Effective Jellyfin account selection for this video, with legacy installation mode fallback.
     account_next_episode_mode: Option<NextEpisodeMode>,
+    pub(crate) stock_next_overlay: Option<StockNextOverlay>,
     segment_previous_ms: Option<i64>,
     /// This playback was refused by the cached device sandbox preflight. No Engine exists.
     /// Cleared with the playback verdict on exit/reset, never a process-global error latch.
@@ -474,6 +482,7 @@ impl PlaybackSession {
         direct_play_mode: DirectPlayMode::Auto,
         segment_actions: crate::jf::video_preferences::SegmentActions::STOCK_DEFAULT,
         account_next_episode_mode: None,
+        stock_next_overlay: None,
         segment_previous_ms: None,
         jail_load_blocked: false,
         native_start_refused: None,
@@ -556,6 +565,7 @@ impl PlaybackSession {
             direct_play_mode,
             segment_actions,
             account_next_episode_mode,
+            stock_next_overlay,
             segment_previous_ms,
             jail_load_blocked,
             native_start_refused,
@@ -619,6 +629,7 @@ impl PlaybackSession {
             direct_play_mode: *direct_play_mode,
             segment_actions: *segment_actions,
             account_next_episode_mode: *account_next_episode_mode,
+            stock_next_overlay: *stock_next_overlay,
             segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
             native_start_refused: *native_start_refused,
@@ -5663,6 +5674,16 @@ pub(crate) fn next_episode_mode() -> NextEpisodeMode {
     NextEpisodeMode::from_index(NEXT_EPISODE_MODE.load(Ordering::Relaxed))
 }
 
+pub(crate) fn show_stock_next(ps: &mut PlaybackSession, marker: crate::metadata::Marker) {
+    if let Some(overlay) = &mut ps.stock_next_overlay {
+        if !overlay.hidden && overlay.offered.is_none() { overlay.offered = Some(marker); }
+    }
+}
+
+pub(crate) fn hide_stock_next(ps: &mut PlaybackSession) {
+    if let Some(overlay) = &mut ps.stock_next_overlay { overlay.hidden = true; }
+}
+
 pub(crate) fn playing_next_episode_mode(ps: &PlaybackSession) -> NextEpisodeMode {
     ps.account_next_episode_mode.unwrap_or_else(next_episode_mode)
 }
@@ -6325,6 +6346,7 @@ impl ResolveEnv {
             next_video_overlay: crate::jf::video_preferences::capture_next_video_overlay(sid)
                 .unwrap_or(next_episode_mode() == NextEpisodeMode::Countdown),
             next_episode_mode_override: None,
+            stock_next_overlay_override: None,
             direct_play_mode: direct_play_mode(),
             src_kbps: resolve_src_kbps(meta.current(), sid, rk),
             omit_queue_continuous: false,
@@ -6773,6 +6795,7 @@ fn request_play_inner(
         // that reset so a rescue does not silently turn subtitles/audio back to server default.
         env.direct_play_mode = retry.direct_play_mode;
         env.next_episode_mode_override = ps.account_next_episode_mode;
+        env.stock_next_overlay_override = ps.stock_next_overlay;
         env.audio_sid = retry.audio_sid;
         env.sub_sid = retry.sub_sid;
         env.subtitle_override = Some(retry.sub_sid);
@@ -7398,6 +7421,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             direct_play_mode: plan.direct_play_mode,
             segment_actions: s.segment_actions,
             account_next_episode_mode: plan.account_next_episode_mode,
+            stock_next_overlay: plan.stock_next_overlay,
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,

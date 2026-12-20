@@ -332,5 +332,11 @@
   "jellyfin.user.playback_advanced": "Расширенное",
   "jellyfin.user.auto_next_episode": "Воспроизводить последующий эпизод автоматически",
   "jellyfin.user.next_video_overlay": "Показывать сведения о следующем видео во время воспроизведения",
-  "jellyfin.user.next_video_overlay_help": "В конце видео отображать сведения о следующем видео в текущем плей-листе."
+  "jellyfin.user.next_video_overlay_help": "В конце видео отображать сведения о следующем видео в текущем плей-листе.",
+  "jellyfin.player.next_episode_static": "Следующий эпизод",
+  "jellyfin.player.next_video_static": "Следующее видео",
+  "jellyfin.player.next_start_now": "Запустить сейчас",
+  "jellyfin.player.next_hide": "Скрыть",
+  "jellyfin.player.next_episode_countdown": "Следующий эпизод начнётся через {seconds} с",
+  "jellyfin.player.next_video_countdown": "Следующее видео начнется через {seconds} с"
 }
