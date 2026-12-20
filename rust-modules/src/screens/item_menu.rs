@@ -274,7 +274,7 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
     if matches!(group, MusicGroup::Albums | MusicGroup::Songs) {
         if group == MusicGroup::Albums { section = section.separator(); }
         section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
-            Row::new(msg::music_view_album_artist()).licon(Icon::LibraryMusic));
+            Row::new(msg::music_view_album_artist()).licon(Icon::User));
     }
     Form::new().section(section)
 }
@@ -616,7 +616,11 @@ impl ItemMenuScreen {
 
     fn frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
         if self.stock {
-            let w = self.form.table.measured_width(measure).clamp(386.5, 1176.0);
+            let widest = self.form.table.sections.iter().flat_map(|section| &section.rows)
+                .filter(|row| !row.sep).map(|row| measure.width_str(&row.label, theme::size::LABEL, false))
+                .fold(0.0_f32, f32::max);
+            // Stock TV action buttons reserve about 149px for their icon and horizontal padding.
+            let w = (widest + 172.8).clamp(265.0, 1176.0);
             let h = self.form.table.measured_height().min(718.0);
             return Rect::new((SCR_W - w) * 0.5, (SCR_H - h) * 0.5, w, h);
         }
@@ -881,7 +885,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
         if self.stock {
-            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_ACTION_BACKGROUND);
             crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::JELLYFIN_CARD_TITLE);
             let selected = f.focus.current.filter(|key| key.entry == self.entry)
                 .and_then(|key| self.form.index_of_key(RowKey(key.elem)));

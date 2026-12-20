@@ -49,7 +49,7 @@ const COOL_900: [f32; 4] = rgb8(0x14, 0x17, 0x1c);
 const BLUE_500: [f32; 4] = rgb8(0x00, 0xa4, 0xdc);
 const JELLYFIN_CARD_DEEP_BLUE: [f32; 4] = rgb8(0x00, 0x45, 0x5c);
 const JELLYFIN_CARD_SKY: [f32; 4] = rgb8(0x44, 0xba, 0xe1);
-const JELLYFIN_CARD_CYAN: [f32; 4] = rgb8(0x00, 0xa4, 0xdb);
+const JELLYFIN_CARD_CYAN: [f32; 4] = rgb8(0x00, 0xa4, 0xdc);
 const JELLYFIN_CARD_SLATE: [f32; 4] = rgb8(0x1c, 0x4c, 0x5c);
 const JELLYFIN_CARD_TEAL: [f32; 4] = rgb8(0x00, 0x7e, 0xa8);
 
@@ -625,6 +625,7 @@ pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
 pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
 /// Flat Dark TV movie detail surface.
 pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x12, 0x12, 0x12);
+pub const JELLYFIN_ACTION_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
 /// Empty artwork block on a TV music artist detail.
 pub const JELLYFIN_DETAIL_PLACEHOLDER: [f32; 4] = rgb8(0x24, 0x24, 0x24);
 pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);

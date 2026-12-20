@@ -709,7 +709,10 @@ impl TableView {
         self.visible_row_frames(frame, |index, rect| {
             if let Some(bottom) = previous {
                 if rect.y > bottom + 2.0 {
-                    p.rrect(Rect::new(rect.x, (rect.y + bottom) * 0.5, rect.w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
+                    let middle = (rect.y + bottom) * 0.5;
+                    for offset in [-7.7, 7.7] {
+                        p.rrect(Rect::new(rect.x, middle + offset - 1.0, rect.w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
+                    }
                 }
             }
             previous = Some(rect.y + rect.h);
@@ -718,7 +721,7 @@ impl TableView {
             if active { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
             let ink = if active { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
             if let Some(icon) = row.licon {
-                icons::draw(p, icon, Rect::new(rect.x + 30.0, rect.cy() - 18.0, 36.0, 36.0), ink);
+                icons::draw(p, icon, Rect::new(rect.x + 32.0, rect.cy() - 16.0, 32.0, 32.0), ink);
             }
             let label_rect = Rect::new(rect.x + 115.0, rect.y, rect.w - 132.0, rect.h);
             let label = measure.fit_line(&row.label, label_rect.w, theme::size::LABEL, false);
