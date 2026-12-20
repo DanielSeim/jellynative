@@ -1384,6 +1384,15 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 };
                 let (controls, n) = hero::hero_ctls(set);
                 if set.stock_detail {
+                    if dir == Dir::Down {
+                        if let Some(detail) = self.detail(meta).filter(|detail| stock_series::applies(detail)) {
+                            let next = stock_series::episode_indices(detail).next().and_then(|index| episodes::elem(index, episodes::Row::Text))
+                                .or_else(|| (!detail.seasons.is_empty()).then(|| season::elem(0)).flatten());
+                            if let Some(elem) = next.and_then(|local| self.engine_key(local)) {
+                                return Step::Move(FocusKey { entry: key.entry, elem });
+                            }
+                        }
+                    }
                     return stock_leaf::neighbour(&controls[..n], i, dir).map_or(Step::Edge, |elem| {
                         Step::Move(FocusKey { entry: key.entry, elem })
                     });
@@ -1399,6 +1408,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 _ => row_move(i, stock_leaf::HEADER_KEYS.len(), dir).map(|index| stock_leaf::HEADER_KEYS[index]),
             },
             Located::Season(i) => {
+                if dir == Dir::Up {
+                    if let Some(detail) = self.detail(meta).filter(|detail| stock_series::applies(detail)) {
+                        let local = stock_series::episode_indices(detail).next().and_then(|index| episodes::elem(index, episodes::Row::Text)).unwrap_or(hero::ELEM_PLAY);
+                        return self.engine_key(local).map_or(Step::Edge, |elem| Step::Move(FocusKey { entry: key.entry, elem }));
+                    }
+                }
                 row_move(i, self.detail(meta).map(|d| d.seasons.len()).unwrap_or(0), dir)
                     .and_then(season::elem)
             }
@@ -1406,8 +1421,13 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 let detail = self.detail(meta).unwrap();
                 let items = stock_series::episode_indices(detail);
                 let at = items.clone().position(|index| index == i);
-                at.and_then(|at| match dir { Dir::Up => at.checked_sub(1), Dir::Down if at + 1 < items.len() => Some(at + 1), _ => None })
-                    .and_then(|at| episodes::elem(items.start + at, episodes::Row::Text))
+                match (dir, at) {
+                    (Dir::Up, Some(0)) => Some(hero::ELEM_PLAY),
+                    (Dir::Up, Some(at)) => episodes::elem(items.start + at - 1, episodes::Row::Text),
+                    (Dir::Down, Some(at)) if at + 1 < items.len() => episodes::elem(items.start + at + 1, episodes::Row::Text),
+                    (Dir::Down, Some(_)) if detail.is_show && !detail.seasons.is_empty() => season::elem(0),
+                    _ => None,
+                }
             }
             Located::Episode(i, row) => match dir {
                 Dir::Left if i > 0 => episodes::elem(i - 1, row),
