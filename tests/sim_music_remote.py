@@ -961,6 +961,11 @@ def exercise(binary, out):
         focus_album_tab()
         send("ok")
         expect(page="albums", busy="false")
+        send("ck:1096,245")
+        send("ck:960,590")  # Random album ordering retains the current album filters.
+        expect(page="albums", rows=1, busy="false")
+        wait_for("persisted random album sort", lambda: retained_music_preferences()["queries"][0].get("sort") == "AlbumRandom")
+        assert album_pages[-1]["SortBy"] == ["SortName"] and album_pages[-1]["Filters"] == ["IsFavorite"]
         before = len(requested)
         fail_whole_library.set()
         send("ck:824,245")

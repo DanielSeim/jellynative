@@ -51,15 +51,20 @@ pub(crate) enum AlbumSort {
     SongReleased,
     SongRuntime,
     SongRandom,
+    AlbumRandom,
 }
 
 impl AlbumSort {
+    pub(crate) const ALBUMS: [Self; 7] = [Self::Name, Self::Artist, Self::CommunityRating,
+        Self::CriticRating, Self::Added, Self::Released, Self::AlbumRandom];
     pub(crate) const SONGS: [Self; 10] = [Self::SongName, Self::SongAlbum, Self::SongAlbumArtist,
         Self::SongArtist, Self::Added, Self::SongPlayed, Self::SongPlayCount, Self::SongReleased, Self::SongRuntime, Self::SongRandom];
 
+    fn is_random(self) -> bool { matches!(self, Self::SongRandom | Self::AlbumRandom) }
+
     fn fields(self) -> &'static str {
         match self {
-            Self::Name => "SortName",
+            Self::Name | Self::AlbumRandom => "SortName",
             Self::Artist => "AlbumArtist,SortName",
             Self::CommunityRating => "CommunityRating,SortName",
             Self::CriticRating => "CriticRating,SortName",
@@ -194,17 +199,11 @@ impl AlbumQuery {
     pub(crate) fn choose_sort(&mut self, sort: AlbumSort) {
         use std::hash::{BuildHasher, RandomState};
         self.sort = sort;
-        self.random_seed = if sort == AlbumSort::SongRandom { RandomState::new().hash_one(()) } else { 0 };
-    }
-
-    pub(crate) fn random() -> Self {
-        let mut query = Self::default();
-        query.choose_sort(AlbumSort::SongRandom);
-        query
+        self.random_seed = if sort.is_random() { RandomState::new().hash_one(()) } else { 0 };
     }
 
     fn normalize(&mut self) {
-        if self.sort != AlbumSort::SongRandom { self.random_seed = 0; }
+        if !self.sort.is_random() { self.random_seed = 0; }
         if matches!(self.initial, Some(AlbumInitial::Letter(letter)) if !letter.is_ascii_uppercase()) {
             self.initial = None;
         }
@@ -473,12 +472,12 @@ pub(crate) struct BrowsePreferences {
 impl BrowsePreferences {
     pub(crate) fn normalize(&mut self) {
         for query in &mut self.queries { query.normalize(); }
-        if AlbumSort::SONGS.contains(&self.queries[0].sort) && self.queries[0].sort != AlbumSort::Added {
+        if !AlbumSort::ALBUMS.contains(&self.queries[0].sort) {
             self.queries[0].choose_sort(AlbumSort::Name);
         }
         self.songs.normalize();
         self.songs.initial = None;
-        if !AlbumSort::SONGS.contains(&self.songs.sort) { self.songs.sort = AlbumSort::Name; }
+        if !AlbumSort::SONGS.contains(&self.songs.sort) { self.songs.choose_sort(AlbumSort::Name); }
         for query in &mut self.queries[1..] {
             query.choose_sort(AlbumSort::Name);
             query.descending = false;
@@ -549,7 +548,7 @@ impl Session {
         cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
         if !listing.is_track_list() { return None; }
         if query.sort == AlbumSort::SongRandom {
-            let page = self.random_songs(listing, query, &cancelled)?;
+            let page = self.random_music(listing, query, &cancelled)?;
             let cursor = page.rows.iter().position(|row| row.id == wanted.id)?;
             return Some((page.rows, cursor));
         }
@@ -616,20 +615,20 @@ impl Session {
 
     pub(crate) fn complete_library(&self, library: i64, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
         let listing = Listing::Category { library, category: Category::Tracks };
-        let rows = complete_song_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
+        let rows = complete_music_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;
         (!rows.is_empty()).then_some((rows, 0))
     }
 
-    fn random_songs(&self, listing: Listing, query: AlbumQuery, cancelled: &impl Fn() -> bool) -> Option<Page> {
-        random_song_page(listing, query, &self.0.user, cancelled,
+    fn random_music(&self, listing: Listing, query: AlbumQuery, cancelled: &impl Fn() -> bool) -> Option<Page> {
+        random_music_page(listing, query, &self.0.user, cancelled,
             |path| self.0.send(Method::Get, path, None).ok())
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {
-        if album_query.sort == AlbumSort::SongRandom {
+        if album_query.sort.is_random() {
             if start != 0 { return None; }
-            return self.random_songs(listing, album_query, &|| false);
+            return self.random_music(listing, album_query, &|| false);
         }
         read_page_with_options(listing, start, &self.0.user, album_query,
             |path| self.0.send(Method::Get, path, None).ok())
@@ -639,13 +638,18 @@ impl Session {
 /// Jellyfin's Random ordering is evaluated independently per request. Fetch the filtered
 /// library in a stable order and assign one seeded permutation, then publish the whole
 /// result so the UI and queue never concatenate independently shuffled server pages.
-fn random_song_page(listing: Listing, mut query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
+fn random_music_page(listing: Listing, mut query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Page> {
     let seed = query.random_seed;
     let descending = query.descending;
-    query.choose_sort(AlbumSort::SongName);
+    let stable = match (listing, query.sort) {
+        (Listing::Category { category: Category::Tracks, .. }, AlbumSort::SongRandom) => AlbumSort::SongName,
+        (Listing::Category { category: Category::Albums, .. }, AlbumSort::AlbumRandom) => AlbumSort::Name,
+        _ => return None,
+    };
+    query.choose_sort(stable);
     query.descending = false;
-    let mut rows = complete_song_rows(listing, query, user, cancelled, send)?;
+    let mut rows = complete_music_rows(listing, query, user, cancelled, send)?;
     use std::hash::{DefaultHasher, Hash, Hasher};
     rows.sort_by_cached_key(|row| {
         let mut hash = DefaultHasher::new();
@@ -657,9 +661,9 @@ fn random_song_page(listing: Listing, mut query: AlbumQuery, user: &str, cancell
     Some(Page { total: rows.len(), rows, next: None })
 }
 
-fn complete_song_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
+fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     mut send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Vec<Row>> {
-    if !matches!(listing, Listing::Category { category: Category::Tracks, .. }) { return None; }
+    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. }) { return None; }
     let mut start = 0;
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -842,31 +846,34 @@ mod tests {
     }
 
     #[test]
-    fn random_song_order_is_seeded_across_all_filtered_pages() {
-        let listing = Listing::Category { library: ids::intern("d311100000000000000000000000099"), category: Category::Tracks };
-        let mut facets = AlbumFacets::default();
-        facets.toggle(AlbumFacet::Genre, "Jazz");
-        let query = AlbumQuery { sort: AlbumSort::SongRandom, random_seed: 123, facets, ..Default::default() };
-        let mut calls = Vec::new();
-        let mut send = |path: &str| {
-            assert!(path.contains("Genres=Jazz") && path.contains("SortBy=Name") && path.contains("SortOrder=Ascending"));
-            let start = if path.contains("StartIndex=60") { 60 } else { 0 };
-            calls.push(start);
-            let items: Vec<_> = (start..(start + 60).min(63)).map(|index| serde_json::json!({
-                "Id": format!("{:013x}0000000000000000000", index + 1), "Name": format!("Song {index}"), "Type": "Audio"
-            })).collect();
-            serde_json::to_vec(&serde_json::json!({"Items":items,"TotalRecordCount":63})).ok()
-        };
-        let first = random_song_page(listing, query.clone(), "listener", &|| false, &mut send).unwrap();
-        let second = random_song_page(listing, query.clone(), "listener", &|| false, &mut send).unwrap();
-        let reversed = random_song_page(listing, AlbumQuery { descending: true, ..query }, "listener", &|| false, &mut send).unwrap();
-        assert_eq!(calls, [0, 60, 0, 60, 0, 60]);
-        assert_eq!(first.rows, second.rows);
-        assert_eq!(first.total, 63);
-        assert!(first.next.is_none());
-        assert_eq!(first.rows.iter().map(|row| row.position).collect::<Vec<_>>(), (0..63).collect::<Vec<_>>());
-        assert_eq!(first.rows.iter().map(|row| row.id).collect::<Vec<_>>(), reversed.rows.iter().rev().map(|row| row.id).collect::<Vec<_>>());
-        assert_eq!(first.rows.iter().map(|row| row.id).collect::<std::collections::HashSet<_>>().len(), 63);
+    fn random_album_and_song_order_is_seeded_across_all_filtered_pages() {
+        for (category, sort, field, kind) in [(Category::Tracks, AlbumSort::SongRandom, "Name", "Audio"),
+            (Category::Albums, AlbumSort::AlbumRandom, "SortName", "MusicAlbum")] {
+            let listing = Listing::Category { library: ids::intern("d311100000000000000000000000099"), category };
+            let mut facets = AlbumFacets::default();
+            facets.toggle(AlbumFacet::Genre, "Jazz");
+            let query = AlbumQuery { sort, random_seed: 123, facets, ..Default::default() };
+            let mut calls = Vec::new();
+            let mut send = |path: &str| {
+                assert!(path.contains("Genres=Jazz") && path.contains(&format!("SortBy={field}")) && path.contains("SortOrder=Ascending"));
+                let start = if path.contains("StartIndex=60") { 60 } else { 0 };
+                calls.push(start);
+                let items: Vec<_> = (start..(start + 60).min(63)).map(|index| serde_json::json!({
+                    "Id": format!("{:013x}0000000000000000000", index + 1), "Name": format!("Song {index}"), "Type": kind
+                })).collect();
+                serde_json::to_vec(&serde_json::json!({"Items":items,"TotalRecordCount":63})).ok()
+            };
+            let first = random_music_page(listing, query.clone(), "listener", &|| false, &mut send).unwrap();
+            let second = random_music_page(listing, query.clone(), "listener", &|| false, &mut send).unwrap();
+            let reversed = random_music_page(listing, AlbumQuery { descending: true, ..query }, "listener", &|| false, &mut send).unwrap();
+            assert_eq!(calls, [0, 60, 0, 60, 0, 60]);
+            assert_eq!(first.rows, second.rows);
+            assert_eq!(first.total, 63);
+            assert!(first.next.is_none());
+            assert_eq!(first.rows.iter().map(|row| row.position).collect::<Vec<_>>(), (0..63).collect::<Vec<_>>());
+            assert_eq!(first.rows.iter().map(|row| row.id).collect::<Vec<_>>(), reversed.rows.iter().rev().map(|row| row.id).collect::<Vec<_>>());
+            assert_eq!(first.rows.iter().map(|row| row.id).collect::<std::collections::HashSet<_>>().len(), 63);
+        }
     }
 
     #[test]

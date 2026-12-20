@@ -24,8 +24,6 @@ const FIRST_LETTER: u32 = BASE + 2;
 const OPTION: u32 = BASE + 32;
 const DISMISS: u32 = BASE + 48;
 const PANEL_BACKGROUND: u32 = BASE + 49;
-const OPTIONS: [AlbumSort; 6] = [AlbumSort::Name, AlbumSort::Artist, AlbumSort::CommunityRating,
-    AlbumSort::CriticRating, AlbumSort::Added, AlbumSort::Released];
 const LETTERS: &[u8; 27] = b"#ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const ALBUM_PLAY_FRAME: Rect = Rect::new(792.0, 218.0, 64.0, 54.0);
 const ALBUM_SHUFFLE_FRAME: Rect = Rect::new(883.0, 218.0, 64.0, 54.0);
@@ -55,7 +53,7 @@ impl Menu {
     fn is_view(self) -> bool { matches!(self, Self::View | Self::AlbumView) }
 
     fn options(self) -> &'static [AlbumSort] {
-        if self == Self::SongSort { &AlbumSort::SONGS } else { &OPTIONS }
+        if self == Self::SongSort { &AlbumSort::SONGS } else { &AlbumSort::ALBUMS }
     }
 
     fn len(self) -> usize {
@@ -81,7 +79,7 @@ impl Menu {
             return Rect::new(panel.x + 30.0, y, panel.w - 60.0, 42.75);
         }
         let y = match self {
-            Self::Sort if index >= OPTIONS.len() => 683.0 + (index - OPTIONS.len()) as f32 * MENU_ROW,
+            Self::Sort if index >= AlbumSort::ALBUMS.len() => 683.0 + (index - AlbumSort::ALBUMS.len()) as f32 * MENU_ROW,
             _ => panel.y + 75.0 + index as f32 * MENU_ROW,
         };
         Rect::new(panel.x + MENU_INSET - 10.0, y, panel.w - (MENU_INSET - 10.0) * 2.0, MENU_ROW)
@@ -246,7 +244,7 @@ impl AlbumTools<'_> {
             AlbumSort::SongPlayCount => msg::music_song_order_play_count(),
             AlbumSort::SongReleased => msg::music_album_order_released(),
             AlbumSort::SongRuntime => msg::music_song_order_runtime(),
-            AlbumSort::SongRandom => msg::music_song_order_random(),
+            AlbumSort::SongRandom | AlbumSort::AlbumRandom => msg::music_song_order_random(),
         };
         (label, self.query.sort == sort)
     }
