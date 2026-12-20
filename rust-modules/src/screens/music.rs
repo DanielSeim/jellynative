@@ -556,8 +556,7 @@ impl MusicScreen {
     }
 
     fn search_view(&self) -> Option<library_search::SearchView<'_>> {
-        Some(library_search::SearchView { entry: self.entry, search: self.search.as_ref()?,
-            actions: library_tabs::HeaderActions { group_access: self.group_access, group_member: self.group_member, player_available: self.player_available }, })
+        Some(library_search::SearchView { entry: self.entry, search: self.search.as_ref()? })
     }
 
     fn now_playing(&self) -> Option<&music::Row> {
@@ -1121,9 +1120,7 @@ impl MusicScreen {
                 Some(Command::Back) => Some(ContentReq::Back),
                 Some(Command::Home) => Some(ContentReq::MainTab(HomeTab::Home)),
                 Some(Command::Profile) => Some(ContentReq::Account),
-                Some(Command::Player) if self.player_available => Some(ContentReq::MusicShow),
-                Some(Command::SyncPlay) if self.group_access => Some(ContentReq::SyncPlayOpen),
-                Some(Command::Player | Command::SyncPlay) | None => None,
+                None => None,
             };
             if let Some(request) = request {
                 self.search_keyboard(false, fx);
@@ -1201,8 +1198,7 @@ impl MusicScreen {
             }
         }
         let request = if self.tabs().is_some() && elem == library_tabs::SEARCH {
-            let Some(Listing::Category { library, .. }) = self.page.listing() else { return; };
-            ContentReq::Music(Page::Search { library, name: self.page.title().to_owned() })
+            ContentReq::MainTab(HomeTab::Search)
         } else if (self.tabs().is_some() || self.is_parent_detail()) && elem == library_tabs::PLAYER && self.player_available {
             ContentReq::MusicShow
         } else if (self.tabs().is_some() || self.is_parent_detail()) && elem == library_tabs::SYNCPLAY && self.group_access {
