@@ -69,5 +69,7 @@
   "music.song_order.album_artist": "Artista del álbum",
   "music.song_order.date_played": "Fecha de reproducción",
   "music.song_order.play_count": "Número de reproducciones",
-  "music.song_order.runtime": "Duración"
+  "music.song_order.runtime": "Duración",
+  "music.song_order.random": "Aleatorio",
+  "music.shuffle_library": "Reproducir biblioteca aleatoriamente"
 }

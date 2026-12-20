@@ -1028,6 +1028,7 @@ pub(crate) enum ContentReq {
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
     MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
+    MusicShuffleLibrary { library: i64, row: Box<crate::jf::music::Row> },
     MusicPlaySelection { row: Box<crate::jf::music::Row>, mix: bool },
     MusicShow,
     MusicPause(Option<bool>),
