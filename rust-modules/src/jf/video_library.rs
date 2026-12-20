@@ -146,8 +146,14 @@ impl Filters {
                 (Filter::Unreleased, "Unreleased")][..]),
             ("VideoTypes", &[(Filter::Bluray, "Bluray"), (Filter::Dvd, "Dvd")][..]),
         ] {
-            let values: Vec<_> = choices.iter().filter(|(choice, _)| self.contains(*choice)).map(|(_, value)| *value).collect();
-            if !values.is_empty() { query = query.s(key, &values.join(",")); }
+            let mut values = String::new();
+            for &(choice, value) in choices {
+                if self.contains(choice) {
+                    if !values.is_empty() { values.push(','); }
+                    values.push_str(value);
+                }
+            }
+            if !values.is_empty() { query = query.s(key, &values); }
         }
         for (choice, key) in [(Filter::Subtitles, "HasSubtitles"), (Filter::Trailer, "HasTrailer"),
             (Filter::SpecialFeatures, "HasSpecialFeature"), (Filter::ThemeSong, "HasThemeSong"),
@@ -259,7 +265,6 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
 /// once, then order the unique item IDs with the captured seed used by both UI and Play All.
 fn random_page(library: &Library, query: &Query) -> Option<Page> {
     use std::collections::HashSet;
-    use std::hash::{DefaultHasher, Hash, Hasher};
     let stable = Query { sort: Sort::Name, descending: false, random_seed: 0, ..query.clone() };
     let mut rows = Vec::new();
     let mut keys = HashSet::new();
@@ -276,11 +281,7 @@ fn random_page(library: &Library, query: &Query) -> Option<Page> {
         if next != rows.len() { return None; }
     }
     if rows.len() != total? || super::favorites::binding(library.sid) != Some(library.binding) { return None; }
-    rows.sort_by_cached_key(|row| {
-        let mut hash = DefaultHasher::new();
-        (query.random_seed, &row.rating_key).hash(&mut hash);
-        (hash.finish(), row.rating_key.clone())
-    });
+    super::video_queue::permute_rows(&mut rows, query.random_seed, |row| &row.rating_key);
     if query.descending { rows.reverse(); }
     Some(Page { total: rows.len(), rows, next: None })
 }

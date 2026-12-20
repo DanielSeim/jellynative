@@ -248,13 +248,15 @@ impl<'a> View<'a> {
         }
     }
 
-    fn sections(&self) -> impl Iterator<Item = Section> + '_ {
+    #[inline(never)]
+    fn section_array(&self) -> [Option<Section>; 8] {
+        let mut sections = [None; 8];
         let mut start = 0;
         let mut top = 0.0;
-        Group::ALL.into_iter().filter_map(move |group| {
+        for group in Group::ALL {
             let count = self.count(group);
             if count == 0 {
-                return None;
+                continue;
             }
             let choices = if self.panel.expanded & group.bit() != 0 {
                 count.min(STRIDE as usize - 1)
@@ -269,8 +271,13 @@ impl<'a> View<'a> {
             };
             start += 1 + choices;
             top += section.extent();
-            Some(section)
-        })
+            sections[group as usize] = Some(section);
+        }
+        sections
+    }
+
+    fn sections(&self) -> impl Iterator<Item = Section> {
+        self.section_array().into_iter().flatten()
     }
 
     fn end(&self) -> (usize, f32) {
