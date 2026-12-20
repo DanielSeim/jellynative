@@ -294,6 +294,19 @@ fn live_stock_fixture_music_and_series() {
     super::store::remember(l.stored.clone());
     let binding = music::binding(server).expect("installed music binding");
     let session = music::Session::capture(server, binding).expect("installed music session");
+    use super::global_search::{self, Kind};
+    let scope = global_search::Scope { sid: server, binding };
+    let suggestions = global_search::fetch(&scope, "").expect("stock global search suggestions");
+    assert_eq!(suggestions.suggestions.len(), 4);
+    let search = global_search::fetch(&scope, "Fixture").expect("stock global search");
+    assert!(!search.partial);
+    let counts: Vec<_> = search.shelves.iter().map(|(kind, hits)| (*kind, hits.len())).collect();
+    assert_eq!(counts, vec![(Kind::Movie, 2), (Kind::Series, 1), (Kind::Episode, 1),
+        (Kind::Playlist, 1), (Kind::Artist, 1), (Kind::Album, 1), (Kind::Song, 63)]);
+    assert!(search.shelves.last().unwrap().1.iter().all(|hit| hit.audio.is_some()));
+    assert!(global_search::fetch(&scope, "an absent fixture title").expect("empty stock search").shelves.is_empty());
+    let wrong = global_search::Scope { sid: server, binding: (binding.0, binding.1.wrapping_add(1)) };
+    assert!(global_search::fetch(&wrong, "Fixture").is_none());
     let libraries = session.read(Listing::Libraries, 0).expect("music libraries");
     assert_eq!(libraries.rows.len(), 1);
     let library = libraries.rows[0].id;
