@@ -92,6 +92,20 @@ impl Queue {
         if self.shuffle { self.shuffle_remaining(self.cursor + 1); }
     }
 
+    /// Insert a group immediately after the current occurrence, also in the
+    /// unshuffled order so turning Shuffle off preserves the explicit request.
+    pub(super) fn insert_next(&mut self, tracks: Vec<Row>) {
+        if tracks.is_empty() { return; }
+        let start = self.order[self.cursor] + 1;
+        let count = tracks.len();
+        drop(self.tracks.splice(start..start, tracks));
+        for index in &mut self.order {
+            if *index >= start { *index += count; }
+        }
+        let after = self.cursor + 1;
+        drop(self.order.splice(after..after, start..start + count));
+    }
+
     pub(super) fn next(&mut self, reason: Advance) -> Option<&Row> {
         if matches!(reason, Advance::Ended) && self.repeat == Repeat::One {
             return Some(self.current());
@@ -145,6 +159,24 @@ mod tests {
     fn song(id: i64, pos: usize) -> Row {
         Row { id, position: pos, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None }
+    }
+
+    #[test]
+    fn play_next_keeps_the_current_occurrence_and_inserted_order_even_when_shuffled() {
+        let rows = (0..8).map(|pos| song(pos as i64 + 1, pos)).collect();
+        let mut queue = Queue::new(rows, 2, 1).unwrap();
+        queue.toggle_shuffle();
+        let current = queue.current().position;
+        let inserted = vec![song(1, 100), song(2, 101)];
+        let expected = inserted.iter().map(|row| row.position).collect::<Vec<_>>();
+        queue.insert_next(inserted);
+        assert_eq!(queue.current().position, current);
+        assert_eq!(queue.row_at(queue.place()).unwrap().position, expected[0]);
+        assert_eq!(queue.row_at(queue.place() + 1).unwrap().position, expected[1]);
+        queue.toggle_shuffle();
+        assert_eq!(queue.current().position, current);
+        assert_eq!(queue.next(Advance::Manual).unwrap().position, expected[0]);
+        assert_eq!(queue.next(Advance::Manual).unwrap().position, expected[1]);
     }
 
     #[test]

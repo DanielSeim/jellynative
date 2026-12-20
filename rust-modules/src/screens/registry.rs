@@ -1044,6 +1044,7 @@ pub(crate) enum ContentReq {
     MusicPause(Option<bool>),
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
+    MusicQueueAlbum { album: i64, next: bool },
     MusicNext,
     MusicSelect { revision: u64, index: usize },
     MusicPrevious,
