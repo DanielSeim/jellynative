@@ -1057,6 +1057,8 @@ pub(crate) enum ContentReq {
     MusicPlayAlbumMix { row: Box<crate::jf::music::Row>, shuffle: bool },
     MusicShow,
     MusicPause(Option<bool>),
+    MusicSeekRelative(i64),
+    MusicSeekTo(u64),
     MusicStop,
     MusicAppend(Box<crate::jf::music::Row>),
     MusicQueueTrackList { listing: crate::jf::music::Listing, next: bool },
@@ -2532,7 +2534,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Artist detail and scoped artist song queues participate in the recording census.
 // Account-bound audio playlist editor and refresh state now participate in recordings.
 // Player song favorite requests and state are recorded.
-const SCREEN_SHAPES_PIN: u64 = 0x5802_5584_6175_2e96;
+// Original music seek availability is part of the player snapshot.
+const SCREEN_SHAPES_PIN: u64 = 0x0280_e645_f9ec_8e8a;
 
 #[cfg(test)]
 mod arg_tests {

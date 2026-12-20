@@ -416,3 +416,7 @@ Fullscreen music favorite request state changes the combined fingerprint from
 4983150332197297464 to 11935458271263801217. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50587158004](https://github.com/DanielSeim/jellynative/actions/runs/50587158004)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Native original audio seeking updates the controlled playback shape fingerprint
+from 11935458271263801217 to 2071298535695320965. All three anchors were rerecorded in
+[run 50587388975](https://github.com/DanielSeim/jellynative/actions/runs/50587388975).

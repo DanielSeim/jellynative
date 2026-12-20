@@ -56,6 +56,7 @@ pub(crate) struct Snapshot {
     pub(crate) phase: Phase,
     pub(crate) paused: bool,
     pub(crate) position_ms: u64,
+    pub(crate) seekable: bool,
     pub(crate) queue: QueueView,
 }
 
@@ -77,6 +78,9 @@ struct Live {
     phase: Phase,
     paused: bool,
     position_ms: u64,
+    seekable: bool,
+    seek: Option<u64>,
+    seeking: Option<u64>,
 }
 
 struct Shared {
@@ -150,7 +154,7 @@ impl Session {
         let (reservation, abort) = curlio::reserve_private_transfer().map_err(|_| Error::Network)?;
         let shared = Arc::new(Shared {
             stopped: AtomicBool::new(false),
-            live: Mutex::new(Live { device: None, phase: Phase::Opening, paused, position_ms: 0 }),
+            live: Mutex::new(Live { device: None, phase: Phase::Opening, paused, position_ms: 0, seekable: false, seek: None, seeking: None }),
         });
         let mut tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
         let output_tenure = Tenure { sid, binding, shared: Arc::clone(&shared) };
@@ -180,7 +184,7 @@ impl Session {
 
     pub(crate) fn snapshot(&self) -> Snapshot {
         let live = self.shared.lock();
-        Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, queue: QueueView::default() }
+        Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, seekable: live.seekable, queue: QueueView::default() }
     }
 
     fn report(&mut self, reporter: &mut reporting::Reporter, retiring: bool) {
@@ -200,6 +204,21 @@ impl Session {
         } else if let Report::Active(ticket) = &mut self.report {
             ticket.progress(reading);
         }
+    }
+
+    fn request_seek(&self, relative_ms: i64, duration_ms: u64) {
+        let mut live = self.shared.lock();
+        if !live.seekable || !matches!(live.phase, Phase::Opening | Phase::Active(_)) || duration_ms == 0 { return; }
+        let base = live.seek.or(live.seeking).unwrap_or(live.position_ms);
+        live.seek = Some(base.saturating_add_signed(relative_ms).min(duration_ms.saturating_sub(1)));
+        nj_machine::idle::invalidate();
+    }
+
+    fn request_seek_to(&self, position_ms: u64, duration_ms: u64) {
+        let mut live = self.shared.lock();
+        if !live.seekable || !matches!(live.phase, Phase::Opening | Phase::Active(_)) || duration_ms == 0 { return; }
+        live.seek = Some(position_ms.min(duration_ms.saturating_sub(1)));
+        nj_machine::idle::invalidate();
     }
 
     fn set_paused(&self, desired: Option<bool>) {
@@ -265,10 +284,10 @@ impl Owner {
         if music::binding(sid) != Some(binding) { return None; }
         let mut snapshot = match self.active.as_ref() {
             Some(Ok(session)) => session.snapshot(),
-            Some(Err(error)) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0,
+            Some(Err(error)) => Snapshot { phase: Phase::Failed(*error), paused: false, position_ms: 0, seekable: false,
                 queue: QueueView::default() },
             None => Snapshot { phase: Phase::Opening, paused: self.pending.as_ref()?.start?.paused,
-                position_ms: 0, queue: QueueView::default() },
+                position_ms: 0, seekable: false, queue: QueueView::default() },
         };
         snapshot.queue = QueueView { index: queue.place(), len: queue.len(), shuffle: queue.shuffle_enabled(),
             repeat: queue.repeat(), loading: self.pending.is_some() || !self.additions.is_empty(), failed: self.queue_failed };
@@ -422,6 +441,18 @@ impl Owner {
         }
     }
 
+    pub(crate) fn seek_relative(&mut self, milliseconds: i64) {
+        if let (Some(Ok(session)), Some(queue)) = (&self.active, &self.queue) {
+            session.request_seek(milliseconds, queue.current().duration_ms.max(0) as u64);
+        }
+    }
+
+    pub(crate) fn seek_to(&mut self, milliseconds: u64) {
+        if let (Some(Ok(session)), Some(queue)) = (&self.active, &self.queue) {
+            session.request_seek_to(milliseconds, queue.current().duration_ms.max(0) as u64);
+        }
+    }
+
     pub(crate) fn next(&mut self) { self.advance(Advance::Manual); }
 
     fn advance(&mut self, reason: Advance) {
@@ -560,29 +591,56 @@ fn classify(error: original_pcm::Error) -> Error {
 
 fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
     let spec = stream.spec();
-    let output = sdl::Output::open(spec, tenure)?;
+    let mut output = sdl::Output::open(spec, tenure)?;
     let frame_bytes = spec.frame_bytes();
     let limit = (spec.rate as usize / 5).max(1) * frame_bytes;
     let bytes_per_second = frame_bytes as u64 * u64::from(spec.rate);
     let mut submitted = 0u64;
-    let mut sink_error = None;
+    let mut base_ms = 0u64;
     let mut active = false;
-    let position = |submitted: u64| submitted.saturating_sub(output.queued() as u64)
-        .saturating_mul(1000) / bytes_per_second;
+    let position = |base: u64, submitted: u64, queued: usize| base.saturating_add(
+        submitted.saturating_sub(queued as u64).saturating_mul(1000) / bytes_per_second);
+    let seek_requested = || tenure.shared.lock().seek.is_some();
 
     loop {
         if !tenure.valid() { return Err(Error::Account); }
+        let request = {
+            let mut live = tenure.shared.lock();
+            let request = live.seek.take();
+            if request.is_some() { live.seeking = request; }
+            request
+        };
+        if let Some(target) = request {
+            // Closing the old native queue drops only samples that were waiting
+            // for playback. The same account, track, decoder format and report
+            // continue across the seek.
+            drop(output);
+            tenure.shared.phase(Phase::Opening);
+            stream.seek_ms(target).map_err(classify)?;
+            output = sdl::Output::open(spec, tenure)?;
+            submitted = 0;
+            base_ms = target;
+            active = false;
+            tenure.shared.position(target);
+        }
+
+        let mut sink_error = None;
+        let mut interrupted = false;
         let next = stream.advance(|mut pcm| {
             while !pcm.is_empty() {
                 if !tenure.valid() {
                     sink_error = Some(Error::Account);
                     return Err(original_pcm::Error::Output);
                 }
+                if seek_requested() {
+                    interrupted = true;
+                    return Err(original_pcm::Error::Output);
+                }
                 let queued = output.queued();
                 let available = (limit.saturating_sub(queued) / frame_bytes) * frame_bytes;
                 let count = pcm.len().min(available);
                 if count == 0 {
-                    tenure.shared.position(position(submitted));
+                    tenure.shared.position(position(base_ms, submitted, queued));
                     std::thread::sleep(Duration::from_millis(8));
                     continue;
                 }
@@ -598,21 +656,38 @@ fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
                 submitted += count as u64;
                 pcm = &pcm[count..];
             }
-            tenure.shared.position(position(submitted));
+            tenure.shared.position(position(base_ms, submitted, output.queued()));
             Ok(())
         });
+        if interrupted { continue; }
+        if let Some(landing) = stream.take_landed_ms() {
+            tenure.shared.lock().seeking = None;
+            base_ms = landing;
+            tenure.shared.position(position(base_ms, submitted, output.queued()));
+        }
+        if stream.can_seek() {
+            let changed = {
+                let mut live = tenure.shared.lock();
+                let changed = !live.seekable;
+                live.seekable = true;
+                changed
+            };
+            if changed { nj_machine::idle::invalidate(); }
+        }
         match next {
             Ok(true) => {}
-            Ok(false) => break,
+            Ok(false) => {
+                if !active { return Err(Error::Decode); }
+                while output.queued() != 0 && !seek_requested() {
+                    if !tenure.valid() { return Err(Error::Account); }
+                    tenure.shared.position(position(base_ms, submitted, output.queued()));
+                    std::thread::sleep(Duration::from_millis(8));
+                }
+                if seek_requested() { continue; }
+                tenure.shared.position(position(base_ms, submitted, output.queued()));
+                return Ok(());
+            }
             Err(error) => return Err(sink_error.unwrap_or_else(|| classify(error))),
         }
     }
-    if !active { return Err(Error::Decode); }
-    while output.queued() != 0 {
-        if !tenure.valid() { return Err(Error::Account); }
-        tenure.shared.position(position(submitted));
-        std::thread::sleep(Duration::from_millis(8));
-    }
-    tenure.shared.position(position(submitted));
-    Ok(())
 }

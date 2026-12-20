@@ -46,7 +46,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -256,7 +256,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, Shuffle, Repeat, SongFavorite, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -280,6 +280,8 @@ const ALBUM_FAVORITE: u32 = BAND - 12;
 const ALBUM_MORE: u32 = BAND - 16;
 const ADD_PLAYLIST: u32 = BAND - 17;
 const SONG_FAVORITE: u32 = BAND - 19;
+const SEEK_BACK: u32 = BAND - 20;
+const SEEK_FORWARD: u32 = BAND - 21;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -575,6 +577,8 @@ impl MusicScreen {
             label(&left, Rect::new(PLAYER_TEXT.x, 383.0, 70.0, 27.0), false, HAlign::Left);
             label(&right, Rect::new(PLAYER_METER.x + PLAYER_METER.w, 383.0, 71.0, 27.0), false, HAlign::Right);
             widgets::meter(p, PLAYER_METER, fraction, theme::JELLYFIN_HEADER_ACTIVE, theme::JELLYFIN_CARD_CAPTION);
+            let thumb = Rect::new(PLAYER_METER.x + fraction * PLAYER_METER.w - 10.5, PLAYER_METER.cy() - 10.5, 21.0, 21.0);
+            p.rrect(thumb, 10.5, 10.5, theme::JELLYFIN_HEADER_ACTIVE);
         }
         label(self.status(), Rect::new(PLAYER_TEXT.x, 496.0, PLAYER_TEXT.w, 27.0), false, HAlign::Left);
         let queue_status = self.playing.and_then(|state| {
@@ -639,6 +643,8 @@ impl MusicScreen {
                             let shuffle = if state.queue.shuffle { msg::music_shuffle_on() } else { msg::music_shuffle_off() };
                             section = button(section, Action::Shuffle, SHUFFLE, Row::new(shuffle));
                         }
+                        section = button(section, Action::SeekBack, SEEK_BACK, Row::new(msg::music_seek_back())).disabled(!state.seekable);
+                        section = button(section, Action::SeekForward, SEEK_FORWARD, Row::new(msg::music_seek_forward())).disabled(!state.seekable);
                         let favorite = if self.song_favorite == Some(true) { msg::music_remove_album_favorite() } else { msg::music_add_album_favorite() };
                         section = button(section, Action::SongFavorite, SONG_FAVORITE, Row::new(favorite));
                         let repeat = match state.queue.repeat {
@@ -993,6 +999,8 @@ impl MusicScreen {
             }
             (Page::Track { row, .. }, Key::Play | Key::PlayPause) =>
                 Some(ContentReq::MusicPlay(row.clone())),
+            (Page::Playing(_), Key::Left { alt: true }) => Some(ContentReq::MusicSeekRelative(-10_000)),
+            (Page::Playing(_), Key::Right { alt: true }) => Some(ContentReq::MusicSeekRelative(30_000)),
             (Page::Playing(_), Key::Stop) => Some(ContentReq::MusicStop),
             (Page::Playing(_), Key::Pause) => Some(ContentReq::MusicPause(Some(true))),
             (Page::Playing(row), Key::Play | Key::PlayPause) => {
@@ -1203,6 +1211,8 @@ impl MusicScreen {
                     let Page::Track { row, .. } = &self.page else { return; };
                     ContentReq::MusicAppend(row.clone())
                 }
+                Some(Action::SeekBack) => ContentReq::MusicSeekRelative(-10_000),
+                Some(Action::SeekForward) => ContentReq::MusicSeekRelative(30_000),
                 Some(Action::Previous) => ContentReq::MusicPrevious,
                 Some(Action::Next) => ContentReq::MusicNext,
                 Some(Action::Shuffle) => ContentReq::MusicShuffle,
@@ -1259,6 +1269,16 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 }
             }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
+            ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Click { x, y, .. }
+                if *x >= PLAYER_METER.x && *x <= PLAYER_METER.x + PLAYER_METER.w && (*y - PLAYER_METER.cy()).abs() <= 20.0)
+                && self.playing.is_some_and(|state| state.seekable) => {
+                let InputKind::Click { x, .. } = &input.kind else { unreachable!() };
+                if let Some(row) = self.now_playing().filter(|row| row.duration_ms > 0) {
+                    let fraction = ((*x - PLAYER_METER.x) / PLAYER_METER.w).clamp(0.0, 1.0);
+                    let target = (row.duration_ms as f64 * f64::from(fraction)) as u64;
+                    fx.push(Fx::App(AppFx::Content(ContentReq::MusicSeekTo(target))));
+                }
+            }
             ScreenEvent::Input(input) if self.search_input(&input.kind, fx) => {},
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
                 key: Key::Right, edge: Edge::Down, at_edge: true, ..
@@ -1558,7 +1578,7 @@ impl LogicalState for MusicScreen {
                 |c, (id, _)| { c.u64(*id as u64); });
         c.bool(self.playing.is_some());
         if let Some(snapshot) = self.playing {
-            c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms);
+            c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms).bool(snapshot.seekable);
             if let AudioPhase::Active(spec) = snapshot.phase {
                 c.str(spec.codec.label()).u32(spec.rate).u8(spec.channels).u8(spec.bits);
             }
@@ -1604,8 +1624,8 @@ fn time(ms: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-fn player_rows(state: Snapshot) -> (AudioPhase, bool, crate::player::music::QueueView) {
-    (state.phase, state.paused, state.queue)
+fn player_rows(state: Snapshot) -> (AudioPhase, bool, bool, crate::player::music::QueueView) {
+    (state.phase, state.paused, state.seekable, state.queue)
 }
 
 fn phase_number(phase: AudioPhase) -> u8 {

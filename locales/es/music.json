@@ -82,5 +82,7 @@
   "music.album_order.sort_by": "Ordenar por",
   "music.play_next": "Reproducir a continuación",
   "music.view_album_artist": "Ver artista del álbum",
-  "music.album_more": "Más"
+  "music.album_more": "Más",
+  "music.seek_back": "Retroceder 10 segundos",
+  "music.seek_forward": "Avanzar 30 segundos"
 }
