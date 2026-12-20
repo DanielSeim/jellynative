@@ -1213,23 +1213,34 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         ));
     }
     let streamable = part_is_streamable(part);
-    let tracks = plan
-        .playing
-        .as_ref()
-        .map(|p| p.audio.as_slice())
-        .unwrap_or(&[]);
     // The signed-in user's own language preferences (Jellyfin keeps them per user, not per show),
     // ranked the way the server's MediaStreamSelector ranks them.
     let user_prefs = if rk.is_empty() { None } else { client.language_prefs() };
+    let recall_audio = env.audio_sid <= 0 && user_prefs.as_ref().is_some_and(|p| p.remember_audio);
+    let recall_subtitle = env.subtitle_override.is_none() && user_prefs.as_ref().is_some_and(|p| p.remember_subtitle);
+    let remembered = if (recall_audio || recall_subtitle) && !rk.is_empty()
+        && !env.preview && !crate::jf::convert::is_live_part(part) {
+        client.remembered_tracks(rk, crate::jf::convert::media_source_id(part))
+    } else { None };
+    let remembered_audio = remembered.and_then(|(audio, _)| audio)
+        .filter(|id| recall_audio && plan.playing.as_ref().is_some_and(|p| p.audio.iter().any(|t| t.id == *id)));
+    let remembered_subtitle = remembered.map(|(_, subtitle)| subtitle)
+        .filter(|id| recall_subtitle && (*id == 0 || plan.playing.as_ref().is_some_and(|p| p.subs.iter().any(|t| t.id == *id))));
+    if let (Some(id), Some(item)) = (remembered_subtitle, plan.playing.as_mut()) {
+        for sub in &mut item.subs { sub.selected = id > 0 && sub.id == id; }
+    }
+    let tracks = plan.playing.as_ref().map(|p| p.audio.as_slice()).unwrap_or(&[]);
+    let requested_audio = remembered_audio.unwrap_or(env.audio_sid);
+    let subtitle_override = env.subtitle_override.or(remembered_subtitle);
     let audio_prefs = AudioLangPrefs {
         language: user_prefs.as_ref().and_then(|p| p.audio.as_deref()),
         prefer_default: user_prefs.as_ref().is_none_or(|p| p.play_default_audio_track),
     };
-    let audio_sel = if env.audio_sid > 0 {
-        tracks.iter().enumerate().find(|(_, t)| t.id == env.audio_sid
+    let audio_sel = if requested_audio > 0 {
+        tracks.iter().enumerate().find(|(_, t)| t.id == requested_audio
             && audio_direct_plays_with(caps, env.direct_play_mode, &t.codec, t.channels))
             .map(|(i, t)| (i as i32, t.codec.to_lowercase(), t.id))
-            .or_else(|| (!forced && !env.audio_explicit).then(|| pick_dp_audio_mode(caps, tracks, acodec, audio_prefs, DirectPlayMode::Auto)).flatten())
+            .or_else(|| (!forced && !env.audio_explicit && remembered_audio.is_none()).then(|| pick_dp_audio_mode(caps, tracks, acodec, audio_prefs, DirectPlayMode::Auto)).flatten())
     } else if rk.is_empty() {
         None
     } else {
@@ -1268,7 +1279,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     };
     plan.sub_pref_lang = subtitle_prefs.language.map(str::to_string);
     // ONE subtitle decision for the negotiation and the direct-play plan.
-    let sub_pick = plan.playing.as_ref().and_then(|p| match env.subtitle_override {
+    let sub_pick = plan.playing.as_ref().and_then(|p| match subtitle_override {
         Some(id) => p.subs.iter()
             .position(|s| s.id == id && !s.external && embedded_subtitle_renderable(&s.codec))
             .and_then(|i| (id > 0).then_some((id, crate::metadata::sub_render_ordinal(&p.subs, i)))),
@@ -1353,13 +1364,15 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     let ask_audio = if direct_candidate {
         audio_id
     } else {
-        encode_audio_id(audio_id, env.audio_sid, tracks, audio_prefs)
+        encode_audio_id(audio_id, requested_audio, tracks, audio_prefs)
     };
     // ONE subtitle for either path. Direct play draws the file's own track (`sub_pick`). A
     // conversion asks for the same pick — else the sidecar the server has selected, else a retry's
     // track (`env.sub_sid`) — and the answer says how it arrives (`Plan::sub_delivery`). Nothing
     // here forces a burn: the server burns only a track no soft delivery fits.
-    let subtitle_id = if direct_candidate {
+    let subtitle_id = if let Some(id) = subtitle_override {
+        id
+    } else if direct_candidate {
         sub_pick.map_or(0, |(id, _)| id)
     } else {
         sub_pick

@@ -152,6 +152,11 @@ impl Client {
         self.jf()?.language_prefs()
     }
 
+    /// The signed-in server's default track indices for this version of a video item.
+    pub(crate) fn remembered_tracks(&self, rk: &str, source_id: Option<&str>) -> Option<(Option<i64>, i64)> {
+        self.jf()?.remembered_tracks(rk, source_id)
+    }
+
     /// GET /photo/:/transcode?width&height&minSize=1&url=…[&format=png]&X-Plex-Token — returns
     /// the built PATH (the sole path-returning method): posters uses it as the LRU key AND the
     /// http_get path. `src_path` is the raw thumb/art path; encoding is centralized in enc().

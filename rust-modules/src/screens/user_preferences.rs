@@ -53,6 +53,8 @@ enum Action {
     Page(Page),
     Settings(SettingsPage),
     DefaultTrack,
+    RememberAudio,
+    RememberSubtitle,
     LimitSupportedResolution,
     DtsToggle,
     TruehdToggle,
@@ -306,6 +308,8 @@ impl PreferencesScreen {
                     Icon::Play,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::NextEpisode)),
                 ),
+                row(msg::jellyfin_user_remember_audio(), Icon::Check, Action::RememberAudio),
+                row(msg::jellyfin_user_remember_subtitle(), Icon::Check, Action::RememberSubtitle),
                 row(msg::jellyfin_user_enable_dts(), Icon::Check, Action::DtsToggle),
                 row(msg::jellyfin_user_enable_truehd(), Icon::Check, Action::TruehdToggle),
                 row(msg::jellyfin_user_preferred_video_codec(), Icon::Play,
@@ -412,7 +416,8 @@ impl PreferencesScreen {
                 2 => 697.0,
                 _ => 1086.0 + (index - 3) as f32 * 158.0
                     + if index >= 9 { 90.0 } else { 0.0 }
-                    + if index >= 16 { 90.0 } else { 0.0 },
+                    + if index >= 16 { 90.0 } else { 0.0 }
+                    + if index >= 18 { 90.0 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -548,6 +553,8 @@ impl PreferencesScreen {
             return;
         };
         let update = match action {
+            Action::RememberAudio => PreferenceUpdate { remember_audio: Some(!base.preferences.remember_audio), ..Default::default() },
+            Action::RememberSubtitle => PreferenceUpdate { remember_subtitle: Some(!base.preferences.remember_subtitle), ..Default::default() },
             Action::DefaultTrack => PreferenceUpdate { play_default_audio_track: Some(!base.preferences.play_default_audio_track), ..Default::default() },
             Action::HidePlayed => PreferenceUpdate { hide_played_in_latest: Some(!base.preferences.hide_played_in_latest), ..Default::default() },
             Action::HomeLibrary(index) => {
@@ -805,7 +812,7 @@ impl PreferencesScreen {
                         Action::HomeLanding(_, target) => self.request(fx,
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
-                        Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
+                        Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
                         Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
@@ -870,6 +877,8 @@ impl LogicalState for PreferencesScreen {
         if let Some(prefs) = self.account_prefs() {
             c.str(prefs.audio_language.as_deref().unwrap_or_default())
                 .bool(prefs.play_default_audio_track)
+                .bool(prefs.remember_audio)
+                .bool(prefs.remember_subtitle)
                 .bool(prefs.hide_played_in_latest)
                 .str(prefs.subtitle_language.as_deref().unwrap_or_default())
                 .str(prefs.subtitle_mode.as_str());
@@ -967,8 +976,10 @@ impl LogicalState for PreferencesScreen {
             if let Some(prefs) = self.account_prefs() {
                 let _ = write!(
                     out,
-                    " default_audio={} subtitle_mode={} hide_played={}",
+                    " default_audio={} remember_audio={} remember_subtitle={} subtitle_mode={} hide_played={}",
                     prefs.play_default_audio_track,
+                    prefs.remember_audio,
+                    prefs.remember_subtitle,
                     prefs.subtitle_mode.as_str(), prefs.hide_played_in_latest
                 );
                 if self.preferences.page == Page::Home {
@@ -1564,6 +1575,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
+                        if matches!(row.action, Action::RememberAudio) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::jellyfin_user_playback_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                        }
                         if matches!(row.action, Action::DtsToggle) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::jellyfin_user_video_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
@@ -1607,7 +1622,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1633,6 +1648,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Action::DtsToggle => crate::route::dts_passthrough().is_on(),
                                 Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {
+                                Action::RememberAudio => prefs.remember_audio,
+                                Action::RememberSubtitle => prefs.remember_subtitle,
                                 Action::HidePlayed => prefs.hide_played_in_latest,
                                 Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
                                 Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),
@@ -1655,13 +1672,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 label_ink,
                                 false,
                             );
-                            let install_help = match row.action {
+                            let checkbox_help = match row.action {
+                                Action::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
+                                Action::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
                                 Action::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
                                 Action::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
                                 Action::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
                                 _ => None,
                             };
-                            if let Some(help) = install_help {
+                            if let Some(help) = checkbox_help {
                                 TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x + 65.0, rect.y + rect.h, rect.w - 65.0, 68.0));

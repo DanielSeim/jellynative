@@ -138,6 +138,25 @@ fn a_save_changes_only_the_field_asked_for_and_keeps_the_rest() {
 }
 
 #[test]
+fn remembered_track_preferences_are_independent_signed_account_fields() {
+    let mut supplied = config();
+    supplied["RememberAudioSelections"] = json!(true);
+    supplied["RememberSubtitleSelections"] = json!(false);
+    let mut server = Server::new(supplied.clone());
+    let base = load(&mut server).unwrap();
+    assert!(base.preferences.remember_audio);
+    assert!(!base.preferences.remember_subtitle);
+    let saved = save(&mut server, &base, PreferenceUpdate {
+        remember_subtitle: Some(true), ..Default::default()
+    }).unwrap();
+    assert!(saved.preferences.remember_audio && saved.preferences.remember_subtitle);
+    let posted = server.calls.last().unwrap().2.clone().unwrap();
+    supplied["RememberSubtitleSelections"] = json!(true);
+    supplied["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(posted, supplied);
+}
+
+#[test]
 fn a_home_played_preference_updates_only_its_account_field() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();
