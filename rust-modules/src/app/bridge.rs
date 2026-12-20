@@ -1720,6 +1720,13 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicAlbumRead { sid, binding, item, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-album-link", move || {
+                    let _ = reply.send(session.and_then(|session| session.album_of_song(item)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicAlbumArtistRead { sid, binding, item, album, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-queue-artist", move || {
@@ -2665,10 +2672,10 @@ fn strip_menu_arg(
     }
 }
 
-pub(crate) fn music_collection_menu_arg(sid: crate::catalog::ServerId, menu: crate::screens::registry::MusicCollectionMenu,
+pub(crate) fn music_item_menu_arg(sid: crate::catalog::ServerId, menu: crate::screens::registry::MusicItemMenu,
     host: EntryId, focus: Option<FocusKey<u32>>) -> crate::screens::registry::ItemMenuArg {
     crate::screens::registry::ItemMenuArg {
-        sid, rk: menu.row.id.to_string(), kind: ItemMenuKind::MusicCollection(menu), host, focus,
+        sid, rk: menu.row.id.to_string(), kind: ItemMenuKind::MusicItem(menu), host, focus,
         anchor: anchor_bits(None), loaded_episode: false, from_home: false, home_queue: Vec::new(),
     }
 }

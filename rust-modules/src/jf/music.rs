@@ -614,6 +614,17 @@ impl Session {
         Some((rows, cursor))
     }
 
+    /// Resolve the selected occurrence in the exact ordered listing and keep its suffix.
+    pub(crate) fn queue_suffix(&self, listing: Listing, wanted: &Row, query: AlbumQuery,
+        cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
+        let (mut rows, cursor) = self.queue_with_options(listing, wanted, query, cancelled)?;
+        let selected = rows.get(cursor)?;
+        if selected.position != wanted.position && rows.iter().filter(|row| row.id == wanted.id).count() != 1 {
+            return None;
+        }
+        Some((rows.split_off(cursor), 0))
+    }
+
     /// Jellyfin Web uses the generic item mix endpoint and starts at the server's first result.
     pub(crate) fn instant_mix(&self, seed: i64) -> Option<Vec<Row>> {
         let id = ids::guid_of(seed)?;
@@ -684,6 +695,17 @@ impl Session {
             _ => None,
         };
         Some(BrowseReply { page, detail })
+    }
+
+    pub(crate) fn album_of_song(&self, song: i64) -> Option<(i64, String)> {
+        let id = ids::guid_of(song)?;
+        let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user).build();
+        let bytes = self.0.send(Method::Get, &path, None).ok()?;
+        let item: BaseItemDto = serde_json::from_slice(&bytes).ok()?;
+        if item.kind != "Audio" || item.id != id { return None; }
+        let album = ids::intern(item.album_id.as_deref()?);
+        let name = item.album.filter(|name| !name.is_empty())?;
+        (album != 0).then_some((album, name))
     }
 
     pub(crate) fn album_artist_of_item(&self, item: i64, album: bool) -> Option<(i64, String)> {

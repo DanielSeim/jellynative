@@ -255,6 +255,7 @@ pub(crate) enum QueueSource {
     Resume { position_ms: u64 },
     CapturedRows(Vec<Row>),
     Listing { listing: Listing, query: AlbumQuery },
+    ListingSuffix { listing: Listing, query: AlbumQuery },
     WholeListing { listing: Listing, shuffle: bool },
 }
 
@@ -321,8 +322,8 @@ impl Owner {
             QueueSource::Resume { position_ms } => position_ms.min(row.duration_ms.max(1) as u64 - 1),
             _ => 0,
         };
-        let (listing, query, whole_listing, shuffle) = match source {
-            QueueSource::Single | QueueSource::Resume { .. } => (None, AlbumQuery::default(), None, false),
+        let (listing, query, whole_listing, shuffle, suffix) = match source {
+            QueueSource::Single | QueueSource::Resume { .. } => (None, AlbumQuery::default(), None, false, false),
             QueueSource::CapturedRows(rows) => {
                 if rows.first().is_none_or(|first| first.id != row.id) {
                     self.active = Some(Err(Error::Network));
@@ -333,11 +334,12 @@ impl Owner {
                 self.start_current(video_clear, false);
                 return;
             }
-            QueueSource::Listing { listing, query } => (Some(listing), query, None, false),
-            QueueSource::WholeListing { listing, shuffle } => (None, AlbumQuery::default(), Some(listing), shuffle),
+            QueueSource::Listing { listing, query } => (Some(listing), query, None, false, false),
+            QueueSource::ListingSuffix { listing, query } => (Some(listing), query, None, false, true),
+            QueueSource::WholeListing { listing, shuffle } => (None, AlbumQuery::default(), Some(listing), shuffle, false),
         };
         let listing = listing.filter(|listing| listing.is_track_list());
-        let mix = listing.is_some_and(Listing::uses_instant_mix);
+        let mix = !suffix && listing.is_some_and(Listing::uses_instant_mix);
         self.deferred_queue = whole_listing.map(DeferredQueue::Whole).or_else(|| mix.then_some(DeferredQueue::Mix));
         let deferred = self.deferred_queue.is_some();
         if shuffle {
@@ -354,6 +356,7 @@ impl Owner {
             let rows = music::Session::capture(sid, binding).and_then(|session| {
                 if let Some(listing) = whole_listing { session.complete_listing(listing, cancelled) }
                 else if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
+                else if suffix { session.queue_suffix(listing?, &row, query, cancelled) }
                 else { session.queue_with_options(listing?, &row, query, cancelled) }
             });
             let _ = reply.send(rows);
@@ -469,6 +472,16 @@ impl Owner {
             queue.append(vec![row]);
             self.queue_revision = self.queue_revision.wrapping_add(1);
         }
+        nj_machine::idle::invalidate();
+    }
+
+    /// A captured single track joins the same ordered addition queue as complete lists.
+    pub(crate) fn queue_row(&mut self, sid: ServerId, binding: Binding, row: Row, next: bool) {
+        if self.binding != Some((sid, binding)) || self.snapshot().is_none()
+            || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
+        let (reply, receipt) = mpsc::channel();
+        let _ = reply.send(Some((vec![row], 0)));
+        self.additions.push_back((QueueLoad { receipt, cancelled: Arc::new(AtomicBool::new(false)), start: None }, next));
         nj_machine::idle::invalidate();
     }
 

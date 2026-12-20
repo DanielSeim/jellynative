@@ -112,7 +112,10 @@ impl Page {
         Some(Listing::ArtistTracks { artist, library, album_artist })
     }
 
-    pub(crate) fn collection_menu(&self, row: &music::Row) -> Option<(MusicGroup, Listing)> {
+    pub(crate) fn item_menu(&self, row: &music::Row) -> Option<(MusicGroup, Listing)> {
+        if let Some(listing) = self.listing().filter(|listing| listing.is_track_list()) {
+            return Some((MusicGroup::Songs, listing));
+        }
         let destination = self.open(row)?;
         if let Some(album) = destination.album_root() {
             return Some((MusicGroup::Albums, Listing::AlbumTracks(album)));
@@ -211,6 +214,17 @@ pub(super) fn write_listing(c: &mut Canon, listing: Listing) {
             c.bool(album_artist);
         }
     }
+}
+
+pub(super) fn write_query(c: &mut Canon, query: &music::AlbumQuery) {
+    let initial = match query.initial {
+        None => 0,
+        Some(music::AlbumInitial::BeforeA) => b'#',
+        Some(music::AlbumInitial::Letter(letter)) => letter as u8,
+    };
+    c.u8(query.sort as u8).bool(query.descending).bool(query.favorites).u8(initial);
+    query.facets.write(c);
+    c.u64(query.random_seed);
 }
 
 impl LogicalState for Page {
@@ -1322,15 +1336,17 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }
             ScreenEvent::PressHold(_) => {
                 let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };
-                if self.album_menu.is_some() || self.album_more_open || self.category_grid().is_none() {
+                if self.album_menu.is_some() || self.album_more_open || (self.category_grid().is_none() && self.detail_view().is_none()) {
                     return Handled::No;
                 }
                 let Some(index) = self.form.index_of_key(RowKey(key.elem)) else { return Handled::No; };
                 let Some(Action::Item(index)) = self.form.id_at(index) else { return Handled::No; };
                 let Some(row) = self.rows.get(*index) else { return Handled::No; };
-                let Some((group, source)) = self.page.collection_menu(row) else { return Handled::No; };
+                let Some((group, source)) = self.page.item_menu(row) else { return Handled::No; };
                 let Some(binding) = self.binding else { return Handled::No; };
-                fx.push(Fx::App(AppFx::Content(ContentReq::MusicCollectionMenu { row: Box::new(row.clone()), binding, group, source })));
+                let query = if self.page.song_library().is_some() { self.category_queries[3].clone() }
+                    else { music::AlbumQuery::default() };
+                fx.push(Fx::App(AppFx::Content(ContentReq::MusicItemMenu { row: Box::new(row.clone()), binding, group, source, query })));
             }
             ScreenEvent::PressCommit(_) => {
                 let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };
@@ -1656,16 +1672,7 @@ impl LogicalState for MusicScreen {
         }
         c.u32(self.form.selected_key().map_or(0, |key| key.0)).f32(self.form.table.scroll_pos());
         self.queue_panel.write(c);
-        for query in &self.category_queries {
-            let initial = match query.initial {
-                None => 0,
-                Some(music::AlbumInitial::BeforeA) => b'#',
-                Some(music::AlbumInitial::Letter(letter)) => letter as u8,
-            };
-            c.u8(query.sort as u8).bool(query.descending).bool(query.favorites).u8(initial);
-            query.facets.write(c);
-            c.u64(query.random_seed);
-        }
+        for query in &self.category_queries { write_query(c, query); }
         for view in self.artist_views { c.u8(view as u8); }
         c.u8(self.album_menu.map_or(0, |menu| menu as u8));
         for filters in &self.category_filters { filters.write(c); }

@@ -1,3 +1,2 @@
-<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="square">
-  <path d="M3 6H14 M3 11H14 M3 16H10 M18 11V21 M13 16H23"/>
-</svg>
+<!-- Google Material Icons "playlist_add", Apache-2.0, Copyright Google LLC. Modified: wrapper/bounding-box path removed, fill set to #ffffff. See THIRD-PARTY-NOTICES.md and licenses/Apache-2.0.txt. -->
+<svg viewBox="0 0 24 24" fill="#ffffff"><path d="M14,10H3v2h11V10z M14,6H3v2h11V6z M18,14v-4h-2v4h-4v2h4v4h2v-4h4v-2H18z M3,16h7v-2H3V16z"/></svg>

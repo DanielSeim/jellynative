@@ -269,6 +269,8 @@ pub enum Icon {
     Lyrics,
     QueueClear,
     LibraryMixed,
+    Album,
+    InfoFilled,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -391,6 +393,8 @@ fn src(id: Icon) -> &'static str {
         Icon::QueueClear => include_str!("../../../assets/icons/queue-clear.svg"),
         Icon::LibraryPlaylists => include_str!("../../../assets/icons/library-queue.svg"),
         Icon::LibraryMixed => include_str!("../../../assets/icons/library-folder.svg"),
+        Icon::Album => include_str!("../../../assets/icons/album.svg"),
+        Icon::InfoFilled => include_str!("../../../assets/icons/info-filled.svg"),
     }
 }
 

@@ -93,5 +93,7 @@
   "music.queue_clear": "Очистить очередь",
   "music.media_info": "Информация о медиа",
   "music.view_lyrics": "Показать текст песни",
-  "music.album_artist_unavailable": "Исполнитель альбома недоступен"
+  "music.album_artist_unavailable": "Исполнитель альбома недоступен",
+  "music.view_album": "Просмотреть альбом",
+  "music.album_unavailable": "Альбом недоступен"
 }

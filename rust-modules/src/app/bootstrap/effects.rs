@@ -178,7 +178,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
         ContentReq::NativeSettings(_) => return Err("unsupported controlled native settings navigation"),
         ContentReq::VideoShuffle | ContentReq::VideoLibraryCancel | ContentReq::VideoLibraryQueue { .. } => return Err("unsupported controlled video shuffle"),
         ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
-        ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicCollectionMenu { .. } | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShufflePlaylist { .. } | ContentReq::MusicPlayArtist { .. } | ContentReq::MusicShow
+        ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicItemMenu { .. } | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShufflePlaylist { .. } | ContentReq::MusicPlayArtist { .. } | ContentReq::MusicShow
         | ContentReq::MusicPause(_) | ContentReq::MusicSeekRelative(_) | ContentReq::MusicSeekTo(_) | ContentReq::MusicSeekLyric { .. } | ContentReq::MusicStop | ContentReq::MusicClearQueue { .. } | ContentReq::MusicMixCurrent { .. } | ContentReq::MusicSaveQueue | ContentReq::MusicAppend(_) | ContentReq::MusicQueueTrackList { .. } | ContentReq::MusicNext
         | ContentReq::MusicSelect { .. }
         | ContentReq::MusicPrevious | ContentReq::MusicShuffle | ContentReq::MusicRepeat => return Err("unsupported controlled music navigation"),
@@ -221,7 +221,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Session(command) => json!({"session":wire(command)?}),
         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
         AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
-        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicItemFavorite { .. } | AppFx::MusicSongFavoriteRead { .. } | AppFx::MusicLyrics { .. } | AppFx::MusicAlbumArtistRead { .. } | AppFx::MediaInfoRead { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } | AppFx::MusicSearch { .. } => return Err("unsupported controlled music effect"),
+        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicItemFavorite { .. } | AppFx::MusicSongFavoriteRead { .. } | AppFx::MusicLyrics { .. } | AppFx::MusicAlbumRead { .. } | AppFx::MusicAlbumArtistRead { .. } | AppFx::MediaInfoRead { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } | AppFx::MusicSearch { .. } => return Err("unsupported controlled music effect"),
         AppFx::Playlist { .. } | AppFx::AudioPlaylist { .. } => return Err("unsupported controlled playlist effect"),
         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),

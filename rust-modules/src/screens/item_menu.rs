@@ -27,7 +27,7 @@ use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AudioAction { Play, Shuffle, InstantMix, Artist = 4, Queue, Next }
+pub(crate) enum AudioAction { Play, Shuffle, InstantMix, Artist = 4, Queue, Next, FromHere, Album }
 
 /// What the highlighted row does on OK. Every variant carries the identity it needs, captured when
 /// the menu opened — a hub refetch can re-order the catalog underneath an open panel, so nothing
@@ -63,6 +63,7 @@ pub(crate) enum Action {
     Play(String),
     Audio { rk: String, action: AudioAction, binding: crate::jf::music::Binding },
     AudioArtist { rk: String, artist: i64, name: String, binding: crate::jf::music::Binding },
+    AudioAlbum { rk: String, album: i64, name: String, binding: crate::jf::music::Binding },
     PlayAll { rk: String, binding: crate::jf::music::Binding },
     MediaInfo { rk: String, binding: crate::jf::music::Binding },
 }
@@ -96,7 +97,7 @@ impl Action {
             | Action::RemoveFromDeck(rk)
             | Action::AddToPlaylist(rk)
             | Action::Play(rk) => rk,
-            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::PlayAll { rk, .. } | Action::MediaInfo { rk, .. } => rk,
+            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::AudioAlbum { rk, .. } | Action::PlayAll { rk, .. } | Action::MediaInfo { rk, .. } => rk,
         }
     }
 
@@ -116,6 +117,7 @@ impl Action {
             Action::AudioArtist { .. } => 11,
             Action::PlayAll { .. } => 12,
             Action::MediaInfo { .. } => 13,
+            Action::AudioAlbum { .. } => 14,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
@@ -125,7 +127,7 @@ impl Action {
             c.u8(*action as u8).u32(binding.0).u32(binding.1);
         }
         if let Action::PlayAll { binding, .. } | Action::MediaInfo { binding, .. } = self { c.u32(binding.0).u32(binding.1); }
-        if let Action::AudioArtist { artist, name, binding, .. } = self {
+        if let Action::AudioArtist { artist, name, binding, .. } | Action::AudioAlbum { album: artist, name, binding, .. } = self {
             c.u64(*artist as u64).str(name).u32(binding.0).u32(binding.1);
         }
         if let Action::PlayTrailer {
@@ -161,7 +163,7 @@ const EDGE: f32 = theme::space::XL;
 const EDGE_X: f32 = crate::ui::consts::MARGIN_X;
 
 pub(crate) const SHAPE: &str =
-    "ItemMenu{stock:bool,artist_pending:bool,artist_failed:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,artist:u64,name:str,binding:(u32,u32)}>],sel:i32,\
+    "ItemMenu{stock:bool,parent_pending:u8,parent_failed:u8,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,artist:u64,name:str,binding:(u32,u32)}>],sel:i32,\
      table:TableViewMotion}";
 
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
@@ -194,6 +196,7 @@ pub(crate) enum ItemRow {
     PlayAll,
     AudioQueue,
     AudioNext,
+    AudioAlbum,
 }
 
 impl ItemRow {
@@ -224,6 +227,7 @@ impl FormId for ItemRow {
             ItemRow::PlayAll => 15,
             ItemRow::AudioQueue => 16,
             ItemRow::AudioNext => 17,
+            ItemRow::AudioAlbum => 18,
         })
     }
 }
@@ -243,14 +247,16 @@ fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
 }
 
 fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
-    binding: crate::jf::music::Binding, play_all: bool, can_queue: bool) -> ItemForm {
+    binding: crate::jf::music::Binding, play_all: bool, can_queue: bool, track_album: Option<bool>) -> ItemForm {
     use crate::jf::favorites::MusicGroup;
     use nj_platform::i18n::msg;
     let action = |action| Action::Audio { rk: rk.to_owned(), action, binding };
     let mut section = FormSection::new("")
         .item(ItemRow::AudioPlay, RowKind::Button, action(AudioAction::Play), Row::new(msg::music_play()).licon(Icon::Play));
-    if group == MusicGroup::Songs && play_all {
-        section = section.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: rk.to_owned(), binding },
+    if group == MusicGroup::Songs && (play_all || track_album.is_some()) {
+        let play_here = if track_album.is_some() { action(AudioAction::FromHere) }
+            else { Action::PlayAll { rk: rk.to_owned(), binding } };
+        section = section.item(ItemRow::PlayAll, RowKind::Button, play_here,
             Row::new(msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
     }
     if can_queue {
@@ -269,7 +275,11 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
     }
     if group == MusicGroup::Songs {
         section = section.separator().item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: rk.to_owned(), binding },
-            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
+            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::InfoFilled));
+    }
+    if track_album == Some(true) {
+        section = section.item(ItemRow::AudioAlbum, RowKind::Button, action(AudioAction::Album),
+            Row::new(msg::music_view_album()).licon(Icon::Album));
     }
     if matches!(group, MusicGroup::Albums | MusicGroup::Songs) {
         if group == MusicGroup::Albums { section = section.separator(); }
@@ -290,7 +300,7 @@ fn build_stock_movie(m: &PmsMovie, binding: crate::jf::music::Binding, play_all:
     }
     section = section.separator().item(ItemRow::MediaInfo, RowKind::Button,
         Action::MediaInfo { rk: m.rk.clone(), binding },
-        Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::Info));
+        Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::InfoFilled));
     if from_deck {
         section = section.item(ItemRow::RemoveFromDeck, RowKind::Button, Action::RemoveFromDeck(m.rk.clone()),
             Row::new(nj_platform::i18n::msg::browse_menu_remove_deck()).licon(Icon::Close).destructive(true));
@@ -527,6 +537,9 @@ pub(crate) fn fallback_anchor() -> Rect {
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ParentLink { Artist = 1, Album }
+
 pub(crate) struct ItemMenuScreen {
     entry: EntryId,
     arg: ItemMenuArg,
@@ -541,8 +554,8 @@ pub(crate) struct ItemMenuScreen {
     repeat: RepeatGate,
     built: bool,
     stock: bool,
-    artist: Option<(crate::jf::music::Binding, std::sync::mpsc::Receiver<Option<(i64, String)>>)>,
-    artist_failed: bool,
+    parent: Option<(ParentLink, crate::jf::music::Binding, std::sync::mpsc::Receiver<Option<(i64, String)>>)>,
+    parent_failed: Option<ParentLink>,
 }
 
 /// Play Trailer only when the already-loaded Detail is this movie/show and already has a trailer.
@@ -572,8 +585,8 @@ impl ItemMenuScreen {
             repeat: RepeatGate::IDLE,
             built: false,
             stock,
-            artist: None,
-            artist_failed: false,
+            parent: None,
+            parent_failed: None,
         }
     }
 
@@ -589,7 +602,7 @@ impl ItemMenuScreen {
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
                 if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
-                    build_audio(&row.rk, audio.group, binding, !self.arg.home_queue.is_empty(), false)
+                    build_audio(&row.rk, audio.group, binding, !self.arg.home_queue.is_empty(), false, None)
                 } else if let Some(binding) = crate::jf::music::binding(self.arg.sid).filter(|_| row.kind == 0) {
                     build_stock_movie(row, binding, !self.arg.home_queue.is_empty(), *from_deck)
                 } else {
@@ -599,7 +612,8 @@ impl ItemMenuScreen {
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
             ItemMenuKind::Season { mark } => build_season(&self.arg.rk, *mark),
-            ItemMenuKind::MusicCollection(menu) => build_audio(&self.arg.rk, menu.group, menu.binding, false, menu.can_queue),
+            ItemMenuKind::MusicItem(menu) => build_audio(&self.arg.rk, menu.group, menu.binding, false, menu.can_queue,
+                (menu.group == crate::jf::favorites::MusicGroup::Songs).then_some(!menu.row.album.is_empty())),
         };
         // a short list of one-line actions — BODY labels, not menu-size HEADLINE
         self.form.table.compact = true;
@@ -650,25 +664,30 @@ impl ItemMenuScreen {
                 Activation::Action(act) => act,
                 Activation::Push(never) => match never {},
             });
-        if let Some(Action::Audio { action: AudioAction::Artist, binding, .. }) = &act {
-            if self.artist.is_some() { return; }
+        if let Some(Action::Audio { action: link @ (AudioAction::Artist | AudioAction::Album), binding, .. }) = &act {
+            if self.parent.is_some() { return; }
+            let link = if *link == AudioAction::Album { ParentLink::Album } else { ParentLink::Artist };
             let (item, group) = match &self.arg.kind {
                 ItemMenuKind::Card { row, .. } => {
                     let Some(audio) = row.home_audio.as_ref() else { return; };
                     (audio.row.id, audio.group)
                 }
-                ItemMenuKind::MusicCollection(menu) => (menu.row.id, menu.group),
+                ItemMenuKind::MusicItem(menu) => (menu.row.id, menu.group),
                 _ => return,
             };
             let (reply, receipt) = std::sync::mpsc::channel();
-            self.artist = Some((*binding, receipt));
-            self.artist_failed = false;
-            fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.arg.sid, binding: *binding,
-                item, album: group == crate::jf::favorites::MusicGroup::Albums, reply }));
+            self.parent = Some((link, *binding, receipt));
+            self.parent_failed = None;
+            let request = match link {
+                ParentLink::Artist => AppFx::MusicAlbumArtistRead { sid: self.arg.sid, binding: *binding,
+                    item, album: group == crate::jf::favorites::MusicGroup::Albums, reply },
+                ParentLink::Album => AppFx::MusicAlbumRead { sid: self.arg.sid, binding: *binding, item, reply },
+            };
+            fx.push(Fx::App(request));
             fx.invalidate(nj_machine::present::Provenance::Input);
             return;
         }
-        self.artist = None;
+        self.parent = None;
         self.commit(act, fx);
     }
 
@@ -689,7 +708,7 @@ impl ItemMenuScreen {
                 from_home: self.arg.from_home,
                 home_queue: self.arg.home_queue.clone(),
                 music: match &self.arg.kind {
-                    ItemMenuKind::MusicCollection(menu) => Some(menu.clone()),
+                    ItemMenuKind::MusicItem(menu) => Some(menu.clone()),
                     _ => None,
                 },
             })));
@@ -733,18 +752,23 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Machine<H> for ItemMen
                     .and_then(|key| self.form.index_of_key(RowKey(key.elem)))
                     .map_or(self.form.table.sel, |i| i as i32);
                 self.form.table.update(tick.dt(), self.frame(cx.measure).h);
-                if let Some((binding, receipt)) = &self.artist {
-                    let binding = *binding;
+                if let Some((link, binding, receipt)) = &self.parent {
+                    let (link, binding) = (*link, *binding);
                     let result = match receipt.try_recv() {
                         Ok(result) => Some(result),
                         Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
                         Err(std::sync::mpsc::TryRecvError::Empty) => None,
                     };
                     if let Some(result) = result {
-                        self.artist = None;
-                        if let Some((artist, name)) = result.filter(|_| crate::jf::music::binding(self.arg.sid) == Some(binding)) {
-                            self.commit(Some(Action::AudioArtist { rk: self.arg.rk.clone(), artist, name, binding }), fx);
-                        } else { self.artist_failed = true; }
+                        self.parent = None;
+                        if let Some((id, name)) = result.filter(|_| crate::jf::music::binding(self.arg.sid) == Some(binding)) {
+                            let rk = self.arg.rk.clone();
+                            let action = match link {
+                                ParentLink::Artist => Action::AudioArtist { rk, artist: id, name, binding },
+                                ParentLink::Album => Action::AudioAlbum { rk, album: id, name, binding },
+                            };
+                            self.commit(Some(action), fx);
+                        } else { self.parent_failed = Some(link); }
                         fx.invalidate(nj_machine::present::Provenance::Input);
                     }
                 }
@@ -893,9 +917,12 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
                 let _clip = f.clip(p, r);
                 self.form.table.draw_webos_actions(p, r, selected, f.measure);
             }
-            if self.artist.is_some() || self.artist_failed {
-                let message = if self.artist_failed { nj_platform::i18n::msg::music_album_artist_unavailable() }
-                    else { nj_platform::i18n::msg::music_loading() };
+            if self.parent.is_some() || self.parent_failed.is_some() {
+                let message = match self.parent_failed {
+                    Some(ParentLink::Artist) => nj_platform::i18n::msg::music_album_artist_unavailable(),
+                    Some(ParentLink::Album) => nj_platform::i18n::msg::music_album_unavailable(),
+                    None => nj_platform::i18n::msg::music_loading(),
+                };
                 let text = f.measure.fit_line(message, 1650.0, theme::size::LABEL, false);
                 crate::ui::label::Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
                     .h(crate::ui::label::HAlign::Center).draw(p, Rect::new(135.0, 980.0, 1650.0, 50.0));
@@ -932,7 +959,8 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
 
 impl LogicalState for ItemMenuScreen {
     fn write(&self, c: &mut Canon) {
-        c.bool(self.stock).bool(self.artist.is_some()).bool(self.artist_failed);
+        c.bool(self.stock).u8(self.parent.as_ref().map_or(0, |(link, _, _)| *link as u8))
+            .u8(self.parent_failed.map_or(0, |link| link as u8));
         self.arg.write(c);
         let n = self.form.table.n_rows() as usize;
         c.seq(n);
@@ -1810,7 +1838,7 @@ mod tests {
         use crate::jf::favorites::MusicGroup;
         use AudioAction::*;
         let actions = |group, can_queue| {
-            let screen = screen_with(build_audio("42", group, (1, 2), false, can_queue));
+            let screen = screen_with(build_audio("42", group, (1, 2), false, can_queue, None));
             (0..screen.form.table.n_rows() as usize)
                 .filter_map(|index| screen.form.binding_at(index))
                 .map(|binding| match &binding.action {
@@ -1821,6 +1849,19 @@ mod tests {
         assert_eq!(actions(MusicGroup::Albums, false), vec![Play, Shuffle, InstantMix, Artist]);
         assert_eq!(actions(MusicGroup::Artists, false), vec![Play, Shuffle, InstantMix]);
         assert_eq!(actions(MusicGroup::Albums, true), vec![Play, Queue, Next, Shuffle, InstantMix, Artist]);
+    }
+
+    #[test]
+    fn track_menu_actions_follow_the_idle_and_active_stock_viewer_order() {
+        use crate::jf::favorites::MusicGroup;
+        use ItemRow::*;
+        let keys = |can_queue| {
+            let screen = screen_with(build_audio("42", MusicGroup::Songs, (1, 2), false, can_queue, Some(true)));
+            screen.focusable().collect::<Vec<_>>()
+        };
+        let expected = |rows: &[ItemRow]| rows.iter().map(|row| row.focus_key()).collect::<Vec<_>>();
+        assert_eq!(keys(false), expected(&[AudioPlay, PlayAll, AudioMix, MediaInfo, AudioAlbum, AudioArtist]));
+        assert_eq!(keys(true), expected(&[AudioPlay, PlayAll, AudioQueue, AudioNext, AudioMix, MediaInfo, AudioAlbum, AudioArtist]));
     }
 
     /// The focus key of the first row whose action satisfies `want`.

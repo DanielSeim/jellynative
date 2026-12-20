@@ -93,5 +93,7 @@
   "music.queue_clear": "Vaciar cola",
   "music.media_info": "Información multimedia",
   "music.view_lyrics": "Ver letra",
-  "music.album_artist_unavailable": "Artista del álbum no disponible"
+  "music.album_artist_unavailable": "Artista del álbum no disponible",
+  "music.view_album": "Ver álbum",
+  "music.album_unavailable": "Álbum no disponible"
 }

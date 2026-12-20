@@ -93,5 +93,7 @@
   "music.queue_clear": "Warteschlange leeren",
   "music.media_info": "Medieninformationen",
   "music.view_lyrics": "Liedtext anzeigen",
-  "music.album_artist_unavailable": "Albuminterpret nicht verfügbar"
+  "music.album_artist_unavailable": "Albuminterpret nicht verfügbar",
+  "music.view_album": "Album anzeigen",
+  "music.album_unavailable": "Album nicht verfügbar"
 }

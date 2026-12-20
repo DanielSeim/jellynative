@@ -681,6 +681,16 @@ fn live_stock_fixture_music_and_series() {
     let (queue, cursor) = session.queue(listing, &tracks[1], || false).expect("paged playback queue");
     assert_eq!(queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
     assert_eq!(cursor, 1);
+    let (suffix, first) = session.queue_suffix(listing, &tracks[1], AlbumQuery::default(), || false)
+        .expect("stock album suffix from the second occurrence");
+    assert_eq!(first, 0);
+    assert_eq!(suffix, queue[1..]);
+    assert_eq!(session.album_of_song(tracks[1].id), Some((album.id, "Fixture Album".into())));
+    let descending = AlbumQuery { sort: AlbumSort::SongName, descending: true, ..Default::default() };
+    let (suffix, first) = session.queue_suffix(song_listing, &ordered.rows[1], descending, || false)
+        .expect("stock song library suffix from a captured descending listing");
+    assert_eq!(first, 0);
+    assert_eq!(suffix.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=62).rev().map(Some).collect::<Vec<_>>());
     let added = session.suggestions(library, SuggestionShelf::Added).expect("recently added music");
     assert!(added.iter().any(|item| item.album && item.row.id == album.id));
     let played_key = ids::rating_key(&ids::guid_of(tracks[0].id).expect("fixture track GUID"));
