@@ -696,6 +696,32 @@ impl TableView {
         });
     }
 
+    /// The fullscreen Jellyfin television action list uses the identical row bands for paint and input.
+    pub(crate) fn draw_webos_actions(&self, p: crate::ui::Painter, frame: Rect,
+        selected: Option<usize>, measure: &dyn nj_machine::machine::Measure) {
+        use crate::ui::{icons, label::Label};
+        let rows: Vec<_> = self.sections.iter().flat_map(|section| section.rows.iter()).collect();
+        let mut previous: Option<f32> = None;
+        self.visible_row_frames(frame, |index, rect| {
+            if let Some(bottom) = previous {
+                if rect.y > bottom + 2.0 {
+                    p.rrect(Rect::new(rect.x, (rect.y + bottom) * 0.5, rect.w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
+                }
+            }
+            previous = Some(rect.y + rect.h);
+            let Some(row) = rows.get(index) else { return; };
+            let active = selected == Some(index);
+            if active { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+            let ink = if active { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+            if let Some(icon) = row.licon {
+                icons::draw(p, icon, Rect::new(rect.x + 30.0, rect.cy() - 18.0, 36.0, 36.0), ink);
+            }
+            let label_rect = Rect::new(rect.x + 115.0, rect.y, rect.w - 132.0, rect.h);
+            let label = measure.fit_line(&row.label, label_rect.w, theme::size::LABEL, false);
+            Label::new(label.as_ptr(), theme::size::LABEL, ink).draw(p, label_rect);
+        });
+    }
+
     /// The next SELECTABLE row from `i` in direction `delta` (−1/+1; 0 answers `i` itself if
     /// selectable), stepping over separators as `move_sel` does; `None` at the ends.
     pub fn next_selectable(&self, i: i32, delta: i32) -> Option<i32> {

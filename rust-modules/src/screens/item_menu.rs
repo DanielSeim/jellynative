@@ -1,43 +1,6 @@
-//! The **item context menu** — a registered `Style::Compact` surface on the shared `ModalStack`,
-//! opened by a press-and-hold on a card (or on the detail page's episode still / season tab).
-//!
-//! The reference is **Apple TV's card menu, not Plex's**: a panel anchored BESIDE the focused card
-//! (the card and the rest of the shelf stay where they are, visible behind it), rows of
-//! `[leading icon] [label]`, the focused row a filled light pill spanning the panel, and a hairline
-//! separator between the navigation actions and the state actions. Plex's own version is a
-//! full-screen sheet; that is deliberately not what this is.
-//!
-//! It exists because OK on a Continue Watching tile **resumes immediately, by design** — the amber
-//! play badge on the card is the affordance that says so. The hold is the *other* half of that
-//! interaction, and until it existed Go-to-Show, per-item Mark-as-Watched and Play-from-Start had
-//! nowhere to live (`docs/parity-gaps.md` §1.2/§1.3, §5a).
-//!
-//! **Every card surface opens it** — a home shelf, the Library browse grid, a Search result shelf,
-//! a person's filmography and the detail page's Related shelf present [`ItemMenuKind::Card`]; the
-//! detail page's episode filmstrip and season tabs present [`ItemMenuKind::Episode`] /
-//! [`ItemMenuKind::Season`]. The row SET differs only because a navigation row that leads to the
-//! page you are standing on is not an action; everything else — the panel, the placement, the
-//! choreography, the state rows — is shared.
-//!
-//! **What remains excluded is excluded for a reason that does not dissolve.** A tile that is a
-//! PERSON or a TAG has no rating key and no watch state at all, so every row this module can build
-//! would be absent and the hold would open an empty panel: the detail page's cast headshots, and
-//! Search's Cast & Crew rows (`search::Item::Tag` has no rating key). A collection has a rating
-//! key but no watch state and no row here either ([`has_actions`] refuses it), so a hold on a
-//! Collections tile opens the collection page as OK does.
-//!
-//! **Navigation owns its lifetime, phase and input scope** (restructure phase 10). It was
-//! `ui/item_menu.rs` — a `Popover` plus six `static mut`s (`POP`, `TABLE`, `ACTS`, `OPENER`,
-//! `ITEM`, `SID`) driven by `Route::ItemMenu { over: MenuHost }` — and every one of those statics
-//! is a field of the entry's argument or of the instance now: the ROW the menu is about and the
-//! anchor it hangs off travel on [`ItemMenuArg`], the built rows and their actions are the
-//! screen's own. The six-variant `MenuHost` is down to the two BITS an action actually reads
-//! (`loaded_episode`, `from_home`), which is all it was still deciding once the route it named
-//! stopped existing.
-//!
-//! It still only **reports** the chosen [`Action`]: `AppFx::ItemMenu` carries it to
-//! `app::input::apply_item_action`, which does the routing, the server call and the hub refresh.
-//! It never mutates playback or PMS state itself.
+//! Item context menus opened by a hold on a media card, episode or season.
+//! Jellyfin TV uses an opaque centered action sheet. Other catalog providers retain the
+//! original anchored row menu. The captured subject and source queue survive Home refetches.
 
 use std::borrow::Cow;
 use std::convert::Infallible;
@@ -61,6 +24,9 @@ use crate::ui::screen::{
 use crate::ui::table::{Row, MENU_MAX_W, MENU_MIN_W};
 use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Rect};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AudioAction { Play, Shuffle, InstantMix, MediaInfo, Artist }
 
 /// What the highlighted row does on OK. Every variant carries the identity it needs, captured when
 /// the menu opened — a hub refetch can re-order the catalog underneath an open panel, so nothing
@@ -93,6 +59,10 @@ pub(crate) enum Action {
     /// `plex::Client::remove_from_continue_watching`).
     RemoveFromDeck(String),
     AddToPlaylist(String),
+    Play(String),
+    Audio { rk: String, action: AudioAction, binding: crate::jf::music::Binding },
+    AudioArtist { rk: String, artist: i64, name: String, binding: crate::jf::music::Binding },
+    PlayAll { rk: String, binding: crate::jf::music::Binding },
 }
 
 impl Action {
@@ -122,8 +92,9 @@ impl Action {
             | Action::MarkUnwatched(rk)
             | Action::PlayFromStart(rk)
             | Action::RemoveFromDeck(rk)
-            | Action::AddToPlaylist(rk) => rk,
-            Action::PlayTrailer { rk, .. } => rk,
+            | Action::AddToPlaylist(rk)
+            | Action::Play(rk) => rk,
+            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::PlayAll { rk, .. } => rk,
         }
     }
 
@@ -138,10 +109,21 @@ impl Action {
             Action::RemoveFromDeck(_) => 6,
             Action::PlayTrailer { .. } => 7,
             Action::AddToPlaylist(_) => 8,
+            Action::Play(_) => 9,
+            Action::Audio { .. } => 10,
+            Action::AudioArtist { .. } => 11,
+            Action::PlayAll { .. } => 12,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
             c.u32(*season as u32);
+        }
+        if let Action::Audio { action, binding, .. } = self {
+            c.u8(*action as u8).u32(binding.0).u32(binding.1);
+        }
+        if let Action::PlayAll { binding, .. } = self { c.u32(binding.0).u32(binding.1); }
+        if let Action::AudioArtist { artist, name, binding, .. } = self {
+            c.u64(*artist as u64).str(name).u32(binding.0).u32(binding.1);
         }
         if let Action::PlayTrailer {
             part,
@@ -158,6 +140,13 @@ impl Action {
 
 /// The pinned ~20px corner radius.
 const PANEL_RAD: f32 = 20.0;
+const STOCK_ROW_HEIGHT: f32 = 77.0;
+const STOCK_BACK: u32 = u32::MAX - 1;
+const STOCK_BACK_FRAME: Rect = Rect::new(22.0, 22.0, 75.0, 75.0);
+
+pub(crate) fn stock_menu(sid: crate::catalog::ServerId) -> bool {
+    crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())
+}
 /// Air between the focused card's drawn edge and the panel — one `space` rung, like every other gap.
 const CARD_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a shelf near the bottom still gets a fully-visible panel.
@@ -169,7 +158,7 @@ const EDGE: f32 = theme::space::XL;
 const EDGE_X: f32 = crate::ui::consts::MARGIN_X;
 
 pub(crate) const SHAPE: &str =
-    "ItemMenu{arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str}>],sel:i32,\
+    "ItemMenu{stock:bool,artist_pending:bool,artist_failed:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,artist:u64,name:str,binding:(u32,u32)}>],sel:i32,\
      table:TableViewMotion}";
 
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
@@ -193,6 +182,13 @@ pub(crate) enum ItemRow {
     PlayTrailer,
     RemoveFromDeck,
     AddToPlaylist,
+    Play,
+    AudioPlay,
+    AudioShuffle,
+    AudioMix,
+    AudioInfo,
+    AudioArtist,
+    PlayAll,
 }
 
 impl ItemRow {
@@ -214,6 +210,13 @@ impl FormId for ItemRow {
             ItemRow::PlayTrailer => 6,
             ItemRow::RemoveFromDeck => 7,
             ItemRow::AddToPlaylist => 8,
+            ItemRow::Play => 9,
+            ItemRow::AudioPlay => 10,
+            ItemRow::AudioShuffle => 11,
+            ItemRow::AudioMix => 12,
+            ItemRow::AudioInfo => 13,
+            ItemRow::AudioArtist => 14,
+            ItemRow::PlayAll => 15,
         })
     }
 }
@@ -229,12 +232,52 @@ type ItemForm = Form<ItemRow, Action, Infallible>;
 /// state group is one row or two off [`state_rows`], so this list has no fixed length.
 #[cfg(test)]
 fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
-    build_with(m, from_deck, None, false)
+    build_with(m, from_deck, None, false, None)
 }
 
-fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool) -> ItemForm {
+fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
+    binding: crate::jf::music::Binding, play_all: bool) -> ItemForm {
+    use crate::jf::favorites::MusicGroup;
+    use nj_platform::i18n::msg;
+    let action = |action| Action::Audio { rk: row.rk.clone(), action, binding };
+    let mut section = FormSection::new("")
+        .item(ItemRow::AudioPlay, RowKind::Button, action(AudioAction::Play), Row::new(msg::music_play()).licon(Icon::Play));
+    if audio.group == MusicGroup::Songs && play_all {
+        section = section.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: row.rk.clone(), binding },
+            Row::new(msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
+    }
+    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
+        section = section.item(ItemRow::AudioShuffle, RowKind::Button, action(AudioAction::Shuffle),
+            Row::new(msg::music_album_shuffle()).licon(Icon::Shuffle));
+    }
+    if audio.group != MusicGroup::Playlists {
+        section = section.item(ItemRow::AudioMix, RowKind::Button, action(AudioAction::InstantMix),
+            Row::new(msg::music_instant_mix()).licon(Icon::InstantMix));
+    }
+    if audio.group == MusicGroup::Songs {
+        section = section.separator().item(ItemRow::AudioInfo, RowKind::Button, action(AudioAction::MediaInfo),
+            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
+    }
+    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Songs) {
+        if audio.group == MusicGroup::Albums { section = section.separator(); }
+        section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
+            Row::new(msg::music_view_album_artist()).licon(Icon::LibraryMusic));
+    }
+    Form::new().section(section)
+}
+
+fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool, play_all: Option<crate::jf::music::Binding>) -> ItemForm {
     let leaf = m.kind == 0 || m.kind == 3;
-    let mut sec = FormSection::new(""); // no header: the card behind the panel IS the title
+    let mut sec = FormSection::new("");
+    if jellyfin && leaf {
+        sec = sec.item(ItemRow::Play, RowKind::Button, Action::Play(m.rk.clone()),
+            Row::new(nj_platform::i18n::msg::music_play()).licon(Icon::Play));
+        if let Some(binding) = play_all {
+            sec = sec.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: m.rk.clone(), binding },
+                Row::new(nj_platform::i18n::msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
+        }
+        sec = sec.separator();
+    }
 
     // ---- navigation: this tile's own page, then the show it belongs to ----
     // A row whose TARGET is missing is simply absent: a hub row can arrive without a
@@ -465,6 +508,9 @@ pub(crate) struct ItemMenuScreen {
     /// four take, reused rather than copied.
     repeat: RepeatGate,
     built: bool,
+    stock: bool,
+    artist: Option<(crate::jf::music::Binding, std::sync::mpsc::Receiver<Option<(i64, String)>>)>,
+    artist_failed: bool,
 }
 
 /// Play Trailer only when the already-loaded Detail is this movie/show and already has a trailer.
@@ -486,12 +532,16 @@ fn cached_trailer(
 
 impl ItemMenuScreen {
     pub(crate) fn new(entry: EntryId, arg: ItemMenuArg) -> Self {
+        let stock = stock_menu(arg.sid);
         Self {
             entry,
             arg,
             form: FormTable::new(crate::screens::registry::BAND),
             repeat: RepeatGate::IDLE,
             built: false,
+            stock,
+            artist: None,
+            artist_failed: false,
         }
     }
 
@@ -503,11 +553,15 @@ impl ItemMenuScreen {
             return;
         }
         self.built = true;
-        let jellyfin = crate::catalog::client_for(self.arg.sid).is_some_and(|c| c.jf().is_some());
+        let jellyfin = self.stock;
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
-                let trailer = cached_trailer(self.arg.sid, row, meta);
-                build_with(row, *from_deck, trailer.as_ref(), jellyfin)
+                if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
+                    build_audio(row, audio, binding, !self.arg.home_queue.is_empty())
+                } else {
+                    let trailer = cached_trailer(self.arg.sid, row, meta);
+                    build_with(row, *from_deck, trailer.as_ref(), jellyfin, (!self.arg.home_queue.is_empty()).then(|| crate::jf::music::binding(self.arg.sid)).flatten())
+                }
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
             ItemMenuKind::Season { mark } => build_season(&self.arg.rk, *mark),
@@ -515,6 +569,7 @@ impl ItemMenuScreen {
         // a short list of one-line actions — BODY labels, not menu-size HEADLINE
         self.form.table.compact = true;
         self.form.set(form, None);
+        if self.stock { self.form.table.set_plain_row_height(STOCK_ROW_HEIGHT); }
     }
 
     /// Where focus starts, and where it falls back to when the key it had is gone — the table's
@@ -525,6 +580,11 @@ impl ItemMenuScreen {
     }
 
     fn frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock {
+            let w = self.form.table.measured_width(measure).clamp(386.5, 1176.0);
+            let h = self.form.table.measured_height().min(718.0);
+            return Rect::new((SCR_W - w) * 0.5, (SCR_H - h) * 0.5, w, h);
+        }
         let [x, y, w, h] = self.arg.anchor.map(f32::from_bits);
         panel_at(Rect::new(x, y, w, h), self.form.table.measured_width(measure), self.form.table.measured_height())
     }
@@ -551,6 +611,23 @@ impl ItemMenuScreen {
                 Activation::Action(act) => act,
                 Activation::Push(never) => match never {},
             });
+        if let Some(Action::Audio { action: AudioAction::Artist, binding, .. }) = &act {
+            if self.artist.is_some() { return; }
+            let ItemMenuKind::Card { row, .. } = &self.arg.kind else { return; };
+            let Some(audio) = row.home_audio.as_ref() else { return; };
+            let (reply, receipt) = std::sync::mpsc::channel();
+            self.artist = Some((*binding, receipt));
+            self.artist_failed = false;
+            fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.arg.sid, binding: *binding,
+                item: audio.row.id, album: audio.group == crate::jf::favorites::MusicGroup::Albums, reply }));
+            fx.invalidate(nj_machine::present::Provenance::Input);
+            return;
+        }
+        self.artist = None;
+        self.commit(act, fx);
+    }
+
+    fn commit<H: AppLike>(&self, act: Option<Action>, fx: &mut Effects<'_, H>) {
         // Every arm of the dispatch turns an rk into a blocking fetch, a scrobble or a play; an
         // empty one would fetch nothing and land on a blank page. `build` already refuses to offer
         // such a row — this is the belt to that braces, since the rows are data-driven off hub
@@ -565,6 +642,7 @@ impl ItemMenuScreen {
                 },
                 loaded_episode: self.arg.loaded_episode,
                 from_home: self.arg.from_home,
+                home_queue: self.arg.home_queue.clone(),
             })));
         }
         fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
@@ -586,6 +664,8 @@ impl ItemMenuScreen {
     /// The page this menu hangs off, and the element on it the panel is anchored beside and lifted
     /// back out of the dim. ONE owner: the entry's own argument, captured when the menu was
     /// presented. It was `Bridge::menu_opener`, a second copy of the same pair on the side.
+    pub(crate) fn is_stock(&self) -> bool { self.stock }
+
     pub(crate) fn opener(&self) -> (EntryId, Option<FocusKey<u32>>) {
         (self.arg.host, self.arg.focus)
     }
@@ -604,6 +684,21 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Machine<H> for ItemMen
                     .and_then(|key| self.form.index_of_key(RowKey(key.elem)))
                     .map_or(self.form.table.sel, |i| i as i32);
                 self.form.table.update(tick.dt(), self.frame(cx.measure).h);
+                if let Some((binding, receipt)) = &self.artist {
+                    let binding = *binding;
+                    let result = match receipt.try_recv() {
+                        Ok(result) => Some(result),
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    };
+                    if let Some(result) = result {
+                        self.artist = None;
+                        if let Some((artist, name)) = result.filter(|_| crate::jf::music::binding(self.arg.sid) == Some(binding)) {
+                            self.commit(Some(Action::AudioArtist { rk: self.arg.rk.clone(), artist, name, binding }), fx);
+                        } else { self.artist_failed = true; }
+                        fx.invalidate(nj_machine::present::Provenance::Input);
+                    }
+                }
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 if let Some(i) = self.form.index_of_key(RowKey(to.elem)) {
@@ -730,6 +825,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
     /// rest of the shelf stay where they are, visible behind it", which a scrim over the card
     /// itself quietly contradicts. The un-dimmed copy is also what the host snapshot holds.
     fn scrim(&self) -> Scrim {
+        if self.stock { return Scrim::NONE; }
         // The COMPACT role — the lightest dim in `theme::underlay`: the design's whole point is that
         // the card and the shelf stay legible behind the popover, so this recesses them rather
         // than blanking them.
@@ -739,8 +835,28 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
-        crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
-        self.form.table.draw(p, r, f.measure);
+        if self.stock {
+            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::JELLYFIN_CARD_TITLE);
+            let selected = f.focus.current.filter(|key| key.entry == self.entry)
+                .and_then(|key| self.form.index_of_key(RowKey(key.elem)));
+            {
+                let _clip = f.clip(p, r);
+                self.form.table.draw_webos_actions(p, r, selected, f.measure);
+            }
+            if self.artist.is_some() || self.artist_failed {
+                let message = if self.artist_failed { nj_platform::i18n::msg::music_album_artist_unavailable() }
+                    else { nj_platform::i18n::msg::music_loading() };
+                let text = f.measure.fit_line(message, 1650.0, theme::size::LABEL, false);
+                crate::ui::label::Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                    .h(crate::ui::label::HAlign::Center).draw(p, Rect::new(135.0, 980.0, 1650.0, 50.0));
+            }
+            f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: STOCK_BACK }, rect: STOCK_BACK_FRAME,
+                rest_rect: STOCK_BACK_FRAME, clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
+        } else {
+            crate::ui::widgets::panel_ground(p, r, PANEL_RAD, f.underlay);
+            self.form.table.draw(p, r, f.measure);
+        }
         for elem in self.focusable().collect::<Vec<_>>() {
             if let Some(placed) = <Self as Focusable<H>>::place(self, &elem, f.cx, At::Drawn) {
                 f.stop(
@@ -767,6 +883,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
 
 impl LogicalState for ItemMenuScreen {
     fn write(&self, c: &mut Canon) {
+        c.bool(self.stock).bool(self.artist.is_some()).bool(self.artist_failed);
         self.arg.write(c);
         let n = self.form.table.n_rows() as usize;
         c.seq(n);
@@ -840,7 +957,7 @@ mod tests {
         built(super::build(m, from_deck))
     }
     fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>) -> Built {
-        built(super::build_with(m, from_deck, trailer, false))
+        built(super::build_with(m, from_deck, trailer, false, None))
     }
     fn build_episode(rk: &str, mark: PosterMark) -> Built {
         built(super::build_episode(rk, mark, false))
@@ -853,7 +970,7 @@ mod tests {
     fn only_jellyfin_movies_and_episodes_offer_the_playlist_picker() {
         for kind in 0..=3 {
             for jellyfin in [false, true] {
-                let menu = built(super::build_with(&item(kind, PosterMark::None), false, None, jellyfin));
+                let menu = built(super::build_with(&item(kind, PosterMark::None), false, None, jellyfin, None));
                 assert_eq!(menu.offers(ItemRow::AddToPlaylist), jellyfin && matches!(kind, 0 | 3));
             }
         }
@@ -1385,6 +1502,7 @@ mod tests {
                 anchor: [0; 4],
                 loaded_episode: true,
                 from_home: false,
+                home_queue: Vec::new(),
             },
         );
         strip.build_rows(test_store().view());
@@ -1616,6 +1734,7 @@ mod tests {
             anchor: [0; 4],
             loaded_episode: false,
             from_home: true,
+            home_queue: Vec::new(),
         }
     }
 

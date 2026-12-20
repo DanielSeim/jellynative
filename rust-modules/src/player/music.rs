@@ -253,6 +253,7 @@ impl Drop for QueueLoad {
 pub(crate) enum QueueSource {
     Single,
     Resume { position_ms: u64 },
+    CapturedRows(Vec<Row>),
     Listing { listing: Listing, query: AlbumQuery },
     WholeListing { listing: Listing, shuffle: bool },
 }
@@ -322,6 +323,16 @@ impl Owner {
         };
         let (listing, query, whole_listing, shuffle) = match source {
             QueueSource::Single | QueueSource::Resume { .. } => (None, AlbumQuery::default(), None, false),
+            QueueSource::CapturedRows(rows) => {
+                if rows.first().is_none_or(|first| first.id != row.id) {
+                    self.active = Some(Err(Error::Network));
+                    nj_machine::idle::invalidate();
+                    return;
+                }
+                self.queue = Queue::new(rows, 0, seed);
+                self.start_current(video_clear, false);
+                return;
+            }
             QueueSource::Listing { listing, query } => (Some(listing), query, None, false),
             QueueSource::WholeListing { listing, shuffle } => (None, AlbumQuery::default(), Some(listing), shuffle),
         };

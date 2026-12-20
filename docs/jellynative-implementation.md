@@ -320,6 +320,16 @@ selected the real album, opened its native track list and restored focus to the 
 Physical television verification remains pending.
 
 
+### Native TV item actions
+
+Holding a Home card opens the native dark, centered TV action sheet. Actions retain the signed-in
+source and the selected shelf occurrence. The ordered movie suffix, album playback, album shuffle
+and album artist navigation were exercised against the isolated stock server in
+[50634327420](https://github.com/DanielSeim/jellynative/actions/runs/50634327420).
+The stock regular-viewer row order was captured independently in
+[50632472291](https://github.com/DanielSeim/jellynative/actions/runs/50632472291).
+Additional stock actions and physical television input verification remain open.
+
 ### Continue Listening and original audio startup
 
 Home queries the signed-in Jellyfin resumable audio collection independently of video Continue

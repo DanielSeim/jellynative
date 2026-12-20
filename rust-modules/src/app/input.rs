@@ -608,7 +608,7 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
 ) {
     let mut playback = LiveItemPlayback(resources);
     use crate::screens::item_menu::Action;
-    let crate::screens::registry::ItemMenuReq { act, sid, item, loaded_episode, from_home } = req;
+    let crate::screens::registry::ItemMenuReq { act, sid, item, home_queue, loaded_episode, from_home } = req;
     // `sid` is WHICH SERVER this menu's rows are about, captured when the panel was presented.
     // Every arm below turns an rk into a fetch, a scrobble or a play, and resolving one against
     // `plex::current_server()` is the reported bug itself: on a merged Continue Watching shelf,
@@ -695,6 +695,73 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                 sid, rk: rk.to_string(), write: crate::viewstate::Write::RemoveFromDeck,
                 detail: None, guid: String::new(),
             });
+        }
+        Action::PlayAll { rk, binding } => {
+            if crate::jf::music::binding(sid) != Some(binding) || home_queue.first().is_none_or(|row| row.rk != rk) { return; }
+            if home_queue[0].home_audio.is_some() {
+                let rows = home_queue.into_iter().filter_map(|row| row.home_audio.map(|audio| audio.row)).collect::<Vec<_>>();
+                let Some(first) = rows.first().cloned() else { return; };
+                super::content::start_music_on_route(ps, pa, pages, bridge, sid, binding, first,
+                    crate::player::music::QueueSource::CapturedRows(rows), None);
+            } else {
+                let rows = home_queue.into_iter().enumerate().map(|(index, row)| crate::catalog::QueueRow {
+                    item_id: index as i64 + 1, sid, rk: row.rk,
+                    kind: if row.kind == 3 { "episode" } else { "movie" }.into(), title: row.title,
+                    show_title: row.show_title, season: row.season_index as i64, index: row.ep_index as i64,
+                    thumb: row.still, poster: row.thumb, dur_ms: row.dur_ns / 1_000_000,
+                    part: row.part, vcodec: row.vcodec, acodec: row.acodec, summary: row.summary,
+                    ..Default::default()
+                }).collect::<Vec<_>>();
+                if bridge.syncplay.play_video_queue(sid, &rows) { return; }
+                if crate::route::request_play_shuffled(ps, bridge.metadata_mut(), rows, binding, "") {
+                    bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::RetirePlaying);
+                    super::playback::start_playback_with(ps, pa, 0, Origin::Here, HUD_LINGER_MS, None, pages, bridge, playback.0);
+                }
+            }
+        }
+        Action::AudioArtist { artist, name, binding, .. } => {
+            if crate::jf::music::binding(sid) == Some(binding) {
+                let page = crate::screens::music::Page::List { library: 0,
+                    listing: crate::jf::music::Listing::ArtistAlbums(artist), name };
+                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
+            }
+        }
+        Action::Audio { rk, action, binding } => {
+            use crate::jf::{favorites::MusicGroup, music::Listing};
+            use crate::player::music::QueueSource;
+            use crate::screens::item_menu::AudioAction;
+            if crate::jf::music::binding(sid) != Some(binding) { return; }
+            let Some(item) = item.filter(|item| item.rk == rk) else { return; };
+            let Some(audio) = item.home_audio else { return; };
+            let row = audio.row;
+            if action == AudioAction::Artist { return; }
+            if action == AudioAction::MediaInfo {
+                let page = crate::screens::music::Page::Track { row: Box::new(row), source: Listing::Favorites(MusicGroup::Songs) };
+                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
+                return;
+            }
+            let source = if action == AudioAction::InstantMix {
+                QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
+            } else {
+                let listing = match audio.group {
+                    MusicGroup::Albums => Some(Listing::AlbumTracks(row.id)),
+                    MusicGroup::Artists => Some(Listing::ArtistTracks { artist: row.id, library: None, album_artist: false }),
+                    MusicGroup::Playlists => Some(Listing::PlaylistTracks(row.id)),
+                    MusicGroup::Songs => None,
+                };
+                match listing {
+                    Some(listing) => QueueSource::WholeListing { listing, shuffle: action == AudioAction::Shuffle },
+                    None if item.resume_ms > 0 => QueueSource::Resume { position_ms: item.resume_ms as u64 },
+                    None => QueueSource::Single,
+                }
+            };
+            super::content::start_music_on_route(ps, pa, pages, bridge, sid, binding, row, source, None);
+        }
+        Action::Play(rk) => {
+            if let Some(row) = item.as_ref().filter(|row| row.rk == rk) {
+                super::playback::play_item_now_with(ps, pa, row, false, Origin::Here, HUD_LINGER_MS,
+                    None, pages, bridge, playback.0);
+            }
         }
         Action::PlayFromStart(rk) => {
             // On the detail page the target is an episode of the LOADED SEASON, which the hub

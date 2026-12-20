@@ -104,7 +104,7 @@ impl QueueMenuScreen {
                 let (reply, receipt) = mpsc::channel();
                 self.pending_artist = Some((song, receipt));
                 self.artist_failed = false;
-                fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.sid, binding: self.binding, song, reply }));
+                fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.sid, binding: self.binding, item: song, album: false, reply }));
                 fx.invalidate(Provenance::Input);
                 return;
             }

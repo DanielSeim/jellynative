@@ -1,4 +1,5 @@
 {
+  "jellyfin.menu.play_all_from_here": "Reproducir todo desde aquí",
   "jellyfin.settings.mode_default_help": "Uses the default and forced subtitle flags. If several tracks qualify, the preferred subtitle language is considered.",
   "jellyfin.settings.mode_smart_help": "Shows subtitles when the audio is in a different language from the preferred subtitle language.",
   "jellyfin.settings.mode_forced_help": "Shows only subtitles marked as forced.",

@@ -94,7 +94,8 @@ pub(crate) enum AppFx {
     MusicAlbumArtistRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
-        song: i64,
+        item: i64,
+        album: bool,
         reply: std::sync::mpsc::Sender<Option<(i64, String)>>,
     },
     MusicLyrics {
@@ -279,6 +280,7 @@ pub(crate) struct ItemMenuReq {
     pub(crate) act: crate::screens::item_menu::Action,
     pub(crate) sid: crate::catalog::ServerId,
     pub(crate) item: Option<crate::catalog_fetch::PmsMovie>,
+    pub(crate) home_queue: Vec<crate::catalog_fetch::PmsMovie>,
     pub(crate) loaded_episode: bool,
     pub(crate) from_home: bool,
 }
@@ -381,7 +383,7 @@ pub(crate) enum SearchReq {
 pub(crate) enum HomeReq {
     Play { sid: crate::catalog::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: crate::catalog::ServerId, rk: String },
-    ItemMenu { sid: crate::catalog::ServerId, rk: String },
+    ItemMenu { sid: crate::catalog::ServerId, rk: String, hub: Option<HomeHubIdentity> },
     Library { sid: crate::catalog::ServerId, rk: String },
     /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
     FoldToHero,
@@ -537,6 +539,7 @@ pub(crate) struct ItemMenuArg {
     pub(crate) anchor: [u32; 4],
     pub(crate) loaded_episode: bool,
     pub(crate) from_home: bool,
+    pub(crate) home_queue: Vec<crate::catalog_fetch::PmsMovie>,
 }
 
 /// Which of the three menus this is, and the data its row set is built from.
@@ -604,6 +607,8 @@ impl nj_machine::machine::LogicalState for ItemMenuArg {
         c.option(self.focus, |c, key| { c.u32(key.entry.0).u32(key.elem); });
         for value in self.anchor { c.u32(value); }
         c.bool(self.loaded_episode).bool(self.from_home);
+        c.seq(self.home_queue.len());
+        for row in &self.home_queue { c.u32(row.sid.raw().into()).str(&row.rk).u32(row.kind as u32); }
     }
     fn probe(&self, out: &mut String) { out.push_str("item_menu_arg"); }
 }
@@ -1857,7 +1862,7 @@ pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,S
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
-     host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
+     host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TrackChoice{host:u32,sid:u32,rk:str,anchor:[u32;4],playing_part:opt<str>}}";
 
@@ -2309,6 +2314,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             anchor: [0; 4],
             loaded_episode: false,
             from_home: false,
+            home_queue: Vec::new(),
         }),
         // The Detail page's own two panels. Presented over Home here like every other
         // non-player surface: `Screen::name` is a constant of the screen, so the word it
@@ -2609,7 +2615,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x22ce_88d4_643f_af43;
+const SCREEN_SHAPES_PIN: u64 = 0xa3eb_8651_f3ed_6e5f;
 
 #[cfg(test)]
 mod arg_tests {

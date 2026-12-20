@@ -189,6 +189,7 @@ impl Owner {
             let result = crate::jf::music::Session::capture(sid, binding).and_then(|session| {
                 let (mut rows, index) = match source {
                     QueueSource::Single | QueueSource::Resume { .. } => (vec![row], 0),
+                    QueueSource::CapturedRows(rows) => (rows, 0),
                     QueueSource::Listing { listing, .. } if listing.uses_instant_mix() => (session.instant_mix(row.id)?, 0),
                     QueueSource::Listing { listing, query } => session.queue_with_options(listing, &row, query, is_cancelled)?,
                     QueueSource::WholeListing { listing, shuffle } => {

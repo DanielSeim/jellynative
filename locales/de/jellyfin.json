@@ -1,4 +1,5 @@
 {
+  "jellyfin.menu.play_all_from_here": "Alles ab hier wiedergeben",
   "jellyfin.settings.mode_default_help": "Verwendet die Angaben für Standard- und erzwungene Untertitel. Bei mehreren passenden Spuren wird die bevorzugte Untertitelsprache berücksichtigt.",
   "jellyfin.settings.mode_smart_help": "Zeigt Untertitel an, wenn die Audiosprache von der bevorzugten Untertitelsprache abweicht.",
   "jellyfin.settings.mode_forced_help": "Zeigt ausschließlich als erzwungen markierte Untertitel an.",

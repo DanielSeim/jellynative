@@ -1044,7 +1044,7 @@ impl Bridge {
     /// what is left here is the half only the page that drew the element can answer — a `fn()` lift
     /// has nothing to borrow a `&Dispatcher` through.
     pub(crate) fn redraw_opener(&self, d: &Dispatcher<AppHost>) {
-        let Some((entry, focus)) = item_menu(d).map(|menu| menu.opener()) else { return };
+        let Some((entry, focus)) = item_menu(d).filter(|menu| !menu.is_stock()).map(|menu| menu.opener()) else { return };
         if d.nav.top_page().map(|e| e.id) != Some(entry) { return; }
         let Some(screen) = d.nav.entry(entry).and_then(|e| e.inst.as_ref()).map(|i| &i.screen) else { return };
         // The page pass may be submitting a cached host quad. Opener lifts are live paint
@@ -1714,10 +1714,10 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
-            AppFx::MusicAlbumArtistRead { sid, binding, song, reply } => {
+            AppFx::MusicAlbumArtistRead { sid, binding, item, album, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-queue-artist", move || {
-                    let _ = reply.send(session.and_then(|session| session.album_artist_of_song(song)));
+                    let _ = reply.send(session.and_then(|session| session.album_artist_of_item(item, album)));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -2622,6 +2622,7 @@ pub(crate) fn card_menu_arg(
         anchor: anchor_bits(rect),
         loaded_episode: false,
         from_home,
+        home_queue: Vec::new(),
     }
 }
 
@@ -2645,6 +2646,7 @@ fn strip_menu_arg(
         focus,
         anchor: anchor_bits(rect),
         from_home: false,
+        home_queue: Vec::new(),
     }
 }
 
@@ -2660,7 +2662,9 @@ pub(crate) fn open_item_menu(d: &mut Dispatcher<AppHost>, arg: crate::screens::r
     if surface_up(d, |a| matches!(a, AppArg::ItemMenu(_))) {
         return;
     }
-    d.nav.next_style = Style::Compact;
+    d.nav.next_style = if crate::screens::item_menu::stock_menu(arg.sid) {
+        Style::Opaque { snapshot: true }
+    } else { Style::Compact };
     d.request(MachineId::Nav, NavOp::Present(AppArg::ItemMenu(arg)));
 }
 
