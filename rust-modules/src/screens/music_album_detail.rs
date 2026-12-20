@@ -1,7 +1,7 @@
 //! Jellyfin TV music parent details with native artwork, tracks and album shelves.
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, ALBUM_MORE, ROW_BASE, TRANSPORT};
-use super::library_tabs::{MusicHeader, BACK, HEADER_KEYS};
+use super::library_tabs::{MusicHeader, HeaderActions, BACK, HOME};
 use crate::jf::music::{MusicParentDetail, Row};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
@@ -40,6 +40,8 @@ pub(super) struct DetailView<'a> {
     pub kind: Kind,
     pub more_open: bool,
     pub player_available: bool,
+    pub group_access: bool,
+    pub group_member: bool,
     pub rows: &'a [Row],
     pub total: Option<usize>,
     pub selected: Option<u32>,
@@ -88,6 +90,22 @@ impl DetailView<'_> {
         Rect::new(778.75, (Rect::FULL.h - count as f32 * height) / 2.0 + index as f32 * height, 362.5, height)
     }
 
+    fn header_actions(&self) -> HeaderActions {
+        HeaderActions { group_access: self.group_access, group_member: self.group_member, player_available: self.player_available }
+    }
+
+    fn header_keys(&self) -> impl Iterator<Item = u32> {
+        [BACK, HOME].into_iter().chain(self.header_actions().keys())
+    }
+
+    fn header_rect(&self, elem: u32) -> Option<Rect> {
+        match elem {
+            BACK => Some(HEADER_CONTROLS[0]),
+            HOME => Some(HEADER_CONTROLS[1]),
+            _ => self.header_actions().rect(elem, HEADER_CONTROLS[2], HEADER_CONTROLS[3]),
+        }
+    }
+
     fn placement(&self, elem: u32) -> Option<(GroupId, usize, Rect)> {
         if self.more_open {
             let index = self.commands().position(|key| key == elem)?;
@@ -97,8 +115,8 @@ impl DetailView<'_> {
         if self.footer.is_some_and(|(key, _)| key == elem) {
             return Some((TRACKS, self.rows.len(), self.track_frame(self.rows.len())));
         }
-        if let Some(index) = HEADER_KEYS.iter().position(|&key| key == elem) {
-            return Some((HEADER, index, self.shifted(HEADER_CONTROLS[index])));
+        if let Some(index) = self.header_keys().position(|key| key == elem) {
+            return Some((HEADER, index, self.shifted(self.header_rect(elem)?)));
         }
         let index = self.tool_keys().position(|key| key == elem)?;
         let top = if self.kind == Kind::Album { 298.0 } else { 244.58 };
@@ -177,6 +195,9 @@ impl DetailView<'_> {
                 clock: self.shifted(Rect::new(1770.0, 22.0, 110.0, 75.0)), icon_size: 36.0,
                 clock_size: theme::size::LABEL }.draw(f, p, self.entry,
                     focus.filter(|key| key.entry == self.entry).map(|key| key.elem), chrome);
+            self.header_actions().draw(f, p, self.entry,
+                focus.filter(|key| key.entry == self.entry).map(|key| key.elem),
+                self.shifted(HEADER_FRAME), self.shifted(HEADER_CONTROLS[2]));
         }
         for (elem, icon) in [(TRANSPORT, Icon::Play), (ALBUM_MIX, Icon::InstantMix),
             (ALBUM_SHUFFLE, Icon::Shuffle), (ALBUM_FAVORITE, Icon::FavoriteHeart), (ALBUM_MORE, Icon::MoreVertical)] {
@@ -308,7 +329,7 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
             return;
         }
         let tool_count = self.tool_keys().count();
-        out.push(group(HEADER, GroupKind::Row { wrap: false }, HEADER_KEYS.len(), HEADER_FRAME));
+        out.push(group(HEADER, GroupKind::Row { wrap: false }, self.header_keys().count(), HEADER_FRAME));
         if tool_count > 0 { out.push(group(TOOLS, GroupKind::Row { wrap: false }, tool_count,
             Rect::new(623.0, if self.kind == Kind::Album { 298.0 } else { 244.58 }, 96.2 * tool_count as f32, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
@@ -325,8 +346,8 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         let Some((group, index, _)) = self.placement(key.elem) else { return Step::Edge; };
         let next = match (group, dir) {
-            (HEADER, Dir::Left) => index.checked_sub(1).and_then(|index| HEADER_KEYS.get(index)).copied(),
-            (HEADER, Dir::Right) => HEADER_KEYS.get(index + 1).copied(),
+            (HEADER, Dir::Left) => index.checked_sub(1).and_then(|index| self.header_keys().nth(index)),
+            (HEADER, Dir::Right) => self.header_keys().nth(index + 1),
             (TOOLS, Dir::Left) => index.checked_sub(1).and_then(|index| self.tool_keys().nth(index)),
             (TOOLS, Dir::Right) => self.tool_keys().nth(index + 1),
             (TRACKS, Dir::Left) if self.kind == Kind::Artist && !index.is_multiple_of(self.columns()) =>

@@ -409,7 +409,7 @@ impl MusicScreen {
     fn tabs(&self) -> Option<library_tabs::MusicTabs> {
         if self.changed { return None; }
         let Listing::Category { category, .. } = self.page.listing()? else { return None; };
-        Some(library_tabs::MusicTabs { entry: self.entry, active: category, group_access: self.group_access, group_member: self.group_member })
+        Some(library_tabs::MusicTabs { entry: self.entry, active: category, group_access: self.group_access, group_member: self.group_member, player_available: self.player_available })
     }
 
     fn select_category<H: AppLike>(&mut self, category: Category, fx: &mut Effects<'_, H>) {
@@ -532,7 +532,7 @@ impl MusicScreen {
         Some(album_detail::DetailView { entry: self.entry, name: self.parent_detail.as_ref().map_or_else(|| self.page.title(), |detail| detail.row.name.as_str()),
             detail: self.parent_detail.as_ref(), kind: if self.is_playlist_detail() { album_detail::Kind::Playlist }
                 else if self.is_artist_detail() { album_detail::Kind::Artist } else { album_detail::Kind::Album }, favorite_pending: self.favorite_receipt.is_some(),
-            more_open: self.album_more_open, player_available: self.player_available, rows: &self.rows, total: self.total,
+            more_open: self.album_more_open, player_available: self.player_available, group_access: self.group_access, group_member: self.group_member, rows: &self.rows, total: self.total,
             selected: self.form.selected_key().map(|key| key.0), footer })
     }
 
@@ -1200,7 +1200,9 @@ impl MusicScreen {
         let request = if self.tabs().is_some() && elem == library_tabs::SEARCH {
             let Some(Listing::Category { library, .. }) = self.page.listing() else { return; };
             ContentReq::Music(Page::Search { library, name: self.page.title().to_owned() })
-        } else if self.tabs().is_some() && elem == library_tabs::SYNCPLAY && self.group_access {
+        } else if (self.tabs().is_some() || self.is_parent_detail()) && elem == library_tabs::PLAYER && self.player_available {
+            ContentReq::MusicShow
+        } else if (self.tabs().is_some() || self.is_parent_detail()) && elem == library_tabs::SYNCPLAY && self.group_access {
             ContentReq::SyncPlayOpen
         } else if self.tabs().is_some() && elem == library_tabs::ACCOUNT {
             ContentReq::Account

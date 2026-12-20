@@ -298,6 +298,10 @@ impl Owner {
         Some((queue.current(), snapshot))
     }
 
+    pub(crate) fn bound_to(&self, sid: ServerId, binding: Binding) -> bool {
+        self.binding == Some((sid, binding)) && self.snapshot().is_some()
+    }
+
     pub(crate) fn view(&self) -> Option<View<'_>> {
         let (row, snapshot) = self.snapshot()?;
         Some(View { row, snapshot, revision: self.queue_revision, queue: self.queue.as_ref()? })

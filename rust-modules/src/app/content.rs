@@ -767,6 +767,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::MusicShow => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
+                    if !app.bridge.music.bound_to(sid, binding) { continue; }
                     if let Some((row, _)) = app.bridge.music.snapshot() {
                         let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
                         bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
