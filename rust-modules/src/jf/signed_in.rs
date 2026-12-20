@@ -15,6 +15,7 @@ pub(super) struct SignedIn {
     jf: Jf<'static>,
     generation: u32,
     auth: String,
+    socket_path: String,
     pub user: String,
 }
 
@@ -31,12 +32,16 @@ impl SignedIn {
             return Err(RequestError::Changed);
         }
         let jf = client.jf().ok_or(RequestError::Unavailable)?;
-        let auth = super::url::authorization(&jf.identity(), &viewer.token);
+        let identity = jf.identity();
+        let auth = super::url::authorization(&identity, &viewer.token);
+        let socket_path = super::api::Q::new("/socket").s("api_key", &viewer.token)
+            .s("deviceId", &identity.device_id).build();
         Ok(Self {
             client,
             jf,
             generation,
             auth,
+            socket_path,
             user: viewer.user_id,
         })
     }
@@ -48,6 +53,16 @@ impl SignedIn {
     pub(super) fn is_current(&self) -> bool {
         catalog::current_server() == self.client.id()
             && catalog::client_for(self.client.id()).is_some_and(|c| (c.instance_gen(), c.token_gen()) == self.binding())
+    }
+
+    pub(super) fn open_socket(&self) -> Result<nj_net::net::websocket::WebSocket, RequestError> {
+        if !self.is_current() { return Err(RequestError::Changed); }
+        let resolve = self.client.resolve_pin().map(|pin| pin.entry(nj_net::net::curl_version_num()));
+        let socket = nj_net::net::websocket::WebSocket::connect(self.client.origin(), &self.socket_path,
+            std::slice::from_ref(&self.auth), resolve.as_deref(), std::time::Duration::from_secs(8),
+            nj_net::net::Tls::Ca).map_err(|_| RequestError::Unavailable)?;
+        if !self.is_current() { return Err(RequestError::Changed); }
+        Ok(socket)
     }
 
     pub fn send(&self, method: Method, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>, RequestError> {
