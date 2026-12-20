@@ -137,6 +137,7 @@ struct HubProjection {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShelfLayout {
     Poster,
+    WebOsPoster,
     Library,
     Resume,
     NextUp,
@@ -148,13 +149,21 @@ enum ShelfLayout {
 impl ShelfLayout {
     fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare(_)) }
 
+    fn is_webos_home(self) -> bool { matches!(self, Self::Library | Self::WebOsPoster | Self::Resume | Self::NextUp) }
+
     fn heading_style(self) -> card_row::HeadingStyle {
-        if self.is_favorite() { card_row::HeadingStyle::Jellyfin } else { card_row::HeadingStyle::Standard }
+        if self.is_webos_home() { card_row::HeadingStyle::WebOs }
+        else if self.is_favorite() { card_row::HeadingStyle::Jellyfin }
+        else { card_row::HeadingStyle::Standard }
     }
 
-    fn card_offset(self) -> f32 { if self.is_favorite() { 18.0 } else { CARD_DY } }
+    fn card_offset(self) -> f32 {
+        match self { Self::Library => 51.0, Self::WebOsPoster | Self::Resume | Self::NextUp => 40.0,
+            _ if self.is_favorite() => 18.0, _ => CARD_DY }
+    }
 
     fn scale_card(self, rect: Rect, scale: f32) -> Rect {
+        if self.is_webos_home() { return rect; }
         let mut scaled = rect.scaled(scale);
         if self.is_favorite() {
             // TV focus scales about the center of the image and its footer together.
@@ -177,6 +186,7 @@ impl ShelfLayout {
                     _ => Self::FavoritePoster,
                 }
             }
+            _ if library_home => Self::WebOsPoster,
             _ => Self::Poster,
         }
     }
@@ -186,7 +196,7 @@ impl ShelfLayout {
             Self::Poster => None,
             Self::Library => Some(card_row::TileLabel::height(false)),
             Self::FavoriteSquare(group) => Some(card_row::TileLabel::height(music_favorite_has_subtitle(group))),
-            Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
+            Self::WebOsPoster | Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
         }
     }
 }
@@ -206,19 +216,22 @@ impl HubProjection {
     fn style(&self) -> &'static RowStyle {
         match self.layout {
             ShelfLayout::Poster => &RowStyle::HOME,
+            ShelfLayout::WebOsPoster => &RowStyle::WEBOS_POSTER,
             ShelfLayout::FavoritePoster => &RowStyle::JELLYFIN_POSTER,
             ShelfLayout::FavoriteSquare(_) => &RowStyle::JELLYFIN_SQUARE,
-            ShelfLayout::Library | ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
-            ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::EPISODE,
+            ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
+            ShelfLayout::Library | ShelfLayout::Resume | ShelfLayout::NextUp => &RowStyle::WEBOS_LIBRARY,
         }
     }
 
     fn heading_x(&self) -> f32 {
-        if self.layout.is_favorite() { self.style().margin_x } else { MARGIN_X }
+        if self.layout.is_webos_home() { 63.0 } else if self.layout.is_favorite() { self.style().margin_x } else { MARGIN_X }
     }
 
     fn pitch(&self, band: f32) -> f32 {
-        if let ShelfLayout::FavoriteSquare(group) = self.layout {
+        if self.layout.is_webos_home() {
+            if self.layout == ShelfLayout::WebOsPoster { 585.0 } else { 455.0 }
+        } else if let ShelfLayout::FavoriteSquare(group) = self.layout {
             music_favorite_pitch(group)
         } else if self.layout.is_favorite() {
             // The TV reference's two-line portrait shelves start 584px apart at 1080p.
@@ -1111,8 +1124,8 @@ impl HomeScreen {
         let focused = self.focused_heading(focus) == Some(row);
         let y = match at {
             At::Drawn => self.drawn_heading_y(row),
-            At::SpringTarget => GRID_TOP_Y + self.shelf_top(row, self.band_row(focus, row))
-                - self.grid.scroll_target - TITLE_DY,
+            At::SpringTarget => self.grid_top_y() + self.shelf_top(row, self.band_row(focus, row))
+                - self.grid.scroll_target - TITLE_DY - if self.rows[row].layout.is_webos_home() { 11.0 } else { 0.0 },
         };
         Some(heading.face_rect(self.rows[row].heading_x(), y, f32::from(focused), &m))
     }
@@ -1140,13 +1153,17 @@ impl HomeScreen {
         env
     }
 
+    fn grid_top_y(&self) -> f32 {
+        if self.rows.first().is_some_and(|row| row.layout.is_webos_home()) { 254.0 } else { GRID_TOP_Y }
+    }
+
     fn shelf_top(&self, row: usize, band_row: Option<usize>) -> f32 {
         let band_row = band_row.filter(|&index| self.rows.get(index)
             .is_none_or(|p| p.layout.fixed_label_band().is_none()));
         let pitch_delta: f32 = self.rows.iter().take(row).filter_map(|p| {
             let band = p.layout.fixed_label_band()?;
             let collapsed = card_row::under_band(0.0);
-            Some(if p.layout.is_favorite() {
+            Some(if p.layout.is_favorite() || p.layout.is_webos_home() {
                 p.pitch(band) - (card_row::ROW_PITCH_FIXED + collapsed)
             } else {
                 p.style().h - CARD_H + band - collapsed
@@ -1161,7 +1178,7 @@ impl HomeScreen {
     }
 
     fn layout_grid(&mut self) {
-        let top = PEEK_Y + (GRID_TOP_Y - PEEK_Y) * self.snap.pos;
+        let top = PEEK_Y + (self.grid_top_y() - PEEK_Y) * self.snap.pos;
         let mut flow = 0.0;
         for (row, shelf) in self.rows.iter().zip(&mut self.grid.shelves) {
             shelf.base_y = top + flow - self.grid.scroll_y.pos * self.snap.pos;
@@ -1190,7 +1207,7 @@ impl HomeScreen {
         let revealed = focused.map(|(row, _)| (row, Some(row)))
             .or_else(|| self.focused_heading(cx.focus.current).map(|row| (row, None)));
         if let Some((row, band_row)) = revealed.filter(|(r, _)| *r < self.rows.len() && !self.free) {
-            let (lo, hi) = reveal_band(self.shelf_top(row, band_row), self.rows[row].style().h, self.rows[row].layout.card_offset());
+            let (lo, hi) = reveal_band(self.shelf_top(row, band_row), self.rows[row].style().h, self.rows[row].layout.card_offset(), self.grid_top_y());
             self.grid.scroll_target = card_row::reveal(
                 self.grid.scroll_y.pos,
                 lo,
@@ -1749,8 +1766,8 @@ impl HomeScreen {
 
     fn drawn_heading_y(&self, row: usize) -> f32 {
         let shelf = self.grid.shelf(row);
-        let lift = if self.rows[row].layout.is_favorite() { 0.0 } else { shelf.lift() };
-        heading_y(shelf.base_y, lift)
+        let lift = if self.rows[row].layout.is_favorite() || self.rows[row].layout.is_webos_home() { 0.0 } else { shelf.lift() };
+        heading_y(shelf.base_y, lift) - if self.rows[row].layout.is_webos_home() { 11.0 } else { 0.0 }
     }
 
     /// Whether shelf `row` overlaps the screen vertically. The shelf spans from its heading's
@@ -1800,7 +1817,7 @@ impl HomeScreen {
                     self.rows[row].layout.heading_style(),
                     hub.title,
                     hub.source,
-                    (self.rows[row].style().margin_x, heading_y),
+                    (self.rows[row].heading_x(), heading_y),
                     f32::INFINITY,
                     measure,
                 );
@@ -1816,6 +1833,12 @@ impl HomeScreen {
                     continue;
                 }
                 let (rect, scale) = self.drawn_card_geometry(row, col, 1.0);
+                if projection.layout.is_webos_home() {
+                    let (title, caption) = home_tile_labels(view, item, projection.layout);
+                    card_row::draw_webos_tile(p, home_art(item, projection), rect, false, item.resume_frac());
+                    card_row::draw_webos_tile_labels(p, rect, title, &caption, measure);
+                    continue;
+                }
                 card_row::draw_tile(
                     p,
                     home_art(item, projection),
@@ -1854,6 +1877,12 @@ impl HomeScreen {
         let (rect, scale) = self.drawn_card_geometry(row, col, press_scale);
         let projection = &self.rows[row];
         let style = projection.style();
+        if projection.layout.is_webos_home() {
+            let (title, caption) = home_tile_labels(view, item, projection.layout);
+            card_row::draw_webos_tile(p, home_art(item, projection), rect, true, item.resume_frac());
+            card_row::draw_webos_tile_labels(p, rect, title, &caption, measure);
+            return;
+        }
         if projection.layout.fixed_label_band().is_some() {
             let (title, caption) = home_tile_labels(view, item, projection.layout);
             card_row::draw_tile(p, home_art(item, projection), rect, scale, style, item.resume_frac());
@@ -2190,7 +2219,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         });
         let band_row = self.band_row(cx.focus.current, 0);
         for (row, projection) in self.rows.iter().enumerate() {
-            let top = GRID_TOP_Y + self.shelf_top(row, band_row) - self.grid.scroll_target;
+            let top = self.grid_top_y() + self.shelf_top(row, band_row) - self.grid.scroll_target;
             let linked = self.linked(row).is_some();
             if linked {
                 if let Some(rect) =
@@ -2336,7 +2365,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                             .focused_grid(cx.focus.current)
                             .map(|(r, _)| r)
                             .unwrap_or(row);
-                        GRID_TOP_Y + self.shelf_top(row, Some(focus_row)) - self.grid.scroll_target
+                        self.grid_top_y() + self.shelf_top(row, Some(focus_row)) - self.grid.scroll_target
                     }
                 };
                 let base = Rect::new(
@@ -2665,7 +2694,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                                 style.w, style.gap, SCR_W - 2.0 * style.margin_x);
                             shelf.restore_scroll(scroll, count, style);
                         }
-                        let (lo, hi) = reveal_band(self.shelf_top(row, Some(row)), self.rows[row].style().h, self.rows[row].layout.card_offset());
+                        let (lo, hi) = reveal_band(self.shelf_top(row, Some(row)), self.rows[row].style().h, self.rows[row].layout.card_offset(), self.grid_top_y());
                         self.grid.scroll_target = card_row::reveal(self.grid.scroll_y.pos,
                             lo, hi, self.max_shelf_scroll());
                         self.grid.scroll_y.jump(self.grid.scroll_target);
@@ -2989,6 +3018,13 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::WebOsPoster => {
+            let style = row.style();
+            return Art::Jellyfin { sid: item.sid.raw(), key: &item.thumb, res: (style.w as i32, style.h as i32),
+                title: &item.title, fallback: crate::ui::widgets::JellyfinCard::Media {
+                    icon: Some(if item.kind == 1 { Icon::LibraryTv } else { Icon::LibraryMovie }), watched: item.watched,
+                } };
+        }
         ShelfLayout::FavoritePoster | ShelfLayout::FavoriteLandscape | ShelfLayout::FavoriteSquare(_) => {
             let HomeHubIdentity::Identifier { id, .. } = &row.identity else {
                 return Art::Poster(Some(tile_facts::of(item)));
@@ -3060,7 +3096,7 @@ fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
         };
         (&item.show_title, caption)
     } else if (layout == ShelfLayout::Resume
-        || (layout == ShelfLayout::FavoritePoster && matches!(item.kind, 0 | 1))) && item.year > 0 {
+        || (matches!(layout, ShelfLayout::FavoritePoster | ShelfLayout::WebOsPoster) && matches!(item.kind, 0 | 1))) && item.year > 0 {
         (&item.title, Cow::Owned(item.year.to_string()))
     } else {
         (&item.title, Cow::Borrowed(""))
@@ -3085,8 +3121,8 @@ fn col_at(x: f32, scroll: f32, count: usize) -> Option<usize> {
 fn heading_y(row_y: f32, lift: f32) -> f32 {
     row_y - TITLE_DY - lift
 }
-fn reveal_band(top: f32, card_height: f32, card_offset: f32) -> (f32, f32) {
-    let lo = top + GRID_TOP_Y + card_offset + card_height + 96.0 - (SCR_H - MARGIN_Y);
+fn reveal_band(top: f32, card_height: f32, card_offset: f32, grid_top_y: f32) -> (f32, f32) {
+    let lo = top + grid_top_y + card_offset + card_height + 96.0 - (SCR_H - MARGIN_Y);
     (lo, top)
 }
 fn scroll_limit(height: f32) -> f32 {
@@ -3094,7 +3130,7 @@ fn scroll_limit(height: f32) -> f32 {
 }
 #[cfg(test)]
 fn row_reveal_band(top: f32) -> (f32, f32) {
-    reveal_band(top, CARD_H, CARD_DY)
+    reveal_band(top, CARD_H, CARD_DY, GRID_TOP_Y)
 }
 #[cfg(test)]
 fn grid_max_scroll(rows: usize) -> f32 {

@@ -829,7 +829,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
             } else {
                 p.rrect(r, rad, rad, theme::JELLYFIN_CARD_BACKGROUNDS[jellyfin_color_index(title)]);
                 let (icon, d) = match fallback {
-                    JellyfinCard::Library(icon) => (Some(icon), r.h * 0.4),
+                    JellyfinCard::Library(icon) => (Some(icon), r.h * 0.61),
                     JellyfinCard::Media { icon, .. } => (icon, 100.0 * r.h / frame.h),
                 };
                 if let Some(icon) = icon {
@@ -2338,22 +2338,22 @@ pub(crate) enum TvHomeControl { Home, Favorites, Menu, Search, Account }
 
 impl TvHomeControl {
     pub(crate) const ORDER: [Self; 5] = [Self::Home, Self::Favorites, Self::Menu, Self::Search, Self::Account];
-    pub(crate) const HEIGHT: f32 = 87.0;
+    pub(crate) const HEIGHT: f32 = 117.0;
 
     pub(crate) const fn frame(self) -> Rect {
         let (x, width) = match self {
-            Self::Home => (822.0, 124.0),
-            Self::Favorites => (946.0, 146.0),
-            Self::Menu => (1586.0, 62.0),
-            Self::Search => (1653.0, 62.0),
-            Self::Account => (1721.0, 62.0),
+            Self::Home => (786.0, 146.0),
+            Self::Favorites => (965.0, 146.0),
+            Self::Menu => (1492.0, 75.0),
+            Self::Search => (1582.0, 75.0),
+            Self::Account => (1673.0, 75.0),
         };
-        Rect::new(x, 12.0, width, 64.0)
+        Rect::new(x, 22.0, width, 75.0)
     }
 
     fn icon_frame(self) -> Rect {
         let frame = self.frame();
-        Rect::new(frame.cx() - 15.0, frame.cy() - 15.0, 30.0, 30.0)
+        Rect::new(frame.cx() - 19.0, frame.cy() - 19.0, 38.0, 38.0)
     }
 
     fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool) {
@@ -2397,22 +2397,22 @@ impl TvHomeHeader {
         p.rrect(Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT),
             0.0, 0.0, theme::JELLYFIN_HEADER);
         if self.logo != 0 {
-            p.tex(self.logo, Rect::new(24.0, 19.0, 48.0, 48.0), 0.0, theme::TINT_WHITE);
+            p.tex(self.logo, Rect::new(27.0, 22.0, 74.0, 74.0), 0.0, theme::TINT_WHITE);
         }
         for (index, control) in [TvHomeControl::Home, TvHomeControl::Favorites].into_iter().enumerate() {
             let Some(label) = chrome.labels.labels.get(index).and_then(|label| CString::new(label.as_str()).ok()) else { continue };
             let selected = (control == TvHomeControl::Favorites) == favorites;
-            let size = if selected { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
-            let ink = if selected { theme::JELLYFIN_HEADER_ACTIVE }
-                else if focus == Some(control) { theme::TEXT_PRIMARY }
+            let size = 27;
+            let ink = if focus == Some(control) { theme::JELLYFIN_HEADER_ACTIVE }
+                else if selected { theme::TINT_WHITE }
                 else { theme::JELLYFIN_CARD_CAPTION };
             Label::new(label.as_ptr(), size, ink).bold().h(HAlign::Center).draw(p, control.frame());
         }
         TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu));
         TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search));
         TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
-        Label::new(clock.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
-            .h(HAlign::Right).draw(p, Rect::new(1791.0, 12.0, 97.0, 64.0));
+        Label::new(clock.as_ptr(), 27, theme::JELLYFIN_CARD_TITLE)
+            .h(HAlign::Right).draw(p, Rect::new(1758.0, 22.0, 119.0, 75.0));
     }
 }
 

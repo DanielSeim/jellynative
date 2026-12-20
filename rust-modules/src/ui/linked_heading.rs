@@ -314,6 +314,7 @@ impl<'a> LinkedHeading<'a> {
                 rx += m.run_w;
             }
         }
+        if !focused && matches!(self.heading_style, HeadingStyle::WebOs) { return; }
         rx += CHEVRON_GAP - CHEVRON_BEARING_L;
         icons::draw(
             p,
