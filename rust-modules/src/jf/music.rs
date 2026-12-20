@@ -646,7 +646,7 @@ impl Session {
     }
 
     pub(crate) fn complete_listing(&self, listing: Listing, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
-        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
+        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
         let rows = complete_music_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;
         (!rows.is_empty()).then_some((rows, 0))
@@ -719,7 +719,7 @@ fn random_music_page(listing: Listing, mut query: AlbumQuery, user: &str, cancel
 
 fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     mut send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Vec<Row>> {
-    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
+    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)) { return None; }
     let mut start = 0;
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -727,7 +727,9 @@ fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelle
         if cancelled() { return None; }
         let page = read_page_with_options(listing, start, user, query.clone(), &mut send)?;
         for row in page.rows {
-            if !seen.insert(row.id) { return None; }
+            // A playlist can contain the same recording more than once. Its ordered
+            // occurrences have distinct positions and must all reach the queue.
+            if !matches!(listing, Listing::PlaylistTracks(_)) && !seen.insert(row.id) { return None; }
             rows.push(row);
         }
         let Some(next) = page.next else {
@@ -1041,6 +1043,22 @@ mod tests {
         assert_eq!(first.duration_ms, 120_000);
         assert_eq!((&*first.artist, &*first.album), ("Artist", "Record"));
         assert!(first.artwork.contains("d311100000000000000000000000006"));
+    }
+
+    #[test]
+    fn complete_audio_playlist_preserves_duplicate_occurrences_across_pages() {
+        let playlist = ids::intern("d311100000000000000000000000003");
+        let song = json!({"Id":"d311100000000000000000000000004","Name":"Song","Type":"Audio"});
+        let mut offsets = Vec::new();
+        let rows = complete_music_rows(Listing::PlaylistTracks(playlist), AlbumQuery::default(), "listener", &|| false, |path| {
+            let count = if path.contains("StartIndex=0") { offsets.push(0); 60 }
+                else if path.contains("StartIndex=60") { offsets.push(60); 2 }
+                else { panic!("unexpected playlist page: {path}"); };
+            Some(json!({"Items":vec![song.clone(); count],"TotalRecordCount":62}).to_string().into_bytes())
+        }).expect("complete ordered audio playlist");
+        assert_eq!(offsets, [0, 60]);
+        assert_eq!(rows.len(), 62);
+        assert!(rows.iter().enumerate().all(|(index, row)| row.id == rows[0].id && row.position == index));
     }
 
     #[test]

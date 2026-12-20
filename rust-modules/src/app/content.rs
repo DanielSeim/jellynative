@@ -539,7 +539,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     use crate::screens::music::Page;
                     match page {
                         Page::Track { source, .. } => start_music(app, sid, binding, *row, Some(source), ret),
-                        Page::List { listing: source @ (Listing::Favorites(MusicGroup::Songs) | Listing::AlbumTracks(_)), .. } =>
+                        Page::List { listing: source @ (Listing::Favorites(MusicGroup::Songs) | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)), .. } =>
                             start_music(app, sid, binding, *row, Some(source), ret),
                         Page::Playing(_) => {
                             let mounted = bridge::player(&app.pages).is_some();
@@ -563,6 +563,14 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) && page.library_root() == Some(library) {
                         start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::WholeListing { listing: crate::jf::music::Listing::Category { library, category: crate::jf::music::Category::Tracks }, shuffle }, ret);
+                    }
+                }
+            }
+            ContentReq::MusicShufflePlaylist { playlist, row } => {
+                if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
+                    let listing = crate::jf::music::Listing::PlaylistTracks(playlist);
+                    if Some(binding) == crate::jf::music::binding(sid) && page.playlist_root() == Some(playlist) {
+                        start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::WholeListing { listing, shuffle: true }, ret);
                     }
                 }
             }

@@ -95,6 +95,11 @@ impl Page {
         Some(album)
     }
 
+    pub(crate) fn playlist_root(&self) -> Option<i64> {
+        let Listing::PlaylistTracks(playlist) = self.listing()? else { return None; };
+        Some(playlist)
+    }
+
     fn song_library(&self) -> Option<i64> {
         let Listing::Category { library, category: Category::Tracks } = self.listing()? else { return None; };
         Some(library)
@@ -221,7 +226,7 @@ impl LogicalState for Page {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Item(usize), More, Back, Play, PlayAlbum, AlbumMix, AlbumShuffle, AlbumFavorite, AlbumMore, Pause, Stop, OpenPlayer,
+    Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, AlbumFavorite, AlbumMore, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home, HeaderSearch, HeaderAccount,
 }
 
@@ -408,6 +413,10 @@ impl MusicScreen {
             None => return self.album_menu.is_some(),
         }
         true
+    }
+
+    fn is_playlist_detail(&self) -> bool {
+        !self.changed && matches!(self.page.listing(), Some(Listing::PlaylistTracks(_)))
     }
 
     fn is_album_detail(&self) -> bool {
@@ -597,8 +606,12 @@ impl MusicScreen {
                     }
                 }
                 _ => {
+                    if self.is_playlist_detail() && !self.rows.is_empty() {
+                        section = button(section, Action::PlayTrackList, TRANSPORT, Row::new(msg::music_play()));
+                        section = button(section, Action::AlbumShuffle, ALBUM_SHUFFLE, Row::new(msg::music_album_shuffle()));
+                    }
                     if self.is_album_detail() && !self.rows.is_empty() {
-                        section = button(section, Action::PlayAlbum, TRANSPORT, Row::new(msg::music_play()));
+                        section = button(section, Action::PlayTrackList, TRANSPORT, Row::new(msg::music_play()));
                         section = button(section, Action::AlbumMix, ALBUM_MIX, Row::new(msg::music_instant_mix()));
                         section = button(section, Action::AlbumShuffle, ALBUM_SHUFFLE, Row::new(msg::music_album_shuffle()));
                         if let Some(detail) = &self.album_detail {
@@ -788,8 +801,8 @@ impl MusicScreen {
             if let Some(detail) = reply.album { self.album_detail = Some(detail); }
             let page = reply.page;
             if !page.rows.is_empty() && (self.rows.is_empty() || previous == Some(Action::More)) {
-                prefer = if self.rows.is_empty() && self.is_album_detail() {
-                    Some(Action::PlayAlbum)
+                prefer = if self.rows.is_empty() && (self.is_album_detail() || self.is_playlist_detail()) {
+                    Some(Action::PlayTrackList)
                 } else { Some(Action::Item(self.rows.len())) };
             }
             self.rows.extend(page.rows);
@@ -1006,7 +1019,7 @@ impl MusicScreen {
                     let Some(row) = self.rows.get(index) else { return; };
                     if let Some(library) = self.page.song_library() {
                         ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()), query: self.category_queries[3].clone() }
-                    } else if self.is_album_detail() || self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
+                    } else if self.is_album_detail() || self.is_playlist_detail() || self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
                         ContentReq::MusicPlay(Box::new(row.clone()))
                     } else {
                         let Some(page) = self.page.open(row) else { return; };
@@ -1014,11 +1027,17 @@ impl MusicScreen {
                     }
                 }
                 Some(Action::More) => { self.request(fx); return; }
-                Some(Action::PlayAlbum) => {
+                Some(Action::PlayTrackList) => {
                     let Some(row) = self.rows.first() else { return; };
                     ContentReq::MusicPlay(Box::new(row.clone()))
                 }
                 Some(action @ (Action::AlbumMix | Action::AlbumShuffle)) => {
+                    if self.is_playlist_detail() && action == Action::AlbumShuffle {
+                        let Some(Listing::PlaylistTracks(playlist)) = self.page.listing() else { return; };
+                        let Some(row) = self.rows.first() else { return; };
+                        fx.push(Fx::App(AppFx::Content(ContentReq::MusicShufflePlaylist { playlist, row: Box::new(row.clone()) })));
+                        return;
+                    }
                     let Some(album) = self.page.album_root() else { return; };
                     let row = self.album_detail.as_ref().map(|detail| detail.row.clone()).unwrap_or_else(|| music::Row {
                         id: album, name: self.page.title().to_owned(), artwork: String::new(), artist: String::new(),
@@ -1108,7 +1127,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }) => {
                 if !self.album_more_open && self.album_menu.is_none() && matches!(self.form.selected_id(), Some(Action::Item(_))) {
                     if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
-                        if self.page.song_library().is_some() || self.is_album_detail() {
+                        if self.page.song_library().is_some() || self.is_album_detail() || self.is_playlist_detail() {
                             // The song lists start playback on OK; Right still opens the native
                             // song details and existing Add to Queue action for the focused row.
                             if let Some(index) = self.form.index_of_key(RowKey(key.elem)) {
