@@ -6240,6 +6240,7 @@ impl ResolveEnv {
             audio_explicit: false,
             cached_item: meta.cached_playing(sid, rk, ""),
             quality: quality(),
+            jellyfin_bitrates: crate::jf::video_preferences::capture_video_bitrates(sid),
             direct_play_mode: direct_play_mode(),
             src_kbps: resolve_src_kbps(meta.current(), sid, rk),
             omit_queue_continuous: false,
@@ -6310,10 +6311,17 @@ fn playback_preview_with_capability(
     // A detail page has not downloaded the file yet, so it reports what can preserve the source,
     // not a fictitious failed bandwidth result. Remote Auto is measured at Play. Relay remains a
     // conversion because its independent link policy refuses both original-rate flavors.
-    let policy = direct_play_policy(mode, flavors_allowed(
+    let mut policy = direct_play_policy(mode, flavors_allowed(
         crate::catalog::link_policy(location),
         quality_policy(quality(), true, d.bitrate, d.width, d.height),
     ));
+    let network = crate::jf::video_preferences::VideoNetwork::for_location(location);
+    let account_limit = crate::jf::video_preferences::capture_video_bitrates(d.sid)
+        .get(network).and_then(|choice| choice.max_kbps());
+    if account_limit.is_some_and(|limit| d.bitrate == 0 || d.bitrate > limit) {
+        policy.direct_play = false;
+        policy.remux = false;
+    }
     Some(match p {
         Preview::DirectPlay if !policy.direct_play && policy.remux && mode == DirectPlayMode::Disabled => Preview::Remux,
         Preview::DirectPlay if !policy.direct_play => Preview::Converts,

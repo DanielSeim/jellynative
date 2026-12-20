@@ -551,3 +551,15 @@ focused and idle header geometry. The native proof
 [50659587304](https://github.com/DanielSeim/jellynative/actions/runs/50659587304) reopened the
 same original 63-track queue from both pages, verified remembered focus on Back and adjacent
 focus after Stop. Physical television input remains pending.
+
+### Native television video network quality
+
+The Playback form offers all 15 stock Home network and Internet bitrate choices independently.
+The existing configured endpoint connection tier selects the applicable account preference. A
+fixed choice constrains the static and streaming Jellyfin video negotiation and combines with
+any stricter native quality ceiling. Auto introduces no additional fixed cap. Strict Original
+video and original native PCM music retain their existing contracts. Isolated native run
+[50660520513](https://github.com/DanielSeim/jellynative/actions/runs/50660520513) selected 420 kbps
+for Home and 8 Mbps for Internet, verified both across process restart, and observed advancing
+video using a stock-server transcode with the local setting. Physical television playback and
+remote connection behavior remain pending.

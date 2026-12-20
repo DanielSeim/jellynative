@@ -47,13 +47,14 @@ impl LogicalState for PickerState {
         if let PickerKind::LibraryLanding(target) = self.field { target.write(c); }
         if let PickerKind::PlaybackSkip(target) = self.field { target.write(c); }
         if let PickerKind::DateTimeLocale(target) = self.field { target.write(c); }
+        if let PickerKind::NetworkBitrate(target) = self.field { target.write(c); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>}";
+pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>,network_bitrate:if_selected<{sid:u32,instance:u32,token:u32,network:u8}>}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -107,6 +108,7 @@ impl PickerPage {
     /// write the checked row is live but not on disk, and OK on it must retry rather than pop.
     fn durable(&self, value: &Value) -> bool {
         match value {
+            Value::NetworkBitrate(target, value) => target.configured() == Some(*value),
             Value::SubtitleSize(v) => crate::catalog::session::peek().subtitle_size() == *v,
             Value::SubtitlePosition(v) => crate::catalog::session::peek().subtitle_position() == *v,
             _ => true,
@@ -140,6 +142,7 @@ impl PickerPage {
             PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::DisplayLanguage=>310.0,
             PickerKind::DateTimeLocale(_)=>550.0,
+            PickerKind::NetworkBitrate(_)=>310.0,
             PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
             _=>480.0,
         };
@@ -240,7 +243,7 @@ impl PickerPage {
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
         match value {
-            Value::DateTimeLocale(_, _) | Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
+            Value::NetworkBitrate(_, _) | Value::DateTimeLocale(_, _) | Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
             value => {
                 let mut update = PreferenceUpdate::default();
                 match (self.state.field, value) {

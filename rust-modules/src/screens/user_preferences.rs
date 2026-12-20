@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -263,11 +263,16 @@ impl PreferencesScreen {
                     Icon::LibraryMusic,
                     Action::DefaultTrack,
                 ),
-                row(
-                    msg::jellyfin_settings_home_quality(),
-                    Icon::Play,
-                    Action::Settings(SettingsPage::NativePicker(PickerKind::Quality)),
-                ),
+                row(msg::jellyfin_settings_home_quality(), Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::NetworkBitrate(crate::jf::video_preferences::BitrateTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding,
+                        network: crate::jf::video_preferences::VideoNetwork::Home,
+                    })))),
+                row(msg::jellyfin_settings_internet_quality(), Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::NetworkBitrate(crate::jf::video_preferences::BitrateTarget {
+                        sid: self.preferences.sid, binding: self.preferences.binding,
+                        network: crate::jf::video_preferences::VideoNetwork::Internet,
+                    })))),
                 row(msg::jellyfin_user_skip_forward(), Icon::FastForward,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::PlaybackSkip(crate::jf::video_preferences::SkipTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
@@ -615,6 +620,7 @@ impl PreferencesScreen {
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(nj_platform::i18n::saved_preference()).into(),
                 PickerKind::DateTimeLocale(target) => target.current().label().into(),
+                PickerKind::NetworkBitrate(target) => target.current().label(),
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
@@ -876,6 +882,12 @@ impl LogicalState for PreferencesScreen {
         c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_date_locale), |c, choice| {
             c.str(choice.tag());
         });
+        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_video_bitrates), |c, choices| {
+            use crate::jf::video_preferences::VideoNetwork;
+            for network in [VideoNetwork::Home, VideoNetwork::Internet] {
+                c.option(choices.get(network), |c, choice| { c.u64(choice.max_kbps().unwrap_or(0) as u64); });
+            }
+        });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -896,6 +908,11 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
             let skip = crate::jf::store::current_skip_lengths();
             let _ = write!(out, " skip_forward={} skip_back={}", skip.forward.seconds(), skip.back.seconds());
+            let bitrates = crate::jf::store::current_video_bitrates();
+            use crate::jf::video_preferences::VideoNetwork;
+            let _ = write!(out, " home_bitrate={} internet_bitrate={}",
+                bitrates.get(VideoNetwork::Home).and_then(|choice| choice.max_kbps()).unwrap_or(0),
+                bitrates.get(VideoNetwork::Internet).and_then(|choice| choice.max_kbps()).unwrap_or(0));
         }
         if self.account_page() {
             let _ = write!(

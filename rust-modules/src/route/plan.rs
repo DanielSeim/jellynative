@@ -829,6 +829,7 @@ pub(crate) struct ResolveEnv {
     /// The worker must not call [`quality`] itself for the reason this struct exists: it reads a
     /// process-global the main thread can move while the resolve is in flight.
     pub quality: Quality,
+    pub jellyfin_bitrates: crate::jf::video_preferences::VideoBitrates,
     /// Captured with the quality preference; never re-read by a worker.
     pub direct_play_mode: DirectPlayMode,
     /// The SOURCE's whole-stream bitrate in **kbps**, or `0` when nobody has measured it — the
@@ -1312,6 +1313,9 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         }
         q => q.ceiling(),
     };
+    let network = crate::jf::video_preferences::VideoNetwork::for_location(location);
+    let account_quality = if forced || env.preview { None } else { env.jellyfin_bitrates.get(network) };
+    let ceiling = crate::jf::video_preferences::limit_video_bitrate(ceiling, account_quality, max_w, max_h);
     plan.contract.ceiling = ceiling;
     plan.contract.no_video_copy = no_video_copy;
     plan.src_dovi = dovi;
@@ -1329,7 +1333,13 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // policy allows it, and the server decides from the DeviceProfile, which states what the panel
     // decodes. The answer's own codecs then describe the Load (`build_stream`'s direct arm).
     let live = crate::jf::convert::is_live_part(part);
-    let direct_candidate = if live {
+    // An observed source above the explicit account limit must not be copied.
+    // Unknown rates still go to PlaybackInfo, whose static and streaming limits let the server
+    // decide with its own complete source metadata.
+    let account_requires_encode = account_quality.and_then(|choice| choice.max_kbps())
+        .is_some_and(|limit| plan.transport_kbps > limit);
+    plan.contract.no_video_copy |= account_requires_encode;
+    let direct_candidate = if account_requires_encode { false } else if live {
         allowed.direct_play
     } else {
         allowed.direct_play && video_dp && streamable && !part.is_empty()
@@ -1365,7 +1375,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         ceiling,
         direct_play: direct_candidate || forced,
         live,
-        direct_unproven: !direct_candidate && !forced && direct_play_unproven(&Unproven {
+        direct_unproven: !direct_candidate && !forced && !account_requires_encode && direct_play_unproven(&Unproven {
             allowed: allowed.direct_play
                 && quality_policy(playback_quality, true, env.src_kbps, src_w, src_h).direct_play,
             streamable: streamable && !part.is_empty(),
@@ -1375,7 +1385,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
             audio_dp: audio_sel.is_some() || tracks.is_empty(),
             tracks,
         }),
-        video_copy: !forced && !no_video_copy && allowed.remux,
+        video_copy: !forced && !no_video_copy && !account_requires_encode && allowed.remux,
         forced,
         burn: false,
         hls_segment_secs: None,
