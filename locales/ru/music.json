@@ -72,6 +72,8 @@
   "music.song_order.runtime": "Длительность",
   "music.song_order.random": "Случайно",
   "music.album_track_count": "{count} треков",
+  "music.instant_mix": "Мгновенный микс",
+  "music.album_shuffle": "Перемешать",
   "music.play_all": "Воспроизвести всё",
   "music.shuffle_library": "Перемешать библиотеку",
   "music.album_order.sort_by": "Сортировать по"

@@ -302,6 +302,8 @@
     "args": { "count": "str" },
     "description": "Number of tracks on an album"
   },
+  "music.instant_mix": { "value": "Instant Mix", "description": "Start a Jellyfin instant mix for this album" },
+  "music.album_shuffle": { "value": "Shuffle", "description": "Shuffle playback of this album" },
   "music.play_all": {
     "value": "Play All",
     "description": "Play the whole music library in its default order"

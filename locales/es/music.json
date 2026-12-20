@@ -72,6 +72,8 @@
   "music.song_order.runtime": "Duración",
   "music.song_order.random": "Aleatorio",
   "music.album_track_count": "{count} pistas",
+  "music.instant_mix": "Mezcla instantánea",
+  "music.album_shuffle": "Aleatorio",
   "music.play_all": "Reproducir todo",
   "music.shuffle_library": "Reproducir biblioteca aleatoriamente",
   "music.album_order.sort_by": "Ordenar por"

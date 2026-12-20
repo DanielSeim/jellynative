@@ -90,6 +90,11 @@ impl Page {
         Some(library)
     }
 
+    pub(crate) fn album_root(&self) -> Option<i64> {
+        let Listing::AlbumTracks(album) = self.listing()? else { return None; };
+        Some(album)
+    }
+
     fn song_library(&self) -> Option<i64> {
         let Listing::Category { library, category: Category::Tracks } = self.listing()? else { return None; };
         Some(library)
@@ -216,7 +221,7 @@ impl LogicalState for Page {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Item(usize), More, Back, Play, PlayAlbum, Pause, Stop, OpenPlayer,
+    Item(usize), More, Back, Play, PlayAlbum, AlbumMix, AlbumShuffle, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home,
 }
 
@@ -235,6 +240,8 @@ const SHUFFLE: u32 = BAND - 6;
 const REPEAT: u32 = BAND - 7;
 const APPEND: u32 = BAND - 8;
 const HOME: u32 = BAND - 9;
+const ALBUM_MIX: u32 = BAND - 10;
+const ALBUM_SHUFFLE: u32 = BAND - 11;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -585,6 +592,8 @@ impl MusicScreen {
                 _ => {
                     if self.is_album_detail() && !self.rows.is_empty() {
                         section = button(section, Action::PlayAlbum, TRANSPORT, Row::new(msg::music_play()));
+                        section = button(section, Action::AlbumMix, ALBUM_MIX, Row::new(msg::music_instant_mix()));
+                        section = button(section, Action::AlbumShuffle, ALBUM_SHUFFLE, Row::new(msg::music_album_shuffle()));
                     }
                     if self.root() && self.player_available {
                         section = button(section, Action::OpenPlayer, NOW_PLAYING, Row::new(msg::music_now_playing()).chevron(true));
@@ -939,6 +948,14 @@ impl MusicScreen {
                 Some(Action::PlayAlbum) => {
                     let Some(row) = self.rows.first() else { return; };
                     ContentReq::MusicPlay(Box::new(row.clone()))
+                }
+                Some(action @ (Action::AlbumMix | Action::AlbumShuffle)) => {
+                    let Some(album) = self.page.album_root() else { return; };
+                    let row = self.album_detail.as_ref().map(|detail| detail.row.clone()).unwrap_or_else(|| music::Row {
+                        id: album, name: self.page.title().to_owned(), artwork: String::new(), artist: String::new(),
+                        album: String::new(), duration_ms: 0, disc: None, track: None, position: 0,
+                    });
+                    ContentReq::MusicPlayAlbumMix { row: Box::new(row), shuffle: action == Action::AlbumShuffle }
                 }
                 Some(Action::Play) => {
                     let (Page::Track { row, .. } | Page::Playing(row)) = &self.page else { return; };

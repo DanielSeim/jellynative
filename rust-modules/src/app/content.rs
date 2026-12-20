@@ -562,7 +562,23 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::MusicPlayWholeLibrary { library, row, shuffle } => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) && page.library_root() == Some(library) {
-                        start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::WholeLibrary { library, shuffle }, ret);
+                        start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::WholeListing { listing: crate::jf::music::Listing::Category { library, category: crate::jf::music::Category::Tracks }, shuffle }, ret);
+                    }
+                }
+            }
+            ContentReq::MusicPlayAlbumMix { row, shuffle } => {
+                if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) && page.album_root() == Some(row.id) {
+                        let source = if shuffle {
+                            crate::player::music::QueueSource::WholeListing {
+                                listing: crate::jf::music::Listing::AlbumTracks(row.id), shuffle: true,
+                            }
+                        } else {
+                            crate::player::music::QueueSource::Listing {
+                                listing: crate::jf::music::Listing::InstantMix, query: Default::default(),
+                            }
+                        };
+                        start_music_with_options(app, sid, binding, *row, source, ret);
                     }
                 }
             }

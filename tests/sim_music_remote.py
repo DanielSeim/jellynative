@@ -125,6 +125,11 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 assert q["userId"] == [mock_jf.USER_ID], q
                 detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}
                 return self._send(200, mock_jf.json_bytes(detail))
+            if url.path == f"/Items/{album['Id']}/InstantMix":
+                assert q["userId"] == [mock_jf.USER_ID] and q["Limit"] == ["200"]
+                if fail_whole_library.is_set():
+                    return self._send(503, b"{}")
+                return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]]}))
             if url.path == f"/Items/{track_id(0)}/InstantMix":
                 assert q.get("userId") == [mock_jf.USER_ID]
                 assert q.get("Limit") == ["200"]
@@ -1002,7 +1007,23 @@ def exercise(binary, out):
         expect(page="now-playing", audio="playing", queue=f"2/{TRACK_COUNT}")
         send("stop")
         expect(page="album-songs", selected=4)
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail")
+        fail_whole_library.set()
+        before = len(requested)
+        send("ck:767,342")
+        expect(page="now-playing", audio="failed")
+        assert len(requested) == before and not invalid_streams
+        fail_whole_library.clear()
+        send("play")
+        expect(page="now-playing", audio="playing", queue="1/2")
+        wait_for("the album Instant Mix opens its first original track", lambda: len(requested) > before and requested[before] == track_id(2))
+        send("stop")
+        expect(page="album-songs", busy="false")
+        send("ck:863,342")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}", shuffle="true")
+        send("stop")
+        expect(page="album-songs", busy="false")
+        assert not invalid_streams
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail with Instant Mix and Shuffle")
 
 
 if __name__ == "__main__":

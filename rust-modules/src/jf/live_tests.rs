@@ -418,10 +418,14 @@ fn live_stock_fixture_music_and_series() {
         .expect("stock random queue");
     assert_eq!(random_queue, random.rows);
     assert_eq!(selected, 7);
-    let (whole_library, index) = session.complete_library(library, || false).expect("stock whole library queue input");
+    let (whole_library, index) = session.complete_listing(song_listing, || false).expect("stock whole library queue input");
     assert_eq!(whole_library.len(), 63);
     assert_eq!(index, 0);
     let listing = Listing::AlbumTracks(album.id);
+    let (album_queue, first_index) = session.complete_listing(listing, || false).expect("stock full album queue");
+    assert_eq!(album_queue.len(), 63);
+    assert_eq!(first_index, 0);
+    assert_eq!(album_queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).map(Some).collect::<Vec<_>>());
     let response = session.browse_with_album(listing, 0, AlbumQuery::default(), true)
         .expect("first album page and parent metadata");
     let detail = response.album.expect("stock parent album metadata");

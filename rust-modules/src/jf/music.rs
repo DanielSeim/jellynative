@@ -640,8 +640,8 @@ impl Session {
         AlbumFacets::decode(&self.0.send(Method::Get, &query.build(), None).ok()?)
     }
 
-    pub(crate) fn complete_library(&self, library: i64, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
-        let listing = Listing::Category { library, category: Category::Tracks };
+    pub(crate) fn complete_listing(&self, listing: Listing, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
+        if !matches!(listing, Listing::Category { category: Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
         let rows = complete_music_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;
         (!rows.is_empty()).then_some((rows, 0))
@@ -707,7 +707,7 @@ fn random_music_page(listing: Listing, mut query: AlbumQuery, user: &str, cancel
 
 fn complete_music_rows(listing: Listing, query: AlbumQuery, user: &str, cancelled: &impl Fn() -> bool,
     mut send: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Vec<Row>> {
-    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. }) { return None; }
+    if !matches!(listing, Listing::Category { category: Category::Albums | Category::Tracks, .. } | Listing::AlbumTracks(_)) { return None; }
     let mut start = 0;
     let mut rows = Vec::new();
     let mut seen = std::collections::HashSet::new();
