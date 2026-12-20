@@ -927,7 +927,7 @@ fn play_queue_episode(
     );
     close_player_overlays(pages);
     crate::player::stop_bufferfeed(ps, pa);
-    let ctx = crate::ui::fmt::episode_kicker(u.season, u.index, &u.ep_title);
+    let ctx = if u.show_title.is_empty() { String::new() } else { crate::ui::fmt::episode_kicker(u.season, u.index, &u.ep_title) };
     if !crate::route::request_play_up_next(ps, bridge.metadata_mut(), u, &ctx, resume) {
         return false;
     }

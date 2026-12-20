@@ -153,6 +153,18 @@ impl Owner {
         true
     }
 
+    pub(super) fn play_video_queue(&mut self, sid: ServerId, rows: &[crate::catalog::QueueRow]) -> bool {
+        if !self.member() { return false; }
+        self.audio_queue = None;
+        if self.worker.as_ref().is_some_and(|worker| worker.sid == sid) {
+            if let Some(items) = rows.iter().map(|row| crate::jf::ids::guid_of_key(&row.rk)).collect::<Option<Vec<_>>>() {
+                if self.halted && self.send(Request::IgnoreWait(false)) { self.halted = false; }
+                self.send(Request::SetQueue { items, index: 0, position_ticks: 0 });
+            }
+        }
+        true
+    }
+
     pub(super) fn play_audio(&mut self, sid: ServerId, binding: syncplay::Binding, row: crate::jf::music::Row, source: crate::player::music::QueueSource) -> bool {
         if !self.member() { return false; }
         if !self.worker.as_ref().is_some_and(|worker| worker.sid == sid && worker.binding == binding) { return true; }

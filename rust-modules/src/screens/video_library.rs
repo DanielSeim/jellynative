@@ -21,6 +21,8 @@ const GROUP: u32 = 3;
 const SEARCH: u32 = 4;
 const ACCOUNT: u32 = 5;
 const TAB: u32 = 16;
+const PLAY: u32 = 30;
+const SHUFFLE: u32 = 31;
 const VIEW: u32 = 32;
 const SORT: u32 = 33;
 const FILTER: u32 = 34;
@@ -104,7 +106,12 @@ impl LibraryScreen {
         keys
     }
 
-    fn tool_keys(&self) -> Vec<u32> { if self.failed { vec![RETRY] } else { vec![VIEW, SORT, FILTER] } }
+    fn tool_keys(&self) -> Vec<u32> {
+        if self.failed { return vec![RETRY]; }
+        let mut keys = Vec::new();
+        if crate::jf::video_library::playable(&self.library, &self.query) && !self.rows.is_empty() { keys.extend([PLAY, SHUFFLE]); }
+        keys.extend([VIEW, SORT, FILTER]); keys
+    }
     fn menu_len(&self) -> usize { match self.menu { Menu::Closed => 0, Menu::Sort => 6, Menu::Filter => 2, Menu::View => 2 } }
     fn menu_label(&self, index: usize) -> &'static str {
         match self.menu {
@@ -124,6 +131,8 @@ impl LibraryScreen {
             BACK => Some(Rect::new(29.0, 22.0, 75.0, 75.0)), HOME => Some(Rect::new(120.0, 22.0, 75.0, 75.0)),
             GROUP if self.enabled(cx) => Some(Rect::new(1492.0, 22.0, 75.0, 75.0)),
             SEARCH => Some(Rect::new(1583.0, 22.0, 75.0, 75.0)), ACCOUNT => Some(Rect::new(1673.0, 22.0, 75.0, 75.0)),
+            PLAY if self.tool_keys().contains(&PLAY) => Some(Rect::new(787.0, 208.0, 75.0, 75.0)),
+            SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0, 208.0, 75.0, 75.0)),
             VIEW => Some(Rect::new(968.0, 208.0, 75.0, 75.0)), SORT => Some(Rect::new(1059.0, 208.0, 75.0, 75.0)), FILTER => Some(Rect::new(1150.0, 208.0, 75.0, 75.0)),
             RETRY if self.failed => Some(Rect::new(810.0, 540.0, 300.0, 82.0)),
             elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure).get((elem-TAB) as usize).copied(),
@@ -143,6 +152,7 @@ impl LibraryScreen {
     }
 
     fn reload<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.content(fx, ContentReq::VideoLibraryCancel);
         self.receipt = None; self.rows.clear(); self.next = Some(0); self.total = 0; self.top = 0;
         self.request(fx);
     }
@@ -167,6 +177,7 @@ impl LibraryScreen {
             HOME => self.content(fx, ContentReq::MainTab(HomeTab::Home)), GROUP => self.content(fx, ContentReq::SyncPlayOpen),
             SEARCH => self.content(fx, ContentReq::MainTab(HomeTab::Search)), ACCOUNT => self.content(fx, ContentReq::Account),
             RETRY => self.request(fx),
+            PLAY | SHUFFLE => self.content(fx, ContentReq::VideoLibraryQueue { library: self.library.clone(), query: self.query.clone(), shuffle: elem == SHUFFLE }),
             VIEW | SORT | FILTER => { self.menu = if elem == VIEW { Menu::View } else if elem == SORT { Menu::Sort } else { Menu::Filter }; fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(OPTION)) })))); fx.remember(MENU, OPTION); fx.invalidate(Provenance::Input); }
             elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => {
                 self.query = Query { tab: self.tabs()[(elem - TAB) as usize], ..Default::default() }; self.reload(fx);
@@ -302,7 +313,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
         widgets::draw_tv_page_header(p, f.measure, HEADER_RECT, &self.library.name, Rect::new(219.0, 0.0, 232.0, 117.0), theme::size::HEADLINE);
-        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (SEARCH, Icon::Search), (ACCOUNT, Icon::User), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
+        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (SEARCH, Icon::Search), (ACCOUNT, Icon::User), (PLAY, Icon::Play), (SHUFFLE, Icon::Shuffle), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
             if let Some(rect) = self.rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
                 icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
@@ -319,7 +330,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             }
         }
         let count = msg::music_artist_range(&usize::from(!self.rows.is_empty()).to_string(), &self.rows.len().to_string(), &self.total.to_string());
-        text(p, f.measure, Rect::new(680.0,208.0,275.0,75.0), &count, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE, true);
+        text(p, f.measure, Rect::new(680.0,208.0,105.0,75.0), &count, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE, true);
         let first = self.top * self.columns();
         let last = (first + (self.visible_rows()+1)*self.columns()).min(self.rows.len());
         {
@@ -334,6 +345,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                 if self.list { text(p,f.measure,Rect::new(rect.x+110.0,rect.y,rect.w-140.0,rect.h),&row.title,theme::size::JELLYFIN_CARD_TITLE,theme::JELLYFIN_CARD_TITLE,false); }
                 else { crate::ui::card_row::draw_tile_labels(p,rect,1.0,&row.title,&caption,true,f.measure); }
             }
+        }
+        let (queue_loading, queue_failed) = H::video_shuffle_status(f.cx, self.library.sid, &self.library.section.to_string());
+        if queue_loading || queue_failed {
+            let label = if queue_loading { msg::jellyfin_detail_shuffle_loading() } else { msg::jellyfin_detail_shuffle_failed() };
+            text(p,f.measure,Rect::new(540.0,130.0,840.0,55.0),label,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
         }
         if self.rows.is_empty() {
             let label = if self.failed { msg::jellyfin_library_retry() } else if self.receipt.is_some() { msg::browse_library_loading() } else { msg::jellyfin_library_empty() };

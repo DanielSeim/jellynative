@@ -646,6 +646,12 @@ fn live_stock_video_library_tabs_and_account_binding() {
     let episodes = super::video_library::page(&series, &Query { tab: Tab::Episodes, ..Default::default() }, 0).expect("episode tab");
     assert_eq!(episodes.rows.len(), 1);
     assert_eq!(episodes.rows[0].kind, "episode");
+    let ordered = super::video_library::complete_queue(&movies, &Query::default(), None).expect("play all movies");
+    let shuffled = super::video_library::complete_queue(&movies, &Query::default(), Some(42)).expect("shuffle movies");
+    assert_eq!(ordered.len(), 2);
+    assert_eq!(ordered[0].title, "Fixture Aurora");
+    assert_eq!(ordered.iter().map(|row| &row.rk).collect::<std::collections::BTreeSet<_>>(), shuffled.iter().map(|row| &row.rk).collect());
+    assert!(shuffled.iter().enumerate().all(|(index, row)| row.kind == "movie" && row.item_id == index as i64 + 1 && row.resume_ms == 0));
     let stale = Library { binding: (binding.0, binding.1.wrapping_add(1)), ..movies };
     assert!(super::video_library::page(&stale, &Query::default(), 0).is_none());
     super::store::forget_user(&l.stored.server, &l.stored.user_id);

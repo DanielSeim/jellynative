@@ -35,7 +35,7 @@ impl ExplicitQueue {
     pub(super) fn project(&self) -> QueueInfo {
         let row = &self.rows[self.index];
         QueueInfo { item_id: row.item_id.to_string(), rows: self.rows.as_ref().clone(),
-            up_next: self.rows.get(self.index + 1).and_then(up_next_of), ..Default::default() }
+            up_next: self.rows.get(self.index + 1).and_then(super::plan::explicit_up_next_of), ..Default::default() }
     }
 }
 
@@ -7052,14 +7052,27 @@ fn explicit_episode_queue_projects_the_selected_occurrence_and_its_stable_succes
     assert!(queue.project().up_next.is_none());
 }
 
-/// A user-selected shuffled queue is fixed before the first episode resolves. Every later
+#[test]
+#[cfg(test)]
+fn explicit_movie_queue_projects_the_next_movie_without_episode_metadata() {
+    let rows = std::sync::Arc::new(["9", "2"].into_iter().enumerate().map(|(index, rk)| crate::catalog::QueueRow {
+        item_id: index as i64 + 1, rk: rk.to_owned(), kind: "movie".to_owned(), title: rk.to_owned(), ..Default::default()
+    }).collect::<Vec<_>>());
+    let queue = ExplicitQueue { rows, index: 0, binding: (1, 1) };
+    let next = queue.project().up_next.unwrap();
+    assert_eq!(next.rk, "2");
+    assert_eq!(next.ep_title, "2");
+    assert!(next.show_title.is_empty());
+}
+
+/// A user-selected explicit video queue is fixed before the first item resolves. Every later
 /// item, including retries, is resolved against that same ordered set and account binding.
 pub(crate) fn request_play_shuffled(
     ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore,
     rows: Vec<crate::catalog::QueueRow>, binding: (u32, u32), context: &str,
 ) -> bool {
     let Some(first) = rows.first() else { return false };
-    if rows.iter().any(|row| row.sid != first.sid || row.kind != "episode" || row.rk.is_empty()) { return false; }
+    if rows.iter().any(|row| row.sid != first.sid || !matches!(row.kind.as_str(), "movie" | "episode") || row.rk.is_empty()) { return false; }
     request_explicit_queue(ps, meta, ExplicitQueue { rows: std::sync::Arc::new(rows), index: 0, binding }, context)
 }
 

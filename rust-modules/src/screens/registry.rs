@@ -1063,6 +1063,8 @@ pub(crate) enum MusicArtistPlay { All, Shuffle, Mix }
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
     VideoShuffle,
+    VideoLibraryCancel,
+    VideoLibraryQueue { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, shuffle: bool },
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     Music(crate::screens::music::Page),

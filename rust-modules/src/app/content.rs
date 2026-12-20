@@ -50,6 +50,23 @@ fn begin_video_shuffle(app: &mut App, entry: EntryId, ret: ReturnState<u32, Page
     nj_machine::idle::invalidate();
 }
 
+fn begin_video_library_queue(app: &mut App, entry: EntryId, ret: ReturnState<u32, PageMemory>, library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, shuffle: bool) {
+    use std::hash::{BuildHasher, RandomState};
+    if app.route() != AppArg::Content(ContentArg::VideoLibrary(library.clone())) || crate::jf::favorites::binding(library.sid) != Some(library.binding) { return; }
+    let sid = library.sid;
+    let rk = library.section.to_string();
+    let binding = library.binding;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let seed = shuffle.then(|| RandomState::new().hash_one(()));
+    app.bridge.video_shuffle_failed = None;
+    if nj_base::task::spawn_small("jf-video-library-queue", move || {
+        let _ = sender.send(crate::jf::video_library::complete_queue(&library, &query, seed));
+    }) {
+        app.bridge.video_shuffle = Some(PendingVideoShuffle { sid, rk, binding, entry, ret, receiver: Some(receiver), ready: None });
+    } else { app.bridge.video_shuffle_failed = Some((sid, rk)); }
+    nj_machine::idle::invalidate();
+}
+
 fn pump_video_shuffle(app: &mut App) {
     use std::sync::mpsc::TryRecvError;
     let Some(mut pending) = app.bridge.video_shuffle.take() else { return };
@@ -71,6 +88,9 @@ fn pump_video_shuffle(app: &mut App) {
             }
         }
     }
+    if let Some(rows) = pending.ready.as_ref() {
+        if app.bridge.syncplay.play_video_queue(pending.sid, rows) { nj_machine::idle::invalidate(); return; }
+    }
     let mounted = bridge::player(&app.pages).is_some();
     if !clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
         app.bridge.video_shuffle = Some(pending);
@@ -78,7 +98,7 @@ fn pump_video_shuffle(app: &mut App) {
     }
     let Some(rows) = pending.ready.take().filter(|rows| !rows.is_empty()) else { return };
     let first = &rows[0];
-    let context = crate::ui::fmt::episode_kicker(first.season, first.index, &first.title);
+    let context = if first.kind == "movie" { String::new() } else { crate::ui::fmt::episode_kicker(first.season, first.index, &first.title) };
     if crate::route::request_play_shuffled(&mut app.player.session, app.bridge.metadata_mut(), rows, pending.binding, &context) {
         app.bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::RetirePlaying);
         start_playback(&mut app.player.session, &mut app.adapters.player, 0, super::playback::Origin::Here,
@@ -602,11 +622,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         let Some(entry) = app.pages.nav.entry_of_instance(instance) else { continue };
         // A delayed effect cannot navigate for an instance that has already been covered.
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { continue; }
-        if !matches!(&request, ContentReq::VideoShuffle) {
+        if !matches!(&request, ContentReq::VideoShuffle | ContentReq::VideoLibraryQueue { .. }) {
             if app.bridge.video_shuffle.take().is_some() { nj_machine::idle::invalidate(); }
         }
         match request {
+            ContentReq::VideoLibraryCancel => {},
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
+            ContentReq::VideoLibraryQueue { library, query, shuffle } => begin_video_library_queue(app, entry, ret, library, query, shuffle),
             ContentReq::SyncPlayOpen => open_syncplay(app, ret),
             ContentReq::SyncPlayAction(action) => {
                 if app.pages.top_surface_name() != Some("syncplay") { continue; }

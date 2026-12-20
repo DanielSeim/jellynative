@@ -103,3 +103,32 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
     if !seat.is_current() { return None; }
     Some(Page { rows, total, next: (start + len < total).then_some(start + len) })
 }
+
+
+pub(crate) fn playable(library: &Library, query: &Query) -> bool {
+    if query.tab.facet() && query.facet.is_none() { return false; }
+    matches!(primary(library, query.tab), "Movie" | "Episode")
+}
+
+/// The toolbar's Play All and Shuffle use the full server-scoped listing, not the visible page.
+pub(crate) fn complete_queue(library: &Library, query: &Query, shuffle: Option<u64>) -> Option<Vec<crate::catalog::QueueRow>> {
+    if !playable(library, query) { return None; }
+    let mut rows = Vec::new();
+    let mut total = None;
+    let mut keys = std::collections::HashSet::new();
+    loop {
+        let answer = page(library, query, rows.len())?;
+        if total.is_some_and(|count| count != answer.total) { return None; }
+        total = Some(answer.total);
+        for item in answer.rows {
+            if !matches!(item.kind.as_str(), "movie" | "episode") || item.rating_key.is_empty() || !keys.insert(item.rating_key.clone()) { return None; }
+            rows.push(crate::catalog::QueueRow::of(item, library.sid));
+        }
+        if answer.next.is_none() { break; }
+        if answer.next != Some(rows.len()) { return None; }
+    }
+    if rows.is_empty() || rows.len() != total? || super::favorites::binding(library.sid) != Some(library.binding) { return None; }
+    if let Some(seed) = shuffle { super::video_queue::permute(&mut rows, seed); }
+    else { super::video_queue::number(&mut rows); }
+    Some(rows)
+}
