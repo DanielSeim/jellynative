@@ -14,18 +14,18 @@ const GROUP_TRANSPORT: GroupId = GroupId(0);
 const GROUP_HEADER: GroupId = GroupId(1);
 const GROUP_QUEUE: GroupId = GroupId(2);
 const GROUP_QUEUE_TOOLS: GroupId = GroupId(3);
-const BUTTON: f32 = 56.0;
-const TRANSPORT_Y: f32 = 414.0;
+const BUTTON: f32 = 75.0;
+const TRANSPORT_Y: f32 = 484.0;
 const ROW: [(u32, f32); 10] = [
-    (SEEK_BACK, 370.0), (PREVIOUS, 438.0), (TRANSPORT, 516.0), (STOP, 595.0), (NEXT, 662.0), (SEEK_FORWARD, 730.0),
-    (SONG_FAVORITE, 1346.0), (LYRICS, 1413.0), (SHUFFLE, 1481.0), (REPEAT, 1548.0),
+    (SEEK_BACK, 378.4), (PREVIOUS, 469.1), (TRANSPORT, 575.2), (STOP, 681.2), (NEXT, 772.0), (SEEK_FORWARD, 862.7),
+    (SONG_FAVORITE, 1501.6), (LYRICS, 1592.3), (SHUFFLE, 1683.0), (REPEAT, 1773.8),
 ];
-const BACK_BUTTON: Rect = Rect::new(23.0, 15.0, BUTTON, BUTTON);
-const HOME_BUTTON: Rect = Rect::new(88.0, 15.0, BUTTON, BUTTON);
-const SEARCH_BUTTON: Rect = Rect::new(1667.0, 15.0, BUTTON, BUTTON);
-const ACCOUNT_BUTTON: Rect = Rect::new(1735.0, 15.0, BUTTON, BUTTON);
-const CLOCK: Rect = Rect::new(1790.0, 15.0, 100.0, BUTTON);
-const SAVE_BUTTON: Rect = Rect::new(1728.0, 589.0, BUTTON, BUTTON);
+const BACK_BUTTON: Rect = Rect::new(29.4, 21.6, BUTTON, BUTTON);
+const HOME_BUTTON: Rect = Rect::new(120.1, 21.6, BUTTON, BUTTON);
+const SEARCH_BUTTON: Rect = Rect::new(1582.5, 21.6, BUTTON, BUTTON);
+const ACCOUNT_BUTTON: Rect = Rect::new(1673.3, 21.6, BUTTON, BUTTON);
+const CLOCK: Rect = Rect::new(1760.0, 21.6, 140.0, BUTTON);
+const SAVE_BUTTON: Rect = Rect::new(1683.0, 646.4, BUTTON, BUTTON);
 const HEADER: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
 
 pub(super) struct MusicControls<'a> {
@@ -114,7 +114,7 @@ impl<'a> MusicControls<'a> {
                     .focused(true).draw(&Env::inert(), p);
             } else {
                 icons::draw(p.alpha(if enabled && !(elem == SONG_FAVORITE && self.favorite_pending) { 1.0 } else { 0.35 }), icon,
-                    Rect::new(frame.cx() - 16.0, frame.cy() - 16.0, 32.0, 32.0),
+                    Rect::new(frame.cx() - 21.5, frame.cy() - 21.5, 43.0, 43.0),
                     if focused && HEADER.contains(&elem) { theme::JELLYFIN_HEADER_ACTIVE } else { ink });
             }
             if enabled {
@@ -124,7 +124,7 @@ impl<'a> MusicControls<'a> {
         }
         let chrome = H::music_chrome(f.cx);
         widgets::TvLibraryChrome::draw(chrome, p, [SEARCH_BUTTON, ACCOUNT_BUTTON, CLOCK],
-            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 28.0, super::PLAYER_TYPE);
+            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 38.0, super::PLAYER_TYPE);
         for elem in [SEARCH, ACCOUNT] {
             if self.enabled(elem) {
                 let frame = Self::rect(elem).expect("player header control");

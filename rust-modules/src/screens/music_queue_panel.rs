@@ -12,8 +12,8 @@ use nj_machine::machine::{Canon, EntryId, FocusKey};
 
 const ELEM_BASE: u32 = 0x0010_0000;
 const ELEM_END: u32 = BAND - 16;
-const ROW_H: f32 = 90.0;
-const VISIBLE: usize = 5;
+const ROW_H: f32 = 121.5;
+const VISIBLE: usize = 3;
 
 #[derive(Default)]
 pub(super) struct QueuePanel {
@@ -25,7 +25,7 @@ pub(super) struct QueuePanel {
 }
 
 impl QueuePanel {
-    pub(super) const FRAME: Rect = Rect::new(63.0, 646.0, 1794.0, 434.0);
+    pub(super) const FRAME: Rect = Rect::new(63.4, 721.5, 1793.3, 358.5);
 
     pub(super) fn len(&self) -> usize { self.len }
 
@@ -94,24 +94,24 @@ impl QueuePanel {
             let key = FocusKey { entry, elem: Self::elem(index) };
             let rect = Self::row_rect(offset as f32);
             if f.focus.current == Some(key) { p.rrect(rect, 0.0, 0.0, theme::JELLYFIN_HEADER); }
-            let image = Rect::new(rect.x + 10.0, rect.y + 5.0, 80.0, 80.0);
+            let image = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
             if index == self.current {
                 icons::draw(p, Icon::PlayingBars, Rect::new(image.cx() - 17.0, image.cy() - 17.0, 34.0, 34.0),
                     theme::JELLYFIN_CARD_TITLE);
-            } else {
-                let art = widgets::Art::Jellyfin { sid: sid.raw(), key: &row.artwork, res: (80, 80), title: &row.name,
+            } else if !row.artwork.is_empty() {
+                let art = widgets::Art::Jellyfin { sid: sid.raw(), key: &row.artwork, res: (108, 108), title: &row.name,
                     fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false } };
                 widgets::card(p, image, art, 4.0, false, 1.0, 0.0);
             }
-            let y = rect.cy() - 8.0;
+            let y = rect.cy() - 14.0;
             TextView::new(&row.name, PLAYER_TYPE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(f.measure).max_lines(1).break_long_words()
-                .draw(p, Rect::new(rect.x + 105.0, y, rect.w - 200.0, 27.0));
+                .draw(p, Rect::new(rect.x + 142.0, y, rect.w - 258.0, 36.0));
             if let Ok(duration) = u64::try_from(row.duration_ms) {
                 if duration != 0 {
                     TextView::new(&super::time(duration), PLAYER_TYPE, theme::JELLYFIN_CARD_CAPTION)
                         .with_measure(f.measure).h(HAlign::Right).max_lines(1)
-                        .draw(p, Rect::new(rect.x + rect.w - 100.0, y, 76.0, 27.0));
+                        .draw(p, Rect::new(rect.x + rect.w - 120.0, y, 87.0, 36.0));
                 }
             }
             f.stop(p, Stop { key, rect, rest_rect: rect, clip: Self::FRAME, hover: Hover::Focus, activate: Activate::Direct });
