@@ -141,14 +141,14 @@ impl DetailView<'_> {
         let focus = f.focus.current;
         if self.more_open {
             let back = Rect::new(30.0, 29.0, 56.0, 56.0);
-            icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+            icons::draw(p, Icon::BackArrow, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
             self.stop(f, p, super::BACK, back);
             for (index, elem) in self.commands().enumerate() {
                 let rect = self.menu_frame(index);
                 if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
                 let (label, icon) = match elem {
-                    MENU_QUEUE => (msg::music_add_to_queue(), Icon::LibraryPlaylists),
-                    MENU_NEXT => (msg::music_play_next(), Icon::LibraryPlaylists),
+                    MENU_QUEUE => (msg::music_add_to_queue(), Icon::PlaylistAdd),
+                    MENU_NEXT => (msg::music_play_next(), Icon::PlaylistAdd),
                     _ => (msg::music_view_album_artist(), Icon::User),
                 };
                 icons::draw(p, icon, Rect::new(rect.x + 20.0, rect.cy() - 15.0, 30.0, 30.0), theme::JELLYFIN_CARD_TITLE);
@@ -228,7 +228,8 @@ impl DetailView<'_> {
                 theme::size::DISPLAY, false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
         }
         if let Some(detail) = self.detail.filter(|detail| !detail.genres.is_empty() && self.kind != Kind::Artist) {
-            text(f, msg::music_genres(), Rect::new(TRACK_X, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, 184.0, 46.0), theme::size::LABEL,
+            let genre_label = if detail.genres.len() == 1 { msg::browse_library_genre() } else { msg::music_genres() };
+            text(f, genre_label, Rect::new(TRACK_X, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, 184.0, 46.0), theme::size::LABEL,
                 false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
             text(f, &detail.genres.join(" · "), Rect::new(TRACK_X + 184.0, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, TRACK_WIDTH - 184.0, 46.0),
                 theme::size::LABEL, true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
