@@ -1098,7 +1098,7 @@ impl DetailScreen {
     }
 
     fn restore_focus(&self, meta: crate::metadata::MetadataView<'_>) -> Option<u32> {
-        if self.return_pending { return None; }
+        if self.return_pending && (self.return_waiting(meta) || !self.detail(meta).is_some_and(stock_series::applies)) { return None; }
         let intent = self.restore_intent.as_ref()?;
         let d = self.detail(meta)?;
         if season::restore_step(
@@ -1120,7 +1120,7 @@ impl DetailScreen {
                 let (_, n) = hero::hero_ctls(set);
                 hero::ctl_at(set, clamp(intent.spot.col, n)).map(hero::HeroCtl::elem)
             }
-            1 if !d.seasons.is_empty() => season::elem(d.cur_season.min(d.seasons.len() - 1)),
+            1 if !d.seasons.is_empty() => season::elem(if stock_series::applies(d) { clamp(intent.spot.col, d.seasons.len()) } else { d.cur_season.min(d.seasons.len() - 1) }),
             2 if !d.episodes.is_empty() => {
                 let index = match &intent.episode {
                     Some(rk) => d
@@ -1132,7 +1132,7 @@ impl DetailScreen {
                 };
                 episodes::elem(
                     index,
-                    if intent.spot.ep_text {
+                    if intent.spot.ep_text || stock_series::applies(d) {
                         episodes::Row::Text
                     } else {
                         episodes::Row::Still
@@ -1727,6 +1727,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             let n = d.map(|d| d.seasons.len()).unwrap_or(0).min(64);
             let i = d.map(|d| d.cur_season.min(n.saturating_sub(1)));
             i.and_then(season::elem).unwrap_or(season::SEASON_ELEM_RANGE_START)
+        } else if group == episodes::EPISODES_GROUP && d.is_some_and(stock_series::applies) {
+            d.and_then(|detail| stock_series::episode_indices(detail).next()).and_then(|index| episodes::elem(index, episodes::Row::Text)).unwrap_or(hero::ELEM_PLAY)
         } else if group == episodes::EPISODES_GROUP {
             let n = d
                 .map(|d| d.episodes.len())
@@ -3680,7 +3682,7 @@ impl DetailScreen {
             || self.disc_unfurl.iter().any(|s| s.vel.abs() > 0.01);
         if !meta.detail_loading()
             && !meta.season_loading()
-            && focused.is_some_and(|located| self.return_pending && !self.return_waiting(meta) || self.restore_target_matches(located, meta))
+            && focused.is_some_and(|located| self.return_pending && !self.return_waiting(meta) && !d.is_some_and(stock_series::applies) || self.restore_target_matches(located, meta))
         {
             self.restore_intent = None;
             self.return_pending = false;
