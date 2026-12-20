@@ -140,7 +140,7 @@ the Jellyfin TV tab spacing and focus colors and shows the local clock and signe
 The profile opens the existing account menu. Up from the results returns to the tabs. Down
 returns to the results, and Back returns to the library's caller. The search button opens a
 native search page for that library. It uses the TV-style header, a centered field backed by
-the system keyboard, and horizontal cover rows for playlists, artists, albums and songs.
+the system keyboard, and horizontal cover rows for playlists, artists, albums and songs. The music library header follows the 1080p TV reference with a 117px bar, a horizontally clipped tab row that follows focus, and cyan active and focused tab labels.
 The search sends the active library ID for every group. The Playlists tab can also show the
 viewer's playlists outside that library. Artist, album and playlist rows pick a cover shape from
 the first page's median artwork ratio and retain it while loading more. Songs use square artwork.

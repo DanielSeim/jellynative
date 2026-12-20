@@ -3,7 +3,7 @@
 use super::{category_title, AppLike, Category};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
-use crate::ui::{icons::{self, Icon}, theme, widgets::{TvHomeControl, TvLibraryChrome, TvLibraryTabs}, Painter, Rect};
+use crate::ui::{icons::{self, Icon}, theme, widgets::{TvLibraryChrome, TvLibraryTabs}, Painter, Rect};
 use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId};
 
 pub(super) const GROUP: GroupId = GroupId(1);
@@ -15,10 +15,10 @@ pub(super) const HOME: u32 = BASE - 1;
 pub(super) const ACCOUNT: u32 = BASE - 3;
 pub(super) const SEARCH: u32 = BASE - 4;
 const NAV_BUTTONS: [(u32, Icon, Rect); 2] = [
-    (BACK, Icon::ChevronLeft, Rect::new(23.0, 15.0, 56.0, 56.0)),
-    (HOME, Icon::Home, Rect::new(88.0, 15.0, 56.0, 56.0)),
+    (BACK, Icon::ChevronLeft, Rect::new(31.0, 21.0, 72.0, 76.0)),
+    (HOME, Icon::Home, Rect::new(122.0, 21.0, 72.0, 76.0)),
 ];
-const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, TvHomeControl::HEIGHT);
+const FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, 117.0);
 const ORDER: [Category; 7] = [Category::Albums, Category::Suggestions, Category::AlbumArtists, Category::Artists,
     Category::Playlists, Category::Tracks, Category::Genres];
 
@@ -56,13 +56,14 @@ impl MusicTabs {
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, title: &str, chrome: Option<TvLibraryChrome<'_>>) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|focus| focus.elem);
         let labels = ORDER.map(category_title);
-        let frames = TvLibraryTabs::tab_frames(FRAME, labels, f.measure);
+        let selected = (self.active_key().elem - BASE) as usize;
+        let frames = TvLibraryTabs::tab_frames(labels, selected, focus.and_then(Self::index), f.measure);
         let tabs = std::array::from_fn::<_, { ORDER.len() }, _>(|index| (labels[index], frames[index]));
-        TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected: (self.active_key().elem - BASE) as usize,
+        TvLibraryTabs { frame: FRAME, title, tabs: &tabs, selected,
             focused: focus.and_then(Self::index) }.draw(painter, f.measure);
         LIBRARY_HEADER.draw(f, painter, self.entry, focus, chrome);
         for (index, rect) in frames.into_iter().enumerate() {
-            f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: FRAME,
+            f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: TvLibraryTabs::VIEWPORT,
                 hover: Hover::Focus, activate: Activate::Direct });
         }
     }
@@ -80,8 +81,8 @@ const LIBRARY_HEADER: MusicHeader = MusicHeader {
     frame: FRAME,
     controls: [NAV_BUTTONS[0].2, NAV_BUTTONS[1].2, TvLibraryChrome::SEARCH_FRAME, TvLibraryChrome::ACCOUNT_FRAME],
     clock: TvLibraryChrome::CLOCK_FRAME,
-    icon_size: 30.0,
-    clock_size: theme::size::JELLYFIN_CARD_TITLE,
+    icon_size: 36.0,
+    clock_size: theme::size::LABEL,
 };
 
 pub(super) const HEADER_KEYS: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
@@ -143,12 +144,16 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
         let index = Self::index(*elem);
         let rect = match index {
-            Some(index) => TvLibraryTabs::tab_frames(FRAME, ORDER.map(category_title), cx.measure)[index],
+            Some(index) => {
+                let selected = (self.active_key().elem - BASE) as usize;
+                let focused = cx.focus.current.filter(|focus| focus.entry == self.entry).and_then(|focus| Self::index(focus.elem));
+                TvLibraryTabs::tab_frames(ORDER.map(category_title), selected, focused, cx.measure)[index]
+            },
             None if *elem == SEARCH => TvLibraryChrome::SEARCH_FRAME,
             None if *elem == ACCOUNT => TvLibraryChrome::ACCOUNT_FRAME,
             None => Self::nav_rect(*elem)?,
         };
-        Some(Placed { rect, rest_rect: rect, clip: FRAME, index: index.map(|index| index as u32) })
+        Some(Placed { rect, rest_rect: rect, clip: if index.is_some() { TvLibraryTabs::VIEWPORT } else { FRAME }, index: index.map(|index| index as u32) })
     }
 
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
@@ -176,14 +181,18 @@ mod tests {
             let _guard = language_on_this_thread_for_test(language);
             let measure = nj_base::fontcov::advances::ShippedMeasure;
             let labels = ORDER.map(category_title);
-            let frames = TvLibraryTabs::tab_frames(FRAME, labels, &measure);
-            for (index, (category, frame)) in ORDER.into_iter().zip(frames).enumerate() {
-                let label = labels[index];
-                assert!(measure.width_str(label, crate::ui::theme::size::JELLYFIN_CARD_TITLE, true) < frame.w,
-                    "{}: {label}", language.tag());
-                assert!(frame.x >= 328.0 && frame.x + frame.w < TvLibraryChrome::SEARCH_FRAME.x,
-                    "{}: {label}", language.tag());
-                assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
+            for selected in 0..ORDER.len() {
+                for focused in 0..ORDER.len() {
+                    let frames = TvLibraryTabs::tab_frames(labels, selected, Some(focused), &measure);
+                    let frame = frames[focused];
+                    assert!(frame.x >= TvLibraryTabs::VIEWPORT.x - 0.01 && frame.x + frame.w <= TvLibraryTabs::VIEWPORT.x + TvLibraryTabs::VIEWPORT.w + 0.01,
+                        "{}: focused tab {} is clipped", language.tag(), labels[focused]);
+                    for (index, category) in ORDER.into_iter().enumerate() {
+                        let size = if index == selected { theme::size::HEADLINE } else { theme::size::LABEL };
+                        assert!(measure.width_str(labels[index], size, true) < frames[index].w);
+                        assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
+                    }
+                }
             }
         }
         assert_eq!(MusicTabs::category(BASE - 1), None);

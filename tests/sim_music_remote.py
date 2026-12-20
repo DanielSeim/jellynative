@@ -317,6 +317,19 @@ def exercise(binary, out):
             # Space distinct remote presses as in the original device-style replay.
             time.sleep(0.65)
 
+        tab_base = 0x4000_0000 - 32
+
+        def focus_album_tab():
+            # The wide library tab strip scrolls. Its leftmost visible tab can be a
+            # different category, so use the remote to reach the actual Albums key.
+            send("ck:500,59")
+            wait_for("visible music tab", lambda: any(focus().get("key", "").endswith(f":{tab_base + i}") for i in range(7)))
+            for _ in range(6):
+                if focus().get("key", "").endswith(f":{tab_base}"):
+                    break
+                send("left")
+            wait_for("Albums tab", lambda: focus().get("key", "").endswith(f":{tab_base}"))
+
         def move_to_column(wanted):
             current = int(focus()["col"])
             assert current >= 0
@@ -356,7 +369,7 @@ def exercise(binary, out):
         expect(route="music", page="albums", rows=60, busy="false", press=0)
         wait_for("the first album's square grid artwork", lambda: album_art in images)
         # Navigate across the library tabs to the account control using the remote.
-        send("ck:500,43")
+        focus_album_tab()
         for _ in range(8):
             send("right")
         account_key = 0x4000_0000 - 35
@@ -465,7 +478,7 @@ def exercise(binary, out):
         assert query["StartIndex"] == ["0"] and query["userId"] == [mock_jf.USER_ID]
         # The artwork grids share the library's remote group. Navigate across a row and
         # verify that each card still opens its specific library-bound catalog route.
-        send("ck:500,43")
+        focus_album_tab()
         send("right")
         send("right")
         send("ok")
@@ -557,7 +570,7 @@ def exercise(binary, out):
         expect(page="genres", selected=4)
 
         # Select Suggestions from the music tabs. Album cards use the existing album route.
-        send("ck:500,43")
+        focus_album_tab()
         send("right")
         send("ok")
         expect(page="suggestions")
@@ -742,8 +755,7 @@ def exercise(binary, out):
         assert saved["queries"][2]["favorites"] and saved["queries"][2]["initial"] == {"Letter": "F"}
         assert saved["queries"][0]["sort"] == "Artist" and saved["queries"][0]["descending"]
         # A pointer can select the tab, and the same hit target participates in remote navigation.
-        send("ck:500,43")
-        tab_base = 0x4000_0000 - 32
+        focus_album_tab()
         for index in range(1, 6):
             send("right")
             wait_for(f"music tab {index}", lambda: focus().get("key", "").endswith(f":{tab_base + index}"))
