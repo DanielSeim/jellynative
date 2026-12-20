@@ -56,7 +56,7 @@ playlist, music and Live TV destinations stay accessible from the menu when the 
 them. The profile menu opens below its button. Down from the active Favorites tab chooses
 the first horizontally overlapping card slot, as in the TV reference. Groups that exceed the
 preview retain a separate All action. [Reference remote trace](https://github.com/DanielSeim/jellynative/actions/runs/49687774872)
-The menu is a native destination picker. Jellyfin SyncPlay is not exposed here.
+The same header control opens the native group picker after the signed-in viewer policy grants SyncPlay access. For other viewers it opens the native destination picker. The official NativeShell reference and native group proof are recorded below.
 
 ## My Media library shortcuts
 
@@ -239,4 +239,30 @@ The stock LG webOS NativeShell 1.2.2 reports physical volume control, uses the l
 
 ### Movie details on LG webOS
 
-The Jellyfin movie detail page uses the pinned official NativeShell reference at 1080p: a 480×720 poster, 48px title, Dark TV background, 96.2px action pitch, and a separate audio and subtitle selector. A native header offers Back, Home, Search and Account. The user favorite is read from the signed-in account and updated through an account-bound asynchronous request. Only an acknowledged result changes the heart. The More action sheet offers Media Info, video playlist addition, and the available trailer and synopsis actions. Administrative editing actions and SyncPlay are open. The first poster/header candidate was exercised against the stock server in [run 50596367956](https://github.com/DanielSeim/jellynative/actions/runs/50596367956). The official detail and More reference captures are [50592491602](https://github.com/DanielSeim/jellynative/actions/runs/50592491602) and [50597072503](https://github.com/DanielSeim/jellynative/actions/runs/50597072503). The expanded controls and physical television acceptance remain pending.
+The Jellyfin movie detail page uses the pinned official NativeShell reference at 1080p: a 480×720 poster, 48px title, Dark TV background, 96.2px action pitch, and a separate audio and subtitle selector. A native header offers Back, Home, Search and Account. The user favorite is read from the signed-in account and updated through an account-bound asynchronous request. Only an acknowledged result changes the heart. The More action sheet offers Media Info, video playlist addition, and the available trailer and synopsis actions. Administrative editing actions and SyncPlay are open. The first poster/header candidate was exercised against the stock server in [run 50596367956](https://github.com/DanielSeim/jellynative/actions/runs/50596367956). The official detail and More reference captures are [50592491602](https://github.com/DanielSeim/jellynative/actions/runs/50592491602) and [50597072503](https://github.com/DanielSeim/jellynative/actions/runs/50597072503). The expanded native movie controls passed [50606887691](https://github.com/DanielSeim/jellynative/actions/runs/50606887691), including separate stream selections, favorite confirmation, More and native playback. Physical television acceptance remains pending.
+
+
+### Series, seasons and episode details on LG webOS
+
+Series and season details use the native 1080p poster and landscape episode-row geometry measured
+from the official NativeShell reference. The season entries retain their actual series identity.
+The server-supplied Next Up item opens independently, and Back restores the exact episode or
+season focus. Series and season Shuffle fetch all eligible episodes with a captured account,
+permute once and retain the queue through native playback. The official server proofs cover
+[detail navigation and playback](https://github.com/DanielSeim/jellynative/actions/runs/50607012342)
+and [automatic advancement through three shuffled episodes](https://github.com/DanielSeim/jellynative/actions/runs/50608019141).
+Physical television verification remains pending.
+
+### Native group video playback
+
+The group controller uses Jellyfin account-bound REST and socket protocol, with a bounded
+native WebSocket transport over firmware libcurl. The network worker owns the connection,
+heartbeat and periodic clock calibration. The frame-thread owner pauses after the first native
+video frame, reports readiness and applies server-time transport commands and seek corrections.
+The group picker follows the measured stock NativeShell selection and member actions. Two
+independent native simulator clients in an isolated stock Jellyfin 10.11.11 group confirmed shared
+video start, pause, resume and stop in [50607428243](https://github.com/DanielSeim/jellynative/actions/runs/50607428243).
+The exact combined implementation passed its hosted integration gates in
+[50612341871](https://github.com/DanielSeim/jellynative/actions/runs/50612341871) and
+[50612341876](https://github.com/DanielSeim/jellynative/actions/runs/50612341876).
+Group music, the remaining group settings and actual television synchronization are open.
