@@ -153,8 +153,8 @@ impl Client {
     }
 
     /// The signed-in server's default track indices for this version of a video item.
-    pub(crate) fn remembered_tracks(&self, rk: &str, source_id: Option<&str>) -> Option<(Option<i64>, i64)> {
-        self.jf()?.remembered_tracks(rk, source_id)
+    pub(crate) fn default_video_tracks(&self, rk: &str, source_id: Option<&str>) -> Option<(Option<i64>, i64)> {
+        self.jf()?.default_video_tracks(rk, source_id)
     }
 
     /// GET /photo/:/transcode?width&height&minSize=1&url=…[&format=png]&X-Plex-Token — returns

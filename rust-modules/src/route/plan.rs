@@ -1217,21 +1217,22 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // ranked the way the server's MediaStreamSelector ranks them.
     let user_prefs = if rk.is_empty() { None } else { client.language_prefs() };
     let recall_audio = env.audio_sid <= 0 && user_prefs.as_ref().is_some_and(|p| p.remember_audio);
-    let recall_subtitle = env.subtitle_override.is_none() && user_prefs.as_ref().is_some_and(|p| p.remember_subtitle);
-    let remembered = if (recall_audio || recall_subtitle) && !rk.is_empty()
+    // The server also resolves language, forced/default flags and sidecars when memory is off.
+    let read_subtitle_default = env.subtitle_override.is_none() && user_prefs.is_some();
+    let remembered = if (recall_audio || read_subtitle_default) && !rk.is_empty()
         && !env.preview && !crate::jf::convert::is_live_part(part) {
-        client.remembered_tracks(rk, crate::jf::convert::media_source_id(part))
+        client.default_video_tracks(rk, crate::jf::convert::media_source_id(part))
     } else { None };
     let remembered_audio = remembered.and_then(|(audio, _)| audio)
         .filter(|id| recall_audio && plan.playing.as_ref().is_some_and(|p| p.audio.iter().any(|t| t.id == *id)));
-    let remembered_subtitle = remembered.map(|(_, subtitle)| subtitle)
-        .filter(|id| recall_subtitle && (*id == 0 || plan.playing.as_ref().is_some_and(|p| p.subs.iter().any(|t| t.id == *id))));
-    if let (Some(id), Some(item)) = (remembered_subtitle, plan.playing.as_mut()) {
+    let server_subtitle = remembered.map(|(_, subtitle)| subtitle)
+        .filter(|id| read_subtitle_default && (*id == 0 || plan.playing.as_ref().is_some_and(|p| p.subs.iter().any(|t| t.id == *id))));
+    if let (Some(id), Some(item)) = (server_subtitle, plan.playing.as_mut()) {
         for sub in &mut item.subs { sub.selected = id > 0 && sub.id == id; }
     }
     let tracks = plan.playing.as_ref().map(|p| p.audio.as_slice()).unwrap_or(&[]);
     let requested_audio = remembered_audio.unwrap_or(env.audio_sid);
-    let subtitle_override = env.subtitle_override.or(remembered_subtitle);
+    let subtitle_override = env.subtitle_override.or(server_subtitle);
     let audio_prefs = AudioLangPrefs {
         language: user_prefs.as_ref().and_then(|p| p.audio.as_deref()),
         prefer_default: user_prefs.as_ref().is_none_or(|p| p.play_default_audio_track),
