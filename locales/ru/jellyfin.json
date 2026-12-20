@@ -1,4 +1,52 @@
 {
+  "jellyfin.library.favorites": {
+    "value": "Избранное",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.upcoming": {
+    "value": "Скоро",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.networks": {
+    "value": "Телеканалы",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.date_added": {
+    "value": "Дата добавления",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.premiere": {
+    "value": "Дата выхода",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.rating": {
+    "value": "Оценка сообщества",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.runtime": {
+    "value": "Длительность",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.reverse": {
+    "value": "Обратный порядок",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.posters": {
+    "value": "Постеры",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.list": {
+    "value": "Список",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.retry": {
+    "value": "Повторить",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.empty": {
+    "value": "Нет элементов для отображения",
+    "description": "Native Jellyfin video library control"
+  },
   "jellyfin.syncplay.join": "Присоединиться к группе",
   "jellyfin.syncplay.new": "Новая группа",
   "jellyfin.syncplay.new_desc": "Создать новую группу",

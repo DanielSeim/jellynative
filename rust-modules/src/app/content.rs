@@ -607,6 +607,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         }
         match request {
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
+            ContentReq::SyncPlayOpen => open_syncplay(app, ret),
             ContentReq::SyncPlayAction(action) => {
                 if app.pages.top_surface_name() != Some("syncplay") { continue; }
                 use crate::screens::syncplay_menu::Action;
@@ -1132,6 +1133,13 @@ fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::Pm
         section.sid == Some(item.sid) && section.key == item.sec
     })?;
     let kind = section.kind;
+    if matches!(kind, crate::browse::SecKind::Movie | crate::browse::SecKind::Show) {
+        if let Some(binding) = crate::jf::favorites::binding(item.sid) {
+            return Some(AppArg::Content(ContentArg::VideoLibrary(crate::jf::video_library::Library {
+                sid: item.sid, section: item.sec, binding, name: item.title.clone(), series: kind == crate::browse::SecKind::Show,
+            })));
+        }
+    }
     let target = crate::stores::browse::SectionAddress { epoch: directory.epoch()?, sid: item.sid, section: item.sec };
     if !rig.browse_run(crate::stores::browse::BrowseCmd::Addressed {
         target,

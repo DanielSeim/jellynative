@@ -1,4 +1,52 @@
 {
+  "jellyfin.library.favorites": {
+    "value": "Favorites",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.upcoming": {
+    "value": "Upcoming",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.networks": {
+    "value": "TV Networks",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.date_added": {
+    "value": "Date added",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.premiere": {
+    "value": "Release date",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.rating": {
+    "value": "Community rating",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.runtime": {
+    "value": "Runtime",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.reverse": {
+    "value": "Reverse order",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.posters": {
+    "value": "Posters",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.list": {
+    "value": "List",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.retry": {
+    "value": "Retry",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.empty": {
+    "value": "No items to display",
+    "description": "Native Jellyfin video library control"
+  },
   "jellyfin.syncplay.join": {
     "value": "Join a group",
     "description": "SyncPlay native group menu join"

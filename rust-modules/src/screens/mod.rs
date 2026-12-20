@@ -45,3 +45,5 @@ pub(crate) mod registry;
 pub(crate) mod settings;
 pub(crate) mod preferences;
 pub(crate) mod root_back;
+
+pub(crate) mod video_library;

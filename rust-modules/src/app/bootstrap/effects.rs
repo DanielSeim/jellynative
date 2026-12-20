@@ -14,6 +14,7 @@ fn content(arg: &crate::screens::registry::ContentArg) -> Value {
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
         ContentArg::RecentlyAdded(id) => json!({"recently_added":[id.sid.raw(),id.section,id.episodes,id.name]}),
+        ContentArg::VideoLibrary(id) => json!({"video_library":[id.sid.raw(),id.section,id.name,id.series]}),
         ContentArg::Favorites(id) => json!({"favorites":[id.sid.raw(),id.group.shelf(),id.binding,id.name]}),
     }
 }
@@ -172,7 +173,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
         ContentReq::VideoShuffle => return Err("unsupported controlled video shuffle"),
-        ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
+        ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
         ContentReq::Music(_) | ContentReq::MusicPlay(_) | ContentReq::MusicPlayLibrary { .. } | ContentReq::MusicPlayWholeLibrary { .. } | ContentReq::MusicPlaySelection { .. } | ContentReq::MusicPlayAlbumMix { .. } | ContentReq::MusicShufflePlaylist { .. } | ContentReq::MusicPlayArtist { .. } | ContentReq::MusicShow
         | ContentReq::MusicPause(_) | ContentReq::MusicSeekRelative(_) | ContentReq::MusicSeekTo(_) | ContentReq::MusicSeekLyric { .. } | ContentReq::MusicStop | ContentReq::MusicClearQueue { .. } | ContentReq::MusicMixCurrent { .. } | ContentReq::MusicSaveQueue | ContentReq::MusicAppend(_) | ContentReq::MusicQueueTrackList { .. } | ContentReq::MusicNext
         | ContentReq::MusicSelect { .. }

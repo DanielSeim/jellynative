@@ -1,4 +1,52 @@
 {
+  "jellyfin.library.favorites": {
+    "value": "Абранае",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.upcoming": {
+    "value": "Хутка",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.networks": {
+    "value": "Тэлеканалы",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.date_added": {
+    "value": "Дата дадання",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.premiere": {
+    "value": "Дата выхаду",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.rating": {
+    "value": "Ацэнка супольнасці",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.runtime": {
+    "value": "Працягласць",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.reverse": {
+    "value": "Адваротны парадак",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.posters": {
+    "value": "Постары",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.list": {
+    "value": "Спіс",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.retry": {
+    "value": "Паўтарыць",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.empty": {
+    "value": "Няма элементаў для паказу",
+    "description": "Native Jellyfin video library control"
+  },
   "jellyfin.syncplay.join": "Далучыцца да групы",
   "jellyfin.syncplay.new": "Новая група",
   "jellyfin.syncplay.new_desc": "Стварыць новую групу",

@@ -1,4 +1,52 @@
 {
+  "jellyfin.library.favorites": {
+    "value": "Favoriten",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.upcoming": {
+    "value": "Demnächst",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.networks": {
+    "value": "TV-Sender",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.date_added": {
+    "value": "Hinzugefügt am",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.premiere": {
+    "value": "Veröffentlichungsdatum",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.rating": {
+    "value": "Community-Bewertung",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.runtime": {
+    "value": "Laufzeit",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.reverse": {
+    "value": "Reihenfolge umkehren",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.posters": {
+    "value": "Poster",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.list": {
+    "value": "Liste",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.retry": {
+    "value": "Erneut versuchen",
+    "description": "Native Jellyfin video library control"
+  },
+  "jellyfin.library.empty": {
+    "value": "Keine Elemente vorhanden",
+    "description": "Native Jellyfin video library control"
+  },
   "jellyfin.syncplay.join": "Einer Gruppe beitreten",
   "jellyfin.syncplay.new": "Neue Gruppe",
   "jellyfin.syncplay.new_desc": "Neue Gruppe erstellen",

@@ -1658,6 +1658,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::VideoLibrary { library, query, start, reply } => {
+                nj_base::task::spawn_small("jf-video-library", move || {
+                    let _ = reply.send(crate::jf::video_library::page(&library, &query, start));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::Music { sid, binding, listing, album_query, start, want_detail, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {

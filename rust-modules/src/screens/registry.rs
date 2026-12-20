@@ -39,6 +39,7 @@ pub(crate) mod tile_facts;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 pub(crate) enum AppFx {
+    VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::Page>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
     /// Account and install preference IO, admitted by the application before work starts.
@@ -1062,6 +1063,7 @@ pub(crate) enum MusicArtistPlay { All, Shuffle, Mix }
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
     VideoShuffle,
+    SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     Music(crate::screens::music::Page),
     MusicPlay(Box<crate::jf::music::Row>),
@@ -1840,7 +1842,7 @@ pub(crate) enum AppArg {
     FirstRunConsent(u8),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
@@ -1986,6 +1988,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::Collection(_)) => 23,
             AppArg::Content(ContentArg::RecentlyAdded(_)) => 39,
             AppArg::Content(ContentArg::Favorites(_)) => 41,
+            AppArg::Content(ContentArg::VideoLibrary(_)) => 43,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -2168,6 +2171,7 @@ where
                 if let PageMemory::Collection(memory) = &ret.memory { page.restore(memory); }
                 Box::new(page)
             }
+            AppArg::Content(ContentArg::VideoLibrary(library)) => Box::new(crate::screens::video_library::LibraryScreen::new(entry, id, library.clone())),
             AppArg::Content(ContentArg::Favorites(id)) => {
                 let mut page = crate::screens::collection::CollectionScreen::new(
                     entry, crate::collection::GridSource::Favorites(id.clone()));
@@ -2423,6 +2427,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::livetv::SHAPE,
     crate::screens::navigation_sidebar::SHAPE,
     crate::screens::syncplay_menu::SHAPE,
+    crate::screens::video_library::SHAPE,
     crate::screens::music::lyrics::SHAPE,
     crate::screens::music::queue_menu::SHAPE,
 ];
