@@ -616,7 +616,7 @@ y385–428. Physical television input remains pending.
 
 The native movie and series tabs expose the six stock view choices in their original order.
 The layouts use server-provided Banner or landscape artwork when available, poster or thumbnail
-card captions, and compact list metadata including available subtitles. Selection and Back
+card captions, and compact list metadata with right-aligned rounded runtime and available subtitle tags. Selection and Back
 navigation retain the item identity in every view. The complete display query (view, sort,
 direction, random seed and filter selection) is stored under the signed-in account, normalized
 library ID and tab. A retained serial storage worker commits updates outside the UI thread;
@@ -626,6 +626,10 @@ Official NativeShell reference [50667565844](https://github.com/DanielSeim/jelly
 captured all six movie and series layouts. Native proof [50671653348](https://github.com/DanielSeim/jellynative/actions/runs/50671653348)
 exercised every layout, returned from actual item details, combined movie sorting and filtering,
 and confirmed independent movie and series state after a full simulator process restart.
+Focused native proof [50674297627](https://github.com/DanielSeim/jellynative/actions/runs/50674297627)
+confirmed all six return targets again and the movie list's centered title, rounded one-minute
+runtime, right-aligned CC tag and count. The other focused card shapes matched the stock outlines
+within approximately one logical pixel in the simulator capture.
 Stock server contract [50672122666](https://github.com/DanielSeim/jellynative/actions/runs/50672122666)
 verified the signed-in metadata, query ordering and subtitle facts. Physical display, rendering and
 navigation remain pending on the television.

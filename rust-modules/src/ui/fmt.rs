@@ -22,6 +22,15 @@ pub(crate) fn jellyfin_video_runtime(ms: i64) -> String {
     if hours > 0 { format!("{hours}h {}m", mins % 60) } else { format!("{mins}m") }
 }
 
+#[cfg(test)]
+#[test]
+fn stock_movie_list_runtime_rounds_and_never_displays_zero_minutes() {
+    assert_eq!(jellyfin_video_runtime(1), "1m");
+    assert_eq!(jellyfin_video_runtime(42_000), "1m");
+    assert_eq!(jellyfin_video_runtime(90_000), "2m");
+    assert_eq!(jellyfin_video_runtime(3_599_999), "1h 0m");
+}
+
 /// **Seconds-scale duration** — "4.5 s" / "12 s". The two formatters above are minute-scale and
 /// round a fifteen-second interval to "0m", which is a read-out saying nothing; this is for the
 /// short spans the diagnostics panel reports (an Original shortfall's elapsed time, N13).
