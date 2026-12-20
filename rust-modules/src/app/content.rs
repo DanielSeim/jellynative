@@ -607,7 +607,6 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         }
         match request {
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
-            ContentReq::SyncPlayOpen => open_syncplay(app, ret),
             ContentReq::SyncPlayAction(action) => {
                 if app.pages.top_surface_name() != Some("syncplay") { continue; }
                 use crate::screens::syncplay_menu::Action;

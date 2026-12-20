@@ -6,7 +6,7 @@ use crate::jf::syncplay::worker::{Request, Update, Worker};
 
 struct NativeLoad { sid: ServerId, item: Box<Metadata>, occurrence: String, position_ns: i64 }
 
-enum Effect {
+enum PlaybackAction {
     Load(NativeLoad),
     Release,
     Transport { kind: CommandKind, position_ns: Option<i64> },
@@ -187,7 +187,7 @@ impl Owner {
 
     fn in_group(&self, id: &str) -> bool { self.member.as_ref().is_some_and(|group| group.group_id == id) }
 
-    fn reduce(&mut self, update: Update, effects: &mut Vec<Effect>) {
+    fn reduce(&mut self, update: Update, effects: &mut Vec<PlaybackAction>) {
         match update {
             Update::Access(access) => self.access = access,
             Update::Groups(groups) => { self.groups = groups; self.status = Status::Ready; }
@@ -195,14 +195,14 @@ impl Owner {
             Update::Event(event) => match event {
                 Event::Joined(group) => {
                     if !self.in_group(&group.group_id) {
-                        if self.owns_playback() { effects.push(Effect::Stop); }
+                        if self.owns_playback() { effects.push(PlaybackAction::Stop); }
                         self.clear_member();
                     }
                     self.member = Some(group);
                     self.status = Status::Ready;
                 }
                 Event::Left { group_id } if self.in_group(&group_id) => {
-                    if self.owns_playback() { effects.push(Effect::Stop); }
+                    if self.owns_playback() { effects.push(PlaybackAction::Stop); }
                     self.clear_member();
                     self.send(Request::List);
                 }
@@ -221,7 +221,7 @@ impl Owner {
                     }
                     let changed = self.queue.as_ref().and_then(PlayQueue::current) != queue.current();
                     if changed {
-                        if self.owns_playback() { effects.push(if queue.current().is_some() { Effect::Release } else { Effect::Stop }); }
+                        if self.owns_playback() { effects.push(if queue.current().is_some() { PlaybackAction::Release } else { PlaybackAction::Stop }); }
                         self.clear_occurrence();
                         if let Some(current) = queue.current().filter(|_| !self.halted) {
                             let occurrence = current.playlist_item_id.clone();
@@ -259,17 +259,17 @@ impl Owner {
                     (Some((ticks, _, false)), _) => ticks,
                     _ => queue.start_position_ticks,
                 };
-                effects.push(Effect::Load(NativeLoad { sid: worker.sid, item, occurrence, position_ns: ticks.saturating_mul(100) }));
+                effects.push(PlaybackAction::Load(NativeLoad { sid: worker.sid, item, occurrence, position_ns: ticks.saturating_mul(100) }));
             }
             Update::Item { .. } => {}, // A response for an occurrence the server has already replaced.
             Update::Refused(_) => {
                 self.advance_pending = false;
                 if self.loading.is_some() {
-                    self.abort(); effects.push(Effect::Stop);
+                    self.abort(); effects.push(PlaybackAction::Stop);
                 } else { self.status = Status::Failed; }
             }
             Update::Disconnected(_) => {
-                if self.owns_playback() { effects.push(Effect::Stop); }
+                if self.owns_playback() { effects.push(PlaybackAction::Stop); }
                 self.worker = None;
                 self.clear_member();
                 self.status = Status::Failed;
@@ -278,12 +278,12 @@ impl Owner {
         nj_machine::idle::invalidate();
     }
 
-    fn poll(&mut self) -> Vec<Effect> {
+    fn poll(&mut self) -> Vec<PlaybackAction> {
         let mut effects = Vec::new();
-        if std::mem::take(&mut self.local_stop_pending) { effects.push(Effect::Stop); }
+        if std::mem::take(&mut self.local_stop_pending) { effects.push(PlaybackAction::Stop); }
         if self.worker.as_ref().is_some_and(|worker| crate::catalog::current_server() != worker.sid
             || crate::jf::favorites::binding(worker.sid) != Some(worker.binding)) {
-            if self.owns_playback() { effects.push(Effect::Stop); }
+            if self.owns_playback() { effects.push(PlaybackAction::Stop); }
             *self = Self::default();
             return effects;
         }
@@ -301,7 +301,7 @@ impl Owner {
                 let position_ns = target_ns(&command, clock.now_ms());
                 if command.command == CommandKind::Stop { self.clear_occurrence(); }
                 if command.command == CommandKind::Seek { self.ready = false; }
-                effects.push(Effect::Transport { kind: command.command, position_ns });
+                effects.push(PlaybackAction::Transport { kind: command.command, position_ns });
             }
         }
         effects
@@ -315,10 +315,10 @@ pub(super) fn tick(app: &mut super::App) {
     use super::{bridge, playback};
     app.bridge.syncplay.discover(crate::catalog::current_server());
     let mut effects = app.bridge.syncplay.poll();
-    if let Some(load) = app.bridge.syncplay.deferred.take() { effects.insert(0, Effect::Load(load)); }
+    if let Some(load) = app.bridge.syncplay.deferred.take() { effects.insert(0, PlaybackAction::Load(load)); }
     for effect in effects {
         match effect {
-            Effect::Load(load) => {
+            PlaybackAction::Load(load) => {
                 if app.bridge.syncplay.loaded.as_ref() != Some(&load.occurrence) { continue; }
                 if !matches!(load.item.kind.as_str(), "movie" | "episode" | "clip") {
                     app.bridge.syncplay.abort();
@@ -341,12 +341,12 @@ pub(super) fn tick(app: &mut super::App) {
                     if mounted { playback::Origin::Unchanged } else { playback::Origin::Here },
                     playback::HUD_LINGER_MS, None, &mut app.pages, &mut app.bridge);
             }
-            Effect::Release => {
+            PlaybackAction::Release => {
                 playback::close_player_overlays(&mut app.pages);
                 crate::player::stop_bufferfeed(&mut app.player.session, &mut app.adapters.player);
             }
-            Effect::Stop | Effect::Transport { kind: CommandKind::Stop, .. } => stop(app),
-            Effect::Transport { kind, position_ns } => {
+            PlaybackAction::Stop | PlaybackAction::Transport { kind: CommandKind::Stop, .. } => stop(app),
+            PlaybackAction::Transport { kind, position_ns } => {
                 let pause = kind != CommandKind::Unpause;
                 set_transport_paused(&mut app.adapters.player, pause);
                 if let Some(position) = position_ns {
