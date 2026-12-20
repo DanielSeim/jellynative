@@ -70,6 +70,17 @@ enum Action {
 }
 
 impl Action {
+    fn checkbox_help(self) -> Option<&'static str> {
+        match self {
+            Self::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
+            Self::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
+            Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
+            Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
+            Self::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
+            _ => None,
+        }
+    }
+
     fn home_library_index(self) -> Option<usize> {
         match self {
             Self::HomeLibrary(index) | Self::HomeMedia(index) | Self::HomeLanding(index, _) => Some(index),
@@ -417,7 +428,8 @@ impl PreferencesScreen {
                 _ => 1086.0 + (index - 3) as f32 * 158.0
                     + if index >= 9 { 90.0 } else { 0.0 }
                     + if index >= 16 { 90.0 } else { 0.0 }
-                    + if index >= 18 { 90.0 } else { 0.0 },
+                    + if index >= 18 { 90.0 } else { 0.0 }
+                    - if index >= 17 { 9.5 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -1057,9 +1069,11 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         if rect.y < 230.0 {
                             self.scroll = self.scroll.saturating_sub((230.0 - rect.y) as u32);
                         }
-                        if rect.y + rect.h > 990.0 {
-                            self.scroll =
-                                self.scroll.saturating_add((rect.y + rect.h - 990.0) as u32);
+                        let help_height = self.rows().get((to.elem - ROW) as usize)
+                            .is_some_and(|row| row.action.checkbox_help().is_some());
+                        let bottom = rect.y + rect.h + if help_height { 68.0 } else { 0.0 };
+                        if bottom > 990.0 {
+                            self.scroll = self.scroll.saturating_add((bottom - 990.0) as u32);
                         }
                     }
                 } else if self.header_keys(cx).contains(&to.elem) {
@@ -1661,7 +1675,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 p.rrect(check, 4.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);
                                 icons::draw(p, Icon::Check, check.inset(8.0), theme::TINT_WHITE);
                             } else {
-                                p.rring(check, 4.0, 3.0, label_ink);
+                                p.rring(check, 4.0, 3.0, theme::JELLYFIN_CARD_TITLE);
+                            }
+                            if selected {
+                                p.rring(check, 4.0, 3.0, theme::TINT_WHITE);
                             }
                             text(
                                 p,
@@ -1669,21 +1686,13 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Rect::new(rect.x + 65.0, rect.y, rect.w - 65.0, rect.h),
                                 folder.map_or(row.name, |folder| folder.name.as_str()),
                                 theme::size::LABEL,
-                                label_ink,
+                                theme::JELLYFIN_CARD_TITLE,
                                 false,
                             );
-                            let checkbox_help = match row.action {
-                                Action::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
-                                Action::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
-                                Action::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
-                                Action::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
-                                Action::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
-                                _ => None,
-                            };
-                            if let Some(help) = checkbox_help {
+                            if let Some(help) = row.action.checkbox_help() {
                                 TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                                     .with_measure(f.measure).max_lines(2)
-                                    .draw(p, Rect::new(rect.x + 65.0, rect.y + rect.h, rect.w - 65.0, 68.0));
+                                    .draw(p, Rect::new(rect.x + 4.0, rect.y + rect.h - 3.0, rect.w - 4.0, 68.0));
                             }
                             if matches!(row.action, Action::HomeGroup(index) if index + 1 == self.grouping_options().len()) {
                                 text(p, f.measure, Rect::new(235.0, rect.y + rect.h + 10.0, 1458.0, 50.0),
