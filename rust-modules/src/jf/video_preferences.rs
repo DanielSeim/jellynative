@@ -261,6 +261,138 @@ pub(crate) fn capture_video_bitrates(sid: crate::catalog::ServerId) -> VideoBitr
     super::store::video_bitrates(&client.origin().server_url(), &client.current_token())
 }
 
+/// The five server-detected segment types exposed by the stock playback form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SegmentKind {
+    Intro,
+    Preview,
+    Recap,
+    Commercial,
+    Outro,
+}
+
+impl SegmentKind {
+    pub(crate) const ALL: [Self; 5] = [Self::Intro, Self::Preview, Self::Recap, Self::Commercial, Self::Outro];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Intro => msg::jellyfin_user_segment_intro(),
+            Self::Preview => msg::jellyfin_user_segment_preview(),
+            Self::Recap => msg::jellyfin_user_segment_recap(),
+            Self::Commercial => msg::jellyfin_user_segment_commercial(),
+            Self::Outro => msg::jellyfin_user_segment_outro(),
+        }
+    }
+
+    pub(crate) fn prompt(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Intro => msg::jellyfin_player_segment_intro(),
+            Self::Preview => msg::jellyfin_player_segment_preview(),
+            Self::Recap => msg::jellyfin_player_segment_recap(),
+            Self::Commercial => msg::jellyfin_player_segment_commercial(),
+            Self::Outro => msg::jellyfin_player_segment_outro(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SegmentAction {
+    #[default]
+    None,
+    Ask,
+    Skip,
+}
+
+impl SegmentAction {
+    pub(crate) const ALL: [Self; 3] = [Self::None, Self::Ask, Self::Skip];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::None => msg::jellyfin_user_segment_none(),
+            Self::Ask => msg::jellyfin_user_segment_ask(),
+            Self::Skip => msg::jellyfin_user_segment_skip(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct SegmentActions {
+    intro: SegmentAction,
+    preview: SegmentAction,
+    recap: SegmentAction,
+    commercial: SegmentAction,
+    outro: SegmentAction,
+}
+
+impl Default for SegmentActions {
+    fn default() -> Self {
+        Self { intro: SegmentAction::Ask, preview: SegmentAction::None, recap: SegmentAction::None,
+            commercial: SegmentAction::None, outro: SegmentAction::Ask }
+    }
+}
+
+impl SegmentActions {
+    pub(crate) fn get(self, kind: SegmentKind) -> SegmentAction {
+        match kind {
+            SegmentKind::Intro => self.intro,
+            SegmentKind::Preview => self.preview,
+            SegmentKind::Recap => self.recap,
+            SegmentKind::Commercial => self.commercial,
+            SegmentKind::Outro => self.outro,
+        }
+    }
+
+    pub(crate) fn with(mut self, kind: SegmentKind, action: SegmentAction) -> Self {
+        match kind {
+            SegmentKind::Intro => self.intro = action,
+            SegmentKind::Preview => self.preview = action,
+            SegmentKind::Recap => self.recap = action,
+            SegmentKind::Commercial => self.commercial = action,
+            SegmentKind::Outro => self.outro = action,
+        }
+        self
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SegmentTarget {
+    pub(crate) sid: crate::catalog::ServerId,
+    pub(crate) binding: super::music::Binding,
+    pub(crate) kind: SegmentKind,
+}
+
+impl SegmentTarget {
+    pub(crate) fn current(self) -> SegmentAction {
+        if super::music::binding(self.sid) != Some(self.binding) { return SegmentActions::default().get(self.kind); }
+        super::store::current_segment_actions().get(self.kind)
+    }
+
+    pub(crate) fn change(self, action: SegmentAction) -> bool {
+        let Ok(session) = super::signed_in::SignedIn::capture(self.sid) else { return false; };
+        if session.binding() != self.binding || !session.is_current() { return false; }
+        let Some(client) = crate::catalog::client_for(self.sid) else { return false; };
+        super::store::set_segment_action(&client.origin().server_url(), &session.user, self.kind, action)
+    }
+
+    pub(crate) fn write(self, c: &mut nj_machine::machine::Canon) {
+        c.u32(self.sid.raw().into()).u32(self.binding.0).u32(self.binding.1).u8(self.kind as u8);
+    }
+}
+
+pub(crate) fn capture_segment_actions(sid: crate::catalog::ServerId) -> SegmentActions {
+    if crate::catalog::current_server() != sid { return SegmentActions::default(); }
+    let Some(client) = crate::catalog::client_for(sid).filter(|client| client.jf().is_some()) else {
+        return SegmentActions::default();
+    };
+    super::store::segment_actions(&client.origin().server_url(), &client.current_token())
+}
+
 /// A browser-style bitrate cap combines with the existing native route ladder. It never
 /// expands an explicit lower native quality or weakens the device raster capability.
 pub(crate) fn limit_video_bitrate(ceiling: Option<crate::catalog::Ceiling>, quality: Option<VideoBitrate>,

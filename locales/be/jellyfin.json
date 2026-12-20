@@ -297,5 +297,19 @@
   "jellyfin.user.skip_back": "Працягласць перамоткі назад",
   "jellyfin.playlist.context_edit": "Рэдагаваць",
   "jellyfin.playlist.delete": "Выдаліць",
-  "jellyfin.playlist.delete_confirm": "Выдаліць гэты спіс прайгравання?"
+  "jellyfin.playlist.delete_confirm": "Выдаліць гэты спіс прайгравання?",
+  "jellyfin.user.segment_intro": "Уводзіны сегментаў",
+  "jellyfin.player.segment_intro": "Прапусціць Уводзіны",
+  "jellyfin.user.segment_preview": "Прадпрагляд сегментаў",
+  "jellyfin.player.segment_preview": "Прапусціць Прадпрагляд",
+  "jellyfin.user.segment_recap": "Рэзюмэ сегментаў",
+  "jellyfin.player.segment_recap": "Прапусціць Рэзюмэ",
+  "jellyfin.user.segment_commercial": "Рэклама сегментаў",
+  "jellyfin.player.segment_commercial": "Прапусціць Рэклама",
+  "jellyfin.user.segment_outro": "Заключэнне сегментаў",
+  "jellyfin.player.segment_outro": "Прапусціць Заключэнне",
+  "jellyfin.user.segment_actions": "Дзеянні з сегментамі медыяфайлаў",
+  "jellyfin.user.segment_none": "Няма",
+  "jellyfin.user.segment_ask": "Запытаць пра пропуск",
+  "jellyfin.user.segment_skip": "Прапусціць"
 }

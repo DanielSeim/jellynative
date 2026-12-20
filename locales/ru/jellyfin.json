@@ -297,5 +297,19 @@
   "jellyfin.user.skip_back": "Время перемотки назад",
   "jellyfin.playlist.context_edit": "Редактировать",
   "jellyfin.playlist.delete": "Удалить",
-  "jellyfin.playlist.delete_confirm": "Удалить этот плейлист?"
+  "jellyfin.playlist.delete_confirm": "Удалить этот плейлист?",
+  "jellyfin.user.segment_intro": "Интро Сегментов",
+  "jellyfin.player.segment_intro": "Пропустить Интро",
+  "jellyfin.user.segment_preview": "Предпросмотр Сегментов",
+  "jellyfin.player.segment_preview": "Пропустить Предпросмотр",
+  "jellyfin.user.segment_recap": "В предыдущих сериях Сегментов",
+  "jellyfin.player.segment_recap": "Пропустить В предыдущих сериях",
+  "jellyfin.user.segment_commercial": "Реклама Сегментов",
+  "jellyfin.player.segment_commercial": "Пропустить Реклама",
+  "jellyfin.user.segment_outro": "Аутро Сегментов",
+  "jellyfin.player.segment_outro": "Пропустить Аутро",
+  "jellyfin.user.segment_actions": "Действия с медиасегментами",
+  "jellyfin.user.segment_none": "Ничего",
+  "jellyfin.user.segment_ask": "Спрашивать прежде чем пропускать",
+  "jellyfin.user.segment_skip": "Пропустить"
 }

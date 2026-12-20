@@ -1245,5 +1245,61 @@
   "jellyfin.playlist.delete_confirm": {
     "value": "Delete this playlist?",
     "description": "Private audio playlist context action or deletion confirmation"
+  },
+  "jellyfin.user.segment_intro": {
+    "value": "Intro Segments",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.player.segment_intro": {
+    "value": "Skip Intro",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_preview": {
+    "value": "Preview Segments",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.player.segment_preview": {
+    "value": "Skip Preview",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_recap": {
+    "value": "Recap Segments",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.player.segment_recap": {
+    "value": "Skip Recap",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_commercial": {
+    "value": "Commercial Segments",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.player.segment_commercial": {
+    "value": "Skip Commercial",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_outro": {
+    "value": "Outro Segments",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.player.segment_outro": {
+    "value": "Skip Outro",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_actions": {
+    "value": "Media Segment Actions",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_none": {
+    "value": "None",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_ask": {
+    "value": "Ask To Skip",
+    "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.segment_skip": {
+    "value": "Skip",
+    "description": "Jellyfin television media segment action preference or skip prompt"
   }
 }

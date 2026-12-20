@@ -181,6 +181,8 @@ pub struct Stored {
     pub(crate) date_locale: nj_platform::i18n::DateLocale,
     #[serde(default, deserialize_with = "read_video_bitrates", skip_serializing_if = "Option::is_none")]
     pub(crate) video_bitrates: Option<super::video_preferences::VideoBitrates>,
+    #[serde(default, deserialize_with = "read_segment_actions", skip_serializing_if = "Option::is_none")]
+    pub(crate) segment_actions: Option<super::video_preferences::SegmentActions>,
 }
 
 impl Stored {
@@ -211,6 +213,7 @@ impl Stored {
             playback_skip_lengths: None,
             date_locale: Default::default(),
             video_bitrates: None,
+            segment_actions: None,
         }
     }
 
@@ -322,6 +325,7 @@ impl Roster {
             if s.playback_skip_lengths.is_none() { s.playback_skip_lengths = old.playback_skip_lengths; }
             if s.date_locale.is_auto() { s.date_locale = old.date_locale; }
             if s.video_bitrates.is_none() { s.video_bitrates = old.video_bitrates; }
+            if s.segment_actions.is_none() { s.segment_actions = old.segment_actions; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -682,6 +686,39 @@ pub(crate) fn set_video_bitrate(server: &str, user_id: &str, network: super::vid
         roster.users[index].video_bitrates = Some(updated);
         if persist(roster) { true } else {
             roster.users[index].video_bitrates = old;
+            false
+        }
+    })
+}
+
+fn read_segment_actions<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::video_preferences::SegmentActions>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+pub(crate) fn segment_actions(server: &str, token: &str) -> super::video_preferences::SegmentActions {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
+        .and_then(|user| user.segment_actions).unwrap_or_default()
+}
+
+pub(crate) fn current_segment_actions() -> super::video_preferences::SegmentActions {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.segment_actions).unwrap_or_default()
+}
+
+pub(crate) fn set_segment_action(server: &str, user_id: &str, kind: super::video_preferences::SegmentKind,
+    action: super::video_preferences::SegmentAction) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.segment_actions;
+        let updated = old.unwrap_or_default().with(kind, action);
+        if old == Some(updated) { return true; }
+        roster.users[index].segment_actions = Some(updated);
+        if persist(roster) { true } else {
+            roster.users[index].segment_actions = old;
             false
         }
     })

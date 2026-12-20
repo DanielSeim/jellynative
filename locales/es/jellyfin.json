@@ -297,5 +297,19 @@
   "jellyfin.user.skip_back": "Tiempo de retroceso",
   "jellyfin.playlist.context_edit": "Editar",
   "jellyfin.playlist.delete": "Eliminar",
-  "jellyfin.playlist.delete_confirm": "¿Eliminar esta lista de reproducción?"
+  "jellyfin.playlist.delete_confirm": "¿Eliminar esta lista de reproducción?",
+  "jellyfin.user.segment_intro": "Introducción Segmentos",
+  "jellyfin.player.segment_intro": "Saltar Introducción",
+  "jellyfin.user.segment_preview": "Adelanto Segmentos",
+  "jellyfin.player.segment_preview": "Saltar Adelanto",
+  "jellyfin.user.segment_recap": "Recapitulación Segmentos",
+  "jellyfin.player.segment_recap": "Saltar Recapitulación",
+  "jellyfin.user.segment_commercial": "Comercial Segmentos",
+  "jellyfin.player.segment_commercial": "Saltar Comercial",
+  "jellyfin.user.segment_outro": "Outro Segmentos",
+  "jellyfin.player.segment_outro": "Saltar Outro",
+  "jellyfin.user.segment_actions": "Acciones del segmento de medios",
+  "jellyfin.user.segment_none": "Ninguno",
+  "jellyfin.user.segment_ask": "Solicitar saltar",
+  "jellyfin.user.segment_skip": "Saltar"
 }
