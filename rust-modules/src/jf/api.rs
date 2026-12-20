@@ -884,7 +884,7 @@ impl<'a> Jf<'a> {
     pub fn continue_listening_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
         let resume = self.items(Q::new("/UserItems/Resume").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
             .s("MediaTypes", "Audio").s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary"))?;
-        Some(self.without_hidden(resume.items).into_iter().filter(|item| item.kind == "Audio"
+        Some(self.without_hidden(resume.items).into_iter().filter(|item| matches!(item.kind.as_str(), "Audio" | "AudioBook")
             && item.user_data.as_ref().is_some_and(|data| data.playback_position_ticks > 0)).collect())
     }
 

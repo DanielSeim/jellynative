@@ -37,7 +37,7 @@ pub(crate) fn home_audio(item:&BaseItemDto,sid:ServerId,section:i64,position:usi
     use crate::jf::{favorites::MusicGroup,music::Row};
     let group=match item.kind.as_str(){
         "MusicAlbum"=>MusicGroup::Albums,
-        "Audio"=>MusicGroup::Songs,
+        "Audio" | "AudioBook"=>MusicGroup::Songs,
         "MusicArtist"=>MusicGroup::Artists,
         _=>return None,
     };
