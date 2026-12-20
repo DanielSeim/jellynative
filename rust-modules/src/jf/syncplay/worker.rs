@@ -1,6 +1,6 @@
 //! The persistent socket, all blocking HTTP operations, and group heartbeat live on one worker.
 //! Its bounded channels keep the GPU thread responsive even if a server stops answering.
-use super::{Binding, Clock, CommandKind, Connection, Error, Event, Group, Seat};
+use super::{Access, Binding, Clock, CommandKind, Connection, Error, Event, Group, Seat};
 use crate::catalog::{Metadata, ServerId};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -13,6 +13,7 @@ pub(crate) enum Request {
     Create(String),
     Join(String),
     Leave,
+    IgnoreWait(bool),
     SetQueue { items: Vec<String>, index: usize, position_ticks: i64 },
     Transport { kind: CommandKind, position_ticks: Option<i64> },
     Readiness { buffering: bool, occurrence: String, position_ticks: i64, playing: bool },
@@ -21,6 +22,7 @@ pub(crate) enum Request {
 }
 
 pub(crate) enum Update {
+    Access(Access),
     Groups(Vec<Group>),
     Clock(Clock),
     Event(Event),
@@ -70,6 +72,7 @@ fn request(connection: &mut Connection, value: Request, out: &SyncSender<Update>
         Request::Create(name) => connection.create(&name).map(|_| ()),
         Request::Join(group) => connection.join(&group),
         Request::Leave => connection.leave(),
+        Request::IgnoreWait(ignore) => connection.ignore_wait(ignore),
         Request::SetQueue { items, index, position_ticks } => connection.set_new_queue(&items, index, position_ticks),
         Request::Transport { kind, position_ticks } => connection.transport(kind, position_ticks),
         Request::Readiness { buffering, occurrence, position_ticks, playing } => connection.readiness(buffering, &occurrence, position_ticks, playing),
@@ -79,6 +82,9 @@ fn request(connection: &mut Connection, value: Request, out: &SyncSender<Update>
 }
 
 fn run(seat: Seat, input: Receiver<Request>, out: &SyncSender<Update>) -> Result<(), Error> {
+    let access = seat.access()?;
+    publish(out, Update::Access(access))?;
+    if access == Access::Denied { return Err(Error::Denied); }
     publish(out, Update::Groups(seat.list()?))?;
     let mut connection = seat.open()?;
     let mut group = None::<String>;

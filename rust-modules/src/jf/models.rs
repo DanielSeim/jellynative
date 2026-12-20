@@ -73,6 +73,7 @@ pub struct UserConfiguration {
 #[serde(default, rename_all = "PascalCase")]
 pub struct UserPolicy {
     pub is_administrator: bool,
+    pub sync_play_access: Option<String>,
     pub enable_subtitle_management: Option<bool>,
     pub is_disabled: bool,
     pub enable_media_playback: bool,

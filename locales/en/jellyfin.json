@@ -1,4 +1,93 @@
 {
+  "jellyfin.syncplay.join": {
+    "value": "Join a group",
+    "description": "SyncPlay native group menu join"
+  },
+  "jellyfin.syncplay.new": {
+    "value": "New group",
+    "description": "SyncPlay native group menu new"
+  },
+  "jellyfin.syncplay.new_desc": {
+    "value": "Create a new group",
+    "description": "SyncPlay native group menu new desc"
+  },
+  "jellyfin.syncplay.leave": {
+    "value": "Leave group",
+    "description": "SyncPlay native group menu leave"
+  },
+  "jellyfin.syncplay.leave_desc": {
+    "value": "Disable SyncPlay",
+    "description": "SyncPlay native group menu leave desc"
+  },
+  "jellyfin.syncplay.halt": {
+    "value": "Stop local playback",
+    "description": "SyncPlay native group menu halt"
+  },
+  "jellyfin.syncplay.halt_desc": {
+    "value": "Ignore current playlist updates",
+    "description": "SyncPlay native group menu halt desc"
+  },
+  "jellyfin.syncplay.resume": {
+    "value": "Resume local playback",
+    "description": "SyncPlay native group menu resume"
+  },
+  "jellyfin.syncplay.resume_desc": {
+    "value": "Rejoin group playback",
+    "description": "SyncPlay native group menu resume desc"
+  },
+  "jellyfin.syncplay.settings": {
+    "value": "Settings",
+    "description": "SyncPlay native group menu settings"
+  },
+  "jellyfin.syncplay.settings_desc": {
+    "value": "Change SyncPlay preferences",
+    "description": "SyncPlay native group menu settings desc"
+  },
+  "jellyfin.syncplay.loading": {
+    "value": "Loading groups…",
+    "description": "SyncPlay native group menu loading"
+  },
+  "jellyfin.syncplay.no_groups": {
+    "value": "No groups available",
+    "description": "SyncPlay native group menu no groups"
+  },
+  "jellyfin.syncplay.unavailable": {
+    "value": "SyncPlay is unavailable",
+    "description": "SyncPlay native group menu unavailable"
+  },
+  "jellyfin.syncplay.failed": {
+    "value": "Could not load the groups.",
+    "description": "SyncPlay native group menu failed"
+  },
+  "jellyfin.syncplay.retry": {
+    "value": "Try again",
+    "description": "SyncPlay native group menu retry"
+  },
+  "jellyfin.syncplay.selected": {
+    "value": "Selected",
+    "description": "SyncPlay native group menu selected"
+  },
+  "jellyfin.syncplay.correction": {
+    "value": "Correct drift over {milliseconds} ms",
+    "description": "SyncPlay native group menu correction",
+    "args": {
+      "milliseconds": "i64"
+    }
+  },
+  "jellyfin.syncplay.latency": {
+    "value": "Server round-trip time {milliseconds} ms",
+    "description": "SyncPlay native group menu latency",
+    "args": {
+      "milliseconds": "i64"
+    }
+  },
+  "jellyfin.syncplay.group_name": {
+    "value": "{name}'s group",
+    "description": "SyncPlay native group menu group name",
+    "args": {
+      "name": "str"
+    }
+  },
   "jellyfin.detail.shuffle_loading": {"value": "Preparing shuffled episodes…", "description": "Native TV episode shuffle queue feedback"}, "jellyfin.detail.shuffle_failed": {"value": "Could not load the episode queue. Try again.", "description": "Native TV episode shuffle queue feedback"},
   "jellyfin.detail.ends_at": {"value": "Ends at {time}", "description": "Estimated local end time in Jellyfin video details", "args": {"time": "str"}},
   "jellyfin.detail.default_track": {"value": "Default", "description": "Default audio or subtitle stream in Jellyfin details"},

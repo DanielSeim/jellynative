@@ -2667,6 +2667,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::FirstRunConsent(_)
                 | AppArg::LibraryMenu(_)
                 | AppArg::AccountMenu
+                | AppArg::SyncPlayMenu
                 | AppArg::NavigationSidebar { .. }
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)

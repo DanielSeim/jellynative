@@ -2385,7 +2385,7 @@ pub(crate) struct TvHomeHeader { logo: u32, prepared: bool }
 
 impl TvHomeHeader {
     pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
-        favorites: bool, focus: Option<TvHomeControl>) {
+        favorites: bool, focus: Option<TvHomeControl>, syncplay: bool, group_active: bool) {
         use crate::ui::icons::Icon;
         if !self.prepared {
             self.prepared = true;
@@ -2408,7 +2408,10 @@ impl TvHomeHeader {
                 else { theme::JELLYFIN_CARD_CAPTION };
             Label::new(label.as_ptr(), size, ink).bold().h(HAlign::Center).draw(p, control.frame());
         }
-        TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu));
+        if syncplay {
+            let frame = TvHomeControl::Menu.icon_frame();
+            crate::ui::icons::draw(p, Icon::SyncPlayGroup, frame, if group_active || focus == Some(TvHomeControl::Menu) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+        } else { TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu)); }
         TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search));
         TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
         Label::new(clock.as_ptr(), 27, theme::JELLYFIN_CARD_TITLE)

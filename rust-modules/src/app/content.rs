@@ -607,6 +607,26 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         }
         match request {
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
+            ContentReq::SyncPlayOpen => open_syncplay(app, ret),
+            ContentReq::SyncPlayAction(action) => {
+                if app.pages.top_surface_name() != Some("syncplay") { continue; }
+                use crate::screens::syncplay_menu::Action;
+                let dismiss = !matches!(&action, Action::Refresh | Action::Correction(_));
+                match action {
+                    Action::Create => {
+                        if let Some(viewer) = crate::jf::store::current() {
+                            app.bridge.syncplay.create(nj_platform::i18n::msg::jellyfin_syncplay_group_name(&viewer.user_name));
+                        }
+                    }
+                    Action::Join(id) => app.bridge.syncplay.join(id),
+                    Action::Leave => app.bridge.syncplay.leave(),
+                    Action::Refresh => app.bridge.syncplay.open(crate::catalog::current_server()),
+                    Action::Halt => app.bridge.syncplay.halt(),
+                    Action::Resume => app.bridge.syncplay.resume_group(),
+                    Action::Correction(ms) => app.bridge.syncplay.set_correction(ms),
+                }
+                if dismiss { app.pages.request_with_return(source, NavOp::Dismiss(entry), ret); }
+            }
             ContentReq::MusicPlay(row) => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) != crate::jf::music::binding(sid) { continue; }
@@ -993,6 +1013,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
 
 /// Home chooses an action and a stable item; only the application performs navigation,
 /// playback or legacy-modal work. Recheck the emitting entry before every queued action.
+fn open_syncplay(app: &mut App, ret: ReturnState<u32, PageMemory>) {
+    if !app.bridge.syncplay.enabled() { return; }
+    halt_preview(app);
+    app.bridge.syncplay.open(crate::catalog::current_server());
+    bridge::open_syncplay_menu(&mut app.pages, ret);
+}
+
 fn home_requests(app: &mut App, now: u32) {
     for (source, request, ret) in app.bridge.take_home_reqs() {
         let MachineId::Instance(instance) = source else { continue };
@@ -1014,6 +1041,7 @@ fn home_requests(app: &mut App, now: u32) {
             HomeReq::RetryFavorites if app.bridge.favorites.active() => app.bridge.refresh_favorites(),
             HomeReq::RetryFavorites => {},
             HomeReq::Account => chip_activate(&mut app.pages),
+            HomeReq::Tab(HomeTab::Sidebar) if app.bridge.syncplay.enabled() => open_syncplay(app, ret),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The
                 // stable key must not resurrect a destination the current strip withdrew.

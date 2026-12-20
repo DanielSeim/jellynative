@@ -29,8 +29,17 @@ impl From<RequestError> for Error {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Status { #[default] Idle, Loading, Ready, Failed }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Access { #[default] Denied, Join, Create }
+
+#[derive(Clone, Copy)]
 pub(crate) struct View<'a> {
     pub status: Status,
+    pub access: Access,
+    pub active: bool,
+    pub has_queue: bool,
+    pub correction_ms: u32,
+    pub round_trip_ms: Option<i64>,
     pub groups: &'a [Group],
     pub member: Option<&'a Group>,
 }
@@ -220,6 +229,13 @@ impl Seat {
         Ok(Self(session))
     }
 
+    pub(crate) fn access(&self) -> Result<Access, Error> {
+        let data = self.0.send(Method::Get, "/Users/Me", None)?;
+        let user: super::models::UserDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
+        if super::ids::normalize(&user.id) != super::ids::normalize(&self.0.user) { return Err(Error::Changed); }
+        Ok(match user.policy.sync_play_access.as_deref() { Some("CreateAndJoinGroups") => Access::Create, Some("JoinGroups") => Access::Join, _ => Access::Denied })
+    }
+
     pub(crate) fn list(&self) -> Result<Vec<Group>, Error> {
         let data = self.0.send(Method::Get, "/SyncPlay/List", None)?;
         serde_json::from_slice(&data).map_err(|_| Error::Protocol)
@@ -258,6 +274,10 @@ impl Connection {
         let item: super::models::BaseItemDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
         if super::ids::normalize(&item.id) != guid { return Err(Error::Protocol); }
         Ok(super::convert::item(&item, 0))
+    }
+
+    pub(crate) fn ignore_wait(&self, ignore: bool) -> Result<(), Error> {
+        self.post("/SyncPlay/SetIgnoreWait", Some(json!({"IgnoreWait": ignore}))).map(|_| ())
     }
 
     pub(crate) fn advance(&self, playlist_item_id: &str, previous: bool) -> Result<(), Error> {

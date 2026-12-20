@@ -1,7 +1,7 @@
 //! Account-scoped SyncPlay state. Network input is reduced on the application thread; the
 //! native playback adapter receives only a validated occurrence and scheduled transport effect.
 use crate::catalog::{Metadata, ServerId};
-use crate::jf::syncplay::{self, Clock, Command, CommandKind, Event, Group, PlayQueue, Status, View};
+use crate::jf::syncplay::{self, Clock, Command, CommandKind, Event, Group, PlayQueue, Status, View, Access};
 use crate::jf::syncplay::worker::{Request, Update, Worker};
 
 struct NativeLoad { sid: ServerId, item: Box<Metadata>, occurrence: String, position_ns: i64 }
@@ -17,6 +17,13 @@ enum Effect {
 pub(super) struct Owner {
     worker: Option<Worker>,
     status: Status,
+    correction_ms: u32,
+    access: Access,
+    probe_identity: Option<(ServerId, syncplay::Binding)>,
+    probe_result: Option<std::sync::mpsc::Receiver<Option<Access>>>,
+    halted: bool,
+    local_stop_pending: bool,
+    anchor: Option<(i64, i64, bool)>,
     groups: Vec<Group>,
     member: Option<Group>,
     queue: Option<PlayQueue>,
@@ -34,7 +41,30 @@ pub(super) struct Owner {
 
 impl Owner {
     pub(super) fn view(&self) -> View<'_> {
-        View { status: self.status, groups: &self.groups, member: self.member.as_ref() }
+        View { status: self.status, access: self.access, active: self.owns_playback(), has_queue: self.queue.as_ref().and_then(PlayQueue::current).is_some(), correction_ms: self.correction_ms(), round_trip_ms: self.clock.map(|clock| clock.round_trip_ms), groups: &self.groups, member: self.member.as_ref() }
+    }
+
+    pub(super) fn enabled(&self) -> bool { self.access != Access::Denied }
+
+    fn discover(&mut self, sid: ServerId) {
+        let Some(binding) = crate::jf::favorites::binding(sid) else { return };
+        let identity = (sid, binding);
+        if self.probe_identity != Some(identity) {
+            self.access = Access::Denied;
+            self.probe_identity = Some(identity);
+            let (sender, receiver) = std::sync::mpsc::channel();
+            self.probe_result = nj_base::task::spawn("jf-syncplay-policy", move || {
+                let answer = syncplay::Seat::capture(sid, binding).ok().and_then(|seat| seat.access().ok());
+                let _ = sender.send(answer);
+            }).map(|_| receiver);
+        }
+        if let Some(receiver) = &self.probe_result {
+            match receiver.try_recv() {
+                Ok(access) => { self.access = access.unwrap_or(Access::Denied); self.probe_result = None; nj_machine::idle::invalidate(); }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.probe_result = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {},
+            }
+        }
     }
 
     pub(super) fn open(&mut self, sid: ServerId) {
@@ -43,13 +73,18 @@ impl Owner {
             self.send(Request::List);
             return;
         }
-        *self = Self::default();
+        let access = self.access;
+        let correction_ms = self.correction_ms;
+        *self = Self { access, correction_ms, probe_identity: Some((sid, binding)), ..Default::default() };
         match Worker::start(sid, binding) {
             Ok(worker) => { self.worker = Some(worker); self.status = Status::Loading; }
             Err(_) => self.status = Status::Failed,
         }
         nj_machine::idle::invalidate();
     }
+
+    fn correction_ms(&self) -> u32 { if self.correction_ms == 0 { 250 } else { self.correction_ms } }
+    pub(super) fn set_correction(&mut self, millis: u32) { if [150, 250, 500, 1000].contains(&millis) { self.correction_ms = millis; nj_machine::idle::invalidate(); } }
 
     pub(super) fn member(&self) -> bool { self.member.is_some() }
     pub(super) fn owns_playback(&self) -> bool { self.member() && self.loaded.is_some() }
@@ -62,11 +97,29 @@ impl Owner {
         false
     }
 
-    pub(super) fn create(&mut self, name: String) { self.send(Request::Create(name)); }
+    pub(super) fn create(&mut self, name: String) { if self.access == Access::Create && !self.member() { self.send(Request::Create(name)); } }
     pub(super) fn join(&mut self, group: String) {
-        if self.groups.iter().any(|candidate| candidate.group_id == group) { self.send(Request::Join(group)); }
+        if self.access != Access::Denied && !self.member() && self.groups.iter().any(|candidate| candidate.group_id == group) { self.send(Request::Join(group)); }
     }
     pub(super) fn leave(&mut self) { if self.member() { self.send(Request::Leave); } }
+
+    pub(super) fn halt(&mut self) {
+        if self.owns_playback() && self.send(Request::IgnoreWait(true)) {
+            self.halted = true;
+            self.clear_occurrence();
+            self.local_stop_pending = true;
+        }
+    }
+
+    pub(super) fn resume_group(&mut self) {
+        if self.owns_playback() || !self.member() || !self.send(Request::IgnoreWait(false)) { return; }
+        self.halted = false;
+        let current = self.queue.as_ref().and_then(PlayQueue::current).cloned();
+        if let Some(current) = current {
+            let occurrence = current.playlist_item_id;
+            if self.send(Request::Describe { occurrence: occurrence.clone(), item_id: current.item_id }) { self.loading = Some(occurrence); }
+        }
+    }
 
     /// A Play pressed while in a group starts a server-owned queue. The native engine must
     /// wait for the corresponding occurrence to arrive through the socket before loading.
@@ -74,6 +127,7 @@ impl Owner {
         if !self.member() { return false; }
         if self.worker.as_ref().is_some_and(|worker| worker.sid == sid) {
             if let Some(item) = crate::jf::ids::guid_of_key(rk) {
+                if self.halted && self.send(Request::IgnoreWait(false)) { self.halted = false; }
                 self.send(Request::SetQueue { items: vec![item], index: 0, position_ticks: position_ns.max(0) / 100 });
             }
         }
@@ -114,6 +168,8 @@ impl Owner {
         self.member = None;
         self.queue = None;
         self.clock = None;
+        self.halted = false;
+        self.anchor = None;
         self.clear_occurrence();
     }
 
@@ -133,6 +189,7 @@ impl Owner {
 
     fn reduce(&mut self, update: Update, effects: &mut Vec<Effect>) {
         match update {
+            Update::Access(access) => self.access = access,
             Update::Groups(groups) => { self.groups = groups; self.status = Status::Ready; }
             Update::Clock(clock) => self.clock = Some(clock),
             Update::Event(event) => match event {
@@ -159,11 +216,14 @@ impl Owner {
                     if let Some(group) = &mut self.member { group.state = state; }
                 }
                 Event::Queue { group_id, queue } if self.in_group(&group_id) => {
+                    if let Some(when) = syncplay::parse_utc_ms(&queue.last_update) {
+                        self.anchor = Some((queue.start_position_ticks, when, queue.is_playing));
+                    }
                     let changed = self.queue.as_ref().and_then(PlayQueue::current) != queue.current();
                     if changed {
                         if self.owns_playback() { effects.push(if queue.current().is_some() { Effect::Release } else { Effect::Stop }); }
                         self.clear_occurrence();
-                        if let Some(current) = queue.current() {
+                        if let Some(current) = queue.current().filter(|_| !self.halted) {
                             let occurrence = current.playlist_item_id.clone();
                             if self.send(Request::Describe { occurrence: occurrence.clone(), item_id: current.item_id.clone() }) {
                                 self.loading = Some(occurrence);
@@ -177,7 +237,11 @@ impl Owner {
                     if (command.command == CommandKind::Stop || current.is_some_and(|item| item.playlist_item_id == command.playlist_item_id))
                         && syncplay::parse_utc_ms(&command.emitted_at).is_some_and(|at| self.last_command_ms.is_none_or(|last| at >= last)) {
                         self.last_command_ms = syncplay::parse_utc_ms(&command.emitted_at);
-                        self.pending = Some(command);
+                        if let (Some(ticks), Some(when)) = (command.position_ticks, syncplay::parse_utc_ms(&command.when)) {
+                            let playing = command.command == CommandKind::Unpause;
+                            self.anchor = Some((ticks, when, playing));
+                        }
+                        if !self.halted { self.pending = Some(command); }
                     }
                 }
                 Event::Rejected { .. } => self.status = Status::Failed,
@@ -190,7 +254,12 @@ impl Owner {
                 self.loaded = Some(occurrence.clone());
                 self.expected_rk = Some(item.rating_key.clone());
                 self.ready = false;
-                effects.push(Effect::Load(NativeLoad { sid: worker.sid, item, occurrence, position_ns: queue.start_position_ticks.saturating_mul(100) }));
+                let ticks = match (self.anchor, self.clock) {
+                    (Some((ticks, when, true)), Some(clock)) => ticks.saturating_add(clock.now_ms().saturating_sub(when).max(0).saturating_mul(10_000)),
+                    (Some((ticks, _, false)), _) => ticks,
+                    _ => queue.start_position_ticks,
+                };
+                effects.push(Effect::Load(NativeLoad { sid: worker.sid, item, occurrence, position_ns: ticks.saturating_mul(100) }));
             }
             Update::Item { .. } => {}, // A response for an occurrence the server has already replaced.
             Update::Refused(_) => {
@@ -211,6 +280,7 @@ impl Owner {
 
     fn poll(&mut self) -> Vec<Effect> {
         let mut effects = Vec::new();
+        if std::mem::take(&mut self.local_stop_pending) { effects.push(Effect::Stop); }
         if self.worker.as_ref().is_some_and(|worker| crate::catalog::current_server() != worker.sid
             || crate::jf::favorites::binding(worker.sid) != Some(worker.binding)) {
             if self.owns_playback() { effects.push(Effect::Stop); }
@@ -243,6 +313,7 @@ impl Owner {
 pub(super) fn tick(app: &mut super::App) {
     use crate::player::{lifecycle::set_transport_paused, PlaybackState};
     use super::{bridge, playback};
+    app.bridge.syncplay.discover(crate::catalog::current_server());
     let mut effects = app.bridge.syncplay.poll();
     if let Some(load) = app.bridge.syncplay.deferred.take() { effects.insert(0, Effect::Load(load)); }
     for effect in effects {
@@ -280,7 +351,7 @@ pub(super) fn tick(app: &mut super::App) {
                 set_transport_paused(&mut app.adapters.player, pause);
                 if let Some(position) = position_ns {
                     let drift = crate::player::playpos_ns().abs_diff(position);
-                    if kind == CommandKind::Seek || drift > 250_000_000 {
+                    if kind == CommandKind::Seek || drift > u64::from(app.bridge.syncplay.correction_ms()) * 1_000_000 {
                         app.bridge.syncplay.correcting = kind != CommandKind::Seek;
                         if pause { playback::commit_seek(position, &mut app.repause_at); }
                         else { playback::request_seek(position); }

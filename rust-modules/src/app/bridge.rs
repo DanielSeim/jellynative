@@ -117,6 +117,7 @@ pub(crate) struct AppViews<'a> {
     /// (`AppFx::Player`, `ContentReq::Play`) — there is no `&mut` on this path by construction.
     pub(crate) session: &'a crate::route::PlaybackSession,
     music: Option<crate::player::music::View<'a>>,
+    syncplay: crate::jf::syncplay::View<'a>,
     music_history: Option<crate::player::music::HistoryStamp>,
     music_chrome: crate::ui::widgets::TvLibraryChrome<'a>,
     detail_clock: Option<(i64, bool)>,
@@ -138,7 +139,7 @@ impl Bridge {
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
-            music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())) }
+            music: self.music.view(), syncplay: self.syncplay.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())) }
     }
 }
 
@@ -251,6 +252,10 @@ impl crate::screens::registry::LibraryLike for AppHost {
 
 impl crate::screens::registry::PersonLike for AppHost {
     fn person<'a>(cx: &Cx<'a, Self>) -> crate::person::PersonView<'a> { cx.views.person }
+}
+
+impl crate::screens::registry::SyncPlayLike for AppHost {
+    fn syncplay<'a>(cx: &Cx<'a, Self>) -> crate::jf::syncplay::View<'a> { cx.views.syncplay }
 }
 
 impl crate::screens::registry::MetadataLike for AppHost {
@@ -1372,7 +1377,7 @@ impl Rig<AppHost> for Bridge {
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         if chrome.tv_home && matches!(arg, AppArg::Home) {
             self.tv_home_header.draw(p, chrome, self.chrome.clock(), self.favorites.active(),
-                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current));
+                super::chrome::ChromeSnapshot::tv_focus(parts.focus.current), self.syncplay.enabled(), self.syncplay.member());
             return;
         }
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
@@ -1410,7 +1415,7 @@ impl Rig<AppHost> for Bridge {
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), syncplay: self.syncplay.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
             },
             measure: &self.measure,
         }
@@ -1441,7 +1446,7 @@ impl Rig<AppHost> for Bridge {
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), syncplay: self.syncplay.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
             }, &self.measure);
             let handled = self.session.step(event, &cx, fx);
             // #132: the owner logs nothing, and the Profiles screen cannot see a read-out that
@@ -2657,6 +2662,12 @@ pub(crate) fn item_menu(d: &Dispatcher<AppHost>) -> Option<&crate::screens::item
 /// hero drift advance while the menu owns input. That was `host_page_updates`'s `Route::Account`
 /// arm and `Popover::caching_host()` — one policy stated in two places — and it is the container's
 /// single answer now.
+pub(super) fn open_syncplay_menu(d: &mut Dispatcher<AppHost>, ret: ReturnState<u32, PageMemory>) {
+    if surface_up(d, |arg| matches!(arg, AppArg::SyncPlayMenu)) { return; }
+    d.nav.next_style = Style::Opaque { snapshot: true };
+    d.request_with_return(MachineId::Nav, NavOp::Present(AppArg::SyncPlayMenu), ret);
+}
+
 pub(crate) fn open_account_menu(d: &mut Dispatcher<AppHost>) {
     if surface_up(d, |a| matches!(a, AppArg::AccountMenu)) {
         return;
