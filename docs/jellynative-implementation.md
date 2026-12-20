@@ -750,5 +750,16 @@ used two 96-second fixture episodes. With autoplay disabled the first drained na
 returned to its detail page. With autoplay enabled and overlay disabled it reached EOS and
 started the actual second episode without an Up Next control. With both enabled the existing
 native Up Next control appeared during the tail and started the actual second episode. The
-local overlay setting survived a process restart. The stock overlay's own geometry and
-remaining-duration behavior are a separate still-open refinement; physical device checks remain pending.
+local overlay setting survived a process restart. The subsequent stock overlay refinement
+uses the official episode duration and tail windows (30, 35 or 40 seconds, minimum ten
+minutes), an eligible final media segment, and a single offer per playback. It presents
+a localized remaining-duration dialog with Start Now and Hide. Hide dismisses the dialog
+while the current episode continues; Start Now advances the actual queue immediately.
+When left alone, the current episode reaches EOS before advancing under autoplay.
+
+Official NativeShell proof [50689136125](https://github.com/DanielSeim/jellynative/actions/runs/50689136125)
+used a 660-second episode. Native proof [50691672169](https://github.com/DanielSeim/jellynative/actions/runs/50691672169)
+showed the actual 660-second episode continuing after the dialog appeared, verified Hide
+with the remote and natural EOS, then verified Start Now advancing before EOS. The dialog
+is drawn in the native video HUD independently of its legacy installation countdown.
+Hardware video-plane composition and physical remote checks remain pending.

@@ -273,10 +273,10 @@ pub(crate) const STOCK_START_NOW: c_int = 0;
 
 pub(crate) fn stock_button_rect(index: c_int, measure: &dyn nj_machine::machine::Measure) -> Rect {
     use nj_platform::i18n::msg;
-    let hide_w = measure.width_str(msg::jellyfin_player_next_hide(), 27, false) + 60.0;
+    let hide_w = measure.width_str(msg::jellyfin_player_next_hide(), 27, false) + 56.0;
     let hide = Rect::new(1824.0 - hide_w, 906.0, hide_w, 85.0);
     if index == STOCK_START_NOW {
-        let start_w = measure.width_str(msg::jellyfin_player_next_start_now(), 27, false) + 64.0;
+        let start_w = measure.width_str(msg::jellyfin_player_next_start_now(), 27, false) + 56.5;
         Rect::new(hide.x - 16.0 - start_w, hide.y, start_w, hide.h)
     } else { hide }
 }
