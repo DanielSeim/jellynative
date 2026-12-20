@@ -386,3 +386,8 @@ The native album detail records parent metadata and changes the combined state f
 14729001276682316769 to 5325085403643223929. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50580472296](https://github.com/DanielSeim/jellynative/actions/runs/50580472296)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Album favorite requests record pending and failed states and change the combined fingerprint from
+5325085403643223929 to 9435174558238733198. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50580475376](https://github.com/DanielSeim/jellynative/actions/runs/50580475376)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
