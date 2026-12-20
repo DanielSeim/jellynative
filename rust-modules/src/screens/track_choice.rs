@@ -506,7 +506,9 @@ impl TrackChoiceScreen {
 
     fn choose<H: AppLike>(&self, pick: Pick, fx: &mut Effects<'_, H>) {
         let next = pick.apply(self.choice);
-        if next == self.choice || self.part.is_empty() {
+        if self.part.is_empty() { return; }
+        if next == self.choice {
+            if self.arg.filter != Filter::Both { self.dismiss(fx); }
             return;
         }
         fx.push(Fx::Deliver(
@@ -518,6 +520,7 @@ impl TrackChoiceScreen {
                 choice: next,
             })),
         ));
+        if self.arg.filter != Filter::Both { self.dismiss(fx); }
         fx.invalidate(nj_machine::present::Provenance::Input);
     }
 }
