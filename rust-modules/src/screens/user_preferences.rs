@@ -1,9 +1,15 @@
 //! The account page follows the stock LG NativeShell's settings navigation. Account mutations
 //! use captured identity work requests; neither a password nor a Quick Connect code is recorded.
+use crate::jf::preferences::{
+    AudioPreferences, PreferenceRequest, PreferenceSnapshot, PreferenceUpdate, SubtitleMode,
+};
 use crate::jf::user_preferences::{Page, Preferences, Request};
 use crate::screens::{
-    family::SettingsPage,
-    registry::{AppFx, ContentArg, ContentReq, HomeTab, LoopReq, MetadataLike, SyncPlayLike},
+    family::{PickerKind, SettingsPage},
+    registry::{
+        AccountPreferenceReply, AppFx, ContentArg, ContentReq, HomeTab, LoopReq, MetadataLike,
+        PreferenceCmd, SyncPlayLike,
+    },
 };
 use crate::ui::screen::{
     Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind, GroupSpec,
@@ -24,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferences>,account_pending:bool,account_failed:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -42,6 +48,7 @@ const BODY_CLIP: Rect = Rect::new(0.0, 117.0, 1920.0, 963.0);
 enum Action {
     Page(Page),
     Settings(SettingsPage),
+    DefaultTrack,
     SignOut,
     SwitchUser,
     AddUser,
@@ -62,6 +69,9 @@ pub(crate) struct PreferencesScreen {
     fields: [TextBuffer; 3],
     receipt: Option<std::sync::mpsc::Receiver<bool>>,
     result: Option<bool>,
+    account: Option<(PreferenceRequest, PreferenceSnapshot)>,
+    account_receipt: Option<std::sync::mpsc::Receiver<AccountPreferenceReply>>,
+    account_failed: bool,
 }
 
 impl PreferencesScreen {
@@ -75,6 +85,9 @@ impl PreferencesScreen {
             fields: std::array::from_fn(|_| TextBuffer::new(String::new(), 0)),
             receipt: None,
             result: None,
+            account: None,
+            account_receipt: None,
+            account_failed: false,
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -90,6 +103,8 @@ impl PreferencesScreen {
             Page::QuickConnect => msg::jellyfin_user_quick_connect(),
             Page::Display => msg::jellyfin_user_display(),
             Page::Controls => msg::jellyfin_user_controls(),
+            Page::Playback => msg::jellyfin_user_playback(),
+            Page::Subtitles => msg::jellyfin_user_subtitles(),
         }
     }
     fn rows(&self) -> Vec<MenuRow> {
@@ -119,12 +134,12 @@ impl PreferencesScreen {
                 row(
                     msg::jellyfin_user_playback(),
                     Icon::Play,
-                    Action::Settings(SettingsPage::Playback),
+                    Action::Page(Page::Playback),
                 ),
                 row(
                     msg::jellyfin_user_subtitles(),
                     Icon::Cc,
-                    Action::Settings(SettingsPage::AudioSubtitles),
+                    Action::Page(Page::Subtitles),
                 ),
                 row(
                     msg::jellyfin_user_controls(),
@@ -159,11 +174,87 @@ impl PreferencesScreen {
                 Icon::SettingsGear,
                 Action::Settings(SettingsPage::Language),
             )],
-            Page::Controls => vec![row(
-                msg::jellyfin_user_root_back(),
-                Icon::BackArrow,
-                Action::Settings(SettingsPage::RootBack),
-            )],
+            Page::Controls => vec![
+                row(
+                    msg::settings_playback_skip_interval(),
+                    Icon::BackArrow,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::SkipInterval)),
+                ),
+                row(
+                    msg::settings_playback_instant_dpad_seeking(),
+                    Icon::BackArrow,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::InstantDpadSeeking)),
+                ),
+                row(
+                    msg::settings_playback_episode_navigation(),
+                    Icon::BackArrow,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::EpisodeNavigation)),
+                ),
+                row(
+                    msg::jellyfin_user_root_back(),
+                    Icon::BackArrow,
+                    Action::Settings(SettingsPage::RootBack),
+                ),
+            ],
+            Page::Playback => vec![
+                row(
+                    msg::jellyfin_settings_audio_language(),
+                    Icon::LibraryMusic,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::AudioLanguage)),
+                ),
+                row(
+                    msg::jellyfin_settings_default_track(),
+                    Icon::LibraryMusic,
+                    Action::DefaultTrack,
+                ),
+                row(
+                    msg::jellyfin_settings_home_quality(),
+                    Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::Quality)),
+                ),
+                row(
+                    msg::settings_playback_direct_play(),
+                    Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::DirectPlay)),
+                ),
+                row(
+                    msg::settings_playback_next_episode(),
+                    Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::NextEpisode)),
+                ),
+                row(
+                    msg::settings_playback_dts_passthrough(),
+                    Icon::LibraryMusic,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::DtsPassthrough)),
+                ),
+                row(
+                    msg::settings_playback_truehd_passthrough(),
+                    Icon::LibraryMusic,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::TruehdPassthrough)),
+                ),
+            ],
+            Page::Subtitles => vec![
+                row(
+                    msg::jellyfin_settings_subtitle_language(),
+                    Icon::Cc,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleLanguage)),
+                ),
+                row(
+                    msg::jellyfin_settings_subtitle_mode(),
+                    Icon::Cc,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleMode)),
+                ),
+                row(
+                    msg::settings_playback_subtitle_size(),
+                    Icon::Cc,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize)),
+                ),
+                row(
+                    msg::settings_playback_subtitle_position(),
+                    Icon::Cc,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitlePosition)),
+                ),
+            ],
             _ => Vec::new(),
         }
     }
@@ -233,12 +324,194 @@ impl PreferencesScreen {
             }
             _ => Some(Rect::new(
                 231.0,
-                377.0 + (elem - ROW) as f32 * 158.0,
+                self.form_y((elem - ROW) as usize) - self.scroll as f32,
                 1458.0,
                 68.0,
             )),
         }
     }
+    fn form_y(&self, index: usize) -> f32 {
+        if self.preferences.page == Page::Playback {
+            match index {
+                0 => 377.0,
+                1 => 537.0,
+                2 => 850.0,
+                _ => 850.0 + (index - 2) as f32 * 158.0,
+            }
+        } else if self.preferences.page == Page::Subtitles && index >= 2 {
+            775.0 + (index - 2) as f32 * 158.0
+        } else {
+            377.0 + index as f32 * 158.0
+        }
+    }
+
+    fn account_page(&self) -> bool {
+        matches!(self.preferences.page, Page::Playback | Page::Subtitles)
+    }
+
+    fn account_prefs(&self) -> Option<&AudioPreferences> {
+        self.account
+            .as_ref()
+            .map(|(_, snapshot)| &snapshot.preferences)
+    }
+
+    fn load_account<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if !self.account_page() || self.account_receipt.is_some() {
+            return;
+        }
+        let (reply, receiver) = std::sync::mpsc::channel();
+        self.account_receipt = Some(receiver);
+        self.account_failed = false;
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::Load { reply })));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn poll_account<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some(receiver) = &self.account_receipt else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(reply) => {
+                self.account_receipt = None;
+                match (reply.request, reply.outcome) {
+                    (Some(request), Ok(snapshot)) if request.is_current() => {
+                        self.account = Some((request, snapshot));
+                        self.account_failed = false;
+                    }
+                    (_, Err(crate::jf::preferences::PreferenceError::Stale)) => {
+                        self.account = None;
+                        self.load_account(fx);
+                    }
+                    _ => {
+                        self.account_failed = true;
+                    }
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.account_receipt = None;
+                self.account_failed = true;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+        }
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn toggle_default_track<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.account_receipt.is_some() {
+            return;
+        }
+        let Some((request, base)) = self.account.as_ref() else {
+            self.load_account(fx);
+            return;
+        };
+        let update = PreferenceUpdate {
+            play_default_audio_track: Some(!base.preferences.play_default_audio_track),
+            ..Default::default()
+        };
+        let (reply, receiver) = std::sync::mpsc::channel();
+        self.account_receipt = Some(receiver);
+        self.account_failed = false;
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::Save {
+            request: request.clone(),
+            base: base.clone(),
+            update,
+            reply,
+        })));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn language_value(&self, audio: bool) -> String {
+        let Some(prefs) = self.account_prefs() else {
+            return String::new();
+        };
+        let code = if audio {
+            prefs.audio_language.as_deref()
+        } else {
+            prefs.subtitle_language.as_deref()
+        };
+        code.map(|code| {
+            prefs
+                .cultures
+                .iter()
+                .find(|culture| culture.code == code)
+                .map_or_else(|| code.to_owned(), |culture| culture.name.clone())
+        })
+        .unwrap_or_else(|| msg::jellyfin_settings_any_language().to_owned())
+    }
+
+    fn form_value(&self, action: Action) -> String {
+        use crate::route::{
+            DirectPlayMode, EpisodeNavigation, InstantDpadSeeking, NextEpisodeMode,
+        };
+        match action {
+            Action::Settings(SettingsPage::Language) => nj_platform::i18n::current()
+                .preference()
+                .native_name()
+                .into(),
+            Action::Settings(SettingsPage::RootBack) => match crate::route::root_back() {
+                crate::catalog::session::RootBack::PlatformHome => {
+                    msg::settings_root_back_home().into()
+                }
+                crate::catalog::session::RootBack::Exit => msg::settings_root_back_exit().into(),
+                crate::catalog::session::RootBack::LaunchApp(name) => name,
+            },
+            Action::Settings(SettingsPage::NativePicker(field)) => match field {
+                PickerKind::AudioLanguage => self.language_value(true),
+                PickerKind::SubtitleLanguage => self.language_value(false),
+                PickerKind::SubtitleMode => {
+                    self.account_prefs().map_or_else(String::new, |prefs| {
+                        match prefs.subtitle_mode {
+                            SubtitleMode::Default => msg::jellyfin_settings_mode_default(),
+                            SubtitleMode::Smart => msg::jellyfin_settings_mode_smart(),
+                            SubtitleMode::Always => msg::jellyfin_settings_mode_always(),
+                            SubtitleMode::OnlyForced => msg::jellyfin_settings_mode_forced(),
+                            SubtitleMode::None => msg::jellyfin_settings_mode_none(),
+                        }
+                        .into()
+                    })
+                }
+                PickerKind::Quality => crate::route::quality().label(),
+                PickerKind::DirectPlay => match crate::route::direct_play_mode() {
+                    DirectPlayMode::Auto => msg::settings_playback_auto(),
+                    DirectPlayMode::Forced => msg::settings_playback_forced_short(),
+                    DirectPlayMode::Disabled => msg::settings_playback_disabled(),
+                }
+                .into(),
+                PickerKind::NextEpisode => match crate::route::next_episode_mode() {
+                    NextEpisodeMode::Countdown => msg::settings_playback_next_episode_countdown(),
+                    NextEpisodeMode::AfterCredits => {
+                        msg::settings_playback_next_episode_after_credits()
+                    }
+                    NextEpisodeMode::Off => msg::settings_playback_next_episode_off(),
+                }
+                .into(),
+                PickerKind::SkipInterval => msg::settings_playback_skip_interval_seconds(
+                    crate::route::skip_interval().seconds(),
+                ),
+                PickerKind::InstantDpadSeeking => {
+                    enabled(crate::route::instant_dpad_seeking() == InstantDpadSeeking::On)
+                }
+                PickerKind::EpisodeNavigation => {
+                    enabled(crate::route::episode_navigation() == EpisodeNavigation::On)
+                }
+                PickerKind::DtsPassthrough => enabled(crate::route::dts_passthrough().is_on()),
+                PickerKind::TruehdPassthrough => {
+                    enabled(crate::route::truehd_passthrough().is_on())
+                }
+                PickerKind::SubtitleSize => {
+                    crate::appkit::track_menu::subtitle_size_label(crate::route::subtitle_size())
+                        .into()
+                }
+                PickerKind::SubtitlePosition => crate::appkit::track_menu::subtitle_position_label(
+                    crate::route::subtitle_position(),
+                )
+                .into(),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        }
+    }
+
     fn request<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) {
         fx.push(Fx::App(AppFx::Content(req)));
     }
@@ -335,6 +608,7 @@ impl PreferencesScreen {
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
+                        Action::DefaultTrack => self.toggle_default_track(fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -392,6 +666,15 @@ impl LogicalState for PreferencesScreen {
             .option(self.result, |c, result| {
                 c.bool(result);
             });
+        c.bool(self.account_receipt.is_some())
+            .bool(self.account_failed);
+        c.bool(self.account_prefs().is_some());
+        if let Some(prefs) = self.account_prefs() {
+            c.str(prefs.audio_language.as_deref().unwrap_or_default())
+                .bool(prefs.play_default_audio_track)
+                .str(prefs.subtitle_language.as_deref().unwrap_or_default())
+                .str(prefs.subtitle_mode.as_str());
+        }
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -402,6 +685,23 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if self.account_page() {
+            let _ = write!(
+                out,
+                " account_ready={} account_busy={} account_failed={}",
+                self.account.is_some(),
+                self.account_receipt.is_some(),
+                self.account_failed
+            );
+            if let Some(prefs) = self.account_prefs() {
+                let _ = write!(
+                    out,
+                    " default_audio={} subtitle_mode={}",
+                    prefs.play_default_audio_track,
+                    prefs.subtitle_mode.as_str()
+                );
+            }
+        }
     }
 }
 
@@ -413,8 +713,9 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 let elem = match self.preferences.page {
                     Page::Root => ACCOUNT,
                     Page::Profile | Page::QuickConnect => FIELD,
-                    Page::Display | Page::Controls => ROW,
+                    Page::Display | Page::Controls | Page::Playback | Page::Subtitles => ROW,
                 };
+                self.load_account(fx);
                 fx.push(Fx::Deliver(
                     MachineId::Instance(self.instance),
                     Delivery::Screen(ScreenEvent::Enter(crate::ui::screen::Enter::Fresh {
@@ -432,6 +733,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     self.request(fx, ContentReq::Back);
                     return Handled::Yes;
                 }
+                self.poll_account(fx);
                 if let Some(receipt) = &self.receipt {
                     let result = match receipt.try_recv() {
                         Ok(result) => result,
@@ -443,6 +745,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     fx.invalidate(Provenance::Input);
                 }
             }
+            ScreenEvent::Uncover => self.load_account(fx),
             ScreenEvent::WillLeave(_)
             | ScreenEvent::Unmount
             | ScreenEvent::Cover
@@ -455,7 +758,10 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 if self.editing.is_some_and(|elem| elem != to.elem) {
                     self.close_keyboard(fx);
                 }
-                if self.preferences.page == Page::Root && to.elem >= ROW {
+                if !self.rows().is_empty()
+                    && to.elem >= ROW
+                    && !self.header_keys(cx).contains(&to.elem)
+                {
                     if let Some(rect) = self.rect(to.elem, cx) {
                         if rect.y < 230.0 {
                             self.scroll = self.scroll.saturating_sub((230.0 - rect.y) as u32);
@@ -602,6 +908,15 @@ impl<H: SyncPlayLike> Focusable<H> for PreferencesScreen {
             self.keys().first().copied().unwrap_or(BACK)
         })
     }
+}
+
+fn enabled(value: bool) -> String {
+    if value {
+        msg::settings_playback_instant_dpad_seeking_on()
+    } else {
+        msg::settings_playback_instant_dpad_seeking_off()
+    }
+    .into()
 }
 
 fn text(
@@ -877,36 +1192,127 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         );
                     }
                 }
-                Page::Display | Page::Controls => {
+                Page::Display | Page::Controls | Page::Playback | Page::Subtitles => {
+                    let page = self.preferences.page;
+                    let scroll = self.scroll as f32;
+                    let title = match page {
+                        Page::Display => msg::jellyfin_user_localization(),
+                        Page::Playback => msg::jellyfin_settings_audio_heading(),
+                        Page::Subtitles => msg::jellyfin_user_subtitles(),
+                        _ => msg::jellyfin_user_controls(),
+                    };
                     text(
                         p,
                         f.measure,
-                        Rect::new(231.0, 229.0, 1458.0, 66.0),
-                        if self.preferences.page == Page::Display {
-                            msg::jellyfin_user_localization()
-                        } else {
-                            msg::jellyfin_user_controls()
-                        },
+                        Rect::new(231.0, 229.0 - scroll, 1458.0, 66.0),
+                        title,
                         theme::size::DISPLAY,
                         theme::JELLYFIN_CARD_TITLE,
                         false,
                     );
+                    if page == Page::Playback {
+                        text(
+                            p,
+                            f.measure,
+                            Rect::new(231.0, 715.0 - scroll, 1458.0, 66.0),
+                            msg::jellyfin_settings_video_quality(),
+                            theme::size::DISPLAY,
+                            theme::JELLYFIN_CARD_TITLE,
+                            false,
+                        );
+                    }
+                    if page == Page::Subtitles {
+                        if let Some(prefs) = self.account_prefs() {
+                            let help = match prefs.subtitle_mode {
+                                SubtitleMode::Default => msg::jellyfin_settings_mode_default_help(),
+                                SubtitleMode::Smart => msg::jellyfin_settings_mode_smart_help(),
+                                SubtitleMode::OnlyForced => {
+                                    msg::jellyfin_settings_mode_forced_help()
+                                }
+                                SubtitleMode::Always => msg::jellyfin_settings_mode_always_help(),
+                                SubtitleMode::None => msg::jellyfin_settings_mode_none_help(),
+                            };
+                            TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                .with_measure(f.measure)
+                                .max_lines(2)
+                                .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
+                        }
+                    }
+                    if self.account_failed || self.account_receipt.is_some() {
+                        let message = if self.account_failed {
+                            msg::jellyfin_user_failed()
+                        } else {
+                            msg::jellyfin_user_working()
+                        };
+                        text(
+                            p,
+                            f.measure,
+                            Rect::new(231.0, 290.0 - scroll, 1458.0, 35.0),
+                            message,
+                            theme::size::CAPTION,
+                            theme::JELLYFIN_CARD_CAPTION,
+                            false,
+                        );
+                    }
                     for (index, row) in self.rows().iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
+                        let selected = focus == Some(elem);
+                        if rect.y + rect.h < BODY_CLIP.y - 40.0
+                            || rect.y > BODY_CLIP.y + BODY_CLIP.h + 40.0
+                        {
+                            continue;
+                        }
+                        let label_ink = if selected {
+                            theme::JELLYFIN_HEADER_ACTIVE
+                        } else {
+                            theme::JELLYFIN_CARD_TITLE
+                        };
+                        if matches!(row.action, Action::DefaultTrack) {
+                            let checked = self
+                                .account_prefs()
+                                .is_some_and(|prefs| prefs.play_default_audio_track);
+                            let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);
+                            if checked {
+                                p.rrect(check, 4.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);
+                                icons::draw(p, Icon::Check, check.inset(8.0), theme::TINT_WHITE);
+                            } else {
+                                p.rring(check, 4.0, 3.0, label_ink);
+                            }
+                            text(
+                                p,
+                                f.measure,
+                                Rect::new(rect.x + 65.0, rect.y, rect.w - 65.0, rect.h),
+                                row.name,
+                                theme::size::LABEL,
+                                label_ink,
+                                false,
+                            );
+                            continue;
+                        }
                         text(
                             p,
                             f.measure,
                             Rect::new(rect.x, rect.y - 47.0, rect.w, 44.0),
                             row.name,
                             theme::size::LABEL,
-                            theme::JELLYFIN_CARD_TITLE,
+                            label_ink,
                             false,
                         );
                         p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
-                        if focus == Some(elem) {
+                        if selected {
                             p.rring(rect, 5.0, 2.0, theme::JELLYFIN_HEADER_ACTIVE);
                         }
+                        let value = self.form_value(row.action);
+                        text(
+                            p,
+                            f.measure,
+                            Rect::new(rect.x + 17.0, rect.y, rect.w - 90.0, rect.h),
+                            &value,
+                            theme::size::HEADLINE,
+                            theme::JELLYFIN_CARD_TITLE,
+                            false,
+                        );
                         icons::draw(
                             p,
                             Icon::ChevronDown,

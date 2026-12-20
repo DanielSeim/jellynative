@@ -1,4 +1,76 @@
 {
+  "jellyfin.settings.mode_default_help": {
+    "value": "Uses the default and forced subtitle flags. If several tracks qualify, the preferred subtitle language is considered.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_smart_help": {
+    "value": "Shows subtitles when the audio is in a different language from the preferred subtitle language.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_forced_help": {
+    "value": "Shows only subtitles marked as forced.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_always_help": {
+    "value": "Shows subtitles in the preferred language whenever available.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_none_help": {
+    "value": "Subtitles are disabled until selected during playback.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_default": {
+    "value": "Default",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_smart": {
+    "value": "Smart",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_forced": {
+    "value": "Only Forced",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_always": {
+    "value": "Always Play",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_none": {
+    "value": "None",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.audio_heading": {
+    "value": "Audio Settings",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.audio_language": {
+    "value": "Preferred audio language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.default_track": {
+    "value": "Play default audio track regardless of language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.home_quality": {
+    "value": "Home network quality",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.video_quality": {
+    "value": "Video Quality",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.subtitle_language": {
+    "value": "Preferred subtitle language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.subtitle_mode": {
+    "value": "Subtitle mode",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.any_language": {
+    "value": "Any Language",
+    "description": "Native Jellyfin playback preferences"
+  },
   "jellyfin.search.loading": {
     "value": "Searching…",
     "description": "Native Jellyfin television search in progress"

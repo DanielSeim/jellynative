@@ -24,6 +24,10 @@ use super::super::registry::ALERT;
 
 /// The Retry row's focus key: above any option position (the language list is a few hundred rows).
 const RETRY_KEY: u32 = 1 << 20;
+const NATIVE_BACK: u32 = RETRY_KEY + 1;
+const NATIVE_BACK_GROUP: GroupId = GroupId(8);
+const NATIVE_BACK_FRAME: crate::ui::Rect = crate::ui::Rect::new(22.0,22.0,75.0,75.0);
+const TV_ROW_HEIGHT: f32 = 77.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum OptionId { Choice(Value), Retry }
@@ -33,20 +37,20 @@ enum PickAction { Pick(Value), Retry }
 struct PickerState {
     field: PickerKind, selected: u32, io: Io, quality: Quality, direct_play: DirectPlayMode,
     /// Position of the checked option (`u32::MAX` while none is).
-    checked: u32, confirming: bool, affirmative: bool, alert_scroll: u32,
+    checked: u32, confirming: bool, affirmative: bool, alert_scroll: u32, native: bool,
 }
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
         c.u8(self.field as u8).u32(self.selected).bool(self.io.busy).str(&self.io.status)
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
-            .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll);
+            .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll).bool(self.native);
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32}";
+pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -76,12 +80,19 @@ fn option_form(options: Vec<(String, Value)>, current: &Value, busy: bool, retry
 
 impl PickerPage {
     pub(crate) fn new(entry: EntryId, field: PickerKind) -> Self {
+        Self::with_layout(entry,field,false)
+    }
+    pub(crate) fn native(entry: EntryId, field: PickerKind) -> Self {
+        Self::with_layout(entry,field,true)
+    }
+    fn with_layout(entry: EntryId, field: PickerKind, native:bool) -> Self {
         let mut s = Self { entry, form: FormTable::new(BAND),
             state: PickerState { field, selected: 0, io: Io { busy: false, status: String::new() },
                 quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(),
-                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0 },
+                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0, native },
             copy: String::new(), txn: Txn::new(true),
             alert: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_enable_force_c()), awaiting: None };
+        if native { s.form.table.set_plain_row_height(TV_ROW_HEIGHT); }
         s.rebuild(true);
         s
     }
@@ -102,11 +113,48 @@ impl PickerPage {
     /// moment a pick is made (before the write lands), so this can move without a receipt.
     fn checked_position(&self) -> u32 {
         let current = self.current();
-        field_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs())
-            .iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
+        self.options().iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
     }
+    fn options(&self)->Vec<(String,Value)> {
+        if self.state.native && self.state.field == PickerKind::SubtitleMode {
+            return [SubtitleMode::Default,SubtitleMode::Smart,SubtitleMode::OnlyForced,SubtitleMode::Always,SubtitleMode::None]
+                .into_iter().map(|mode|(tv_subtitle_mode_label(mode).into(),Value::Mode(mode))).collect();
+        }
+        let mut options=field_options(self.state.field,self.state.quality,self.state.direct_play,self.txn.prefs());
+        if self.state.native && matches!(self.state.field,PickerKind::AudioLanguage|PickerKind::SubtitleLanguage) {
+            if let Some((label,_))=options.first_mut(){*label=nj_platform::i18n::msg::jellyfin_settings_any_language().into();}
+        }
+        options
+    }
+
+    fn layout(&self)->RouteLayout {
+        use crate::ui::{Rect,table::{FIRST_HEADER_CAP_OFFSET, TOP_PAD, PAD_V,SIDE}};
+        if !self.state.native{return RouteLayout::screen();}
+        let count=self.form.table.n_rows().clamp(1,9) as f32;
+        let y=(412.0-(count-5.0)*38.5_f32).max(266.0);
+        let width=match self.state.field {
+            PickerKind::SubtitleMode=>294.0,
+            PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
+            _=>480.0,
+        };
+        RouteLayout {narrative:Rect::new(63.0,y-105.0,1794.0,66.0),
+            content:Rect::new((1920.0-width)/2.0-SIDE,y+FIRST_HEADER_CAP_OFFSET-TOP_PAD,
+                width+SIDE*2.0,count*TV_ROW_HEIGHT+PAD_V-FIRST_HEADER_CAP_OFFSET),
+            action:Rect::new(0.0,0.0,0.0,0.0)}
+    }
+
+    fn native_title(&self)->&str {
+        match self.state.field {
+            PickerKind::AudioLanguage=>nj_platform::i18n::msg::jellyfin_settings_audio_language(),
+            PickerKind::SubtitleLanguage=>nj_platform::i18n::msg::jellyfin_settings_subtitle_language(),
+            PickerKind::SubtitleMode=>nj_platform::i18n::msg::jellyfin_settings_subtitle_mode(),
+            PickerKind::Quality=>nj_platform::i18n::msg::jellyfin_settings_home_quality(),
+            field=>field.title(),
+        }
+    }
+
     fn view(&self) -> TableScreen<'_> {
-        TableScreen::new(Header::new(RouteLayout::screen(), Some(self.state.field.kind().title()),
+        TableScreen::new(Header::new(self.layout(), Some(self.state.field.kind().title()),
             self.state.field.title(), &self.copy), &self.form.table, GroupId(0), self.entry).keyed(&self.form)
     }
     fn focus(&self, fx: &mut Effects<'_, InnerHost>, group: GroupId) {
@@ -132,7 +180,7 @@ impl PickerPage {
         self.state.confirming = self.alert.is_open(); self.state.affirmative = self.alert.choice();
         self.state.alert_scroll = self.alert.scroll_target_bits();
         let current = self.current();
-        let options = field_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs());
+        let options = self.options();
         self.state.checked = options.iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32);
         let keep = if seat_current { OptionId::Choice(current.clone()) } else {
             self.form.selected_id().cloned().unwrap_or_else(|| OptionId::Choice(current.clone())) };
@@ -207,6 +255,58 @@ impl PickerPage {
     }
 }
 
+fn tv_subtitle_mode_label(mode:SubtitleMode)->&'static str {
+    use nj_platform::i18n::msg;
+    match mode {
+        SubtitleMode::Default=>msg::jellyfin_settings_mode_default(),
+        SubtitleMode::Smart=>msg::jellyfin_settings_mode_smart(),
+        SubtitleMode::OnlyForced=>msg::jellyfin_settings_mode_forced(),
+        SubtitleMode::Always=>msg::jellyfin_settings_mode_always(),
+        SubtitleMode::None=>msg::jellyfin_settings_mode_none(),
+    }
+}
+
+impl PickerPage {
+    fn draw_native(&self,f:&mut DrawFrame<'_,'_,InnerHost>) {
+        use crate::ui::{Rect,icons::{self,Icon},label::{HAlign,Label},screen::{Activate,Hover,Stop}};
+        let p=f.painter.alpha(f.page_alpha);
+        let focus=f.focus.current.filter(|key|key.entry==self.entry).map(|key|key.elem);
+        p.rrect(Rect::FULL,0.0,0.0,theme::JELLYFIN_MOVIE_BACKGROUND);
+        icons::draw(p,Icon::BackArrow,NATIVE_BACK_FRAME.inset(18.5),if focus==Some(NATIVE_BACK){
+            theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_CARD_TITLE});
+        let layout=self.layout();
+        let title=f.measure.fit_line(self.native_title(),layout.narrative.w,theme::size::DISPLAY,false);
+        Label::new(title.as_ptr(),theme::size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(p,layout.narrative);
+        let frame=layout.sectioned_table();
+        let mut stops=Vec::new();
+        {
+            let _clip=f.clip(p,frame);
+            self.form.table.visible_row_frames(frame,|index,rect|{
+                let Some(row)=self.form.table.sections.iter().flat_map(|section|&section.rows).nth(index) else{return};
+                let Some(key)=self.form.key_at(index) else{return};
+                let active=focus==Some(key.0);
+                if active{p.rrect(rect,5.0,5.0,theme::JELLYFIN_HEADER_ACTIVE);}
+                let ink=if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+                if row.checked{icons::draw(p,Icon::Check,Rect::new(rect.x+30.0,rect.cy()-16.0,32.0,32.0),ink);}
+                let label_rect=Rect::new(rect.x+115.0,rect.y,rect.w-132.0,rect.h);
+                let label=f.measure.fit_line(&row.label,label_rect.w,theme::size::LABEL,false);
+                Label::new(label.as_ptr(),theme::size::LABEL,ink).draw(p,label_rect);
+                stops.push((key.0,rect));
+            });
+        }
+        if !self.state.io.status.is_empty(){
+            let status=f.measure.fit_line(&self.state.io.status,1794.0,theme::size::CAPTION,false);
+            Label::new(status.as_ptr(),theme::size::CAPTION,theme::JELLYFIN_CARD_CAPTION)
+                .h(HAlign::Center).draw(p,Rect::new(63.0,layout.narrative.y-45.0,1794.0,38.0));
+        }
+        stops.push((NATIVE_BACK,NATIVE_BACK_FRAME));
+        for (elem,rect) in stops{
+            f.stop(p,Stop{key:FocusKey{entry:self.entry,elem},rect,rest_rect:rect,
+                clip:if elem==NATIVE_BACK{Rect::FULL}else{frame},hover:Hover::Focus,activate:Activate::Direct});
+        }
+    }
+}
+
 impl Machine<InnerHost> for PickerPage {
     type Ev = ScreenEvent<InnerHost>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, InnerHost>, fx: &mut Effects<'_, InnerHost>) -> Handled {
@@ -266,13 +366,17 @@ impl Machine<InnerHost> for PickerPage {
                     Landed::Nothing if started => { self.rebuild(true); fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session)); }
                     Landed::Nothing => {}
                 }
-                self.form.table.update(t.dt(), RouteLayout::screen().sectioned_table().h);
+                let frame_height = self.layout().sectioned_table().h;
+                self.form.table.update(t.dt(), frame_height);
                 Handled::Yes
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 form_focus(&mut self.form, to.elem);
                 self.state.selected = self.form.key_at(self.form.table.sel.max(0) as usize).map_or(0, |k| k.0);
                 Handled::Yes
+            }
+            ScreenEvent::Activate(key) if self.state.native && *key==NATIVE_BACK => {
+                if !self.writing_account(){self.pop(fx);} Handled::Yes
             }
             ScreenEvent::Activate(key) => { self.activate(*key, fx); Handled::Yes }
             ScreenEvent::Input(InputEvent { kind: InputKind::Key { key: Key::Back, edge: Edge::Down, .. }, .. }) if self.writing_account() => Handled::Yes,
@@ -284,10 +388,16 @@ impl Machine<InnerHost> for PickerPage {
 impl Focusable<InnerHost> for PickerPage {
     fn groups(&self, cx: &Cx<'_, InnerHost>, out: &mut Vec<GroupSpec>) {
         if !self.alert.groups(out, cx.measure) {
-            Focusable::<InnerHost>::groups(&self.view(), cx, out)
+            Focusable::<InnerHost>::groups(&self.view(), cx, out);
+            if self.state.native {
+                use crate::ui::screen::{AxisMask,EdgeRule,ElemKind,GroupKind,Seat};
+                out.push(GroupSpec{id:NATIVE_BACK_GROUP,kind:GroupKind::Free,extent:NATIVE_BACK_FRAME,len:1,
+                    seat:Seat::First,reachable:AxisMask::BOTH,edge:[EdgeRule::Geometric;4],elem:ElemKind::Bare});
+            }
         }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, InnerHost>) -> Option<GroupId> {
+        if self.state.native && *key==NATIVE_BACK{return Some(NATIVE_BACK_GROUP);}
         match self.alert.group_of(*key) {
             Some(answer) => answer,
             None => Focusable::<InnerHost>::group_of(&self.view(), key, cx),
@@ -300,6 +410,8 @@ impl Focusable<InnerHost> for PickerPage {
         }
     }
     fn place(&self, key: &u32, cx: &Cx<'_, InnerHost>, at: At) -> Option<Placed> {
+        if self.state.native && *key==NATIVE_BACK{return Some(Placed{rect:NATIVE_BACK_FRAME,rest_rect:NATIVE_BACK_FRAME,
+            clip:crate::ui::Rect::FULL,index:None});}
         match self.alert.place(*key, cx.measure) {
             Some(placed) => placed,
             None => Focusable::<InnerHost>::place(&self.view(), key, cx, at),
@@ -309,12 +421,14 @@ impl Focusable<InnerHost> for PickerPage {
         if let Some(key) = self.alert.reconcile(want) {
             return key;
         }
+        if self.state.native && want.elem==NATIVE_BACK{return want;}
         if self.alert.owns(want.elem) {
             return FocusKey { entry: self.entry, elem: self.state.selected };
         }
         Focusable::<InnerHost>::reconcile(&self.view(), want, cx)
     }
     fn seat(&self, g: GroupId, from: Placed, cx: &Cx<'_, InnerHost>) -> FocusKey<u32> {
+        if self.state.native && g==NATIVE_BACK_GROUP{return FocusKey{entry:self.entry,elem:NATIVE_BACK};}
         match self.alert.seat(g, self.entry) {
             Some(key) => key,
             // A list is entered on its CHECKED option (the cursor the page opened on), wherever the
@@ -335,7 +449,8 @@ impl Screen<InnerHost> for PickerPage {
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
-        crate::ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);
+        if self.state.native { self.draw_native(f); }
+        else { crate::ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL); }
         self.alert.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }

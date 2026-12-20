@@ -10,6 +10,8 @@ pub(crate) enum Page {
     QuickConnect,
     Display,
     Controls,
+    Playback,
+    Subtitles,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -531,6 +531,7 @@ pub struct TableView {
     pub compact: bool,
     /// see [`TableView::tall_rows`]
     tall: bool,
+    plain_row_h: f32,
     /// Semantic ink for section labels. Ambient routes can raise this role for contrast without
     /// replacing the shared table header renderer or changing row/detail hierarchy.
     pub header_ink: [f32; 4],
@@ -561,13 +562,13 @@ const WALK_TITLE: i32 = -3;
 /// The glyph that opens a page title: the drill-in's "back" mark, the mirror of a row's chevron.
 const TITLE_BACK_GLYPH: &str = "\u{2039}";
 impl TableView {
-    pub(crate) const MOTION_SHAPE: &'static str = "TableViewMotion{sel:i32,list_focused:bool,compact:bool,tall:bool,header_ink:[f32;4],hl_top:Spring{pos:f32,vel:f32},hl_bot:Spring{pos:f32,vel:f32},scroll:Spring{pos:f32,vel:f32}}";
+    pub(crate) const MOTION_SHAPE: &'static str = "TableViewMotion{sel:i32,list_focused:bool,compact:bool,tall:bool,plain_row_h:f32,header_ink:[f32;4],hl_top:Spring{pos:f32,vel:f32},hl_bot:Spring{pos:f32,vel:f32},scroll:Spring{pos:f32,vel:f32}}";
 
     /// The owner records its row data separately. These fields determine layout, the selected
     /// face and subsequent motion; no text/texture cache or renderer pointer is traversed.
     pub(crate) fn write_motion(&self, c: &mut nj_machine::machine::Canon) {
-        let Self { sections: _, sel, list_focused, compact, tall, header_ink, hl_top, hl_bot, scroll, title: _, min_panel_w: _, rev: _ } = self;
-        c.u32(*sel as u32).bool(*list_focused).bool(*compact).bool(*tall);
+        let Self { sections: _, sel, list_focused, compact, tall, plain_row_h, header_ink, hl_top, hl_bot, scroll, title: _, min_panel_w: _, rev: _ } = self;
+        c.u32(*sel as u32).bool(*list_focused).bool(*compact).bool(*tall).f32(*plain_row_h);
         for component in header_ink { c.f32(*component); }
         for spring in [hl_top, hl_bot, scroll] { c.f32(spring.pos).f32(spring.vel); }
     }
@@ -581,6 +582,23 @@ impl TableView {
     pub fn tall_rows(&mut self, v: bool) {
         self.tall = v;
     }
+    /// The stock television option list has a different plain-row measure. The same row walk
+    /// still owns hit testing, scrolling, focus placement, and draw for either style.
+    pub(crate) fn set_plain_row_height(&mut self, height: f32) {
+        if self.plain_row_h != height {
+            self.plain_row_h = height;
+            self.rev = self.rev.wrapping_add(1);
+        }
+    }
+
+    fn row_height_for(&self, row: &Row) -> f32 {
+        if row.detail.is_empty() && !row.sep && !row.is_note() {
+            self.plain_row_h
+        } else {
+            row.height_in(self.tall_row_h())
+        }
+    }
+
     fn tall_row_h(&self) -> f32 {
         if self.tall {
             ROW_H_ART
@@ -595,6 +613,7 @@ impl TableView {
             list_focused: true,
             compact: false,
             tall: false,
+            plain_row_h: ROW_H,
             header_ink: theme::TEXT_TERTIARY,
             min_panel_w: MENU_MIN_W,
             hl_top: Spring::at(0.0),
@@ -622,6 +641,7 @@ impl TableView {
         t.list_focused = self.list_focused;
         t.compact = self.compact;
         t.tall = self.tall;
+        t.plain_row_h = self.plain_row_h;
         t.header_ink = self.header_ink;
         t.min_panel_w = self.min_panel_w;
         t
@@ -662,7 +682,7 @@ impl TableView {
 
     fn row_band(&self, frame: Rect, cy: f32, row: &Row) -> Rect {
         Rect::new(frame.x + SIDE, frame.y + TOP_PAD + cy - self.scroll.pos,
-            frame.w - 2.0 * SIDE, row.height_in(self.tall_row_h()))
+            frame.w - 2.0 * SIDE, self.row_height_for(row))
     }
 
     /// Register pointer targets for a long list in a single layout walk.
@@ -712,7 +732,7 @@ impl TableView {
                 return; // headers and grouping hairlines are not click targets
             }
             let sy = top0 + cy - scroll;
-            if my >= sy && my <= sy + self.rows_at(gi).height_in(self.tall_row_h()) {
+            if my >= sy && my <= sy + self.row_height_for(self.rows_at(gi)) {
                 hit = Some(gi);
             }
         });
@@ -1257,7 +1277,7 @@ impl TableView {
             }
             for row in &sec.rows {
                 f(y, gi, si);
-                y += row.height_in(self.tall_row_h());
+                y += self.row_height_for(row);
                 gi += 1;
             }
         }
@@ -1277,7 +1297,7 @@ impl TableView {
         for sec in &self.sections {
             for row in &sec.rows {
                 if n == target {
-                    return row.height_in(self.tall_row_h());
+                    return self.row_height_for(row);
                 }
                 n += 1;
             }
@@ -1496,7 +1516,7 @@ impl TableView {
                 return;
             }
             let row = self.rows_at(gi);
-            let h = row.height_in(self.tall_row_h());
+            let h = self.row_height_for(row);
             if sy + h < vis_top || sy > vis_bot {
                 return; // fully scrolled out; a partial edge row is drawn and scissor-clipped to `frame`
             }
