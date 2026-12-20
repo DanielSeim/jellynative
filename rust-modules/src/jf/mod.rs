@@ -26,6 +26,7 @@ pub mod images;
 pub(crate) mod livetv;
 pub mod models;
 pub(crate) mod music;
+pub(crate) mod video_queue;
 pub(crate) mod playback;
 pub mod plaintext;
 pub(crate) mod playlists;

@@ -120,6 +120,8 @@ pub(crate) struct AppViews<'a> {
     music_history: Option<crate::player::music::HistoryStamp>,
     music_chrome: crate::ui::widgets::TvLibraryChrome<'a>,
     detail_clock: Option<(i64, bool)>,
+    shuffle_loading: Option<(crate::catalog::ServerId, &'a str)>,
+    shuffle_failed: Option<(crate::catalog::ServerId, &'a str)>,
 }
 
 impl Bridge {
@@ -136,7 +138,7 @@ impl Bridge {
             directory: self.directory.view(), section_hubs: self.section_hubs.view(),
             search: self.search.view(), metadata: self.stores.metadata_view(),
             person: self.stores.person_view(), collection: self.stores.collection_view(), session,
-            music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock() }
+            music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())) }
     }
 }
 
@@ -254,6 +256,9 @@ impl crate::screens::registry::PersonLike for AppHost {
 impl crate::screens::registry::MetadataLike for AppHost {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a> { cx.views.metadata }
     fn detail_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { Some(cx.views.music_chrome) }
+    fn video_shuffle_status(cx: &Cx<'_, Self>, sid: crate::catalog::ServerId, rk: &str) -> (bool, bool) {
+        (cx.views.shuffle_loading == Some((sid, rk)), cx.views.shuffle_failed == Some((sid, rk)))
+    }
     fn detail_end_time(cx: &Cx<'_, Self>, remaining_ms: i64) -> Option<String> {
         let (now, twelve_hour) = cx.views.detail_clock?;
         let ends_s = now.checked_add(remaining_ms.max(0) / 1000)?;
@@ -340,6 +345,8 @@ pub(crate) struct Bridge {
     /// of a stale publication be a single assignment rather than a per-frame one.
     playback_live: bool,
     pub(crate) music: crate::player::music::Owner,
+    pub(super) video_shuffle: Option<super::content::PendingVideoShuffle>,
+    pub(super) video_shuffle_failed: Option<(crate::catalog::ServerId, String)>,
     /// **Is the hardware video plane bound?** `Player::video_plane_bound`, published here by the
     /// loop on its edges — the rig's own copy of the one bit, for the privileged call at draw
     /// entry (`clear_opaque_region`), which the `Rig` trait gives no argument.
@@ -569,6 +576,8 @@ impl Bridge {
             playback: crate::route::PlaybackSession::IDLE,
             playback_live: false,
             music: Default::default(),
+            video_shuffle: None,
+            video_shuffle_failed: None,
             video_plane: false,
             measure: crate::ui::rec::Measurements::Live(measure),
             hubs: reads.hubs,
@@ -1399,7 +1408,7 @@ impl Rig<AppHost> for Bridge {
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(),
                 listing: self.listing.view(),
                 directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
             },
             measure: &self.measure,
         }
@@ -1430,7 +1439,7 @@ impl Rig<AppHost> for Bridge {
             let publication = self.session.publication();
             let cx = parts.cx::<AppHost>(AppViews { tv_home_header: self.chrome.tv_home(), auth: publication.read(),
                 hubs: self.favorites.snapshot().unwrap_or(&self.hubs).view(), listing: self.listing.view(), directory: self.directory.view(),
-                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(),
+                section_hubs: self.section_hubs.view(), search: self.search.view(), metadata: self.stores.metadata_view(), person: self.stores.person_view(), collection: self.stores.collection_view(), session: &self.playback, music: self.music.view(), music_history: self.music.history_stamp(), music_chrome: self.chrome.music_header(), detail_clock: self.chrome.detail_clock(), shuffle_loading: self.video_shuffle.as_ref().map(|pending| (pending.sid, pending.rk.as_str())), shuffle_failed: self.video_shuffle_failed.as_ref().map(|(sid, rk)| (*sid, rk.as_str())),
             }, &self.measure);
             let handled = self.session.step(event, &cx, fx);
             // #132: the owner logs nothing, and the Profiles screen cannot see a read-out that

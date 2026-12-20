@@ -25,6 +25,21 @@ use super::plan::*;
 /// even a plan that returns no URL must remain retryable, and a numeric Part id alone cannot
 /// reconstruct the source key PMS expects.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct ExplicitQueue {
+    rows: std::sync::Arc<Vec<crate::catalog::QueueRow>>,
+    index: usize,
+    binding: (u32, u32),
+}
+
+impl ExplicitQueue {
+    pub(super) fn project(&self) -> QueueInfo {
+        let row = &self.rows[self.index];
+        QueueInfo { item_id: row.item_id.to_string(), rows: self.rows.as_ref().clone(),
+            up_next: self.rows.get(self.index + 1).and_then(up_next_of), ..Default::default() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct PlaybackRequest {
     sid: ServerId,
     rk: String,
@@ -39,6 +54,7 @@ struct PlaybackRequest {
     /// The audio/subtitle the viewer chose on the Detail page before pressing Play
     /// ([`request_play_with`]); `None` for every other way into playback.
     tracks: Option<crate::metadata::TrackChoice>,
+    explicit_queue: Option<ExplicitQueue>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6230,6 +6246,7 @@ impl ResolveEnv {
             preview: false,
             start_ns: 0,
             audio_enhancements: crate::player::audio_enhancements(),
+            explicit_queue: None,
             caps: crate::catalog::capabilities::start_caps(),
             #[cfg(test)]
             dv_capability: None,
@@ -6483,6 +6500,7 @@ pub(crate) fn request_play_with(
             ctx: ctx.to_owned(),
             preview: false,
             tracks: tracks.filter(|t| !t.is_unset()),
+            explicit_queue: None,
         },
         resume_ns,
         None,
@@ -6519,6 +6537,7 @@ pub(crate) fn request_preview(
             ctx: ctx.to_owned(),
             preview: true,
             tracks: None,
+            explicit_queue: None,
         },
         0,
         None,
@@ -6646,6 +6665,7 @@ fn request_play_inner(
     let mut env = ResolveEnv::snapshot(ps, meta.view(), sid, rk);
     env.cached_item = meta.view().cached_playing(sid, rk, part);
     env.start_ns = resume_ns;
+    env.explicit_queue = request.explicit_queue.clone();
     env.omit_queue_continuous = crate::metadata::context_omits_queue_continuous(ctx);
     env.set_preview(request.preview);
     if let Some(retry) = retry {
@@ -7015,7 +7035,56 @@ pub(crate) fn item_sid(sid: ServerId) -> ServerId {
 /// pre-roll doesn't change shape underneath the user when it does. `ctx` is the context line, the
 /// episode kicker (`ui::fmt::episode_kicker(u.season, u.index, &u.ep_title)`): the caller formats it
 /// before handing `u` over, because `route` sits below `ui`.
+#[cfg(test)]
+#[test]
+fn explicit_episode_queue_projects_the_selected_occurrence_and_its_stable_successor() {
+    let rows = std::sync::Arc::new(["9", "2", "7"].into_iter().enumerate().map(|(index, rk)| crate::catalog::QueueRow {
+        item_id: index as i64 + 1, rk: rk.to_owned(), kind: "episode".to_owned(), ..Default::default()
+    }).collect::<Vec<_>>());
+    let mut queue = ExplicitQueue { rows, index: 0, binding: (1, 1) };
+    assert_eq!(queue.project().up_next.unwrap().rk, "2");
+    queue.index = 1;
+    let projected = queue.project();
+    assert_eq!(projected.item_id, "2");
+    assert_eq!(projected.up_next.unwrap().rk, "7");
+    assert_eq!(projected.rows.iter().map(|row| row.rk.as_str()).collect::<Vec<_>>(), ["9", "2", "7"]);
+    queue.index = 2;
+    assert!(queue.project().up_next.is_none());
+}
+
+/// A user-selected shuffled queue is fixed before the first episode resolves. Every later
+/// item, including retries, is resolved against that same ordered set and account binding.
+pub(crate) fn request_play_shuffled(
+    ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore,
+    rows: Vec<crate::catalog::QueueRow>, binding: (u32, u32), context: &str,
+) -> bool {
+    let Some(first) = rows.first() else { return false };
+    if rows.iter().any(|row| row.sid != first.sid || row.kind != "episode" || row.rk.is_empty()) { return false; }
+    request_explicit_queue(ps, meta, ExplicitQueue { rows: std::sync::Arc::new(rows), index: 0, binding }, context)
+}
+
+fn request_explicit_queue(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, queue: ExplicitQueue, context: &str) -> bool {
+    let row = &queue.rows[queue.index];
+    if crate::jf::favorites::binding(row.sid) != Some(queue.binding) || crate::catalog::current_server() != row.sid { return false; }
+    let title = if row.show_title.is_empty() { &row.title } else { &row.show_title };
+    // The full queue is immutable. No subsequent resolve asks the server for an unrelated
+    // adjacent episode; only the selected item's native PlaybackInfo is needed.
+    let request = PlaybackRequest { sid: row.sid, rk: row.rk.clone(), part: row.part.clone(),
+        vcodec: row.vcodec.clone(), acodec: row.acodec.clone(), title: title.clone(), ctx: context.to_owned(),
+        preview: false, tracks: None, explicit_queue: Some(queue) };
+    request_play_inner(ps, meta, request, 0, None, None, false)
+}
+
+pub(crate) fn explicit_queue_active(ps: &PlaybackSession) -> bool {
+    ps.request.as_ref().is_some_and(|request| request.explicit_queue.is_some())
+}
+
 pub(crate) fn request_play_up_next(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, u: UpNext, ctx: &str, resume_ns: i64) -> bool {
+    if let Some(mut queue) = ps.request.as_ref().and_then(|request| request.explicit_queue.clone()) {
+        let Some(index) = queue.rows.iter().position(|row| row.rk == u.rk) else { return false };
+        queue.index = index;
+        return request_explicit_queue(ps, meta, queue, ctx);
+    }
     let title = if u.show_title.is_empty() {
         &u.ep_title
     } else {
@@ -9379,7 +9448,7 @@ pub(crate) fn live_session_for_test(channels: &[(&str, &str)], playing: &str) ->
     let mut ps = PlaybackSession::IDLE;
     ps.request = Some(PlaybackRequest { sid: ServerId::from_raw(0), rk: playing.into(), part: part(playing),
         vcodec: String::new(), acodec: String::new(), title: String::new(), ctx: String::new(), preview: false,
-        tracks: None });
+        tracks: None, explicit_queue: None });
     ps.cur_sid = ServerId::from_raw(0);
     ps.cur_rk = playing.into();
     ps.queue = channels.iter().map(|(rk, number)| crate::catalog::QueueRow {

@@ -233,6 +233,7 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
         }
         let (icon, ink) = match control {
             HeroCtl::Play => (Icon::Play, theme::TINT_WHITE),
+            HeroCtl::Shuffle => (Icon::Shuffle, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Restart => (Icon::Restart, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Trailer => (Icon::Trailer, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::More => (Icon::MoreVertical, theme::JELLYFIN_CARD_TITLE),

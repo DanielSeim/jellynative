@@ -2333,6 +2333,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
             if stock_series::applies(detail) {
                 stock_series::draw_hero(hero, detail, measure);
                 self.draw_buttons(hero, f, stock_series::chain(detail).btn_y, nav_page_alpha);
+                let (loading, failed) = H::video_shuffle_status(f.cx, detail.sid, &detail.rk);
+                if loading || failed {
+                    let label = if loading { nj_platform::i18n::msg::jellyfin_detail_shuffle_loading() } else { nj_platform::i18n::msg::jellyfin_detail_shuffle_failed() };
+                    crate::ui::text_view::TextView::new(label, 27, theme::JELLYFIN_CARD_TITLE).with_measure(measure)
+                        .max_lines(1).draw(hero, Rect::new(1170.0, stock_series::chain(detail).btn_y + 18.0, 650.0, 50.0));
+                }
             } else {
                 stock_leaf::draw(hero, detail, measure, ends.as_deref());
                 self.draw_buttons(hero, f, stock_leaf::chain(detail).btn_y, nav_page_alpha);
@@ -2924,6 +2930,7 @@ impl DetailScreen {
                     let icon = match ctl {
                         hero::HeroCtl::AddToPlaylist => crate::ui::icons::Icon::Plus,
                         hero::HeroCtl::Restart => crate::ui::icons::Icon::Restart,
+                        hero::HeroCtl::Shuffle => crate::ui::icons::Icon::Shuffle,
                         hero::HeroCtl::Trailer => crate::ui::icons::Icon::Trailer,
                         hero::HeroCtl::MarkWatched => crate::ui::icons::Icon::Check,
                         hero::HeroCtl::MarkUnwatched => crate::ui::icons::Icon::Minus,
@@ -4000,6 +4007,7 @@ impl DetailScreen {
         // handling stays correct even though the disc itself is never shown.)
         hero::HeroSet {
             stock_detail: self.detail(meta).is_some_and(stock_detail),
+            shuffle: self.detail(meta).is_some_and(|d| stock_series::applies(d) && (!d.episodes.is_empty() || !d.seasons.is_empty())),
             subtitles: self.detail(meta).is_some_and(|d| stock_leaf::applies(d) && !d.subs.is_empty()),
             favorite: self.detail(meta).is_some_and(|d| stock_detail(d) && d.favorite.is_some()),
             restart,
@@ -4176,6 +4184,7 @@ impl DetailScreen {
             hero::HeroCtl::Play => {
                 self.play_hero(false, fx, meta);
             }
+            hero::HeroCtl::Shuffle => self.content(fx, ContentReq::VideoShuffle),
             hero::HeroCtl::More => {
                 if self.hero_set(meta).stock_detail { self.movie_more = true; fx.invalidate(Provenance::Input); }
             }

@@ -16,6 +16,77 @@ use crate::ui::screen::{ReturnState, ScreenEvent};
 // (`node` stood here — `ContentArg` → `ui::trail::Node`, one of the two conversions the trail
 // needed. A `ContentArg` IS the page's identity; there is nothing to convert it to.)
 
+/// A Video Shuffle press owns its originating page and account until all pages of its
+/// episode queue arrive. It is cancelled by navigation and never blocks the render thread.
+pub(super) struct PendingVideoShuffle {
+    pub sid: crate::catalog::ServerId,
+    pub rk: String,
+    binding: (u32, u32),
+    entry: EntryId,
+    ret: ReturnState<u32, PageMemory>,
+    receiver: Option<std::sync::mpsc::Receiver<Option<Vec<crate::catalog::QueueRow>>>>,
+    ready: Option<Vec<crate::catalog::QueueRow>>,
+}
+
+fn begin_video_shuffle(app: &mut App, entry: EntryId, ret: ReturnState<u32, PageMemory>) {
+    use std::hash::{BuildHasher, RandomState};
+    let AppArg::Content(ContentArg::Detail { sid, rk }) = app.route() else { return };
+    if app.bridge.video_shuffle.as_ref().is_some_and(|pending| pending.entry == entry && pending.sid == sid && pending.rk == rk) { return; }
+    let Some(binding) = crate::jf::favorites::binding(sid) else { return };
+    let Some(detail) = app.bridge.metadata_view().current().filter(|detail| detail.sid == sid && detail.rk == rk) else { return };
+    let scope = match detail.kind.as_str() {
+        "show" => crate::jf::video_queue::Scope { sid, series: rk.clone(), season: None },
+        "season" if !detail.show_rk.is_empty() => crate::jf::video_queue::Scope { sid, series: detail.show_rk.clone(), season: Some(rk.clone()) },
+        _ => return,
+    };
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let seed = RandomState::new().hash_one(());
+    app.bridge.video_shuffle_failed = None;
+    if nj_base::task::spawn_small("jf-video-shuffle", move || {
+        let _ = sender.send(crate::jf::video_queue::shuffled(&scope, binding, seed));
+    }) {
+        app.bridge.video_shuffle = Some(PendingVideoShuffle { sid, rk, binding, entry, ret, receiver: Some(receiver), ready: None });
+    } else { app.bridge.video_shuffle_failed = Some((sid, rk)); }
+    nj_machine::idle::invalidate();
+}
+
+fn pump_video_shuffle(app: &mut App) {
+    use std::sync::mpsc::TryRecvError;
+    let Some(mut pending) = app.bridge.video_shuffle.take() else { return };
+    if app.pages.nav.input_owner() != Some(InputOwner::Entry(pending.entry))
+        || crate::jf::favorites::binding(pending.sid) != Some(pending.binding)
+        || crate::catalog::current_server() != pending.sid
+        || app.pages.nav.tabs.stack.pending_dest().is_some() {
+        nj_machine::idle::invalidate();
+        return;
+    }
+    if let Some(receiver) = pending.receiver.as_ref() {
+        match receiver.try_recv() {
+            Ok(Some(rows)) => { pending.ready = Some(rows); pending.receiver = None; }
+            Err(TryRecvError::Empty) => { app.bridge.video_shuffle = Some(pending); return; }
+            Ok(None) | Err(TryRecvError::Disconnected) => {
+                app.bridge.video_shuffle_failed = Some((pending.sid, pending.rk));
+                nj_machine::idle::invalidate();
+                return;
+            }
+        }
+    }
+    let mounted = bridge::player(&app.pages).is_some();
+    if !clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted) {
+        app.bridge.video_shuffle = Some(pending);
+        return;
+    }
+    let Some(rows) = pending.ready.take().filter(|rows| !rows.is_empty()) else { return };
+    let first = &rows[0];
+    let context = crate::ui::fmt::episode_kicker(first.season, first.index, &first.title);
+    if crate::route::request_play_shuffled(&mut app.player.session, app.bridge.metadata_mut(), rows, pending.binding, &context) {
+        app.bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::RetirePlaying);
+        start_playback(&mut app.player.session, &mut app.adapters.player, 0, super::playback::Origin::Here,
+            HUD_LINGER_MS, Some(pending.ret), &mut app.pages, &mut app.bridge);
+    } else { app.bridge.video_shuffle_failed = Some((pending.sid, pending.rk)); }
+    nj_machine::idle::invalidate();
+}
+
 /// Drain the real bridge queue after menu activation. Resource injection is below the shared
 /// performer, so production and tests consume precisely the same emitted requests.
 pub(super) fn drain_item_menu_requests<R: super::playback::PlaybackResources>(
@@ -531,7 +602,11 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         let Some(entry) = app.pages.nav.entry_of_instance(instance) else { continue };
         // A delayed effect cannot navigate for an instance that has already been covered.
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry)) { continue; }
+        if !matches!(&request, ContentReq::VideoShuffle) {
+            if app.bridge.video_shuffle.take().is_some() { nj_machine::idle::invalidate(); }
+        }
         match request {
+            ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
             ContentReq::MusicPlay(row) => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) != crate::jf::music::binding(sid) { continue; }
@@ -911,6 +986,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
         }
     }
+    pump_video_shuffle(app);
 }
 
 /// Home chooses an action and a stable item; only the application performs navigation,

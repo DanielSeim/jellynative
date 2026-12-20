@@ -46,7 +46,8 @@ pub(crate) const ELEM_PLAYLIST: u32 = 8;
 pub(crate) const ELEM_SUBTITLES: u32 = 9;
 pub(crate) const ELEM_FAVORITE: u32 = 10;
 pub(crate) const ELEM_MORE: u32 = 11;
-const MAX_CONTROLS: usize = 10;
+pub(crate) const ELEM_SHUFFLE: u32 = 12;
+const MAX_CONTROLS: usize = 11;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
@@ -99,6 +100,7 @@ fn trailer_label() -> &'static CStr { nj_platform::i18n::msg::browse_detail_trai
 pub(crate) enum HeroCtl {
     /// the Play/Resume pill — always present, always first
     Play,
+    Shuffle,
     /// the ↺ disc, present only while there is a resume point for it to ignore
     Restart,
     /// the Trailer disc, present only while the loaded item has a playable extra
@@ -126,6 +128,7 @@ impl HeroCtl {
     pub(crate) const fn elem(self) -> u32 {
         match self {
             HeroCtl::Play => ELEM_PLAY,
+            HeroCtl::Shuffle => ELEM_SHUFFLE,
             HeroCtl::Restart => ELEM_RESTART,
             HeroCtl::Trailer => ELEM_TRAILER,
             HeroCtl::Version => ELEM_VERSION,
@@ -145,6 +148,7 @@ impl HeroCtl {
     pub(crate) fn of_elem(e: u32) -> Option<Self> {
         match e {
             ELEM_PLAY => Some(HeroCtl::Play),
+            ELEM_SHUFFLE => Some(HeroCtl::Shuffle),
             ELEM_RESTART => Some(HeroCtl::Restart),
             ELEM_TRAILER => Some(HeroCtl::Trailer),
             ELEM_VERSION => Some(HeroCtl::Version),
@@ -169,6 +173,7 @@ impl HeroCtl {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) struct HeroSet {
     pub(crate) stock_detail: bool,
+    pub(crate) shuffle: bool,
     pub(crate) restart: bool,
     pub(crate) trailer: bool,
     pub(crate) version: bool,
@@ -189,6 +194,7 @@ pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CONTROLS], usize) {
         v[n] = HeroCtl::Restart;
         n += 1;
     }
+    if set.shuffle { v[n] = HeroCtl::Shuffle; n += 1; }
     let watch = if set.mark == PosterMark::Watched { HeroCtl::MarkUnwatched } else { HeroCtl::MarkWatched };
     if set.stock_detail {
         v[n] = watch;
@@ -462,7 +468,7 @@ pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -
             HeroCtl::Play => cw.pill,
             HeroCtl::Version => cw.version,
             HeroCtl::Tracks | HeroCtl::Subtitles => cw.tracks,
-            HeroCtl::Favorite | HeroCtl::More => CD,
+            HeroCtl::Favorite | HeroCtl::More | HeroCtl::Shuffle => CD,
             HeroCtl::AddToPlaylist => cw.playlist,
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],
@@ -920,6 +926,7 @@ mod tests {
     fn set_full(restart: bool, alt: bool, mark: PosterMark, trailer: bool) -> HeroSet {
         HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart,
@@ -1339,6 +1346,7 @@ mod tests {
     fn restart_and_the_watch_tail_are_independent() {
         let set = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,
@@ -1360,6 +1368,7 @@ mod tests {
     fn the_actions_row_grows_an_also_available_control_only_for_a_second_source() {
         let without = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: false,
@@ -1388,6 +1397,7 @@ mod tests {
                 for tracks in [false, true] {
                     let set = HeroSet {
                         stock_detail: false,
+            shuffle: false,
                         subtitles: false,
                         favorite: false,
                         restart: true,
@@ -1519,6 +1529,7 @@ mod tests {
     fn hero_indices_mean_different_actions_in_the_two_control_sets() {
         let compact = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: false,
@@ -1531,6 +1542,7 @@ mod tests {
         };
         let wide = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,
@@ -1550,6 +1562,7 @@ mod tests {
     fn the_actions_row_accumulates_around_a_variable_width_control() {
         let set = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,
@@ -1638,6 +1651,7 @@ mod tests {
         let measure = crate::ui::fixture::FixtureMeasure;
         let wide = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,
@@ -1670,6 +1684,7 @@ mod tests {
 
         let roomy = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: false,
@@ -1713,6 +1728,7 @@ mod tests {
     fn a_verb_that_does_not_fit_is_dropped_whole() {
         let set = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,
@@ -1758,6 +1774,7 @@ mod tests {
     fn the_widest_action_row_clears_the_people_column() {
         let set = HeroSet {
             stock_detail: false,
+            shuffle: false,
             subtitles: false,
             favorite: false,
             restart: true,

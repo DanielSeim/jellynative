@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.shuffle_loading": "Preparando episodios aleatorios…", "jellyfin.detail.shuffle_failed": "No se pudo cargar la cola de episodios. Inténtalo otra vez.",
   "jellyfin.detail.default_track": "Predeterminado", "jellyfin.detail.ends_at": "Termina a las {time}",
   "jellyfin.detail.media_info": "Información multimedia",
   "jellyfin.detail.video": "Vídeo",

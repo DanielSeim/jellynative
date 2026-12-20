@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.shuffle_loading": "Подготовка случайных серий…", "jellyfin.detail.shuffle_failed": "Не удалось загрузить очередь серий. Повторите попытку.",
   "jellyfin.detail.default_track": "По умолчанию", "jellyfin.detail.ends_at": "Закончится в {time}",
   "jellyfin.detail.media_info": "Информация о медиа",
   "jellyfin.detail.video": "Видео",

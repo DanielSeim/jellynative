@@ -535,3 +535,33 @@ fn live_detail_stream_defaults_match_playback_info() {
     }
     assert!(verified > 0);
 }
+
+#[test]
+#[ignore]
+fn live_series_shuffle_contains_complete_account_bound_episode_scope() {
+    if std::env::var_os("NJ_STOCK_FIXTURE").is_none() { return; }
+    let _serial = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let section = first_section(c, "show").expect("fixture series library");
+    let j = c.jf().expect("Jellyfin seat");
+    let page = j.section_page(&SectionQuery { section_key: section, sort: "titleSort", filters: &[], start: 0, size: 2, include_meta: false }).expect("series");
+    let series = ids::rating_key(&page.items[0].id);
+    let all = j.all_leaves(&series).expect("episodes");
+    let seasons = j.children(&series).expect("seasons");
+    let season = seasons.metadata[0].rating_key.clone();
+    let seasonal = j.children(&season).expect("season episodes");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let binding = super::favorites::binding(server).expect("stock viewer");
+    for (season, expected) in [(None, all), (Some(season), seasonal)] {
+        let scope = super::video_queue::Scope { sid: server, series: series.clone(), season };
+        let rows = super::video_queue::shuffled(&scope, binding, 42).expect("complete shuffled episode scope");
+        let actual: std::collections::BTreeSet<_> = rows.iter().map(|row| row.rk.as_str()).collect();
+        assert_eq!(actual, expected.metadata.iter().map(|row| row.rating_key.as_str()).collect());
+        assert!(rows.iter().enumerate().all(|(i, row)| row.sid == server && row.item_id == i as i64 + 1 && row.resume_ms == 0));
+        assert!(super::video_queue::shuffled(&scope, (binding.0, binding.1.wrapping_add(1)), 42).is_none());
+    }
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
