@@ -260,33 +260,7 @@ impl Roster {
         }
     }
 
-    /// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
-pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
-    with_roster(|roster| roster.current().and_then(|user| user.home_layout.clone()))
-}
-
-/// The storage worker calls this with the account captured by the picker. Publish the layout
-/// only after the account's existing private roster persistence accepts it.
-pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
-    section: super::home_preferences::Section) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false };
-        let Some(user) = roster.users.get(index) else { return false };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = user.home_layout.clone();
-        let mut layout = old.clone().unwrap_or_default();
-        let Some(choice) = layout.0.get_mut(slot) else { return false; };
-        if *choice == section { return true; }
-        *choice = section;
-        roster.users[index].home_layout = Some(layout);
-        if persist(roster) { true } else {
-            roster.users[index].home_layout = old;
-            false
-        }
-    })
-}
-
-/// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
+    /// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
     pub fn forget(&mut self, server: &str, user_id: &str) -> bool {
         let probe = Stored { server: server.to_owned(), user_id: user_id.to_owned(), ..Stored::default() };
         let Some(i) = self.users.iter().position(|u| u.same_user(&probe)) else { return false };
@@ -535,6 +509,32 @@ pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> s
 pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &str,
     category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
     with_roster(|roster| roster.update_music_preferences(server, user_id, library, category, query, view))
+}
+
+/// The explicit Home layout of the current sign-in, with older accounts using stock defaults.
+pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
+    with_roster(|roster| roster.current().and_then(|user| user.home_layout.clone()))
+}
+
+/// The storage worker calls this with the account captured by the picker. Publish the layout
+/// only after the account's existing private roster persistence accepts it.
+pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
+    section: super::home_preferences::Section) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false };
+        let Some(user) = roster.users.get(index) else { return false };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.home_layout.clone();
+        let mut layout = old.clone().unwrap_or_default();
+        let Some(choice) = layout.0.get_mut(slot) else { return false; };
+        if *choice == section { return true; }
+        *choice = section;
+        roster.users[index].home_layout = Some(layout);
+        if persist(roster) { true } else {
+            roster.users[index].home_layout = old;
+            false
+        }
+    })
 }
 
 /// Stop keeping the user `user_id` on `server`. Memory only; [`persist`] writes the result.
