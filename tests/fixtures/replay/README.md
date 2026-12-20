@@ -455,3 +455,7 @@ isolated Linux run 50616060994.
 The signed-in global television search route changes the combined fingerprint from
 9287417221233885986 to 15403182982808973387. The synthetic anchor recordings passed the
 recording vocabulary check in isolated Linux run 50618209044.
+
+Native television preference forms and fullscreen selectors change the combined fingerprint
+from 15403182982808973387 to 7863759208581470338. All three anchors passed the recording
+vocabulary check in isolated Linux run 50622099160.
