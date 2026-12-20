@@ -325,24 +325,9 @@
   "jellyfin.user.enable_dts_help": "Включайте только в том случае, если ваше устройство поддерживает DTS или подключено к совместимому аудиоресиверу, в противном случае это может привести к сбою воспроизведения.",
   "jellyfin.user.enable_truehd": "Включить TrueHD",
   "jellyfin.user.enable_truehd_help": "Включайте только в том случае, если ваше устройство поддерживает TrueHD или подключено к совместимому аудиоресиверу, в противном случае это может привести к сбою воспроизведения.",
-  "jellyfin.user.remember_audio": {
-    "value": "Задать аудиодорожку на основе предыдущего элемента",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_audio_help": {
-    "value": "Попытка задать аудиодорожку по ближайшему совпадению с предыдущим видео.",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_subtitle": {
-    "value": "Задать дорожку субтитров на основе предыдущего элемента",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_subtitle_help": {
-    "value": "Попытка задать дорожку субтитров по ближайшему совпадению с предыдущим видео.",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.playback_advanced": {
-    "value": "Расширенное",
-    "description": "Stock playback track memory preference"
-  }
+  "jellyfin.user.remember_audio": "Задать аудиодорожку на основе предыдущего элемента",
+  "jellyfin.user.remember_audio_help": "Попытка задать аудиодорожку по ближайшему совпадению с предыдущим видео.",
+  "jellyfin.user.remember_subtitle": "Задать дорожку субтитров на основе предыдущего элемента",
+  "jellyfin.user.remember_subtitle_help": "Попытка задать дорожку субтитров по ближайшему совпадению с предыдущим видео.",
+  "jellyfin.user.playback_advanced": "Расширенное"
 }

@@ -325,24 +325,9 @@
   "jellyfin.user.enable_dts_help": "Aktiviere diese Funktion nur, wenn dein Gerät DTS unterstützt oder an einen kompatiblen Audioreceiver angeschlossen ist. Andernfalls kann es zu Wiedergabefehlern kommen.",
   "jellyfin.user.enable_truehd": "TrueHD aktivieren",
   "jellyfin.user.enable_truehd_help": "Nur aktivieren, wenn dein Gerät TrueHD unterstützt oder an einen kompatiblen Audioreceiver angeschlossen ist. Andernfalls kann es zu Wiedergabefehlern kommen.",
-  "jellyfin.user.remember_audio": {
-    "value": "Tonspur auf Basis des letzten Objekt auswählen",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_audio_help": {
-    "value": "Versuchen, die zum letzten Video ähnlichste Tonspur auszuwählen.",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_subtitle": {
-    "value": "Untertitel auf Basis des letzten Objekts auswählen",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.remember_subtitle_help": {
-    "value": "Versuchen, den zum letzten Video ähnlichsten Untertitel auszuwählen.",
-    "description": "Stock playback track memory preference"
-  },
-  "jellyfin.user.playback_advanced": {
-    "value": "Erweitert",
-    "description": "Stock playback track memory preference"
-  }
+  "jellyfin.user.remember_audio": "Tonspur auf Basis des letzten Objekt auswählen",
+  "jellyfin.user.remember_audio_help": "Versuchen, die zum letzten Video ähnlichste Tonspur auszuwählen.",
+  "jellyfin.user.remember_subtitle": "Untertitel auf Basis des letzten Objekts auswählen",
+  "jellyfin.user.remember_subtitle_help": "Versuchen, den zum letzten Video ähnlichsten Untertitel auszuwählen.",
+  "jellyfin.user.playback_advanced": "Erweitert"
 }
