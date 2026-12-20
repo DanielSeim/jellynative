@@ -708,3 +708,27 @@ verified durable HEVC/AAC choices, independently persisted DTS and TrueHD contro
 restart, an unsupported Opus movie audio source negotiated as AAC while copying H264 video,
 actual AAC packets reaching the native demuxer and an advancing playback clock. Hardware
 passthrough and encoder/decoder behavior on the B4 remain pending.
+
+### Remembered audio and subtitle selections
+
+The account Playback form offers the two independent stock remember-selection checkboxes.
+Each updates the signed-in user's existing Jellyfin `UserConfiguration` without changing
+unrelated settings. For video starts, a standard read-only PlaybackInfo request retrieves
+server-selected effective indices for the selected media source when memory is active or
+when the video has sidecar subtitles. Explicit viewer selections (including subtitle Off)
+and retries continue to take precedence. An unavailable source/default falls back to native
+language and capability selection. The original music path does not use this video rule.
+
+Official Jellyfin server contracts [50681345650](https://github.com/DanielSeim/jellynative/actions/runs/50681345650)
+and [50682925568](https://github.com/DanielSeim/jellynative/actions/runs/50682925568) confirmed
+that standard playback reports establish the remembered tracks and the read-only request returns
+matching defaults. The official webOS UI reference [50684853703](https://github.com/DanielSeim/jellynative/actions/runs/50684853703)
+verified independent persisted stock checkboxes, their labels/help, and the 148.47 logical-pixel
+row pitch. The native form uses the stock 49px checkbox, white focus outline, aligned help text
+and 148.5px pitch; the fixed native header and scroll position still differ from the captured web form.
+
+Native end-to-end proof [50685327041](https://github.com/DanielSeim/jellynative/actions/runs/50685327041)
+verified actual advancing playback with remembered German audio and external German subtitles,
+independent account checkbox writes, persistence across process restarts, and a return to the
+configured English audio and English sidecar when memory was disabled. The physical television
+subtitle composition and playback acceptance remain pending.
