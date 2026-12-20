@@ -97,6 +97,20 @@ pub(crate) enum AppFx {
         key: String,
         reply: std::sync::mpsc::Sender<Option<crate::jf::media_info::Info>>,
     },
+    MusicRefreshPlaylist {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        listing: crate::jf::music::Listing,
+        loaded: usize,
+        want_detail: bool,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
+    },
+    MusicPlaylistAccessRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        playlist: i64,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::playlists::PlaylistAccess>>,
+    },
     MusicAlbumRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,

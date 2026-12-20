@@ -53,7 +53,7 @@ impl Kind {
     }
 
     fn item_menu(self) -> bool {
-        matches!(self, Self::Album | Self::AlbumCard | Self::AlbumList | Self::Artist | Self::ArtistCard | Self::ArtistList | Self::SongList)
+        matches!(self, Self::Album | Self::AlbumCard | Self::AlbumList | Self::Artist | Self::ArtistCard | Self::ArtistList | Self::SongList | Self::Playlist)
     }
 
     fn geometry(self) -> GridGeometry {

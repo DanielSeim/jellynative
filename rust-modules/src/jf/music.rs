@@ -697,6 +697,23 @@ impl Session {
         Some(BrowseReply { page, detail })
     }
 
+    /// Refresh the already-loaded prefix after a playlist mutation without losing a far-down card.
+    pub(crate) fn refresh_playlist_prefix(&self, listing: Listing, loaded: usize, want_detail: bool) -> Option<BrowseReply> {
+        if !matches!(listing, Listing::Category { category: Category::Playlists, .. } | Listing::Favorites(MusicGroup::Playlists) | Listing::PlaylistTracks(_)) {
+            return None;
+        }
+        let mut reply = self.browse_with_parent(listing, 0, AlbumQuery::default(), want_detail)?;
+        while reply.page.rows.len() < loaded {
+            let Some(start) = reply.page.next else { break; };
+            let page = self.browse(listing, start, AlbumQuery::default())?;
+            if page.next.is_some_and(|next| next <= start) { return None; }
+            reply.page.rows.extend(page.rows);
+            reply.page.total = page.total;
+            reply.page.next = page.next;
+        }
+        Some(reply)
+    }
+
     pub(crate) fn album_of_song(&self, song: i64) -> Option<(i64, String)> {
         let id = ids::guid_of(song)?;
         let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user).build();

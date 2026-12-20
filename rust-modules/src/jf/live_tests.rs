@@ -604,6 +604,17 @@ fn live_stock_fixture_music_and_series() {
     let (queue, cursor) = session.complete_listing(playlist_listing, || false).expect("complete audio playlist");
     assert_eq!(queue, entries.rows);
     assert_eq!(cursor, 0);
+    let private = super::playlists::Session::capture_audio(server, binding).unwrap()
+        .execute_audio(super::playlists::Request::Create { name: "Context deletion fixture".into(), item: Some(entries.rows[0].id.to_string()) })
+        .expect("private stock playlist creation");
+    let super::playlists::Reply::Created(private) = private else { panic!("expected private playlist") };
+    let private_id = ids::intern(&private.id);
+    let editable = super::playlists::Session::capture_audio(server, binding).unwrap().audio_access(private_id)
+        .expect("private stock playlist rights");
+    assert!(editable.can_edit && editable.can_delete);
+    assert_eq!(super::playlists::Session::capture_audio(server, binding).unwrap()
+        .execute_audio(super::playlists::Request::Delete { playlist: private.id.clone() }).unwrap(), super::playlists::Reply::Saved);
+    assert!(j.get::<super::models::BaseItemDto>(&format!("/Items/{}?userId={}",private.id,l.stored.user_id)).is_none());
     use super::favorites::MusicGroup;
     let artists = session.read(Listing::Favorites(MusicGroup::Artists), 0).expect("favorite artists");
     let albums = session.read(Listing::ArtistAlbums(artists.rows[0].id), 0).expect("unscoped artist albums");

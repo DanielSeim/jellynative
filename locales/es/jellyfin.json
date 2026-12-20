@@ -262,5 +262,8 @@
   "jellyfin.livetv.hold_to_add": "Mantén OK para añadir a Favoritos",
   "jellyfin.livetv.hold_to_remove": "Mantén OK para quitar de Favoritos",
   "jellyfin.user.skip_forward": "Tiempo de avance",
-  "jellyfin.user.skip_back": "Tiempo de retroceso"
+  "jellyfin.user.skip_back": "Tiempo de retroceso",
+  "jellyfin.playlist.context_edit": "Editar",
+  "jellyfin.playlist.delete": "Eliminar",
+  "jellyfin.playlist.delete_confirm": "¿Eliminar esta lista de reproducción?"
 }

@@ -262,5 +262,8 @@
   "jellyfin.livetv.hold_to_add": "OK halten, um zu den Favoriten hinzuzufügen",
   "jellyfin.livetv.hold_to_remove": "OK halten, um aus den Favoriten zu entfernen",
   "jellyfin.user.skip_forward": "Sprungweite vorwärts",
-  "jellyfin.user.skip_back": "Sprungweite rückwärts"
+  "jellyfin.user.skip_back": "Sprungweite rückwärts",
+  "jellyfin.playlist.context_edit": "Bearbeiten",
+  "jellyfin.playlist.delete": "Löschen",
+  "jellyfin.playlist.delete_confirm": "Diese Wiedergabeliste löschen?"
 }
