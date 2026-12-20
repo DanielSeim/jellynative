@@ -536,3 +536,7 @@ check in isolated Linux run 50663260371.
 The stock video library sort query and seeded order change the combined fingerprint from
 12529665339908469143 to 697718937443658805. All three anchors passed the recording vocabulary
 check in isolated Linux run 50665504795.
+
+The stock video filter choices, server facets and expanded-state shape change the combined
+fingerprint from 697718937443658805 to 15206897064313507748. All three anchors passed the recording vocabulary
+check in isolated Linux run 50667499619.
