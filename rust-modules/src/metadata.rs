@@ -126,7 +126,7 @@ impl<'a> MetadataView<'a> {
     }
 }
 
-/// The playhead facts [`MetadataView::active_marker`] and [`MetadataView::synthesized_tail_marker`]
+/// The playhead facts [`MetadataView::active_marker_matching`] and [`MetadataView::synthesized_tail_marker`]
 /// window the skip-segment and Up Next offers against. The data layer does not read the player: the
 /// caller samples `player::is_playing(ps)`, `player::playpos_ns()` and `player::duration_ns()` once
 /// per frame (the HUD's `slot`) and passes them in.
@@ -1225,7 +1225,7 @@ impl MarkerKind {
     }
 }
 
-/// A server-detected intro / credits segment of the playing item (`?includeMarkers=1`). Drives
+/// A server-detected media segment of the playing item (`?includeMarkers=1`). Drives
 /// the in-player Skip prompt and — for an episode with something queued after it — the moment the
 /// Up Next control takes over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
