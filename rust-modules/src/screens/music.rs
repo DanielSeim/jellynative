@@ -221,7 +221,7 @@ impl LogicalState for Page {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Item(usize), More, Back, Play, PlayAlbum, AlbumMix, AlbumShuffle, AlbumFavorite, Pause, Stop, OpenPlayer,
+    Item(usize), More, Back, Play, PlayAlbum, AlbumMix, AlbumShuffle, AlbumFavorite, AlbumMore, Pause, Stop, OpenPlayer,
     Previous, Next, Shuffle, Repeat, Append, Home, HeaderSearch, HeaderAccount,
 }
 
@@ -604,6 +604,9 @@ impl MusicScreen {
                         if let Some(detail) = &self.album_detail {
                             let label = if detail.favorite { msg::music_remove_album_favorite() } else { msg::music_add_album_favorite() };
                             section = button(section, Action::AlbumFavorite, ALBUM_FAVORITE, Row::new(label));
+                            if self.player_available || detail.artist.is_some() {
+                                section = button(section, Action::AlbumMore, ALBUM_MORE, Row::new(msg::music_album_more()));
+                            }
                         }
                     }
                     if self.root() && self.player_available {
@@ -942,13 +945,6 @@ impl MusicScreen {
             fx.push(Fx::App(AppFx::Content(request)));
             return;
         }
-        if elem == ALBUM_MORE {
-            if let Some(first) = self.detail_view().and_then(|view| view.commands().next()) {
-                self.album_more_open = true;
-                self.focus_on(first, fx);
-            }
-            return;
-        }
         if self.album_action(elem, fx) { return; }
         if self.now_playing().is_some() {
             if let Some((revision, index)) = self.queue_panel.selection(elem) {
@@ -1044,6 +1040,13 @@ impl MusicScreen {
                         sid: self.sid, binding, album: detail.row.id, favorite: !detail.favorite, reply,
                     }));
                     fx.invalidate(Provenance::Input);
+                    return;
+                }
+                Some(Action::AlbumMore) => {
+                    if let Some(first) = self.detail_view().and_then(|view| view.commands().next()) {
+                        self.album_more_open = true;
+                        self.focus_on(first, fx);
+                    }
                     return;
                 }
                 Some(Action::Pause) => ContentReq::MusicPause(None),

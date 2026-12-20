@@ -81,5 +81,6 @@
   "music.shuffle_library": "Bibliothek zufällig abspielen",
   "music.album_order.sort_by": "Sortieren nach",
   "music.play_next": "Als Nächstes abspielen",
-  "music.view_album_artist": "Albuminterpret anzeigen"
+  "music.view_album_artist": "Albuminterpret anzeigen",
+  "music.album_more": "Mehr"
 }

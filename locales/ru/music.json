@@ -79,5 +79,8 @@
   "music.album_shuffle": "Перемешать",
   "music.play_all": "Воспроизвести всё",
   "music.shuffle_library": "Перемешать библиотеку",
-  "music.album_order.sort_by": "Сортировать по"
+  "music.album_order.sort_by": "Сортировать по",
+  "music.play_next": "Воспроизвести следующим",
+  "music.view_album_artist": "Перейти к исполнителю альбома",
+  "music.album_more": "Ещё"
 }

@@ -79,5 +79,8 @@
   "music.album_shuffle": "Перамяшаць",
   "music.play_all": "Прайграць усё",
   "music.shuffle_library": "Перамешаць бібліятэку",
-  "music.album_order.sort_by": "Сартаваць па"
+  "music.album_order.sort_by": "Сартаваць па",
+  "music.play_next": "Прайграць наступным",
+  "music.view_album_artist": "Паказаць выканаўцу альбома",
+  "music.album_more": "Яшчэ"
 }

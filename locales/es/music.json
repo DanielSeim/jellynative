@@ -79,5 +79,8 @@
   "music.album_shuffle": "Aleatorio",
   "music.play_all": "Reproducir todo",
   "music.shuffle_library": "Reproducir biblioteca aleatoriamente",
-  "music.album_order.sort_by": "Ordenar por"
+  "music.album_order.sort_by": "Ordenar por",
+  "music.play_next": "Reproducir a continuación",
+  "music.view_album_artist": "Ver artista del álbum",
+  "music.album_more": "Más"
 }
