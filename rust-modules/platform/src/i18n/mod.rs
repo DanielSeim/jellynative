@@ -134,7 +134,8 @@ impl DateOverride {
         let locale = choice.tag().parse::<Locale>().ok()?;
         let date = DateFormatter::try_new(locale.clone().into(),
             icu_datetime::fieldsets::YMD::short().with_year_style(icu_datetime::options::YearStyle::Full)).ok()?;
-        let time = TimeFormatter::try_new(locale.into(), icu_datetime::fieldsets::T::short()).ok()?;
+        let time = TimeFormatter::try_new(locale.into(),
+            icu_datetime::fieldsets::T::short().with_time_precision(icu_datetime::options::TimePrecision::Minute)).ok()?;
         Some(Self { choice, date, time })
     }
 }
