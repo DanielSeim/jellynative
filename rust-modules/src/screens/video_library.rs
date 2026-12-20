@@ -1,7 +1,7 @@
 //! The stock television video library. Its tab, page request, focus and scroll are retained by
 //! this navigation entry while an item detail is open. The server worker owns blocking IO.
 use crate::jf::video_library::{BrowsePreferences, Library, LibraryArtwork, Query, Sort, Tab, ViewMode, VisualPage};
-use crate::screens::registry::{AppFx, ContentArg, ContentReq, HomeTab, MetadataLike, SyncPlayLike};
+use crate::screens::registry::{AppFx, ContentArg, ContentReq, HomeTab, MetadataLike, PreferenceCmd, SyncPlayLike};
 use crate::ui::{icons::{self, Icon}, label::{HAlign, Label}, theme, widgets, Painter, Rect};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind, GroupSpec,
     Enter, FocusTarget, Hover, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop};
@@ -12,7 +12,7 @@ use nj_platform::i18n::msg;
 #[path = "video_library_filters.rs"]
 mod filters;
 
-pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]},facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,view:u8,save_failed:bool,menu:u8,filter_panel:{available:opt<u64>,loading:bool,failed:bool,expanded:u8}}";
+pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]},facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,view:u8,save_failed:bool,pending_saves:[{tab:u32,view:u8,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]}}],menu:u8,filter_panel:{available:opt<u64>,loading:bool,failed:bool,expanded:u8}}";
 const HEADER: GroupId = GroupId(1);
 const TOOLS: GroupId = GroupId(2);
 const GRID: GroupId = GroupId(3);
@@ -61,6 +61,12 @@ struct GridGeometry {
     x: f32, y: f32, w: f32, h: f32, pitch_x: f32, pitch_y: f32, columns: usize, visible_rows: usize,
 }
 
+struct PendingBrowse {
+    tab: Tab,
+    preferences: BrowsePreferences,
+    receipt: std::sync::mpsc::Receiver<bool>,
+}
+
 pub(crate) struct LibraryScreen {
     entry: EntryId,
     instance: InstanceId,
@@ -76,6 +82,7 @@ pub(crate) struct LibraryScreen {
     top: usize,
     view: ViewMode,
     save_failed: bool,
+    pending_saves: Vec<PendingBrowse>,
     menu: Menu,
     filter_panel: filters::Panel,
 }
@@ -92,7 +99,7 @@ impl LibraryScreen {
         let query = Query { tab, sort: preferences.sort, descending: preferences.descending,
             random_seed: preferences.random_seed, filters: preferences.filters, ..Default::default() };
         Self { entry, instance, library, query, rows: Vec::new(), artwork: Default::default(), shelves: Vec::new(), total: 0,
-            next: Some(0), receipt: None, failed: false, top: 0, view: preferences.view, save_failed: false,
+            next: Some(0), receipt: None, failed: false, top: 0, view: preferences.view, save_failed: false, pending_saves: Vec::new(),
             menu: Menu::Closed, filter_panel: Default::default() }
     }
 
@@ -158,10 +165,33 @@ impl LibraryScreen {
         Rect::new(rect.x - 13.0, rect.y - 23.8, geometry.pitch_x, geometry.pitch_y)
     }
 
-    fn persist_browse(&mut self) {
+    fn persist_browse<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         let preferences = BrowsePreferences { view: self.view, sort: self.query.sort, descending: self.query.descending,
             random_seed: self.query.random_seed, filters: self.query.filters.clone() };
-        self.save_failed = !preferences.save(&self.library, self.query.tab);
+        let tab = self.query.tab;
+        let (reply, receipt) = std::sync::mpsc::channel();
+        self.pending_saves.retain(|pending| pending.tab != tab);
+        self.pending_saves.push(PendingBrowse { tab, preferences: preferences.clone(), receipt });
+        self.save_failed = false;
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::VideoBrowse {
+            library: self.library.clone(), tab, preferences, reply,
+        })));
+    }
+
+    fn poll_browse_saves(&mut self) -> bool {
+        let mut changed = false;
+        let current_tab = self.query.tab;
+        self.pending_saves.retain(|pending| {
+            let result = match pending.receipt.try_recv() {
+                Ok(result) => result,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => false,
+                Err(std::sync::mpsc::TryRecvError::Empty) => return true,
+            };
+            if pending.tab == current_tab { self.save_failed = !result; }
+            changed = true;
+            false
+        });
+        changed
     }
 
     fn tab_label(&self, tab: Tab) -> &'static str {
@@ -327,8 +357,8 @@ impl LibraryScreen {
             if self.menu == Menu::Filter {
                 match self.filter_view().action(elem) {
                     Some(filters::Action::Expand(group)) => self.filter_panel.toggle(group),
-                    Some(filters::Action::Flag(flag)) => { self.query.filters.toggle(flag); self.persist_browse(); self.reload(fx); }
-                    Some(filters::Action::Facet(facet, value)) => { self.query.filters.facets.toggle(facet, &value); self.persist_browse(); self.reload(fx); }
+                    Some(filters::Action::Flag(flag)) => { self.query.filters.toggle(flag); self.persist_browse(fx); self.reload(fx); }
+                    Some(filters::Action::Facet(facet, value)) => { self.query.filters.facets.toggle(facet, &value); self.persist_browse(fx); self.reload(fx); }
                     Some(filters::Action::Retry) => self.request_filter_facets(fx),
                     None => return,
                 }
@@ -345,7 +375,7 @@ impl LibraryScreen {
                 Menu::View => { self.view = ViewMode::ALL[index as usize]; self.top = 0; }
                 Menu::Closed => return,
             }
-            self.persist_browse();
+            self.persist_browse(fx);
             self.close_menu(fx, true);
             return;
         }
@@ -370,7 +400,9 @@ impl LibraryScreen {
             }
             elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => {
                 let tab = self.tabs()[(elem - TAB) as usize];
-                let preferences = BrowsePreferences::current(&self.library, tab);
+                let preferences = self.pending_saves.iter().find(|pending| pending.tab == tab)
+                    .map(|pending| pending.preferences.clone())
+                    .unwrap_or_else(|| BrowsePreferences::current(&self.library, tab));
                 self.query = Query { tab, sort: preferences.sort, descending: preferences.descending,
                     random_seed: preferences.random_seed, filters: preferences.filters, ..Default::default() };
                 self.view = preferences.view;
@@ -406,11 +438,19 @@ impl LogicalState for LibraryScreen {
             c.bool(shelf.landscape).u64(shelf.start as u64).u64(shelf.len as u64).u64(shelf.left as u64);
         }
         c.u64(self.total as u64).bool(self.next.is_some()); if let Some(next) = self.next { c.u64(next as u64); }
-        c.bool(self.receipt.is_some()).bool(self.failed).u64(self.top as u64).u8(self.view as u8).bool(self.save_failed).u8(self.menu as u8); self.filter_panel.write(c);
+        c.bool(self.receipt.is_some()).bool(self.failed).u64(self.top as u64).u8(self.view as u8).bool(self.save_failed);
+        c.seq(self.pending_saves.len());
+        for pending in &self.pending_saves {
+            let preferences = &pending.preferences;
+            c.u32(pending.tab as u32).u8(preferences.view as u8).u32(preferences.sort as u32)
+                .bool(preferences.descending).u64(preferences.random_seed);
+            preferences.filters.write(c);
+        }
+        c.u8(self.menu as u8); self.filter_panel.write(c);
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
-        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={} sort={:?} descending={} menu={:?} filter_active={} view={:?} save_failed={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed, self.query.sort, self.query.descending, self.menu, self.query.filters.active(), self.view, self.save_failed);
+        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={} sort={:?} descending={} menu={:?} filter_active={} view={:?} save_failed={} save_pending={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed, self.query.sort, self.query.descending, self.menu, self.query.filters.active(), self.view, self.save_failed, self.pending_saves.iter().any(|pending| pending.tab == self.query.tab));
     }
 }
 
@@ -424,6 +464,7 @@ impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
                     self.rows.clear(); self.artwork.clear(); self.shelves.clear(); self.total = 0; self.next = None; self.receipt = None; self.failed = true; self.filter_panel = Default::default();
                     return Handled::Yes;
                 }
+                if self.poll_browse_saves() { fx.invalidate(Provenance::Input); }
                 if self.filter_panel.poll(&self.query.filters.facets) { fx.invalidate(Provenance::Input); }
                 if let Some(receipt) = &self.receipt {
                     let result = match receipt.try_recv() { Ok(result) => result, Err(std::sync::mpsc::TryRecvError::Disconnected) => None, Err(std::sync::mpsc::TryRecvError::Empty) => return Handled::Yes };
