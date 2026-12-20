@@ -1217,8 +1217,12 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // ranked the way the server's MediaStreamSelector ranks them.
     let user_prefs = if rk.is_empty() { None } else { client.language_prefs() };
     let recall_audio = env.audio_sid <= 0 && user_prefs.as_ref().is_some_and(|p| p.remember_audio);
-    // The server also resolves language, forced/default flags and sidecars when memory is off.
-    let read_subtitle_default = env.subtitle_override.is_none() && user_prefs.is_some();
+    // Embedded language/default picks already run locally. Ask the server for remembered
+    // choices or when sidecars are present, since its selected sidecar is otherwise unknown.
+    let read_subtitle_default = env.subtitle_override.is_none() && user_prefs.as_ref().is_some_and(|p| {
+        p.remember_subtitle || (p.subtitle_mode != "None"
+            && plan.playing.as_ref().is_some_and(|item| item.subs.iter().any(|sub| sub.external)))
+    });
     let remembered = if (recall_audio || read_subtitle_default) && !rk.is_empty()
         && !env.preview && !crate::jf::convert::is_live_part(part) {
         client.default_video_tracks(rk, crate::jf::convert::media_source_id(part))

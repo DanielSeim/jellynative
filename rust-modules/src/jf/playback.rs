@@ -1379,6 +1379,7 @@ impl Jf<'_> {
             subtitle_mode: c.subtitle_mode,
             play_default_audio_track: c.play_default_audio_track,
             remember_audio: c.remember_audio_selections,
+            remember_subtitle: c.remember_subtitle_selections,
         })
     }
 
@@ -1473,6 +1474,7 @@ pub struct LanguagePrefs {
     /// `PlayDefaultAudioTrack` — the file's default track wins over the language preference.
     pub play_default_audio_track: bool,
     pub remember_audio: bool,
+    pub remember_subtitle: bool,
 }
 
 #[cfg(test)]

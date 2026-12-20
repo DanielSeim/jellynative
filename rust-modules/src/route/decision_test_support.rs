@@ -277,6 +277,16 @@ impl JfLoopback {
                         });
                         if path.starts_with("/Users/Me") {
                             write_json(&mut socket, me.as_bytes());
+                        } else if path.contains("/PlaybackInfo") && line.starts_with("GET ") {
+                            // Read-only defaults are a separate operation. Legacy fixture answers
+                            // omit that metadata; only explicit default fields model it.
+                            let source = answer.lock().unwrap_or_else(|e| e.into_inner());
+                            let info: serde_json::Value = serde_json::from_str(&source).unwrap_or_default();
+                            let has_defaults = info["MediaSources"].as_array().is_some_and(|sources| sources.iter().any(|s| {
+                                s.get("DefaultAudioStreamIndex").is_some() || s.get("DefaultSubtitleStreamIndex").is_some()
+                            }));
+                            let body = if has_defaults { source.as_str() } else { r#"{"MediaSources":[]}"# };
+                            write_json(&mut socket, body.as_bytes());
                         } else if path.contains("/PlaybackInfo") {
                             std::thread::sleep(delay);
                             let ask = serde_json::from_slice::<serde_json::Value>(&body).unwrap_or_default();
@@ -394,7 +404,7 @@ pub(super) fn negotiate_jf_session(sid: ServerId, rk: &str, session: &str, contr
 pub(super) fn playback_info_body(requests: &[JfRequest]) -> serde_json::Value {
     requests
         .iter()
-        .find(|r| r.line.contains("/PlaybackInfo"))
+        .find(|r| r.line.starts_with("POST ") && r.line.contains("/PlaybackInfo"))
         .unwrap_or_else(|| panic!("PlaybackInfo was never asked: {requests:?}"))
         .json()
 }
