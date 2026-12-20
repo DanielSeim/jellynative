@@ -563,3 +563,16 @@ video and original native PCM music retain their existing contracts. Isolated na
 for Home and 8 Mbps for Internet, verified both across process restart, and observed advancing
 video using a stock-server transcode with the local setting. Physical television playback and
 remote connection behavior remain pending.
+
+### Active native Player header on video and account routes
+
+The active original music queue is reachable from movie and series libraries, stock video
+information pages, global Search and account preferences. The signed-in route and the native
+audio owner must agree before the existing player is reopened. Stock NativeShell reference
+[50661724631](https://github.com/DanielSeim/jellynative/actions/runs/50661724631) captured the
+movie library, movie detail, Search and account Player headers. Native proof
+[50663984229](https://github.com/DanielSeim/jellynative/actions/runs/50663984229) exercised all
+four routes using both pointer and remote activation, the same advancing 63-track original
+queue, exact Player focus on Back and Search focus on Stop. The shared focused native glyph
+measured 29 by 43.5 logical pixels against about 28 by 43 on the stock detail. Physical remote
+and on-device rendering remain pending.
