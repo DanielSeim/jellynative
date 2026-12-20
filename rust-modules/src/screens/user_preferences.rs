@@ -946,6 +946,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " max_video_resolution={:?} effective_video_width={} limit_supported_resolution={}",
                 crate::catalog::session::current_video_resolution(), crate::catalog::session::current_video_width_limit().unwrap_or(0),
                 crate::catalog::session::current_limit_supported_resolution());
+            let _ = write!(out, " dts_passthrough={} truehd_passthrough={}",
+                crate::route::dts_passthrough().is_on(), crate::route::truehd_passthrough().is_on());
             let codecs = crate::catalog::session::current_transcode_codecs();
             let _ = write!(out, " preferred_video_codec={:?} preferred_video_audio_codec={:?}", codecs.video, codecs.audio);
             let actions = crate::jf::store::current_segment_actions();

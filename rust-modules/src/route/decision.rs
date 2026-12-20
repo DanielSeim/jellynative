@@ -9480,10 +9480,17 @@ pub(crate) fn set_truehd_passthrough(value: DtsPassthrough) -> bool {
     saved
 }
 pub(crate) fn set_dts_passthrough(value: DtsPassthrough) -> bool {
-    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_dts_passthrough(value)))
-        .is_some_and(|write| matches!(write.classify(),
-            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
-    if saved { restore_dts_passthrough(value); nj_machine::idle::invalidate(); }
+    // Older files inherited the TrueHD value from DTS. An explicit edit preserves the
+    // currently effective TrueHD choice so the two visible switches stay independent.
+    let saved = crate::catalog::session::update_with_outcome(|s| {
+        Some(s.with_truehd_passthrough(s.truehd_passthrough()).with_dts_passthrough(value))
+    }).is_some_and(|write| matches!(write.classify(),
+        crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
+    if saved {
+        restore_dts_passthrough(value);
+        restore_truehd_passthrough(crate::catalog::session::peek().truehd_passthrough());
+        nj_machine::idle::invalidate();
+    }
     saved
 }
 pub(crate) fn set_instant_dpad_seeking(value: InstantDpadSeeking) -> bool {
