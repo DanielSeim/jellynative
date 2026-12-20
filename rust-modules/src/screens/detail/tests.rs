@@ -149,6 +149,7 @@ fn bare(_guard: &nj_base::testlock::Serial, sid: ServerId, rk: &str) -> DetailSc
 
 fn season(index: i64) -> crate::metadata::Season {
     crate::metadata::Season {
+        thumb: String::new(),
         rk: format!("season-{index}"),
         index,
         title: format!("Season {index}"),
@@ -247,13 +248,15 @@ fn a_movie_details_playlist_button_presents_the_picker_for_that_movie() {
             sid, rk: rk.into(), kind: kind.into(), ..Default::default()
         }));
         let set = screen.hero_set(test_store().view());
-        assert_eq!(hero::index_of(set, hero::HeroCtl::More), offered.then_some(2));
+        let menu_offered = rk == "movie";
+        assert_eq!(hero::index_of(set, hero::HeroCtl::More), menu_offered.then_some(2));
         assert_eq!(hero::index_of(set, hero::HeroCtl::AddToPlaylist), None);
         if offered { assert_eq!(hero::index_of(set, hero::HeroCtl::MarkWatched), Some(1)); }
         let _ = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_MORE), None);
-        assert_eq!(screen.movie_more, offered);
-        let (_, effects) = step(&mut screen, &ScreenEvent::Activate(stock_movie::MENU_PLAYLIST), None);
-        assert!(!screen.movie_more);
+        assert_eq!(screen.movie_more, menu_offered);
+        let (_, effects) = step(&mut screen, &ScreenEvent::Activate(stock_leaf::MENU_PLAYLIST), None);
+        assert_eq!(screen.movie_more, menu_offered && !offered);
+        if screen.movie_more { let _ = step(&mut screen, &ScreenEvent::Activate(stock_leaf::MENU_BACK_KEY), None); }
         let panel = effects.iter().find_map(|e| match &e.fx {
             Fx::App(AppFx::Content(ContentReq::Panel(panel))) => Some(*panel),
             _ => None,
@@ -1050,7 +1053,7 @@ fn hero_focus_follows_its_control_when_the_set_grows_under_it() {
 #[test]
 fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
     let before = hero::HeroSet {
-        stock_movie: false,
+        stock_detail: false,
         subtitles: false,
         favorite: false,
         restart: true,
@@ -1218,7 +1221,7 @@ fn a_landed_view_state_refresh_puts_the_browsed_season_back_and_never_steers_ano
 fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let y = 812.0;
     let set = hero::HeroSet {
-        stock_movie: false,
+        stock_detail: false,
         subtitles: false,
         favorite: false,
         restart: true,

@@ -168,6 +168,7 @@ fn fixture(sid: ServerId) -> Detail {
         is_show: true,
         kind: "show".into(),
         seasons: vec![crate::metadata::Season {
+            thumb: String::new(),
             rk: "season-1".into(),
             index: 1,
             title: "Season 1".into(),
@@ -461,6 +462,7 @@ fn fixture_with_seasons(sid: ServerId, season_count: usize, cur_season: usize) -
     let mut d = fixture(sid);
     d.seasons = (0..season_count)
         .map(|i| crate::metadata::Season {
+            thumb: String::new(),
             rk: format!("season-{i}"),
             index: i as i64,
             title: format!("Season {i}"),

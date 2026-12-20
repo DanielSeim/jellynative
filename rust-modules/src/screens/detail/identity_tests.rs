@@ -126,7 +126,7 @@ fn item(rk: &str, reverse: bool) -> Detail {
     let mut d = Detail { sid: ServerId::UNSET, rk: rk.into(), is_show: true,
         kind: "show".into(), ..Default::default() };
     for i in 1..=2 {
-        d.seasons.push(crate::metadata::Season { rk: format!("s{i}"), index: i,
+        d.seasons.push(crate::metadata::Season { thumb: String::new(), rk: format!("s{i}"), index: i,
             title: format!("Season {i}"), leaf_count: 2, viewed_leaf_count: 0 });
         d.episodes.push(crate::metadata::Episode { rk: format!("e{i}"), index: i,
             season: 1, title: format!("Episode {i}"), ..Default::default() });
@@ -456,7 +456,7 @@ fn every_app_owned_run_on_a_film_page_comes_from_the_catalog() {
 /// A show with `n` seasons and otherwise the fixture page.
 fn show(n: i64) -> Detail {
     let mut d = item("a", false);
-    d.seasons = (1..=n).map(|i| crate::metadata::Season { rk: format!("s{i}"), index: i,
+    d.seasons = (1..=n).map(|i| crate::metadata::Season { thumb: String::new(), rk: format!("s{i}"), index: i,
         title: format!("Season {i}"), leaf_count: 2, viewed_leaf_count: 0 }).collect();
     d
 }

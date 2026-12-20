@@ -198,6 +198,7 @@ mod tests {
         Detail {
             seasons: vec![
                 crate::metadata::Season {
+                    thumb: String::new(),
                     rk: "s1".into(),
                     index: 1,
                     title: "Season 1".into(),
@@ -205,6 +206,7 @@ mod tests {
                     viewed_leaf_count: 0,
                 },
                 crate::metadata::Season {
+                    thumb: String::new(),
                     rk: "s3".into(),
                     index: 3,
                     title: "Season 3".into(),

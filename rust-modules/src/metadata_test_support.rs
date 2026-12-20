@@ -87,6 +87,7 @@ pub(super) fn install_show_on(sid: crate::catalog::ServerId, rk: &str, cur: usiz
         is_show: true,
         seasons: vec![
             Season {
+                thumb: String::new(),
                 rk: "sk1".to_string(),
                 index: 1,
                 title: "Season 1".to_string(),
@@ -94,6 +95,7 @@ pub(super) fn install_show_on(sid: crate::catalog::ServerId, rk: &str, cur: usiz
                 viewed_leaf_count: 0,
             },
             Season {
+                thumb: String::new(),
                 rk: "sk2".to_string(),
                 index: 2,
                 title: "Season 2".to_string(),
