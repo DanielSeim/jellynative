@@ -786,7 +786,8 @@ impl MusicScreen {
     fn transport(&self, key: consts::Key) -> Option<ContentReq> {
         use consts::Key;
         match (&self.page, key) {
-            (_, Key::Play | Key::PlayPause) if self.page.song_library().is_some() && self.album_menu.is_none() => {
+            (_, Key::Play | Key::PlayPause) if self.page.song_library().is_some()
+                && self.album_menu.is_none() && self.form.table.list_focused => {
                 let library = self.page.song_library()?;
                 let Some(Action::Item(index)) = self.form.selected_id() else { return None; };
                 let row = self.rows.get(*index)?;
