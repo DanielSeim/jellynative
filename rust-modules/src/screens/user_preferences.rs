@@ -827,6 +827,21 @@ impl PreferencesScreen {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !crate::jf::store::current_detail_backdrops(), reply,
             },
+            Action::NextUpDays | Action::NextUpRewatch => {
+                use crate::jf::home_preferences::{NextUp, NextUpChange};
+                let change = if matches!(action, Action::NextUpDays) {
+                    let Some(days) = self.fields[0].text().parse::<u16>().ok().filter(|days| *days <= NextUp::MAX_DAYS) else {
+                        self.result = Some(false);
+                        fx.invalidate(Provenance::Input);
+                        return;
+                    };
+                    self.close_keyboard(fx);
+                    NextUpChange::Days(days)
+                } else {
+                    NextUpChange::Rewatch(!crate::jf::store::current_next_up().rewatch)
+                };
+                PreferenceCmd::NextUp { sid: self.preferences.sid, binding: self.preferences.binding, change, reply }
+            }
             Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !next_video_overlay_enabled(), reply,
@@ -836,33 +851,10 @@ impl PreferencesScreen {
             _ => return,
         };
         self.receipt = Some(receipt);
-        self.refresh_home_on_receipt = matches!(action, Action::EpisodeHomeImages);
+        self.refresh_home_on_receipt = matches!(action, Action::EpisodeHomeImages | Action::NextUpDays | Action::NextUpRewatch);
         self.result = None;
         fx.push(Fx::App(AppFx::Preferences(command)));
         fx.invalidate(Provenance::Input);
-    }
-
-    fn save_next_up<H: SyncPlayLike>(&mut self, change: crate::jf::home_preferences::NextUpChange, fx: &mut Effects<'_, H>) {
-        if self.receipt.is_some() { return; }
-        let (reply, receipt) = std::sync::mpsc::channel();
-        self.receipt = Some(receipt);
-        self.refresh_home_on_receipt = true;
-        self.result = None;
-        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::NextUp {
-            sid: self.preferences.sid, binding: self.preferences.binding, change, reply,
-        })));
-        fx.invalidate(Provenance::Input);
-    }
-
-    fn save_next_up_days<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
-        let days = self.fields[0].text().parse::<u16>().ok().filter(|days| *days <= crate::jf::home_preferences::NextUp::MAX_DAYS);
-        if let Some(days) = days {
-            self.close_keyboard(fx);
-            self.save_next_up(crate::jf::home_preferences::NextUpChange::Days(days), fx);
-        } else {
-            self.result = Some(false);
-            fx.invalidate(Provenance::Input);
-        }
     }
 
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
@@ -900,7 +892,7 @@ impl PreferencesScreen {
                             self.fields[0] = TextBuffer::new(value, len);
                             self.open_keyboard(elem, fx);
                         }
-                        Action::NextUpRewatch => self.save_next_up(crate::jf::home_preferences::NextUpChange::Rewatch(!crate::jf::store::current_next_up().rewatch), fx),
+                        Action::NextUpRewatch => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -1196,7 +1188,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                             self.close_keyboard(fx);
                         } else if *key == Key::Ok {
                             if self.preferences.page == Page::Display && elem == NEXT_UP_DAYS_ROW {
-                                self.save_next_up_days(fx);
+                                self.save_install_toggle(Action::NextUpDays, fx);
                             } else if self.preferences.page == Page::QuickConnect {
                                 self.close_keyboard(fx);
                                 self.submit(fx);

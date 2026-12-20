@@ -761,19 +761,24 @@ pub(crate) fn current_next_video_overlay() -> Option<bool> {
     roster.current().and_then(|user| user.next_video_overlay)
 }
 
-pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool) -> bool {
+/// Persist one local signed-account flag, rolling it back if the disk receipt fails.
+fn set_optional_flag(server: &str, user_id: &str, enabled: bool, field: fn(&mut Stored) -> &mut Option<bool>) -> bool {
     with_roster(|roster| {
         let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get(index) else { return false; };
+        let Some(user) = roster.users.get_mut(index) else { return false; };
         if user.server != server || user.user_id != user_id { return false; }
-        let old = user.next_video_overlay;
+        let old = *field(user);
         if old == Some(enabled) { return true; }
-        roster.users[index].next_video_overlay = Some(enabled);
+        *field(user) = Some(enabled);
         if persist(roster) { true } else {
-            roster.users[index].next_video_overlay = old;
+            *field(&mut roster.users[index]) = old;
             false
         }
     })
+}
+
+pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool) -> bool {
+    set_optional_flag(server, user_id, enabled, |user| &mut user.next_video_overlay)
 }
 
 pub(crate) fn episode_home_images(server: &str, token: &str) -> bool {
@@ -788,18 +793,7 @@ pub(crate) fn current_episode_home_images() -> bool {
 }
 
 pub(crate) fn set_episode_home_images(server: &str, user_id: &str, enabled: bool) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = user.episode_home_images;
-        if old == Some(enabled) { return true; }
-        roster.users[index].episode_home_images = Some(enabled);
-        if persist(roster) { true } else {
-            roster.users[index].episode_home_images = old;
-            false
-        }
-    })
+    set_optional_flag(server, user_id, enabled, |user| &mut user.episode_home_images)
 }
 
 pub(crate) fn current_detail_backdrops() -> bool {
@@ -808,18 +802,7 @@ pub(crate) fn current_detail_backdrops() -> bool {
 }
 
 pub(crate) fn set_detail_backdrops(server: &str, user_id: &str, enabled: bool) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = user.detail_backdrops;
-        if old == Some(enabled) { return true; }
-        roster.users[index].detail_backdrops = Some(enabled);
-        if persist(roster) { true } else {
-            roster.users[index].detail_backdrops = old;
-            false
-        }
-    })
+    set_optional_flag(server, user_id, enabled, |user| &mut user.detail_backdrops)
 }
 
 pub(crate) fn next_up(server: &str, token: &str) -> super::home_preferences::NextUp {
