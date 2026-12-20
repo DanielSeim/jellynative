@@ -11,6 +11,7 @@ mod collection;
 mod episodes;
 mod extras;
 mod hero;
+mod stock_movie;
 mod related;
 mod season;
 mod section;
@@ -80,7 +81,7 @@ const EP_SCALE_MAX: usize = 40;
 const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_STRIP_SCROLL: f32 = 240.0;
 
-pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
+pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,movie_more:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
 
 const _: () = assert!(hero::HERO_ELEM_RANGE_END == season::SEASON_ELEM_RANGE_START);
 const _: () = assert!(season::SEASON_ELEM_RANGE_END == episodes::EPISODES_ELEM_RANGE_START);
@@ -112,6 +113,7 @@ pub(crate) struct DetailScreen {
     /// state: a projection of past publications, like the two maps above.
     gone_episodes: std::collections::HashMap<u32, u32>,
     return_pending: bool,
+    movie_more: bool,
 
     // Logical decisions. None is a focus cursor.
     pending_season: Option<usize>,
@@ -354,6 +356,9 @@ impl LayoutStamp {
         if !d.ratings.is_empty() {
             flags |= 2;
         }
+        if stock_movie::applies(d) {
+            flags |= 4;
+        }
         Self {
             episodes: d.episodes.as_ptr() as usize,
             n_ep: d.episodes.len() as u32,
@@ -402,6 +407,7 @@ impl DetailScreen {
             local_by_key: Default::default(),
             gone_episodes: Default::default(),
             return_pending: false,
+            movie_more: false,
             pending_season: None,
             season_settle: 0.0,
             preview_dwell: 0.0,
@@ -600,6 +606,8 @@ impl DetailScreen {
             .map(|l| {
                 let col = match l {
                     Located::Hero(control) => hero::index_of(facts.hero, control).unwrap_or(0) as i32,
+                    Located::Header(index) => -1 - index as i32,
+                    Located::Menu(_) => hero::index_of(facts.hero, hero::HeroCtl::More).unwrap_or(0) as i32,
                     // The heading shares its section with the cards; -1 is the slot no card has.
                     Located::CollectionHeading => -1,
                     _ => l.index() as i32,
@@ -762,6 +770,9 @@ impl DetailScreen {
         d: Option<&Detail>,
         measure: &dyn nj_machine::machine::Measure,
     ) -> crate::ui::detail_layout::HeroChain {
+        if d.is_some_and(stock_movie::applies) {
+            return stock_movie::chain();
+        }
         let (lead, synopsis) = hero_blurb(d, self.selected());
         let synopsis_h = crate::ui::hero_synopsis(&synopsis, &lead)
             .with_measure(measure)
@@ -875,7 +886,11 @@ impl DetailScreen {
         stamp: LayoutStamp,
     ) -> LayoutCache {
         let chain = self.compute_hero_chain(Some(d), measure);
-        let content_top = chain.btn_y + hero::CD + theme::space::XL;
+        let content_top = if stock_movie::applies(d) {
+            stock_movie::content_top(d, measure)
+        } else {
+            chain.btn_y + hero::CD + theme::space::XL
+        };
         let (sections, n) = self.sections(Some(d));
         let live = &sections[..n];
         let mut top = [0.0f32; section::SLOTS];
@@ -1018,6 +1033,10 @@ impl DetailScreen {
     /// `tracks` is [`Self::tracks_available`] — the page's own answer, threaded in because this is
     /// an associated fn and because the About footer's element range is exactly what it decides.
     fn locate_local(elem: u32, tracks: bool) -> Option<Located> {
+        if stock_movie::MENU_KEYS.contains(&elem) { return Some(Located::Menu(elem)); }
+        if let Some(index) = stock_movie::HEADER_KEYS.iter().position(|&key| key == elem) {
+            return Some(Located::Header(index));
+        }
         if let Some(c) = hero::HeroCtl::of_elem(elem) {
             return Some(Located::Hero(c));
         }
@@ -1080,6 +1099,9 @@ impl DetailScreen {
         }
         let clamp = |col: i32, len: usize| (col.max(0) as usize).min(len.saturating_sub(1));
         let local = match intent.spot.section {
+            0 if intent.spot.col < 0 && stock_movie::applies(d) => {
+                stock_movie::HEADER_KEYS.get((-1 - intent.spot.col) as usize).copied()
+            }
             0 => {
                 let set = self.hero_set(meta);
                 let (_, n) = hero::hero_ctls(set);
@@ -1132,6 +1154,18 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let meta = H::metadata(cx);
         let measure = cx.measure;
         let set = self.hero_set(meta);
+        if self.movie_more {
+            if let Some(detail) = self.detail(meta) {
+                let items = stock_movie::menu_items(detail, set.playlist);
+                for (id, kind, len, extent) in [
+                    (stock_movie::MENU_GROUP, GroupKind::Column, items.len(), Rect::FULL),
+                    (stock_movie::HEADER_GROUP, GroupKind::Row { wrap: false }, 1, stock_movie::MENU_BACK)] {
+                    out.push(GroupSpec { id, kind, len, extent, seat: Seat::First, reachable: AxisMask::BOTH,
+                        edge: [EdgeRule::Stop; 4], elem: ElemKind::Control });
+                }
+            }
+            return;
+        }
         let widths = hero::hero_widths(
             cx.measure,
             set,
@@ -1141,6 +1175,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         );
         let (_, hero_n) = hero::visible_ctls(set, self.full_trailer());
         let hero_y = self.hero_chain(measure, meta).btn_y;
+        let hero_first = hero::hero_btn_rect_at(set, 0, hero_y, widths);
         let hero_last = hero::hero_btn_rect_at(set, hero_n.saturating_sub(1), hero_y, widths);
         out.push(GroupSpec {
             id: hero::HERO_GROUP,
@@ -1154,16 +1189,22 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 EdgeRule::Stop,
             ],
             extent: Rect::new(
-                crate::ui::consts::MARGIN_X,
+                hero_first.x,
                 hero_y - self.scroll_target,
-                hero_last.x + hero_last.w - crate::ui::consts::MARGIN_X,
-                hero::CD,
+                hero_last.x + hero_last.w - hero_first.x,
+                if set.stock_movie { (hero_last.y + hero_last.h - hero_y).max(hero_first.h) } else { hero_first.h },
             ),
             len: hero_n,
             elem: ElemKind::Control,
         });
 
         let Some(d) = self.detail(meta) else { return };
+        if set.stock_movie && !self.full_trailer() {
+            out.push(GroupSpec { id: stock_movie::HEADER_GROUP, kind: GroupKind::Row { wrap: false },
+                seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
+                extent: Rect::new(0.0, -self.scroll_target, Rect::FULL.w, 113.0),
+                len: stock_movie::HEADER_KEYS.len(), elem: ElemKind::Control });
+        }
         let (sections, n) = self.sections(Some(d));
         for &section in &sections[1..n] {
             let top = self.section_top_settled(section, d, measure) - self.scroll_target;
@@ -1312,18 +1353,39 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             return Step::Edge;
         };
         let moved = match located {
+            Located::Menu(stock_movie::MENU_BACK_KEY) => if dir == Dir::Down { Some(stock_movie::MENU_INFO) } else { None },
+            Located::Menu(menu_key) => {
+                let Some(detail) = self.detail(meta) else { return Step::Edge };
+                let items = stock_movie::menu_items(detail, self.hero_set(meta).playlist);
+                let Some(index) = items.iter().position(|&item| item == menu_key) else { return Step::Edge };
+                match dir {
+                    Dir::Up if index == 0 => Some(stock_movie::MENU_BACK_KEY),
+                    Dir::Up => Some(items[index - 1]),
+                    Dir::Down => items.get(index + 1).copied(),
+                    _ => None,
+                }
+            }
             Located::Hero(ctl) => {
                 let set = self.hero_set(meta);
                 let Some(i) = hero::index_of(set, ctl) else {
                     return Step::Edge;
                 };
                 let (controls, n) = hero::hero_ctls(set);
+                if set.stock_movie {
+                    return stock_movie::neighbour(&controls[..n], i, dir).map_or(Step::Edge, |elem| {
+                        Step::Move(FocusKey { entry: key.entry, elem })
+                    });
+                }
                 match dir {
                     Dir::Left if i > 0 => Some(controls[i - 1].elem()),
                     Dir::Right if i + 1 < n => Some(controls[i + 1].elem()),
                     _ => None,
                 }
             }
+            Located::Header(i) => match dir {
+                Dir::Down => Some(hero::ELEM_PLAY),
+                _ => row_move(i, stock_movie::HEADER_KEYS.len(), dir).map(|index| stock_movie::HEADER_KEYS[index]),
+            },
             Located::Season(i) => {
                 row_move(i, self.detail(meta).map(|d| d.seasons.len()).unwrap_or(0), dir)
                     .and_then(season::elem)
@@ -1395,11 +1457,24 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 );
                 let base =
                     hero::hero_btn_rect_at(set, i, self.hero_chain(measure, meta).btn_y - vertical, widths);
-                (
-                    base.scaled(self.ctl_pop.scale(i)),
-                    base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE),
-                    Some(i as u32),
-                )
+                if set.stock_movie {
+                    (base, base, Some(i as u32))
+                } else {
+                    (base.scaled(self.ctl_pop.scale(i)),
+                        base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE), Some(i as u32))
+                }
+            }
+            Located::Menu(stock_movie::MENU_BACK_KEY) => (stock_movie::MENU_BACK, stock_movie::MENU_BACK, Some(0)),
+            Located::Menu(menu_key) => {
+                let items = stock_movie::menu_items(d?, self.hero_set(meta).playlist);
+                let index = items.iter().position(|&key| key == menu_key)?;
+                let rect = stock_movie::menu_rect(index, items.len());
+                (rect, rect, Some(index as u32))
+            }
+            Located::Header(i) => {
+                let mut rect = stock_movie::header_rect(i);
+                rect.y -= vertical;
+                (rect, rect, Some(i as u32))
             }
             Located::Season(i) => {
                 let base = self.season_metrics.rect(
@@ -1499,6 +1574,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
 
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         let meta = H::metadata(cx);
+        if self.movie_more {
+            if self.locate(want.elem, meta).is_some_and(|located| self.valid(located, meta)) { return want; }
+            return FocusKey { entry: want.entry, elem: stock_movie::MENU_INFO };
+        }
+        if stock_movie::MENU_KEYS.contains(&want.elem) { return FocusKey { entry: want.entry, elem: hero::ELEM_MORE }; }
         // Full-trailer mode narrows the hero row to its Play anchor, and this must be the
         // FIRST check in the function: the return_pending/restore_intent short-circuit below and
         // restore_focus() can each hand back a hero elem without knowing about full-trailer mode,
@@ -1684,13 +1764,22 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
 impl DetailScreen {
     fn valid(&self, located: Located, meta: crate::metadata::MetadataView<'_>) -> bool {
         let d = self.detail(meta);
+        if self.movie_more {
+            return match located {
+                Located::Menu(stock_movie::MENU_BACK_KEY) => true,
+                Located::Menu(key) => d.is_some_and(|detail| stock_movie::menu_items(detail, self.hero_set(meta).playlist).contains(&key)),
+                _ => false,
+            };
+        }
         match located {
+            Located::Menu(_) => false,
             // A control other than Play is never valid while full-trailer mode has narrowed the
             // row to its anchor — `hero::focusable` is the same predicate `reconcile` and
             // `hero::visible_ctls` gate on.
             Located::Hero(c) => {
                 hero::focusable(c, self.full_trailer()) && hero::index_of(self.hero_set(meta), c).is_some()
             }
+            Located::Header(i) => !self.full_trailer() && d.is_some_and(stock_movie::applies) && i < stock_movie::HEADER_KEYS.len(),
             Located::Season(i) => d.is_some_and(|d| i < d.seasons.len().min(64)),
             Located::Episode(i, _) => {
                 d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
@@ -1854,6 +1943,14 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 }
             }
             ScreenEvent::Input(input) => {
+                if self.movie_more {
+                    if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) {
+                        self.movie_more = false;
+                        fx.invalidate(Provenance::Input);
+                        return Handled::Yes;
+                    }
+                    return Handled::No;
+                }
                 // **Full-trailer mode answers the keys itself, before every arm below.** The page
                 // is not on screen in that state — its chrome is at zero and the trailer's own
                 // transport is what the viewer is looking at — so an OK that fell through to the
@@ -2145,6 +2242,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let meta = H::metadata(f.cx);
         self.spot_facts = SpotFacts::of(self, meta);
+        if self.movie_more && self.detail(meta).is_none() { self.movie_more = false; }
         let measure = f.cx.measure;
         let _layout = self.pin_layout(meta, measure);
         let preview = crate::player::preview::view();
@@ -2156,13 +2254,40 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let p = f.painter;
         let nav_page_alpha = f.nav_page_alpha;
         let d = self.detail(meta);
-        self.draw_backdrop(p, d, f.measure, preview, meta);
-        let hero_vis = hero_alpha(self.scroll.pos, HERO_FADE);
-        if hero_vis > 0.01 {
-            self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d, nav_page_alpha);
+        if self.movie_more {
+            if let Some(detail) = d {
+                let set = self.hero_set(meta);
+                stock_movie::draw_menu(p, detail, measure, set.playlist, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem));
+                let mut keys = stock_movie::menu_items(detail, set.playlist);
+                keys.push(stock_movie::MENU_BACK_KEY);
+                for elem in keys {
+                    if let Some(placed) = self.place(&elem, f, At::Drawn) {
+                        f.stop(p, Stop { key: FocusKey { entry: self.entry, elem }, rect: placed.rect,
+                            rest_rect: placed.rest_rect, clip: placed.clip, hover: Hover::Focus, activate: Activate::Direct });
+                    }
+                }
+                return;
+            }
+        }
+        let stock = d.filter(|detail| stock_movie::applies(detail));
+        let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
+        if let Some(detail) = stock {
+            if !preview.picture {
+                p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            }
+            let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
+            stock_movie::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem), H::detail_chrome(f.cx));
+            let ends = (detail.dur_ms > 0).then(|| H::detail_end_time(f.cx, detail.dur_ms.saturating_sub(detail.resume_ms))).flatten();
+            stock_movie::draw(hero, detail, measure, ends.as_deref());
+            self.draw_buttons(hero, f, stock_movie::chain().btn_y, nav_page_alpha);
+        } else {
+            self.draw_backdrop(p, d, f.measure, preview, meta);
+            if hero_vis > 0.01 {
+                self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d, nav_page_alpha);
+            }
         }
         if let Some(d) = d {
-            self.draw_compact_title(p, d, hero_vis, f.measure);
+            if stock.is_none() { self.draw_compact_title(p, d, hero_vis, f.measure); }
             let focus = f
                 .focus
                 .current
@@ -2659,6 +2784,10 @@ impl DetailScreen {
             self.named_show(meta),
         );
         let current = cx.focus.current.map(|k| k.elem);
+        if set.stock_movie {
+            if let Some(detail) = self.detail(meta) { stock_movie::draw_actions(p, detail, cx.measure, set, current, y, widths, meta.favorite_pending(detail.sid, &detail.rk)); }
+            return;
+        }
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
         // to Play the instant `full_trailer()` flips (that gate lives in `valid`/`focusable` and
         // is unchanged), but what's DRAWN must not narrow in the same frame — the caller already
@@ -2715,7 +2844,7 @@ impl DetailScreen {
                         .scale(scale)
                         .draw(&Env::inert(), p)
                 }
-                hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
+                hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks | hero::HeroCtl::Subtitles => {
                     let label = match ctl {
                         hero::HeroCtl::Alt => hero::alt_label(),
                         hero::HeroCtl::Version => hero::version_label(),
@@ -2808,6 +2937,7 @@ impl DetailScreen {
         if !self.full_trailer() {
             let (controls, n) = hero::hero_ctls(set);
             elems.extend(controls[..n].iter().map(|c| (c.elem(), Activate::Press)));
+            if set.stock_movie { elems.extend(stock_movie::HEADER_KEYS.into_iter().map(|key| (key, Activate::Press))); }
         }
         if let Some(d) = self.detail(meta) {
             elems.extend(
@@ -3034,6 +3164,8 @@ fn rating_mark(art: crate::metadata::RatingArt) -> &'static [crate::ui::widgets:
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Located {
     Hero(hero::HeroCtl),
+    Header(usize),
+    Menu(u32),
     Season(usize),
     Episode(usize, episodes::Row),
     Related(usize),
@@ -3048,6 +3180,8 @@ impl Located {
     fn local_key(self) -> Option<u32> {
         match self {
             Self::Hero(control) => Some(control.elem()),
+            Self::Header(index) => stock_movie::HEADER_KEYS.get(index).copied(),
+            Self::Menu(key) => Some(key),
             Self::Season(index) => season::elem(index),
             Self::Episode(index, row) => episodes::elem(index, row),
             Self::Related(index) => related::elem(index),
@@ -3061,7 +3195,7 @@ impl Located {
     }
     fn section(self) -> i32 {
         match self {
-            Self::Hero(_) => 0,
+            Self::Hero(_) | Self::Header(_) | Self::Menu(_) => 0,
             Self::Season(_) => 1,
             Self::Episode(_, _) => 2,
             Self::Related(_) => 3,
@@ -3075,6 +3209,8 @@ impl Located {
     fn group(self) -> GroupId {
         match self {
             Self::Hero(_) => hero::HERO_GROUP,
+            Self::Header(_) | Self::Menu(stock_movie::MENU_BACK_KEY) => stock_movie::HEADER_GROUP,
+            Self::Menu(_) => stock_movie::MENU_GROUP,
             Self::Season(_) => season::SEASON_GROUP,
             Self::Episode(_, _) => episodes::EPISODES_GROUP,
             Self::Related(_) => related::RELATED_GROUP,
@@ -3089,6 +3225,8 @@ impl Located {
     fn index(self) -> usize {
         match self {
             Self::Hero(c) => c.elem() as usize,
+            Self::Header(index) => index,
+            Self::Menu(key) => key as usize,
             Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
             | Self::Collection(i) => i,
             Self::CollectionHeading => 0,
@@ -3103,7 +3241,7 @@ impl Located {
 impl LogicalState for DetailScreen {
     fn write(&self, w: &mut Canon) {
         debug_assert!(!SHAPE.is_empty());
-        w.bool(self.return_pending).u32(self.next_elem).seq(self.keys.len());
+        w.bool(self.return_pending).bool(self.movie_more).u32(self.next_elem).seq(self.keys.len());
         for key in &self.keys { key.identity.write(w); w.u32(key.elem); }
         w.u32(u32::from(self.sid.raw())).str(&self.rk);
         match self.pending_season {
@@ -3525,6 +3663,7 @@ impl DetailScreen {
         let blocked = crate::player::preview::blocked(self.sid, &self.preview_cache_rk(meta));
         let already_played = preview_already_played(self.preview_played_for.as_deref(), &self.preview_cache_rk(meta));
         let can_dwell = hero_active
+            && !self.detail(meta).is_some_and(stock_movie::applies)
             && !self.preview_promoted
             && !view.playing
             && !crate::player::preview::occupies()
@@ -3787,10 +3926,13 @@ impl DetailScreen {
         // `!hero_set().trailer` and then drive `ELEM_TRAILER` directly to prove `activate_hero`'s
         // handling stays correct even though the disc itself is never shown.)
         hero::HeroSet {
+            stock_movie: self.detail(meta).is_some_and(stock_movie::applies),
+            subtitles: self.detail(meta).is_some_and(|d| stock_movie::applies(d) && !d.subs.is_empty()),
+            favorite: self.detail(meta).is_some_and(|d| stock_movie::applies(d) && d.favorite.is_some()),
             restart,
             trailer: false,
             version,
-            tracks,
+            tracks: if self.detail(meta).is_some_and(stock_movie::applies) { self.detail(meta).is_some_and(|d| !d.audio.is_empty()) } else { tracks },
             playlist,
             alt: self.alt_available(meta),
             mark,
@@ -3835,9 +3977,31 @@ impl DetailScreen {
 
     fn activate<H: ContentLike + crate::screens::registry::MetadataLike>(&mut self, elem: u32, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let meta = H::metadata(cx);
+        if self.movie_more && !self.locate(elem, meta).is_some_and(|located| self.valid(located, meta)) { return; }
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
-            Some(Located::Hero(ctl)) => self.activate_hero(ctl, cx, fx, meta),
+            Some(Located::Menu(key)) if self.valid(Located::Menu(key), meta) => {
+                self.movie_more = false;
+                fx.invalidate(Provenance::Input);
+                match key {
+                    stock_movie::MENU_INFO => self.content(fx, ContentReq::Panel(ContentPanel::Tracks { page: 1 })),
+                    stock_movie::MENU_PLAYLIST => self.content(fx, ContentReq::Panel(ContentPanel::AddToPlaylist)),
+                    stock_movie::MENU_TRAILER => self.activate_hero(hero::HeroCtl::Trailer, cx, fx, meta),
+                    stock_movie::MENU_ABOUT => self.content(fx, ContentReq::Panel(ContentPanel::About)),
+                    _ => {}
+                }
+            }
+            Some(Located::Hero(ctl)) if !self.movie_more => self.activate_hero(ctl, cx, fx, meta),
+            Some(Located::Header(index)) if self.valid(Located::Header(index), meta) => {
+                use crate::screens::registry::HomeTab;
+                match index {
+                    0 => self.content(fx, ContentReq::Back),
+                    1 => self.content(fx, ContentReq::MainTab(HomeTab::Home)),
+                    2 => self.content(fx, ContentReq::MainTab(HomeTab::Search)),
+                    3 => self.content(fx, ContentReq::Account),
+                    _ => {}
+                }
+            }
             Some(Located::Season(i)) => {
                 // A direct press skips the dwell entirely — pre-loading `season_settle` past the
                 // threshold fires on the very NEXT `tick` rather than after a full `SETTLE_S`.
@@ -3912,6 +4076,7 @@ impl DetailScreen {
                     );
                 }
             }
+            Some(Located::Header(_)) => {},
             Some(Located::About(0)) => self.content(fx, ContentReq::Panel(ContentPanel::About)),
             Some(Located::About(1)) => {
                 self.content(fx, ContentReq::Panel(ContentPanel::Tracks { page: 1 }))
@@ -3933,8 +4098,11 @@ impl DetailScreen {
             hero::HeroCtl::Play => {
                 self.play_hero(false, fx, meta);
             }
+            hero::HeroCtl::More => {
+                if self.hero_set(meta).stock_movie { self.movie_more = true; fx.invalidate(Provenance::Input); }
+            }
             hero::HeroCtl::AddToPlaylist => {
-                if self.hero_set(meta).playlist {
+                if self.hero_set(meta).playlist && !self.hero_set(meta).stock_movie {
                     self.content(fx, ContentReq::Panel(ContentPanel::AddToPlaylist));
                 }
             }
@@ -3959,7 +4127,7 @@ impl DetailScreen {
                 };
                 self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None });
             }
-            hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
+            hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks | hero::HeroCtl::Subtitles => {
                 let set = self.hero_set(meta);
                 if let Some(i) = hero::index_of(set, ctl) {
                     let widths = hero::hero_widths(
@@ -3977,9 +4145,21 @@ impl DetailScreen {
                     let panel = match ctl {
                         hero::HeroCtl::Alt => ContentPanel::AltSources { anchor },
                         hero::HeroCtl::Version => ContentPanel::Versions { anchor },
-                        _ => ContentPanel::TrackChoice { anchor },
+                        _ => ContentPanel::TrackChoice { anchor, filter: match ctl {
+                            hero::HeroCtl::Subtitles => crate::screens::registry::TrackChoiceFilter::Subtitles,
+                            _ if set.stock_movie => crate::screens::registry::TrackChoiceFilter::Audio,
+                            _ => crate::screens::registry::TrackChoiceFilter::Both,
+                        } },
                     };
                     self.content(fx, ContentReq::Panel(panel));
+                }
+            }
+            hero::HeroCtl::Favorite => {
+                if let Some(d) = self.detail(meta).filter(|d| stock_movie::applies(d)) {
+                    if let Some(favorite) = d.favorite.filter(|_| !meta.favorite_pending(d.sid, &d.rk)) {
+                        fx.push(Fx::App(AppFx::Store(StoreId::Metadata, StoreCmd::Metadata(
+                            MetadataCmd::SetFavorite { sid: d.sid, rk: d.rk.clone(), on: !favorite }))));
+                    }
                 }
             }
             hero::HeroCtl::MarkWatched | hero::HeroCtl::MarkUnwatched => {
@@ -4049,7 +4229,13 @@ impl DetailScreen {
             );
             let resume_ns = play_resume_ns(from_start, d.resume_ms, d.dur_ms);
             // The tracks chosen on this page (`track_choice`), for the version it describes.
-            let tracks = Some(d.tracks).filter(|t| !t.is_unset());
+            let choice = if stock_movie::applies(d) {
+                crate::metadata::TrackChoice {
+                    audio: d.tracks.audio.or_else(|| d.audio.iter().find(|stream| stream.selected).map(|stream| stream.id)),
+                    subtitle: d.tracks.subtitle.or_else(|| d.subs.iter().find(|stream| stream.selected).map(|stream| stream.id)),
+                }
+            } else { d.tracks };
+            let tracks = Some(choice).filter(|t| !t.is_unset());
             self.content(fx, ContentReq::Play { play, resume_ns, tracks });
             true
         }

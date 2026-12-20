@@ -1,4 +1,8 @@
 {
+  "jellyfin.detail.ends_at": "Endet um {time}",
+  "jellyfin.detail.default_track": "Standard",
+  "jellyfin.detail.media_info": "Medieninformationen",
+  "jellyfin.detail.video": "Video",
   "jellyfin.subtitles.indexing": "Warte, bis Jellyfin den neuen Untertitel anzeigt …",
   "jellyfin.subtitles.all_languages": "Alle Sprachen",
   "jellyfin.subtitles.use": "Untertitel verwenden",

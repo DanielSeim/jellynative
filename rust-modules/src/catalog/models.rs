@@ -341,6 +341,9 @@ pub struct Metadata {
     pub viewed_leaf_count: i64, // shows/seasons: episodes watched (watched = viewed >= leaf)
     #[serde(rename = "viewCount", default, deserialize_with = "de_i64")]
     pub view_count: i64, // present only once watched ≥1× (absent = unwatched)
+    /// Signed-in Jellyfin viewer favorite flag, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub favorite: Option<bool>,
     #[serde(default)]
     pub thumb: String,
     #[serde(rename = "parentThumb", default)]

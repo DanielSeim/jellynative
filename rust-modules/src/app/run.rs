@@ -2280,6 +2280,7 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         if app.bridge.metadata_pump_detail() {
             nj_machine::idle::invalidate(); // a detail landing rewrites the page under us
         }
+        if app.bridge.metadata_pump_favorites() { nj_machine::idle::invalidate(); }
         // Async season load: install the worker's episode list into CURRENT. Route-unconditional
         // for the same reason as pump_detail above; see `stores/metadata.rs`'s module doc for why
         // this call site went missing for a whole migration and how it was found.

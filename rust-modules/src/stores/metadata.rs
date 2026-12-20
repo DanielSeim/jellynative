@@ -171,6 +171,7 @@ pub(crate) enum MetadataCmd {
     SetNowPlaying(Option<crate::metadata::NowPlaying>),
     /// The optimistic half of a view-state write on the loaded item, its episodes and Related.
     SetWatchedLocal { sid: ServerId, rk: String, on: bool },
+    SetFavorite { sid: ServerId, rk: String, on: bool },
     /// The version chooser: describe and play the version of the loaded `(sid, rk)` whose part is
     /// `part` (`Detail::select_version`).
     SelectVersion { sid: ServerId, rk: String, part: String },
@@ -293,10 +294,17 @@ impl MetadataStore {
     /// three pumps `Machine::step`'s `StoreEv::Pump` arm already drives.
     pub(crate) fn pump(&mut self, gate: &nj_machine::landgate::Gate) -> bool {
         let detail = self.pump_detail_with_gate(gate);
+        let (favorite, _) = self.pump_favorites();
         let season = self.pump_season_with_gate(gate);
         let alt = crate::metadata::pump_alt_sources_with_gate(&mut self.state, &self.adapter, gate);
         if alt { self.bump(); }
-        detail || season || alt
+        detail || season || alt || favorite
+    }
+
+    pub(crate) fn pump_favorites(&mut self) -> (bool, bool) {
+        let result = crate::metadata::pump_favorites(&mut self.state, &self.adapter);
+        if result.0 { self.bump(); }
+        result
     }
 
     /// The async detail landing alone — `app/run.rs`'s own call site, pumped before season.

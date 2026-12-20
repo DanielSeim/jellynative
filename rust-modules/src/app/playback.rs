@@ -627,6 +627,7 @@ pub(crate) fn player_requests(
                 }
                 let arg = crate::screens::track_choice::TrackChoiceArg {
                     host, sid: target.sid, rk: target.rk, anchor, playing_part: Some(target.part),
+                    filter: crate::screens::registry::TrackChoiceFilter::Both,
                 };
                 pages.nav.next_style = crate::ui::containers::modal::Style::PlayerPanel { survives_failure: false };
                 pages.request(MachineId::Nav, NavOp::Present(AppArg::TrackChoice(arg)));

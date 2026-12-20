@@ -552,6 +552,25 @@ impl<'a> Jf<'a> {
         Some(m)
     }
 
+    /// The stock detail page queries this read-only endpoint for the viewer's per-version
+    /// stream defaults. A missing reply leaves the ordinary automatic playback policy intact.
+    pub(crate) fn detail_stream_defaults(&self, rk: &str, item: &mut Metadata) {
+        let Some(guid) = self.guid(rk) else { return };
+        let Some(uid) = self.user_id() else { return };
+        let Some(info) = self.get::<PlaybackInfoResponse>(&Q::new(format!("/Items/{guid}/PlaybackInfo")).s("userId", &uid).build()) else { return };
+        for part in item.media.iter_mut().flat_map(|media| &mut media.part) {
+            let Some(source_id) = convert::media_source_id(&part.key) else { continue };
+            let Some(source) = info.media_sources.iter().find(|source| ids::normalize(&source.id) == ids::normalize(&source_id)) else { continue };
+            for stream in &mut part.stream {
+                stream.selected = i64::from(match stream.stream_type {
+                    2 => source.default_audio_stream_index == Some(stream.index),
+                    3 => source.default_subtitle_stream_index == Some(stream.index),
+                    _ => false,
+                });
+            }
+        }
+    }
+
     pub fn extras(&self, rk: &str) -> Option<MediaContainer> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;

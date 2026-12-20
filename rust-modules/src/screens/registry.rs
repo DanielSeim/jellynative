@@ -1135,6 +1135,15 @@ pub(crate) enum ContentReq {
     Panel(ContentPanel),
 }
 
+/// Which media track section a Jellyfin TV dropdown opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum TrackChoiceFilter {
+    #[default]
+    Both,
+    Audio,
+    Subtitles,
+}
+
 /// **Which page-owned panel [`ContentReq::Panel`] asks for** — any content page's, not one
 /// screen's: the Detail page's three, the Person page's biography sheet and the Collection page's
 /// summary sheet.
@@ -1153,7 +1162,7 @@ pub(crate) enum ContentPanel {
     Versions { anchor: [u32; 4] },
     /// *Audio & Subtitles* (`screens::track_choice`), the pre-play track chooser, anchored to the
     /// drawn rect of the pill that opened it, as `Versions` is.
-    TrackChoice { anchor: [u32; 4] },
+    TrackChoice { anchor: [u32; 4], filter: TrackChoiceFilter },
     /// Add the movie on this details page to a custom video playlist.
     AddToPlaylist,
     /// *Track information* (`screens::tracks_panel`), opened at 1-based `page`. Every interactive
@@ -1214,11 +1223,11 @@ impl ContentPanel {
                     AppArg::Versions(crate::screens::versions::VersionsArg { host, sid, rk: rk.to_string(), anchor }),
                 )
             }
-            Self::TrackChoice { anchor } => {
+            Self::TrackChoice { anchor, filter } => {
                 let (sid, rk) = subject?;
                 (
                     Style::Compact,
-                    AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg { host, sid, rk: rk.to_string(), anchor, playing_part: None }),
+                    AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg { host, sid, rk: rk.to_string(), anchor, playing_part: None, filter }),
                 )
             }
             Self::AddToPlaylist => {
@@ -1279,6 +1288,8 @@ pub(crate) trait CollectionLike: AppLike + Sized {
 /// that needs `crate::metadata::MetadataView` rather than the app-concrete `Bridge`.
 pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
+    fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
+    fn detail_end_time(_: &Cx<'_, Self>, _: i64) -> Option<String> { None }
 }
 
 /// A host that publishes Home's retained catalog view. The view is borrowed from the rig-owned
@@ -2287,6 +2298,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         }),
         AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg {
             playing_part: None,
+            filter: TrackChoiceFilter::Both,
             host: nj_machine::machine::InstanceId(1),
             sid: crate::catalog::ServerId::UNSET,
             rk: "1".into(),
@@ -2560,7 +2572,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Saved queue editor retains the ordered song identities in the recording census.
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
-const SCREEN_SHAPES_PIN: u64 = 0xd262_eecd_16a4_1a1d;
+// Stock movie details and separate audio and subtitle selectors join the census.
+const SCREEN_SHAPES_PIN: u64 = 0xbb9f_57b3_a896_1349;
 
 #[cfg(test)]
 mod arg_tests {

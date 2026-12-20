@@ -43,7 +43,10 @@ pub(crate) const ELEM_TRAILER: u32 = 5;
 pub(crate) const ELEM_VERSION: u32 = 6;
 pub(crate) const ELEM_TRACKS: u32 = 7;
 pub(crate) const ELEM_PLAYLIST: u32 = 8;
-const MAX_CONTROLS: usize = 8;
+pub(crate) const ELEM_SUBTITLES: u32 = 9;
+pub(crate) const ELEM_FAVORITE: u32 = 10;
+pub(crate) const ELEM_MORE: u32 = 11;
+const MAX_CONTROLS: usize = 10;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
@@ -105,6 +108,9 @@ pub(crate) enum HeroCtl {
     /// the *Audio & Subtitles* pill, present only while the leaf has a track choice to make
     /// (`Detail::has_track_choice`)
     Tracks,
+    Subtitles,
+    Favorite,
+    More,
     AddToPlaylist,
     /// the *Also available* pill, present only while a second pinned source holds this item
     Alt,
@@ -124,6 +130,9 @@ impl HeroCtl {
             HeroCtl::Trailer => ELEM_TRAILER,
             HeroCtl::Version => ELEM_VERSION,
             HeroCtl::Tracks => ELEM_TRACKS,
+            HeroCtl::Subtitles => ELEM_SUBTITLES,
+            HeroCtl::Favorite => ELEM_FAVORITE,
+            HeroCtl::More => ELEM_MORE,
             HeroCtl::AddToPlaylist => ELEM_PLAYLIST,
             HeroCtl::Alt => ELEM_ALT,
             HeroCtl::MarkWatched => ELEM_MARK_WATCHED,
@@ -140,6 +149,9 @@ impl HeroCtl {
             ELEM_TRAILER => Some(HeroCtl::Trailer),
             ELEM_VERSION => Some(HeroCtl::Version),
             ELEM_TRACKS => Some(HeroCtl::Tracks),
+            ELEM_SUBTITLES => Some(HeroCtl::Subtitles),
+            ELEM_FAVORITE => Some(HeroCtl::Favorite),
+            ELEM_MORE => Some(HeroCtl::More),
             ELEM_PLAYLIST => Some(HeroCtl::AddToPlaylist),
             ELEM_ALT => Some(HeroCtl::Alt),
             ELEM_MARK_WATCHED => Some(HeroCtl::MarkWatched),
@@ -156,11 +168,14 @@ impl HeroCtl {
 /// The controls offered by the loaded item and the state of its watched toggle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) struct HeroSet {
+    pub(crate) stock_movie: bool,
     pub(crate) restart: bool,
     pub(crate) trailer: bool,
     pub(crate) version: bool,
     /// the *Audio & Subtitles* pill
     pub(crate) tracks: bool,
+    pub(crate) subtitles: bool,
+    pub(crate) favorite: bool,
     pub(crate) playlist: bool,
     pub(crate) alt: bool,
     pub(crate) mark: PosterMark,
@@ -174,12 +189,24 @@ pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CONTROLS], usize) {
         v[n] = HeroCtl::Restart;
         n += 1;
     }
-    if set.playlist {
+    let watch = if set.mark == PosterMark::Watched { HeroCtl::MarkUnwatched } else { HeroCtl::MarkWatched };
+    if set.stock_movie {
+        v[n] = watch;
+        n += 1;
+        if set.favorite { v[n] = HeroCtl::Favorite; n += 1; }
+        v[n] = HeroCtl::More;
+        n += 1;
+    }
+    if set.playlist && !set.stock_movie {
         v[n] = HeroCtl::AddToPlaylist;
         n += 1;
     }
     if set.trailer {
         v[n] = HeroCtl::Trailer;
+        n += 1;
+    }
+    if set.stock_movie && set.alt {
+        v[n] = HeroCtl::Alt;
         n += 1;
     }
     if set.version {
@@ -190,16 +217,18 @@ pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CONTROLS], usize) {
         v[n] = HeroCtl::Tracks;
         n += 1;
     }
-    if set.alt {
+    if set.stock_movie && set.subtitles {
+        v[n] = HeroCtl::Subtitles;
+        n += 1;
+    }
+    if !set.stock_movie && set.alt {
         v[n] = HeroCtl::Alt;
         n += 1;
     }
-    v[n] = if set.mark == PosterMark::Watched {
-        HeroCtl::MarkUnwatched
-    } else {
-        HeroCtl::MarkWatched
-    };
-    n += 1;
+    if !set.stock_movie {
+        v[n] = watch;
+        n += 1;
+    }
     (v, n)
 }
 
@@ -417,6 +446,14 @@ pub(crate) struct HeroWidths {
 /// The accumulation itself, PURE: the drawn frame of control `i` in `set`, given both pills'
 /// measured widths. Ported verbatim from `ui/detail.rs::hero_btn_rect_at`.
 pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -> Rect {
+    if set.stock_movie {
+        return match ctl_at(set, i) {
+            Some(HeroCtl::Version) => Rect::new(797.0, y + 106.0, 1014.0, 47.0),
+            Some(HeroCtl::Tracks) => Rect::new(797.0, y + 213.0, 1014.0, 47.0),
+            Some(HeroCtl::Subtitles) => Rect::new(797.0, y + 268.0, 1014.0, 47.0),
+            _ => Rect::new(623.0 + i as f32 * 96.2, y, 96.2, 88.0),
+        };
+    }
     let (v, n) = hero_ctls(set);
     let mut x = crate::ui::consts::MARGIN_X;
     let mut w = cw.pill;
@@ -424,7 +461,8 @@ pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -
         w = match c {
             HeroCtl::Play => cw.pill,
             HeroCtl::Version => cw.version,
-            HeroCtl::Tracks => cw.tracks,
+            HeroCtl::Tracks | HeroCtl::Subtitles => cw.tracks,
+            HeroCtl::Favorite | HeroCtl::More => CD,
             HeroCtl::AddToPlaylist => cw.playlist,
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],
@@ -881,6 +919,9 @@ mod tests {
 
     fn set_full(restart: bool, alt: bool, mark: PosterMark, trailer: bool) -> HeroSet {
         HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart,
             trailer,
             version: false,
@@ -1297,6 +1338,9 @@ mod tests {
     #[test]
     fn restart_and_the_watch_tail_are_independent() {
         let set = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1315,6 +1359,9 @@ mod tests {
     #[test]
     fn the_actions_row_grows_an_also_available_control_only_for_a_second_source() {
         let without = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: false,
             trailer: false,
             version: false,
@@ -1340,6 +1387,9 @@ mod tests {
             for trailer in [false, true] {
                 for tracks in [false, true] {
                     let set = HeroSet {
+                        stock_movie: false,
+                        subtitles: false,
+                        favorite: false,
                         restart: true,
                         trailer,
                         version: false,
@@ -1466,6 +1516,9 @@ mod tests {
     #[test]
     fn hero_indices_mean_different_actions_in_the_two_control_sets() {
         let compact = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: false,
             trailer: false,
             version: false,
@@ -1475,6 +1528,9 @@ mod tests {
             mark: PosterMark::None,
         };
         let wide = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1491,6 +1547,9 @@ mod tests {
     #[test]
     fn the_actions_row_accumulates_around_a_variable_width_control() {
         let set = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: false,
             version: false,
@@ -1576,6 +1635,9 @@ mod tests {
     fn the_real_verbs_all_fit_the_widest_row() {
         let measure = crate::ui::fixture::FixtureMeasure;
         let wide = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,
@@ -1605,6 +1667,9 @@ mod tests {
         );
 
         let roomy = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: false,
             trailer: true,
             version: false,
@@ -1645,6 +1710,9 @@ mod tests {
     #[test]
     fn a_verb_that_does_not_fit_is_dropped_whole() {
         let set = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,
@@ -1687,6 +1755,9 @@ mod tests {
     #[test]
     fn the_widest_action_row_clears_the_people_column() {
         let set = HeroSet {
+            stock_movie: false,
+            subtitles: false,
+            favorite: false,
             restart: true,
             trailer: true,
             version: false,

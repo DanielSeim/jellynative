@@ -130,6 +130,23 @@ pub(crate) fn page(sid: ServerId, binding: Binding, group: Group, start: usize, 
     Ok((items, got, total))
 }
 
+/// Admit an item mutation on the current account before spawning the worker.
+pub(crate) fn begin_write(sid: ServerId, rk: &str, favorite: bool)
+    -> Option<(Binding, std::sync::mpsc::Receiver<bool>)> {
+    let seat = SignedIn::capture(sid).ok()?;
+    if !seat.is_current() { return None; }
+    let id = super::ids::guid_of(rk.parse().ok()?)?;
+    let binding = seat.binding();
+    let (send, receive) = std::sync::mpsc::channel();
+    let spawned = nj_base::task::spawn_small("jf-item-favorite", move || {
+        let path = Q::new(format!("/UserFavoriteItems/{id}")).s("userId", &seat.user).build();
+        let result = seat.send(if favorite { Method::Post } else { Method::Delete }, &path, None).is_ok();
+        let _ = send.send(result);
+        nj_machine::idle::invalidate();
+    });
+    spawned.then_some((binding, receive))
+}
+
 pub(crate) fn binding(sid: ServerId) -> Option<Binding> {
     if crate::catalog::current_server() != sid { return None; }
     let client = crate::catalog::client_for(sid)?;

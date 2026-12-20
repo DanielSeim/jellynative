@@ -193,7 +193,11 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
         ContentReq::Panel(panel) => json!({"panel":match panel {
             ContentPanel::AltSources { anchor } => json!({"alt_sources":anchor}),
             ContentPanel::Versions { anchor } => json!({"versions":anchor}),
-            ContentPanel::TrackChoice { anchor } => json!({"track_choice":anchor}),
+            ContentPanel::TrackChoice { anchor, filter } => match filter {
+                crate::screens::registry::TrackChoiceFilter::Both => json!({"track_choice":anchor}),
+                crate::screens::registry::TrackChoiceFilter::Audio => json!({"track_choice_audio":anchor}),
+                crate::screens::registry::TrackChoiceFilter::Subtitles => json!({"track_choice_subtitles":anchor}),
+            },
             ContentPanel::Tracks { page } => json!({"tracks":page}),
             ContentPanel::AddToPlaylist => json!("add_to_playlist"),
             ContentPanel::About => json!("about"),

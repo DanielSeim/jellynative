@@ -1,4 +1,7 @@
 {
+  "jellyfin.detail.default_track": "Па змаўчанні", "jellyfin.detail.ends_at": "Заканчваецца а {time}",
+  "jellyfin.detail.media_info": "Інфармацыя пра медыя",
+  "jellyfin.detail.video": "Відэа",
   "jellyfin.subtitles.indexing": "Чакаем, пакуль новыя субцітры з’явяцца ў Jellyfin…",
   "jellyfin.subtitles.all_languages": "Усе мовы",
   "jellyfin.subtitles.use": "Уключыць субцітры",
