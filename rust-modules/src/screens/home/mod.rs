@@ -1125,7 +1125,7 @@ impl HomeScreen {
         let y = match at {
             At::Drawn => self.drawn_heading_y(row),
             At::SpringTarget => self.grid_top_y() + self.shelf_top(row, self.band_row(focus, row))
-                - self.grid.scroll_target - TITLE_DY,
+                - self.grid.scroll_target - TITLE_DY - if self.rows[row].layout.is_webos_home() { 11.0 } else { 0.0 },
         };
         Some(heading.face_rect(self.rows[row].heading_x(), y, f32::from(focused), &m))
     }
@@ -1767,7 +1767,7 @@ impl HomeScreen {
     fn drawn_heading_y(&self, row: usize) -> f32 {
         let shelf = self.grid.shelf(row);
         let lift = if self.rows[row].layout.is_favorite() || self.rows[row].layout.is_webos_home() { 0.0 } else { shelf.lift() };
-        heading_y(shelf.base_y, lift)
+        heading_y(shelf.base_y, lift) - if self.rows[row].layout.is_webos_home() { 11.0 } else { 0.0 }
     }
 
     /// Whether shelf `row` overlaps the screen vertically. The shelf spans from its heading's

@@ -1009,6 +1009,7 @@ fn project_jf(
         .collect();
     for shelf in shelves {
         use crate::jf::JfHomeShelf;
+        let identifier = shelf.identifier();
         let shelf = match shelf {
             JfHomeShelf::Items(shelf) => shelf,
             JfHomeShelf::Unanswered { key, .. } => {
@@ -1026,10 +1027,9 @@ fn project_jf(
         if items.is_empty() {
             continue;
         }
-        let identifier_is_unique =
-            shelves.iter().filter(|s| s.identifier() == shelf.identifier).count() <= 1;
-        out.shelves.push(home_shelf(&shelf.identifier, &shelf.key, &shelf.title, &shelf.library,
-            identifier_is_unique, shelf.items.len(), items));
+        // Jellyfin always names the library in the Home Recently Added heading.
+        out.shelves.push(home_shelf(identifier, &shelf.key, &shelf.title, &shelf.library,
+            false, shelf.items.len(), items));
     }
     out
 }

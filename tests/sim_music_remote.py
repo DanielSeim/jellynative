@@ -738,7 +738,7 @@ def exercise(binary, out):
         # A failed Season request must preserve the successfully fetched favorite shelves.
         expect(route="home", favorites=1, favorite_rows=6)
         send("down")
-        expect(route="home", favorites=1, row=0, col=2)
+        expect(route="home", favorites=1, row=0, col=3)
         move_to_column(0)
         assert ("Movie", 0, 21, ["false"]) in favorite_pages
         send("ok")
@@ -763,7 +763,7 @@ def exercise(binary, out):
         send("back")
         expect(route="home", hf=-3, favorites=1)
         send("down")
-        expect(route="home", favorites=1, row=0, col=2)
+        expect(route="home", favorites=1, row=0, col=3)
         move_to_column(0)
         send("down")
         expect(route="home", favorites=1, row=1, col=0)
