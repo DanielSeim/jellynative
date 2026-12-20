@@ -1,6 +1,7 @@
 //! Jellyfin TV album detail: parent metadata, artwork and a single scrollable track column.
 
-use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, BACK, HOME, ROW_BASE, TRANSPORT};
+use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, ROW_BASE, TRANSPORT};
+use super::library_tabs::{MusicHeader, ACCOUNT, BACK, HEADER_KEYS, HOME, SEARCH};
 use crate::jf::music::{AlbumDetail, Row};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
@@ -17,6 +18,11 @@ const TRACK_TOP: f32 = 573.0;
 const TRACK_HEIGHT: f32 = 68.75;
 const TRACK_X: f32 = 623.0;
 const TRACK_WIDTH: f32 = 1193.0;
+const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, Rect::FULL.w, 113.0);
+const HEADER_CONTROLS: [Rect; 4] = [
+    Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
+    Rect::new(1583.0, 22.0, 75.0, 75.0), Rect::new(1673.0, 22.0, 75.0, 75.0),
+];
 
 pub(super) struct DetailView<'a> {
     pub entry: EntryId,
@@ -56,9 +62,10 @@ impl DetailView<'_> {
         if self.footer.is_some_and(|(key, _)| key == elem) {
             return Some((TRACKS, self.rows.len(), self.track_frame(self.rows.len())));
         }
+        if let Some(index) = HEADER_KEYS.iter().position(|&key| key == elem) {
+            return Some((HEADER, index, self.shifted(HEADER_CONTROLS[index])));
+        }
         let (group, index, rect) = match elem {
-            BACK => (HEADER, 0, Rect::new(29.0, 22.0, 75.0, 75.0)),
-            HOME => (HEADER, 1, Rect::new(120.0, 22.0, 75.0, 75.0)),
             TRANSPORT if !self.rows.is_empty() => (TOOLS, 0, Rect::new(623.0, 298.0, 96.0, 88.0)),
             ALBUM_MIX if !self.rows.is_empty() => (TOOLS, 1, Rect::new(719.0, 298.0, 96.0, 88.0)),
             ALBUM_SHUFFLE if !self.rows.is_empty() => (TOOLS, 2, Rect::new(815.0, 298.0, 96.0, 88.0)),
@@ -88,7 +95,7 @@ impl DetailView<'_> {
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter,
-        sid: ServerId, show_artwork: bool, status: &str) {
+        sid: ServerId, show_artwork: bool, status: &str, chrome: Option<widgets::TvLibraryChrome<'_>>) {
         let focus = f.focus.current;
         let scroll = self.scroll();
         let text = |f: &DrawFrame<'_, '_, H>, value: &str, rect: Rect, size, bold, alignment, ink| {
@@ -98,8 +105,14 @@ impl DetailView<'_> {
             let view = if bold { view.bold() } else { view };
             view.draw(p, frame);
         };
-        for (elem, icon) in [(BACK, Icon::ChevronLeft), (HOME, Icon::Home), (TRANSPORT, Icon::Play),
-            (ALBUM_MIX, Icon::InstantMix), (ALBUM_SHUFFLE, Icon::Shuffle), (ALBUM_FAVORITE, Icon::FavoriteHeart)] {
+        if scroll < HEADER_FRAME.h {
+            MusicHeader { frame: self.shifted(HEADER_FRAME), controls: HEADER_CONTROLS.map(|rect| self.shifted(rect)),
+                clock: self.shifted(Rect::new(1770.0, 22.0, 110.0, 75.0)), icon_size: 36.0,
+                clock_size: theme::size::LABEL }.draw(f, p, self.entry,
+                    focus.filter(|key| key.entry == self.entry).map(|key| key.elem), chrome);
+        }
+        for (elem, icon) in [(TRANSPORT, Icon::Play), (ALBUM_MIX, Icon::InstantMix),
+            (ALBUM_SHUFFLE, Icon::Shuffle), (ALBUM_FAVORITE, Icon::FavoriteHeart)] {
             let Some((_, _, rect)) = self.placement(elem) else { continue; };
             if rect.y + rect.h <= 0.0 { continue; }
             let focused = focus == Some(self.key(elem));
@@ -184,7 +197,7 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let group = |id, kind, len, extent| GroupSpec { id, kind, len, extent,
             seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], elem: ElemKind::Bare };
-        out.push(group(HEADER, GroupKind::Row { wrap: false }, 2, Rect::new(29.0, 22.0, 166.0, 75.0)));
+        out.push(group(HEADER, GroupKind::Row { wrap: false }, HEADER_KEYS.len(), HEADER_FRAME));
         if !self.rows.is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, 3 + usize::from(self.detail.is_some()),
             Rect::new(623.0, 298.0, if self.detail.is_some() { 384.0 } else { 288.0 }, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
@@ -201,8 +214,8 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         let Some((group, index, _)) = self.placement(key.elem) else { return Step::Edge; };
         let next = match (group, dir) {
-            (HEADER, Dir::Left) if key.elem == HOME => Some(BACK),
-            (HEADER, Dir::Right) if key.elem == BACK => Some(HOME),
+            (HEADER, Dir::Left) => index.checked_sub(1).and_then(|index| HEADER_KEYS.get(index)).copied(),
+            (HEADER, Dir::Right) => HEADER_KEYS.get(index + 1).copied(),
             (TOOLS, Dir::Left) if key.elem == ALBUM_MIX => Some(TRANSPORT),
             (TOOLS, Dir::Left) if key.elem == ALBUM_SHUFFLE => Some(ALBUM_MIX),
             (TOOLS, Dir::Left) if key.elem == ALBUM_FAVORITE => Some(ALBUM_SHUFFLE),

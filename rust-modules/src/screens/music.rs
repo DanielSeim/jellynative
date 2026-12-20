@@ -222,7 +222,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayAlbum, AlbumMix, AlbumShuffle, AlbumFavorite, Pause, Stop, OpenPlayer,
-    Previous, Next, Shuffle, Repeat, Append, Home,
+    Previous, Next, Shuffle, Repeat, Append, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -617,13 +617,20 @@ impl MusicScreen {
                 }
             }
         }
-        if self.now_playing().is_some() || self.is_album_detail() {
-            section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
-        }
-        if self.changed || self.is_album_detail() || matches!(self.page, Page::Track { .. } | Page::Playing(_))
-            || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
-        {
-            section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
+        if self.is_album_detail() {
+            section = button(section, Action::Back, library_tabs::BACK, Row::new(msg::music_back()));
+            section = button(section, Action::Home, library_tabs::HOME, Row::new(msg::browse_chrome_home()));
+            section = button(section, Action::HeaderSearch, library_tabs::SEARCH, Row::new(msg::browse_chrome_search()));
+            section = button(section, Action::HeaderAccount, library_tabs::ACCOUNT, Row::new(msg::settings_account_title()));
+        } else {
+            if self.now_playing().is_some() {
+                section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
+            }
+            if self.changed || matches!(self.page, Page::Track { .. } | Page::Playing(_))
+                || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
+            {
+                section = button(section, Action::Back, BACK, Row::new(msg::music_back()));
+            }
         }
         Form::new().section(section)
     }
@@ -1011,6 +1018,8 @@ impl MusicScreen {
                 Some(Action::Shuffle) => ContentReq::MusicShuffle,
                 Some(Action::Repeat) => ContentReq::MusicRepeat,
                 Some(Action::Home) => ContentReq::MainTab(HomeTab::Home),
+                Some(Action::HeaderSearch) => ContentReq::MainTab(HomeTab::Search),
+                Some(Action::HeaderAccount) => ContentReq::Account,
                 Some(Action::Back) => ContentReq::Back,
                 None => return,
             }
@@ -1036,7 +1045,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let focus = cx.focus.current;
                 let table = focus.is_none_or(|key| key.entry == self.entry
                     && key.elem < crate::ui::dispatch::STRIP_BASE
-                    && !library_tabs::MusicTabs::contains(key.elem) && !album_tools::AlbumTools::contains(key.elem));
+                    && (self.is_album_detail() || !library_tabs::MusicTabs::contains(key.elem)) && !album_tools::AlbumTools::contains(key.elem));
                 let revision = H::music_history(cx)
                     .filter(|stamp| stamp.sid == self.sid && Some(stamp.binding) == self.binding)
                     .map_or(0, |stamp| stamp.revision);
@@ -1255,7 +1264,7 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         if let Some(view) = self.detail_view() {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
-            view.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());
+            view.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status(), H::music_chrome(f.cx));
             return;
         }
         if let Some(row) = self.now_playing() {
