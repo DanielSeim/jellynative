@@ -4543,6 +4543,7 @@ pub struct TransportButton {
     pub which: i32,
     pub focused: bool,
     pub enabled: bool,
+    jellyfin_tv: bool,
     /// WHICH GROUND this disc stands on — see [`ControlGround`]. It defaults to
     /// [`Keyed`](ControlGround::Keyed) like every other control face, even though this family's one
     /// caller is the player HUD: the default belongs to the WIDGET, and a widget that assumed its
@@ -4562,10 +4563,12 @@ impl TransportButton {
             focused: false,
             enabled: true,
             ground: ControlGround::Keyed,
+            jellyfin_tv: false,
             palette: ControlPalette::default(),
             scale: 1.0,
         }
     }
+    pub fn jellyfin_tv(mut self) -> Self { self.jellyfin_tv = true; self }
     pub fn enabled(mut self, enabled: bool) -> Self { self.enabled = enabled; self }
     pub fn focused(mut self, f: bool) -> Self {
         self.focused = f;
@@ -4589,6 +4592,15 @@ impl View for TransportButton {
     fn draw(&self, _e: &Env, p: Painter) {
         use crate::ui::icons::Icon;
         let r = self.frame.scaled(self.scale);
+        if self.jellyfin_tv {
+            let icon = match self.which { 1 => Icon::LibraryMusic, 2 => Icon::SettingsGear,
+                3 => Icon::Previous, 4 => Icon::Next, _ => Icon::Cc };
+            let ink = if self.focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
+            let p = if self.enabled { p } else { p.alpha(theme::INK_DISABLED[3]) };
+            let size = r.w * 0.55;
+            crate::ui::icons::draw(p, icon, Rect::new(r.cx()-size*0.5,r.cy()-size*0.5,size,size), ink);
+            return;
+        }
         // The design system builds this disc AS a `CircleButton` at 64px, so it takes the shared
         // control face rather than spelling one of its own: the two used to be the same three
         // tokens written twice, which is how a ground (or a palette) reaches one and not the other.

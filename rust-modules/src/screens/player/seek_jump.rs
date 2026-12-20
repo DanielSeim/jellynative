@@ -42,18 +42,17 @@ impl PlayerScreen {
         }
     }
 
-    fn commit_jump<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
-        forward: bool, now: u32, fx: &mut Effects<'_, H>) {
+    fn commit_jump_by<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
+        step: i64, hide: bool, now: u32, fx: &mut Effects<'_, H>) {
         let duration = crate::player::duration_ns();
         if duration <= 0 { return; }
-        let step = input::scrub_step_ns() * if forward { 1 } else { -1 };
         let position = self.jump_position(ps);
         let target = self.seek_burst.jump(now, position, step, duration);
         self.scrub.ns = -1;
         self.scrub.disengage();
         self.scrub.commit_at = 0;
-        self.hud.until = 0;
-        self.hud.dismissed = true;
+        if hide { self.hud.until = 0; self.hud.dismissed = true; }
+        else { self.hud.dismissed = false; self.hud.extend(now, input::HUD_LINGER_MS); }
         // A second av_seek while the first keyframe is still queued can anchor stale packets.
         // Keep only the latest destination until both the seek and paused-frame prime finish.
         if crate::player::loading(ps) || crate::player::seek_preroll_active() {
@@ -63,6 +62,16 @@ impl PlayerScreen {
             Self::ask(fx, PlayerReq::CommitSeek(target));
         }
         self.publish();
+    }
+
+    fn commit_jump<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
+        forward: bool, now: u32, fx: &mut Effects<'_, H>) {
+        self.commit_jump_by(ps, input::scrub_step_ns() * if forward { 1 } else { -1 }, true, now, fx);
+    }
+
+    pub(super) fn click_jump<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
+        forward: bool, now: u32, fx: &mut Effects<'_, H>) {
+        self.commit_jump_by(ps, if forward { 30_000_000_000 } else { -10_000_000_000 }, false, now, fx);
     }
 
     pub(super) fn jump_key<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession,
