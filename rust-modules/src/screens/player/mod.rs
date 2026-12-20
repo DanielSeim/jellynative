@@ -274,6 +274,7 @@ impl PlayerScreen {
         now: u32,
         measure: &dyn nj_machine::machine::Measure,
         meta: crate::metadata::MetadataView<'_>,
+        local_clock: Option<&std::ffi::CStr>,
     ) {
         crate::appkit::player_hud::draw_hud(
             ps,
@@ -289,6 +290,7 @@ impl PlayerScreen {
             self.transport,
             measure,
             meta,
+            local_clock,
         );
     }
 
@@ -350,7 +352,7 @@ impl PlayerScreen {
         match g {
             GROUP_REPAIR => self.repair_alert.is_open() && self.repair_alert.settled(),
             GROUP_FAILURE => !self.repair_alert.visible() && player_hud::failure_row_drawn(self.busy),
-            GROUP_SCRUB | GROUP_ROW => hud_drawn && !failed && self.transport,
+            GROUP_SCRUB | GROUP_ROW | GROUP_TV_ACTIONS => hud_drawn && !failed && self.transport,
             GROUP_TABS => hud_drawn && !failed,
             _ => false,
         }
@@ -362,6 +364,7 @@ impl PlayerScreen {
             GROUP_SCRUB => player_hud::ELEM_SCRUB,
             GROUP_ROW => player_hud::ELEM_ROW_BASE + i,
             GROUP_TABS => player_hud::ELEM_TAB_BASE + i,
+            GROUP_TV_ACTIONS => player_hud::ELEM_TV_PLAY + i,
             GROUP_FAILURE => player_hud::ELEM_FAILURE_BASE + i,
             _ => REPAIR_CANCEL + i,
         }
@@ -488,6 +491,7 @@ const GROUP_ROW: GroupId = GroupId(1);
 const GROUP_TABS: GroupId = GroupId(2);
 const GROUP_FAILURE: GroupId = GroupId(3);
 const GROUP_REPAIR: GroupId = GroupId(4);
+const GROUP_TV_ACTIONS: GroupId = GroupId(5);
 const REPAIR_CANCEL: u32 = 40_000;
 const REPAIR_CONFIRM: u32 = REPAIR_CANCEL + 1;
 
@@ -825,6 +829,14 @@ impl PlayerScreen {
         self.hud.extend(now, input::HUD_LINGER_MS);
         self.publish();
         match elem {
+            player_hud::ELEM_TV_PLAY => {
+                Self::ask(fx, PlayerReq::Transport(None));
+                Handled::Yes
+            }
+            player_hud::ELEM_TV_BACK => {
+                Self::ask(fx, PlayerReq::Exit);
+                Handled::Yes
+            }
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => {
                 // the same gate `group_drawn` registers the row behind: a row that is not drawn
                 // is not clickable
@@ -1301,6 +1313,12 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             len: 1,
             elem: crate::ui::screen::ElemKind::Control,
         });
+        out.push(GroupSpec {
+            id: GROUP_TV_ACTIONS, kind: GroupKind::Free, seat: Seat::First,
+            reachable: AxisMask::BOTH, edge: [EdgeRule::Screen; 4],
+            extent: player_hud::TV_PLAY_BUTTON.union(player_hud::TV_BACK_BUTTON),
+            len: 2, elem: crate::ui::screen::ElemKind::Control,
+        });
         // Every item of whatever occupies the row — the Up Next PAIR included, which is two
         // controls the D-pad walks and so two stops (`ControlSlot::item_rect`).
         let row_len = self.slot.items().max(1) as usize;
@@ -1350,6 +1368,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         match *key {
             e if e == ELEM_SCRUB => Some(GROUP_SCRUB),
+            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK => Some(GROUP_TV_ACTIONS),
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => Some(GROUP_ROW),
             e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) => Some(GROUP_TABS),
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => Some(GROUP_FAILURE),
@@ -1377,6 +1396,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         let rect = match *key {
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
+            player_hud::ELEM_TV_PLAY => player_hud::TV_PLAY_BUTTON,
+            player_hud::ELEM_TV_BACK => player_hud::TV_BACK_BUTTON,
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => {
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect(&self.row, (e - ELEM_ROW_BASE) as i32, cx.measure)?
@@ -1402,6 +1423,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
     fn seat(&self, g: GroupId, _from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
         let elem = match g {
             GROUP_SCRUB => player_hud::ELEM_SCRUB,
+            GROUP_TV_ACTIONS => player_hud::ELEM_TV_PLAY,
             GROUP_ROW => player_hud::ELEM_ROW_BASE + self.slot.primary_btn() as u32,
             GROUP_TABS => player_hud::ELEM_TAB_BASE,
             GROUP_FAILURE => player_hud::ELEM_FAILURE_BASE,
@@ -1504,7 +1526,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // and so cannot be carried by a bare `ScreenEvent::Activate` at all.
         let hud_drawn = self.hud_drawn(ps, now);
         if hud_drawn {
-            self.draw_hud(ps, now, f.measure, H::metadata(f.cx));
+            self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock));
         } else {
             self.row.reset_title();
         }
@@ -1994,9 +2016,9 @@ mod step_ladder_tests {
         let failure_n = player_hud::FailureReadout::now(TestHost::session(&cx())).actions().len() as u32;
         assert!(failure_n >= 1, "Back is always offered");
         let cases: [(&str, ControlSlot, Busy, Vec<u32>); 4] = [
-            ("discs", ControlSlot::Discs(crate::appkit::player_hud::Controls::NONE), Busy::None, [row(3), vec![ELEM_TAB_BASE]].concat()),
-            ("skip", skip, Busy::None, [row(1), vec![ELEM_TAB_BASE]].concat()),
-            ("up next", up_next, Busy::None, [row(2), vec![ELEM_TAB_BASE]].concat()),
+            ("discs", ControlSlot::Discs(crate::appkit::player_hud::Controls::NONE), Busy::None, [row(3), vec![ELEM_TAB_BASE, player_hud::ELEM_TV_PLAY, player_hud::ELEM_TV_BACK]].concat()),
+            ("skip", skip, Busy::None, [row(1), vec![ELEM_TAB_BASE, player_hud::ELEM_TV_PLAY, player_hud::ELEM_TV_BACK]].concat()),
+            ("up next", up_next, Busy::None, [row(2), vec![ELEM_TAB_BASE, player_hud::ELEM_TV_PLAY, player_hud::ELEM_TV_BACK]].concat()),
             ("failed", ControlSlot::Discs(crate::appkit::player_hud::Controls::NONE), failed, (0..failure_n).map(|i| ELEM_FAILURE_BASE + i).collect()),
         ];
         for (name, slot, busy, controls) in cases {
@@ -2806,7 +2828,7 @@ mod scrub_ownership_tests {
         let _g = nj_base::testlock::serial();
         let _f = Fixture::new(false);
         let was = crate::player::swap_state_for_test(crate::player::PlaybackState::Playing);
-        for y in [870.0, 890.0] {
+        for y in [955.0, 975.0] {
             let mut page = page_on_the_bar();
             page.hud.dismissed = true;
             let mut map = HitMap::new();

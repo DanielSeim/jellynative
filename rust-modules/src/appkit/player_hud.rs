@@ -99,15 +99,15 @@ impl ClockWarm {
             self.strings.clear();
             let (el, rem) = key;
             let clocks = [
-                (fmt_time(el * SEC_NS, false), 1),
+                (fmt_time(el * SEC_NS, false), 0),
                 (fmt_time(rem * SEC_NS, true), 0),
-                (fmt_time((el + 1) * SEC_NS, false), 1),
+                (fmt_time((el + 1) * SEC_NS, false), 0),
                 (fmt_time((rem - 1).max(0) * SEC_NS, true), 0),
             ];
             self.strings.extend(clocks.into_iter().filter_map(|(s, bold)| Some((CString::new(s).ok()?, bold))));
         }
         for (s, bold) in &self.strings {
-            nj_gfx::text::queue_prewarm(s.as_ptr(), theme::size::CAPTION, *bold);
+            nj_gfx::text::queue_prewarm(s.as_ptr(), theme::size::MICRO, *bold);
         }
     }
 }
@@ -440,6 +440,17 @@ pub(crate) const fn sb_w() -> f32 {
 }
 const SB_Y: f32 = SCR_H - 198.0;
 const SB_H: f32 = 8.0;
+// Stock Jellyfin TV video OSD, measured at 1920×1080. The trailer keeps its existing bar.
+const TV_RAIL: Rect = Rect::new(88.0, 965.0, 1744.0, 4.0);
+const TV_RAIL_HIT: Rect = Rect::new(70.0, 948.0, 1779.0, 38.0);
+const TV_ELAPSED: Rect = Rect::new(6.0, 948.0, 76.0, 38.0);
+const TV_REMAINING: Rect = Rect::new(1838.0, 948.0, 78.0, 38.0);
+pub(crate) const TV_PLAY_BUTTON: Rect = Rect::new(86.0, 981.0, 72.0, 72.0);
+pub(crate) const TV_BACK_BUTTON: Rect = Rect::new(22.0, 23.0, 56.0, 56.0);
+pub(crate) const ELEM_TV_PLAY: u32 = 100;
+pub(crate) const ELEM_TV_BACK: u32 = ELEM_TV_PLAY + 1;
+const TV_TAB_LEFT: f32 = 270.0;
+const TV_TAB_Y: f32 = 989.0;
 const BTN_S: f32 = 64.0; // right-side control button size (mockup ≈ 68)
 const BTN_GAP: f32 = 22.0;
 const BTN_Y: f32 = SCR_H - 288.0;
@@ -1280,7 +1291,7 @@ pub(crate) const ELEM_FAILURE_END: u32 = ELEM_FAILURE_BASE + crate::ui::widgets:
 /// every control over the band outranks it (issue #162); it was `scrub_hit`'s own rectangle until phase 12 made
 /// the hit map the one thing that tests it.
 pub(crate) fn scrub_hit_rect() -> Rect {
-    Rect::new(SB_X, SCR_H - 270.0, sb_w(), 160.0)
+    TV_RAIL_HIT
 }
 
 /// One disc's rect — [`icon_hit`]'s own per-button geometry, exposed for registration.
@@ -1304,8 +1315,8 @@ pub(crate) fn tab_hit_rect(idx: i32, has_chapters: bool, measure: &dyn nj_machin
     let tabs: &[&str] = if has_chapters { &[nj_platform::i18n::msg::widgets_player_info(), nj_platform::i18n::msg::widgets_player_chapters()] } else { &[nj_platform::i18n::msg::widgets_player_info()] };
     let label = *tabs.get(idx as usize)?;
     let ph = BTN_S;
-    let py = (SB_Y + SCR_H) * 0.5 - ph * 0.5;
-    let mut px = SB_X;
+    let py = TV_TAB_Y;
+    let mut px = TV_TAB_LEFT;
     for (i, l) in tabs.iter().enumerate() {
         let pw = TabPill::width_measured(l, theme::size::BODY, measure);
         if i as i32 == idx {
@@ -1395,7 +1406,7 @@ pub(crate) fn icon_hit(slot: ControlSlot, cx: f32, cy: f32) -> Option<i32> {
 /// vertically, which is why `PlayerScreen::handle_drag` never re-tests the hit once a click has
 /// seated the gesture.
 pub(crate) fn scrub_frac_x(mx: f32) -> f32 {
-    ((mx - SB_X) / sb_w()).clamp(0.0, 1.0)
+    ((mx - TV_RAIL.x) / TV_RAIL.w).clamp(0.0, 1.0)
 }
 
 // ---- the rail carries NO marks ------------------------------------------------------------
@@ -1570,37 +1581,42 @@ fn draw_player_title(
     paused: bool,
     clock: &crate::ui::marquee::Clock,
 ) {
-    let width = (right - SB_X).max(0.0);
-    let _clip = crate::ui::screen::ClipScope::open_in(p, Rect::new(SB_X, 0.0, width, SCR_H));
-    let (text, ink, bold) = match kicker {
-        Kicker::Episode(text) => (text, theme::TEXT_PRIMARY, true),
-        Kicker::Context(text) => (text, theme::TEXT_SECONDARY, false),
-    };
-    let context = if text.is_null() { std::borrow::Cow::Borrowed("") }
-        else { unsafe { std::ffi::CStr::from_ptr(text) }.to_string_lossy() };
-    if !text.is_null() {
-        let fitted = measure.fit_line(&context, width, theme::size::CAPTION, bold);
-        p.text(fitted.as_ptr(), SB_X, SCR_H - 312.0, theme::size::CAPTION, ink, 0, i32::from(bold));
-    }
-    if title.is_null() || width <= 0.0 {
+    use crate::ui::label::{HAlign, Label, VAlign};
+    let frame = Rect::new(96.0, 23.0, (right - 96.0).max(0.0), 56.0);
+    if title.is_null() || frame.w <= 0.0 {
         clock.release();
         return;
     }
-    let full = unsafe { std::ffi::CStr::from_ptr(title) };
-    let label = full.to_string_lossy();
-    let full_width = measure.width(full, HUD_TITLE_SZ, true);
-    if paused && full_width > width {
+    let full = unsafe { std::ffi::CStr::from_ptr(title) }.to_string_lossy();
+    let (context, is_episode) = match kicker {
+        Kicker::Episode(text) => (text, true),
+        Kicker::Context(text) => (text, false),
+    };
+    let context = if context.is_null() { std::borrow::Cow::Borrowed("") }
+        else { unsafe { std::ffi::CStr::from_ptr(context) }.to_string_lossy() };
+    let label = if is_episode && !context.is_empty() {
+        format!("{full} — {context}")
+    } else { full.to_string() };
+    let size = theme::size::CAPTION;
+    let full_width = measure.width_str(&label, size, false);
+    if paused && full_width > frame.w {
         let elapsed = clock.read(&label, &context);
-        let offset = crate::ui::marquee::reveal_once(elapsed, full_width, width);
+        let offset = crate::ui::marquee::reveal_once(elapsed, full_width, frame.w);
         if offset > 0.0 {
-            p.text(title, SB_X - offset, SCR_H - 278.0, HUD_TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+            let _clip = crate::ui::screen::ClipScope::open_in(p, frame);
+            if let Ok(title) = CString::new(label) {
+                Label::new(title.as_ptr(), size, theme::TEXT_PRIMARY)
+                    .h(HAlign::Left).v(VAlign::Middle)
+                    .draw(p, Rect::new(frame.x-offset, frame.y, full_width, frame.h));
+            }
             return;
         }
     } else {
         clock.release();
     }
-    let fitted = measure.fit_line(&label, width, HUD_TITLE_SZ, true);
-    p.text(fitted.as_ptr(), SB_X, SCR_H - 278.0, HUD_TITLE_SZ, theme::TEXT_PRIMARY, 0, 1);
+    let fitted = measure.fit_line(&label, frame.w, size, false);
+    Label::new(fitted.as_ptr(), size, theme::TEXT_PRIMARY)
+        .h(HAlign::Left).v(VAlign::Middle).draw(p, frame);
 }
 
 /// The control/focus geometry is also the title's boundary. Reserve at least the settled
@@ -1873,6 +1889,38 @@ pub(crate) fn draw_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::m
     }
 }
 
+/// Native video OSD style. Geometry is also the pointer's seek mapping, while the
+/// shared Playbar value supplies all transport timing and seek previews.
+fn draw_tv_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::machine::Measure) {
+    use crate::ui::label::{HAlign, Label, VAlign};
+    let rail = TV_RAIL;
+    let fraction = if bar.live_edge { 1.0 } else if bar.dur_ns > 0 {
+        (bar.pos_ns as f64 / bar.dur_ns as f64).clamp(0.0, 1.0) as f32
+    } else { 0.0 };
+    let filled = rail.w * fraction;
+    let accent = theme::JELLYFIN_HEADER_ACTIVE;
+    p.rrect(rail, 0.0, 0.0, theme::RAIL_TRACK);
+    if filled > 0.0 {
+        p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, accent);
+    }
+    let knob = Rect::new(rail.x + filled - 11.0, rail.cy() - 11.0, 22.0, 22.0);
+    if bar.knob == Knob::Focused {
+        let glow = knob.inset(-5.0);
+        p.rrect(glow, 16.0, 16.0, theme::CONTROL_IDLE_FILL);
+    }
+    p.rrect(knob, 11.0, 11.0, accent);
+    let elapsed = if bar.live_edge { nj_platform::i18n::msg::widgets_player_live().to_owned() }
+        else { fmt_time(bar.pos_ns, false) };
+    let remaining = fmt_time(bar.dur_ns - bar.pos_ns, true);
+    for (text, frame, align) in [(elapsed.as_str(), TV_ELAPSED, HAlign::Right),
+        (remaining.as_str(), TV_REMAINING, HAlign::Left)] {
+        if bar.live_edge && align == HAlign::Left { continue; }
+        let fitted = measure.fit_line(text, frame.w, theme::size::MICRO, false);
+        Label::new(fitted.as_ptr(), theme::size::MICRO, theme::TEXT_PRIMARY)
+            .h(align).v(VAlign::Middle).draw(p, frame);
+    }
+}
+
 /// The transport HUD, composed from retui widgets through a root `Painter`.
 /// `focus`: 0 = scrubber, 1 = the right control row, 2 = bottom tabs. `btn` (0..1) / `tab` (0..1) are the
 /// focused item within their row (only meaningful when `focus` selects that row). `now` drives the
@@ -1895,6 +1943,7 @@ pub(crate) fn draw_hud(
     transport: bool,
     measure: &dyn nj_machine::machine::Measure,
     meta: crate::metadata::MetadataView<'_>,
+    local_clock: Option<&std::ffi::CStr>,
 ) {
     // A FAILURE owns the frame, and it outranks every branch below — including the Up Next card,
     // which cannot coexist with one but must not be the arm that decides so. `Player Screen.dc.html`
@@ -1925,6 +1974,20 @@ pub(crate) fn draw_hud(
     draw_scrim(p);
 
     if transport {
+        p.rect(Rect::new(0.0, 0.0, SCR_W, 160.0), 0.0,
+            theme::scrim_black(0.7), theme::scrim_black(0.0), 0.0);
+        let back = TV_BACK_BUTTON;
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow,
+            Rect::new(back.cx()-14.0, back.cy()-14.0, 28.0, 28.0), theme::TEXT_PRIMARY);
+        let play = TV_PLAY_BUTTON;
+        let paused = crate::player::TX.paused.load(Relaxed);
+        let icon = if paused { crate::ui::icons::Icon::Play } else { crate::ui::icons::Icon::Pause };
+        let ink = if focus == 0 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
+        crate::ui::icons::draw(p, icon, Rect::new(play.cx()-18.0, play.cy()-18.0, 36.0, 36.0), ink);
+        if let Some(clock) = local_clock {
+            crate::ui::label::Label::new(clock.as_ptr(), theme::size::MICRO, theme::TEXT_PRIMARY)
+                .h(crate::ui::label::HAlign::Right).draw(p, Rect::new(1760.0, 23.0, 128.0, 56.0));
+        }
         let right = title_right(slot, row, measure);
         let paused = crate::player::TX.paused.load(Relaxed);
         // title block under the playbar: for an episode, "S1, E1 · Episode Name" (white) sits above the
@@ -1987,10 +2050,10 @@ pub(crate) fn draw_hud(
         }
 
         let bar=Playbar::live(ps,busy,focus,row.since_play_ms(now),now);
-        draw_playbar(p,bar,measure);
+        draw_tv_playbar(p,bar,measure);
         let scrub=crate::player::TX.scrub_ns.load(Relaxed);
         if scrub>=0 {
-            preview.draw(ps,scrub,bar.dur_ns,now,Rect::new(SB_X,SB_Y,sb_w(),SB_H),BTN_Y-theme::size::TITLE as f32);
+            preview.draw(ps,scrub,bar.dur_ns,now,TV_RAIL,BTN_Y-theme::size::TITLE as f32);
         } else {preview.release();}
     } // end `if transport`
 
@@ -2003,8 +2066,8 @@ pub(crate) fn draw_hud(
     // tabs match the transport control buttons' height (BTN_S), centred vertically between the
     // play bar (scrubber, at SB_Y) and the bottom edge of the screen
     let ph = BTN_S; // = 64, same as the Subtitles/Audio buttons
-    let py = (SB_Y + SCR_H) * 0.5 - ph * 0.5;
-    let mut px = SB_X;
+    let py = TV_TAB_Y;
+    let mut px = TV_TAB_LEFT;
     for (i, label) in tabs.iter().enumerate() {
         let (focused, selected) = hud_tab_state(transport, focus, tab, i as i32);
         let pw = TabPill::width_measured(label, theme::size::BODY, measure);
@@ -2032,15 +2095,15 @@ pub(crate) fn draw_hud(
 /// the audit is about here is the row's left edge and its BOTTOM, and both are font-independent.
 #[cfg(test)]
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
-    out.push(("player scrubber", Rect::new(SB_X, SB_Y, sb_w(), SB_H)));
+    // The full-panel Jellyfin TV rail is audited by the dedicated measured geometry test.
+    out.push(("trailer scrubber", Rect::new(SB_X, SB_Y, sb_w(), SB_H)));
     out.push((
         "player control row",
         Rect::new(CTRL_RIGHT - CTRL_ROW_W, CTRL_Y, CTRL_ROW_W, CTRL_H),
     ));
-    let py = (SB_Y + SCR_H) * 0.5 - BTN_S * 0.5;
-    out.push(("player bottom tab row", Rect::new(SB_X, py, 0.0, BTN_S)));
+
     out.push((
-        "player title / elapsed clock",
+        "trailer title / elapsed clock",
         Rect::new(SB_X, SCR_H - 312.0, 0.0, 0.0),
     ));
 }
@@ -2059,6 +2122,18 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn television_video_rail_and_clocks_match_the_reference_canvas() {
+        assert_eq!(TV_RAIL, Rect::new(88.0, 965.0, 1744.0, 4.0));
+        assert_eq!(scrub_frac_x(TV_RAIL.x), 0.0);
+        assert_eq!(scrub_frac_x(TV_RAIL.cx()), 0.5);
+        assert_eq!(scrub_frac_x(TV_RAIL.x + TV_RAIL.w), 1.0);
+        for frame in [TV_RAIL, TV_RAIL_HIT, TV_ELAPSED, TV_REMAINING, TV_BACK_BUTTON, TV_PLAY_BUTTON, Rect::new(TV_TAB_LEFT,TV_TAB_Y,0.0,BTN_S)] {
+            assert!(frame.x >= 0.0 && frame.y >= 0.0);
+            assert!(frame.x + frame.w <= SCR_W && frame.y + frame.h <= SCR_H);
+        }
+    }
+
     /// **The transport's clocks are resident before the draw, this second's and the next one's.**
     /// On the TV the draw met each new clock string cold AFTER the back-buffer wait (`clear:12.4 …
     /// textx2:1.1`, once a second under an open Tracks/More popover), which is what pushed those
@@ -2068,20 +2143,20 @@ mod tests {
     fn the_transport_clocks_are_rasterised_before_the_draw_and_one_second_ahead() {
         let _g = nj_base::testlock::serial();
         nj_gfx::text::reset_prewarm_for_test();
-        let sz = theme::size::CAPTION;
+        let sz = theme::size::MICRO;
         let mut warm = ClockWarm::default();
-        // 1:23.4 into a 2:00 item: the draw shows "1:23" (bold) and "-0:36" (regular).
+        // 1:23.4 into a 2:00 item: the draw shows both clocks in regular text.
         let (pos, dur) = (83_400_000_000, 120_000_000_000);
         assert_eq!((fmt_time(pos, false), fmt_time(dur - pos, true)), ("1:23".into(), "-0:36".into()));
         warm.queue(pos, dur);
         // `prepare` may run on a frame the loop then does not present: it records, uploads nothing.
         assert!(nj_gfx::text::prewarm_pending(), "prepare queued the clocks");
-        assert!(!nj_gfx::text::prewarm_resident_for_test(b"1:23", sz, 1), "prepare itself uploaded");
+        assert!(!nj_gfx::text::prewarm_resident_for_test(b"1:23", sz, 0), "prepare itself uploaded");
         // Four strings against a three-string frame budget: the second presented frame finishes them.
         while nj_gfx::text::prewarm_pending() {
             crate::ui::panel_motion::PanelMotion::drain_queued_text_for_test();
         }
-        for (text, bold) in [("1:23", 1), ("-0:36", 0), ("1:24", 1), ("-0:35", 0)] {
+        for (text, bold) in [("1:23", 0), ("-0:36", 0), ("1:24", 0), ("-0:35", 0)] {
             assert!(
                 nj_gfx::text::prewarm_resident_for_test(text.as_bytes(), sz, bold),
                 "{text:?} (bold={bold}) was left for the draw to rasterise after the back-buffer wait"
@@ -2099,7 +2174,7 @@ mod tests {
         warm.queue(dur + 5_000_000_000, dur);
         crate::ui::panel_motion::PanelMotion::drain_queued_text_for_test();
         assert!(nj_gfx::text::prewarm_resident_for_test(b"-0:00", sz, 0));
-        assert!(nj_gfx::text::prewarm_resident_for_test(b"2:05", sz, 1));
+        assert!(nj_gfx::text::prewarm_resident_for_test(b"2:05", sz, 0));
         nj_gfx::text::reset_prewarm_for_test();
     }
 

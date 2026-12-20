@@ -230,3 +230,7 @@ downstream audio processing, remote transport controls, and return from backgrou
 3. Use a disposable Jellyfin account and test server. Sign in, browse, search, use the remote and pointer, and reopen the app to verify that its own credentials persist.
 4. Verify direct playback, seek, resume, subtitles, track selection and Back. Test HDR and Dolby Vision with suitable media and record every skipped case.
 5. Record an uninstall and reinstall result, an observed outbound-traffic trace, and baseline startup and navigation measurements. Add the build and firmware evidence to the pull request.
+
+### Video television OSD
+
+The full video player's title, local clock, Back and Play/Pause actions and seek rail use the measured 1080p Jellyfin television layout. The seek bar uses the same native transport position and pointer mapping, including paused seek restoration. The existing detail trailer transport retains its geometry. Further video toolbar actions and panel styling remain in progress. [Official TV reference](https://github.com/DanielSeim/jellynative/actions/runs/50589991977).

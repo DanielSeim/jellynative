@@ -3637,17 +3637,17 @@ mod lifecycle_regression_tests {
         super::super::bridge::show_page(&mut app.pages, AppArg::Player);
         frame(&mut app, 0);
         let mut fr = Frame::begin(&app.player.session, app.bridge.metadata_view());
-        for (token, held) in [("pd:900,870", true), ("pm:1200,870", true),
-            ("pm:1400,870", true), ("pu:1400,870", false)] {
+        for (token, held) in [("pd:900,955", true), ("pm:1200,955", true),
+            ("pm:1400,955", true), ("pu:1400,955", false)] {
             assert!(unsafe { ingress_token(&mut app, &mut fr, token) },
                 "the FIFO must express each edge of a held pointer: {token}");
             unsafe { drain_sdl(&mut app, &mut fr); }
             assert_eq!(app.ptr.button_down, held, "{token}");
         }
         assert_eq!(app.inputs.len(), 4, "no hidden motions, clicks or releases");
-        assert!(matches!(app.inputs[0].kind, InputKind::Click { x: 900.0, y: 870.0, .. }));
-        assert!(matches!(app.inputs[1].kind, InputKind::Drag { x: 1200.0, y: 870.0, .. }));
-        assert!(matches!(app.inputs[2].kind, InputKind::Drag { x: 1400.0, y: 870.0, .. }));
+        assert!(matches!(app.inputs[0].kind, InputKind::Click { x: 900.0, y: 955.0, .. }));
+        assert!(matches!(app.inputs[1].kind, InputKind::Drag { x: 1200.0, y: 955.0, .. }));
+        assert!(matches!(app.inputs[2].kind, InputKind::Drag { x: 1400.0, y: 955.0, .. }));
         assert!(matches!(app.inputs[3].kind, InputKind::Key { key: Key::Ok, edge: Edge::Up, .. }));
 
         // Deliver the same collected edges through the dispatcher and the real player, one
@@ -3678,7 +3678,7 @@ mod lifecycle_regression_tests {
             }
         }
         // Neither the key's tap debounce nor a repeated pointer-up can replay this seek.
-        assert!(unsafe { ingress_token(&mut app, &mut fr, "pu:1400,870") });
+        assert!(unsafe { ingress_token(&mut app, &mut fr, "pu:1400,955") });
         unsafe { drain_sdl(&mut app, &mut fr); }
         super::super::bridge::frame(&mut app.pages, &mut app.bridge,
             Tick { ms: 4_000, dt_us: 16_000 }, std::mem::take(&mut app.inputs));
