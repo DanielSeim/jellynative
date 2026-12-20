@@ -87,5 +87,11 @@
   "music.seek_forward": "На 30 секунд наперад",
   "music.save_queue": "Захаваць чаргу прайгравання",
   "music.lyrics": "Тэкст песні",
-  "music.no_lyrics": "Тэкст песні недаступны"
+  "music.no_lyrics": "Тэкст песні недаступны",
+  "music.queue_more": "Яшчэ",
+  "music.queue_stop": "Спыніць прайграванне",
+  "music.queue_clear": "Ачысціць чаргу",
+  "music.media_info": "Інфармацыя пра медыя",
+  "music.view_lyrics": "Паказаць тэкст песні",
+  "music.album_artist_unavailable": "Выканаўца альбома недаступны"
 }

@@ -686,6 +686,10 @@ impl Session {
         Some(BrowseReply { page, detail })
     }
 
+    pub(crate) fn album_artist_of_song(&self, song: i64) -> Option<(i64, String)> {
+        self.parent_detail(song, "Audio")?.artist
+    }
+
     pub(crate) fn lyrics(&self, song: i64) -> Option<Vec<LyricLine>> {
         #[derive(serde::Deserialize)]
         #[serde(rename_all = "PascalCase")]

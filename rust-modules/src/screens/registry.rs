@@ -88,6 +88,12 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
+    MusicAlbumArtistRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        song: i64,
+        reply: std::sync::mpsc::Sender<Option<(i64, String)>>,
+    },
     MusicLyrics {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1067,6 +1073,8 @@ pub(crate) enum ContentReq {
     MusicSeekTo(u64),
     MusicSeekLyric { song: i64, position_ms: u64 },
     MusicStop,
+    MusicClearQueue { song: i64 },
+    MusicMixCurrent { song: i64 },
     MusicSaveQueue,
     MusicAppend(Box<crate::jf::music::Row>),
     MusicQueueTrackList { listing: crate::jf::music::Listing, next: bool },
@@ -2061,6 +2069,8 @@ where
         };
         match arg {
             AppArg::LibraryMenu(arg) => Box::new(crate::screens::library::menu::LibraryMenu::new(entry, arg.clone())),
+            AppArg::Music { sid, page: crate::screens::music::Page::QueueMenu, binding: Some(binding) } =>
+                Box::new(crate::screens::music::queue_menu::QueueMenuScreen::new(entry, id, *sid, *binding)),
             AppArg::Music { sid, page: crate::screens::music::Page::Lyrics, binding: Some(binding) } =>
                 Box::new(crate::screens::music::lyrics::LyricsScreen::new(entry, id, *sid, *binding)),
             AppArg::Music { sid, page: crate::screens::music::Page::PlaylistEditor(intent), binding: Some(binding) } =>
@@ -2387,6 +2397,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::livetv::SHAPE,
     crate::screens::navigation_sidebar::SHAPE,
     crate::screens::music::lyrics::SHAPE,
+    crate::screens::music::queue_menu::SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2548,7 +2559,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Original music seek availability is part of the player snapshot.
 // Saved queue editor retains the ordered song identities in the recording census.
 // Synchronized lyrics page participates in the recording census.
-const SCREEN_SHAPES_PIN: u64 = 0x1569_c5f0_dcc1_0b74;
+// Native queue action sheet participates in the recording census.
+const SCREEN_SHAPES_PIN: u64 = 0xd262_eecd_16a4_1a1d;
 
 #[cfg(test)]
 mod arg_tests {

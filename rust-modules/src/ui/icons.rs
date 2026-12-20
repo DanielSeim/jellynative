@@ -265,6 +265,7 @@ pub enum Icon {
     Edit,
     Save,
     Lyrics,
+    QueueClear,
     LibraryMixed,
 }
 
@@ -383,6 +384,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Edit => include_str!("../../../assets/icons/edit.svg"),
         Icon::Save => include_str!("../../../assets/icons/save.svg"),
         Icon::Lyrics => include_str!("../../../assets/icons/lyrics.svg"),
+        Icon::QueueClear => include_str!("../../../assets/icons/queue-clear.svg"),
         Icon::LibraryPlaylists => include_str!("../../../assets/icons/library-queue.svg"),
         Icon::LibraryMixed => include_str!("../../../assets/icons/library-folder.svg"),
     }

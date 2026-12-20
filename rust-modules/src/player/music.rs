@@ -391,6 +391,21 @@ impl Owner {
         }
     }
 
+    pub(crate) fn clear_queue(&mut self) {
+        // The current occurrence and its decoder/session remain intact. A dropped
+        // pending receipt cannot publish an old list after the viewer clears it.
+        if self.snapshot().is_none() || self.deferred_queue.is_some() { return; }
+        if let Some(queue) = &mut self.queue {
+            queue.clear_except_current();
+            self.pending = None;
+            self.additions.clear();
+            self.appended_while_loading.clear();
+            self.queue_failed = false;
+            self.queue_revision = self.queue_revision.wrapping_add(1);
+            nj_machine::idle::invalidate();
+        }
+    }
+
     pub(crate) fn append(&mut self, row: Row) {
         if self.snapshot().is_none() || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
         if self.pending.is_some() { self.appended_while_loading.push(row.clone()); }

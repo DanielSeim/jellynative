@@ -87,5 +87,11 @@
   "music.seek_forward": "Avanzar 30 segundos",
   "music.save_queue": "Guardar cola de reproducción",
   "music.lyrics": "Letra",
-  "music.no_lyrics": "Letra no disponible"
+  "music.no_lyrics": "Letra no disponible",
+  "music.queue_more": "Más",
+  "music.queue_stop": "Detener reproducción",
+  "music.queue_clear": "Vaciar cola",
+  "music.media_info": "Información multimedia",
+  "music.view_lyrics": "Ver letra",
+  "music.album_artist_unavailable": "Artista del álbum no disponible"
 }

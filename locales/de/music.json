@@ -87,5 +87,11 @@
   "music.seek_forward": "30 Sekunden vor",
   "music.save_queue": "Warteschlange speichern",
   "music.lyrics": "Liedtext",
-  "music.no_lyrics": "Kein Liedtext verfügbar"
+  "music.no_lyrics": "Kein Liedtext verfügbar",
+  "music.queue_more": "Mehr",
+  "music.queue_stop": "Wiedergabe stoppen",
+  "music.queue_clear": "Warteschlange leeren",
+  "music.media_info": "Medieninformationen",
+  "music.view_lyrics": "Liedtext anzeigen",
+  "music.album_artist_unavailable": "Albuminterpret nicht verfügbar"
 }
