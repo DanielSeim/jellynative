@@ -149,6 +149,8 @@ pub struct Stored {
     pub(crate) playback_skip_lengths: Option<super::video_preferences::SkipLengths>,
     #[serde(default, skip_serializing_if = "nj_platform::i18n::DateLocale::is_auto")]
     pub(crate) date_locale: nj_platform::i18n::DateLocale,
+    #[serde(default, deserialize_with = "read_video_bitrates", skip_serializing_if = "Option::is_none")]
+    pub(crate) video_bitrates: Option<super::video_preferences::VideoBitrates>,
 }
 
 impl Stored {
@@ -177,6 +179,7 @@ impl Stored {
             video_audio_channels: None,
             playback_skip_lengths: None,
             date_locale: Default::default(),
+            video_bitrates: None,
         }
     }
 
@@ -286,6 +289,7 @@ impl Roster {
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
             if s.playback_skip_lengths.is_none() { s.playback_skip_lengths = old.playback_skip_lengths; }
             if s.date_locale.is_auto() { s.date_locale = old.date_locale; }
+            if s.video_bitrates.is_none() { s.video_bitrates = old.video_bitrates; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -581,6 +585,39 @@ pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: su
         roster.users[index].video_audio_channels = Some(channels);
         if persist(roster) { true } else {
             roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
+}
+
+fn read_video_bitrates<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::video_preferences::VideoBitrates>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+pub(crate) fn video_bitrates(server: &str, user_id: &str) -> super::video_preferences::VideoBitrates {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && user.user_id == user_id)
+        .and_then(|user| user.video_bitrates).unwrap_or_default()
+}
+
+pub(crate) fn current_video_bitrates() -> super::video_preferences::VideoBitrates {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.video_bitrates).unwrap_or_default()
+}
+
+pub(crate) fn set_video_bitrate(server: &str, user_id: &str, network: super::video_preferences::VideoNetwork,
+    choice: super::video_preferences::VideoBitrate) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.video_bitrates;
+        let updated = old.unwrap_or_default().with(network, choice);
+        if old == Some(updated) { return true; }
+        roster.users[index].video_bitrates = Some(updated);
+        if persist(roster) { true } else {
+            roster.users[index].video_bitrates = old;
             false
         }
     })

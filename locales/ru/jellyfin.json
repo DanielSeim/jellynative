@@ -62,6 +62,7 @@
   "jellyfin.settings.audio_heading": "Audio Settings",
   "jellyfin.settings.audio_language": "Preferred audio language",
   "jellyfin.settings.default_track": "Play default audio track regardless of language",
+  "jellyfin.settings.internet_quality": "Качество интернета",
   "jellyfin.settings.home_quality": "Home network quality",
   "jellyfin.settings.video_quality": "Video Quality",
   "jellyfin.settings.subtitle_language": "Preferred subtitle language",

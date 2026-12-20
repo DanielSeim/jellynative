@@ -151,3 +151,150 @@ mod skip_tests {
         assert_eq!(SkipLength::OPTIONS.map(SkipLength::seconds), [5, 10, 15, 20, 25, 30]);
     }
 }
+
+/// Stock video streaming-quality choices, in kbps. Zero means no additional fixed cap.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub(crate) struct VideoBitrate(u32);
+
+impl<'de> Deserialize<'de> for VideoBitrate {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(value.as_u64().and_then(|value| u32::try_from(value).ok())
+            .map(Self).filter(|choice| Self::OPTIONS.contains(choice)).unwrap_or_default())
+    }
+}
+
+impl VideoBitrate {
+    pub(crate) const OPTIONS: [Self; 15] = [
+        Self(0), Self(120000), Self(80000), Self(60000), Self(40000), Self(20000), Self(15000),
+        Self(10000), Self(8000), Self(6000), Self(4000), Self(3000), Self(1500), Self(720), Self(420),
+    ];
+
+    pub(crate) fn max_kbps(self) -> Option<i64> {
+        (self.0 > 0).then_some(i64::from(self.0))
+    }
+
+    pub(crate) fn label(self) -> String {
+        use nj_platform::i18n::{current, msg};
+        match self.0 {
+            0 => msg::settings_playback_auto().into(),
+            kbps if kbps < 1000 => format!("{} kbps", current().number(i64::from(kbps))),
+            kbps if kbps % 1000 == 0 => format!("{} Mbps", current().number(i64::from(kbps / 1000))),
+            kbps => format!("{} Mbps", current().decimal(i64::from(kbps / 100), 1)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum VideoNetwork { Home, Internet }
+
+impl VideoNetwork {
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Home => msg::jellyfin_settings_home_quality(),
+            Self::Internet => msg::jellyfin_settings_internet_quality(),
+        }
+    }
+
+    pub(crate) fn for_location(location: Option<crate::catalog::probe::Location>) -> Self {
+        if location == Some(crate::catalog::probe::Location::Local) { Self::Home } else { Self::Internet }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct VideoBitrates {
+    #[serde(skip_serializing_if="Option::is_none")]
+    home: Option<VideoBitrate>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    internet: Option<VideoBitrate>,
+}
+
+impl VideoBitrates {
+    pub(crate) fn get(self, network: VideoNetwork) -> Option<VideoBitrate> {
+        match network { VideoNetwork::Home => self.home, VideoNetwork::Internet => self.internet }
+    }
+
+    pub(crate) fn with(self, network: VideoNetwork, choice: VideoBitrate) -> Self {
+        match network {
+            VideoNetwork::Home => Self { home: Some(choice), ..self },
+            VideoNetwork::Internet => Self { internet: Some(choice), ..self },
+        }
+    }
+}
+
+/// Captured account and measured path scope, never looked up from a different active viewer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BitrateTarget {
+    pub(crate) sid: crate::catalog::ServerId,
+    pub(crate) binding: super::music::Binding,
+    pub(crate) network: VideoNetwork,
+}
+
+impl BitrateTarget {
+    pub(crate) fn configured(self) -> Option<VideoBitrate> {
+        (super::music::binding(self.sid) == Some(self.binding)).then(super::store::current_video_bitrates)
+            .and_then(|choices| choices.get(self.network))
+    }
+
+    pub(crate) fn current(self) -> VideoBitrate { self.configured().unwrap_or_default() }
+
+    pub(crate) fn change(self, choice: VideoBitrate) -> bool {
+        let Ok(session) = super::signed_in::SignedIn::capture(self.sid) else { return false; };
+        if session.binding() != self.binding || !session.is_current() { return false; }
+        let Some(client) = crate::catalog::client_for(self.sid) else { return false; };
+        super::store::set_video_bitrate(&client.origin().server_url(), &session.user, self.network, choice)
+    }
+
+    pub(crate) fn write(self, c: &mut nj_machine::machine::Canon) {
+        c.u32(self.sid.raw().into()).u32(self.binding.0).u32(self.binding.1).u8(self.network as u8);
+    }
+}
+
+pub(crate) fn capture_video_bitrates(sid: crate::catalog::ServerId) -> VideoBitrates {
+    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return VideoBitrates::default(); };
+    let Some(client) = crate::catalog::client_for(sid) else { return VideoBitrates::default(); };
+    if !session.is_current() { return VideoBitrates::default(); }
+    super::store::video_bitrates(&client.origin().server_url(), &session.user)
+}
+
+/// A browser-style bitrate cap combines with the existing native route ladder. It never
+/// expands an explicit lower native quality or weakens the device raster capability.
+pub(crate) fn limit_video_bitrate(ceiling: Option<crate::catalog::Ceiling>, quality: Option<VideoBitrate>,
+    max_w: u32, max_h: u32) -> Option<crate::catalog::Ceiling> {
+    let Some(kbps) = quality.and_then(VideoBitrate::max_kbps) else { return ceiling; };
+    let mut ceiling = ceiling.unwrap_or(crate::catalog::Ceiling {
+        max_kbps: kbps, max_w: i64::from(max_w), max_h: i64::from(max_h),
+    });
+    ceiling.max_kbps = ceiling.max_kbps.min(kbps);
+    Some(ceiling)
+}
+
+#[cfg(test)]
+mod bitrate_tests {
+    use super::*;
+    use crate::catalog::{Ceiling, probe::Location};
+
+    #[test]
+    fn stock_network_bitrate_choices_are_distinct_and_only_reduce_the_native_ceiling() {
+        assert_eq!(VideoBitrate::OPTIONS.map(|choice| choice.0),
+            [0,120000,80000,60000,40000,20000,15000,10000,8000,6000,4000,3000,1500,720,420]);
+        let home = VideoBitrate(20000);
+        let remote = VideoBitrate(1500);
+        let rates = VideoBitrates::default().with(VideoNetwork::Home, home).with(VideoNetwork::Internet, remote);
+        assert_eq!(rates.get(VideoNetwork::for_location(Some(Location::Local))), Some(home));
+        assert_eq!(rates.get(VideoNetwork::for_location(Some(Location::Remote))), Some(remote));
+        assert_eq!(rates.get(VideoNetwork::for_location(None)), Some(remote));
+        let base = Ceiling { max_kbps:4000, max_w:1280, max_h:720 };
+        let cap = limit_video_bitrate(Some(base), Some(remote), 3840, 2160).unwrap();
+        assert_eq!((cap.max_kbps, cap.max_w, cap.max_h), (1500,1280,720));
+        let cap = limit_video_bitrate(Some(base), Some(home), 3840, 2160).unwrap();
+        assert_eq!((cap.max_kbps, cap.max_w, cap.max_h), (4000,1280,720));
+        let cap = limit_video_bitrate(None, Some(home), 3840, 2160).unwrap();
+        assert_eq!((cap.max_kbps, cap.max_w, cap.max_h), (20000,3840,2160));
+        assert!(limit_video_bitrate(None, Some(VideoBitrate::default()), 3840, 2160).is_none());
+        assert_eq!(serde_json::from_str::<VideoBitrate>("999").unwrap(), VideoBitrate::default());
+    }
+}

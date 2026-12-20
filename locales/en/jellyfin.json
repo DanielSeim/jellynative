@@ -251,6 +251,10 @@
     "value": "Play default audio track regardless of language",
     "description": "Native Jellyfin playback preferences"
   },
+  "jellyfin.settings.internet_quality": {
+    "value": "Internet quality",
+    "description": "Stock video streaming quality outside the verified local network"
+  },
   "jellyfin.settings.home_quality": {
     "value": "Home network quality",
     "description": "Native Jellyfin playback preferences"

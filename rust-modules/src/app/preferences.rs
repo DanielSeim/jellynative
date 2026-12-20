@@ -50,6 +50,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::NetworkBitrate { target, choice, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(target.change(choice));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::DirectPlay { mode, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_direct_play_mode(mode));

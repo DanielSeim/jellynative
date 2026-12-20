@@ -122,6 +122,7 @@ pub(crate) enum PickerKind {
     PlaybackSkip(crate::jf::video_preferences::SkipTarget),
     DisplayLanguage,
     DateTimeLocale(crate::jf::preferences::DateLocaleTarget),
+    NetworkBitrate(crate::jf::video_preferences::BitrateTarget),
 }
 
 impl SettingsPage {
@@ -151,12 +152,13 @@ impl PickerKind {
             Self::PlaybackSkip(_)=>28,
             Self::DisplayLanguage=>29,
             Self::DateTimeLocale(_)=>30,
+            Self::NetworkBitrate(_)=>31,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
             PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) => SettingsPage::Language,
@@ -232,6 +234,9 @@ impl LogicalState for SettingsPage {
             target.write(w);
         }
         if let SettingsPage::Picker(PickerKind::DateTimeLocale(target)) | SettingsPage::NativePicker(PickerKind::DateTimeLocale(target)) = self {
+            target.write(w);
+        }
+        if let SettingsPage::Picker(PickerKind::NetworkBitrate(target)) | SettingsPage::NativePicker(PickerKind::NetworkBitrate(target)) = self {
             target.write(w);
         }
     }
