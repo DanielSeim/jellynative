@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.home_library_visible": "Показывать на главном экране в разделах «Недавно добавленные» и «Продолжить просмотр»",
   "jellyfin.media_info.container": "Контейнер",
   "jellyfin.media_info.size": "Размер",
   "jellyfin.media_info.title": "Название",

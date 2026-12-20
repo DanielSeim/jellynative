@@ -228,6 +228,7 @@ pub(crate) struct AccountPreferenceReply {
 pub(crate) enum PreferenceCmd {
     /// Capture the live profile only after admission: even session::peek can schedule storage IO.
     Load { reply: std::sync::mpsc::Sender<AccountPreferenceReply> },
+    LoadHome { reply: std::sync::mpsc::Sender<AccountPreferenceReply> },
     Save {
         request: crate::jf::preferences::PreferenceRequest,
         base: crate::jf::preferences::PreferenceSnapshot,

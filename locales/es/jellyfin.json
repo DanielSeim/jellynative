@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.home_library_visible": "Mostrar en secciones de inicio como «Añadido recientemente» y «Seguir viendo»",
   "jellyfin.media_info.container": "Contenedor",
   "jellyfin.media_info.size": "Tamaño",
   "jellyfin.media_info.title": "Título",

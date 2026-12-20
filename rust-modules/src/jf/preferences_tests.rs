@@ -151,6 +151,27 @@ fn a_home_played_preference_updates_only_its_account_field() {
 }
 
 #[test]
+fn a_home_library_update_preserves_every_other_exclusion_and_rejects_unknown_views() {
+    let music = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let movies = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let mut original = config();
+    original["LatestItemsExcludes"] = json!([movies]);
+    let mut server = Server::new(original.clone());
+    let mut base = load(&mut server).unwrap();
+    base.home_libraries = Arc::new(vec![HomeLibrary { id: music.into(), name: "Music".into() }]);
+    assert!(base.preferences.library_in_home(music));
+    let unknown = PreferenceUpdate { latest_library: Some((movies.into(), true)), ..Default::default() };
+    assert!(matches!(save(&mut server, &base, unknown), Err(PreferenceError::InvalidPreference)));
+    let saved = save(&mut server, &base, PreferenceUpdate { latest_library: Some((music.into(), false)), ..Default::default() }).unwrap();
+    assert!(!saved.preferences.library_in_home(music));
+    let mut expected = original;
+    expected["LatestItemsExcludes"] = json!([movies, music]);
+    expected["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
+    assert_eq!(saved.home_libraries, base.home_libraries);
+}
+
+#[test]
 fn a_save_writes_and_clears_languages() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();

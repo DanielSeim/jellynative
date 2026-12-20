@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_library_visible": {
+    "value": "Display in home screen sections such as 'Recently Added Media' and 'Continue Watching'",
+    "description": "Account Home setting for a library shown in discovery shelves"
+  },
   "jellyfin.media_info.container": {
     "value": "Container",
     "description": "Technical media information field on the Jellyfin TV client"
