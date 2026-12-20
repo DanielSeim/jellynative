@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.media_info": "Medieninformationen",
   "jellyfin.detail.video": "Video",
   "jellyfin.subtitles.indexing": "Warte, bis Jellyfin den neuen Untertitel anzeigt …",
   "jellyfin.subtitles.all_languages": "Alle Sprachen",

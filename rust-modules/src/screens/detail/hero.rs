@@ -45,6 +45,7 @@ pub(crate) const ELEM_TRACKS: u32 = 7;
 pub(crate) const ELEM_PLAYLIST: u32 = 8;
 pub(crate) const ELEM_SUBTITLES: u32 = 9;
 pub(crate) const ELEM_FAVORITE: u32 = 10;
+pub(crate) const ELEM_MORE: u32 = 11;
 const MAX_CONTROLS: usize = 10;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
@@ -109,6 +110,7 @@ pub(crate) enum HeroCtl {
     Tracks,
     Subtitles,
     Favorite,
+    More,
     AddToPlaylist,
     /// the *Also available* pill, present only while a second pinned source holds this item
     Alt,
@@ -130,6 +132,7 @@ impl HeroCtl {
             HeroCtl::Tracks => ELEM_TRACKS,
             HeroCtl::Subtitles => ELEM_SUBTITLES,
             HeroCtl::Favorite => ELEM_FAVORITE,
+            HeroCtl::More => ELEM_MORE,
             HeroCtl::AddToPlaylist => ELEM_PLAYLIST,
             HeroCtl::Alt => ELEM_ALT,
             HeroCtl::MarkWatched => ELEM_MARK_WATCHED,
@@ -148,6 +151,7 @@ impl HeroCtl {
             ELEM_TRACKS => Some(HeroCtl::Tracks),
             ELEM_SUBTITLES => Some(HeroCtl::Subtitles),
             ELEM_FAVORITE => Some(HeroCtl::Favorite),
+            ELEM_MORE => Some(HeroCtl::More),
             ELEM_PLAYLIST => Some(HeroCtl::AddToPlaylist),
             ELEM_ALT => Some(HeroCtl::Alt),
             ELEM_MARK_WATCHED => Some(HeroCtl::MarkWatched),
@@ -190,8 +194,10 @@ pub(crate) fn hero_ctls(set: HeroSet) -> ([HeroCtl; MAX_CONTROLS], usize) {
         v[n] = watch;
         n += 1;
         if set.favorite { v[n] = HeroCtl::Favorite; n += 1; }
+        v[n] = HeroCtl::More;
+        n += 1;
     }
-    if set.playlist {
+    if set.playlist && !set.stock_movie {
         v[n] = HeroCtl::AddToPlaylist;
         n += 1;
     }
@@ -456,7 +462,7 @@ pub(crate) fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -
             HeroCtl::Play => cw.pill,
             HeroCtl::Version => cw.version,
             HeroCtl::Tracks | HeroCtl::Subtitles => cw.tracks,
-            HeroCtl::Favorite => CD,
+            HeroCtl::Favorite | HeroCtl::More => CD,
             HeroCtl::AddToPlaylist => cw.playlist,
             HeroCtl::Alt => cw.alt,
             HeroCtl::Restart => cw.disc[0],

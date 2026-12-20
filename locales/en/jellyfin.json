@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.media_info": {"value": "Media Info", "description": "Media information in the Jellyfin TV movie action menu"},
   "jellyfin.detail.video": {
     "value": "Video",
     "description": "Video track label in the Jellyfin TV movie details"

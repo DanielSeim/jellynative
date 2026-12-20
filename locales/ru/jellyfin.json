@@ -1,4 +1,5 @@
 {
+  "jellyfin.detail.media_info": "Информация о медиа",
   "jellyfin.detail.video": "Видео",
   "jellyfin.subtitles.indexing": "Ждём, когда новые субтитры появятся в Jellyfin…",
   "jellyfin.subtitles.all_languages": "Все языки",

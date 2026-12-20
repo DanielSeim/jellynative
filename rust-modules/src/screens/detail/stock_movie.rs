@@ -15,6 +15,45 @@ const W: f32 = 1193.0;
 const POSTER: Rect = Rect::new(96.0, 113.0, 480.0, 720.0);
 const OVERVIEW_Y: f32 = 678.0;
 pub(super) const HEADER_GROUP: GroupId = GroupId(9);
+pub(super) const MENU_GROUP: GroupId = GroupId(10);
+pub(super) const MENU_INFO: u32 = 20;
+pub(super) const MENU_PLAYLIST: u32 = 21;
+pub(super) const MENU_TRAILER: u32 = 22;
+pub(super) const MENU_ABOUT: u32 = 23;
+pub(super) const MENU_BACK_KEY: u32 = 24;
+pub(super) const MENU_KEYS: [u32; 5] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY];
+pub(super) const MENU_BACK: Rect = Rect::new(29.0, 29.0, 60.0, 60.0);
+pub(super) fn menu_items(detail: &Detail, playlist: bool) -> Vec<u32> {
+    [Some(MENU_INFO), playlist.then_some(MENU_PLAYLIST),
+        hero::trailer_play(detail).is_some().then_some(MENU_TRAILER),
+        (!detail.summary.is_empty()).then_some(MENU_ABOUT)].into_iter().flatten().collect()
+}
+
+pub(super) fn menu_rect(index: usize, count: usize) -> Rect {
+    Rect::new(778.75, (Rect::FULL.h - count as f32 * 76.9) / 2.0 + index as f32 * 76.9, 362.5, 76.9)
+}
+
+pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, playlist: bool, selected: Option<u32>) {
+    p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+    if selected == Some(MENU_BACK_KEY) { p.rrect(MENU_BACK, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    icons::draw(p, Icon::BackArrow, MENU_BACK.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+    let items = menu_items(detail, playlist);
+    for (index, key) in items.iter().copied().enumerate() {
+        let rect = menu_rect(index, items.len());
+        let focused = selected == Some(key);
+        if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        let (icon, label) = match key {
+            MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
+            MENU_PLAYLIST => (Icon::PlaylistAdd, msg::jellyfin_playlist_add()),
+            MENU_TRAILER => (Icon::Trailer, msg::browse_detail_trailer()),
+            _ => (Icon::Info, msg::browse_detail_about()),
+        };
+        let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+        icons::draw(p, icon, Rect::new(rect.x + 33.0, rect.cy() - 15.0, 30.0, 30.0), ink);
+        line(p, measure, label, Rect::new(rect.x + 114.0, rect.y + 23.0, rect.w - 118.0, 45.0), 27, false, ink);
+    }
+}
+
 pub(super) const HEADER_KEYS: [u32; 4] = [16, 17, 18, 19];
 const HEADER_RECTS: [Rect; 4] = [
     Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
@@ -174,6 +213,7 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
             HeroCtl::Play => (Icon::Play, theme::TINT_WHITE),
             HeroCtl::Restart => (Icon::Restart, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Trailer => (Icon::Trailer, theme::JELLYFIN_CARD_TITLE),
+            HeroCtl::More => (Icon::MoreVertical, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Favorite => (Icon::FavoriteHeart, if detail.favorite == Some(true) { theme::DANGER } else { theme::JELLYFIN_CARD_TITLE }),
             HeroCtl::MarkWatched => (Icon::Check, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::MarkUnwatched => (Icon::Check, theme::JELLYFIN_HEADER_ACTIVE),
@@ -208,6 +248,7 @@ mod tests {
         assert!((play.cx() - 671.1).abs() < 0.1);
         assert!((watch.cx() - 767.3).abs() < 0.1);
         assert_eq!(hero::ctl_at(set, 1), Some(HeroCtl::MarkWatched));
+        assert_eq!(hero::ctl_at(set, 2), Some(HeroCtl::More));
         let audio_index = hero::index_of(set, HeroCtl::Tracks).unwrap();
         let subs_index = hero::index_of(set, HeroCtl::Subtitles).unwrap();
         let (controls, count) = hero::hero_ctls(set);
