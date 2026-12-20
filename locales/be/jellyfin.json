@@ -339,5 +339,7 @@
   "jellyfin.player.next_hide": "Схаваць",
   "jellyfin.player.next_episode_countdown": "Наступны эпізод пачнецца праз {seconds} секунд",
   "jellyfin.player.next_video_countdown": "Наступнае відэа будзе прайгравацца праз {seconds} секунд",
-  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}"
+  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}",
+  "jellyfin.user.episode_home_images": "Выкарыстоўвайце выявы эпізодаў у раздзелах \"Далей\" і \"Працягнуць прагляд\"",
+  "jellyfin.user.episode_home_images_help": "У раздзелах \"Далей\" і \"Працягнуць прагляд\" у якасці эскізаў будуць выкарыстоўвацца выявы эпізодаў замест асноўнай мініяцюры шоу."
 }

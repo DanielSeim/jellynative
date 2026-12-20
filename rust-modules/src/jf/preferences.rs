@@ -540,6 +540,13 @@ pub(crate) struct DateLocaleTarget {
     pub(crate) binding: super::music::Binding,
 }
 
+pub(crate) fn change_episode_home_images(sid: crate::catalog::ServerId, binding: super::music::Binding, enabled: bool) -> bool {
+    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return false; };
+    if session.binding() != binding || !session.is_current() { return false; }
+    let Some(client) = crate::catalog::client_for(sid) else { return false; };
+    super::store::set_episode_home_images(&client.origin().server_url(), &session.user, enabled)
+}
+
 impl DateLocaleTarget {
     pub(crate) fn current(self) -> nj_platform::i18n::DateLocale {
         if super::music::binding(self.sid) != Some(self.binding) { return Default::default(); }

@@ -185,6 +185,8 @@ pub struct Stored {
     pub(crate) segment_actions: Option<super::video_preferences::SegmentActions>,
     #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
     pub(crate) next_video_overlay: Option<bool>,
+    #[serde(default, deserialize_with = "read_optional_bool", skip_serializing_if = "Option::is_none")]
+    pub(crate) episode_home_images: Option<bool>,
 }
 
 impl Stored {
@@ -217,6 +219,7 @@ impl Stored {
             video_bitrates: None,
             segment_actions: None,
             next_video_overlay: None,
+            episode_home_images: None,
         }
     }
 
@@ -330,6 +333,7 @@ impl Roster {
             if s.video_bitrates.is_none() { s.video_bitrates = old.video_bitrates; }
             if s.segment_actions.is_none() { s.segment_actions = old.segment_actions; }
             if s.next_video_overlay.is_none() { s.next_video_overlay = old.next_video_overlay; }
+            if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -758,6 +762,32 @@ pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool)
     })
 }
 
+pub(crate) fn episode_home_images(server: &str, token: &str) -> bool {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
+        .and_then(|user| user.episode_home_images).unwrap_or(false)
+}
+
+pub(crate) fn current_episode_home_images() -> bool {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.episode_home_images).unwrap_or(false)
+}
+
+pub(crate) fn set_episode_home_images(server: &str, user_id: &str, enabled: bool) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.episode_home_images;
+        if old == Some(enabled) { return true; }
+        roster.users[index].episode_home_images = Some(enabled);
+        if persist(roster) { true } else {
+            roster.users[index].episode_home_images = old;
+            false
+        }
+    })
+}
+
 pub(crate) fn current_date_locale() -> nj_platform::i18n::DateLocale {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
     roster.current().map_or_else(Default::default, |user| user.date_locale)
@@ -1178,6 +1208,19 @@ mod tests {
         let restored: Stored = serde_json::from_value(value).unwrap();
         assert_eq!(restored.video_browse.len(), 1);
         assert_eq!(restored.video_browse[0].tab, Tab::Episodes);
+    }
+
+    #[test]
+    fn episode_home_artwork_is_independent_per_account() {
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.episode_home_images = Some(true);
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().episode_home_images, None);
+        roster.remember(user("first", "new-token"));
+        let saved = serde_json::to_value(roster.current().unwrap()).unwrap();
+        assert_eq!(serde_json::from_value::<Stored>(saved).unwrap().episode_home_images, Some(true));
     }
 
     #[test]

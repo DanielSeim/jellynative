@@ -883,7 +883,8 @@ fn fetch_source(c: &crate::catalog::Client, sid: ServerId) -> Option<SourceBuild
             (j.home_shelves(HUB_FETCH_COUNT), cw.finish())
         });
         let home = shelves?;
-        let mut build = project_jf(&home.shelves, &cw?, sid);
+        let episode_images = crate::jf::store::episode_home_images(&c.origin().server_url(), &c.current_token());
+        let mut build = project_jf(&home.shelves, &cw?, sid, episode_images);
         build.live_unanswered = !home.live_answered;
         return Some(build);
     }
@@ -1000,6 +1001,7 @@ fn project_jf(
     shelves: &[crate::jf::JfHomeShelf],
     cw: &[crate::jf::models::BaseItemDto],
     sid: ServerId,
+    episode_images: bool,
 ) -> SourceBuild {
     let keep = |it: &crate::jf::models::BaseItemDto, sec: i64| {
         if !jf_row::listable(it) { return None; }
@@ -1010,7 +1012,7 @@ fn project_jf(
     let playback = |it: &crate::jf::models::BaseItemDto, sec| {
         if !jf_row::listable(it) { return None; }
         let mut item = jf_row::row(it, sid, sec);
-        item.still = crate::jf::images::home_playback_image(it);
+        item.still = crate::jf::images::home_playback_image_with_episode(it, episode_images);
         (!item.title.is_empty() && !item.rk.is_empty()).then_some(item)
     };
     let mut out = SourceBuild::default();
