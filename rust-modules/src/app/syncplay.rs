@@ -171,6 +171,15 @@ impl Owner {
         if self.halted && self.send(Request::IgnoreWait(false)) { self.halted = false; }
         let group = self.member.as_ref().map(|group| group.group_id.clone()).unwrap_or_default();
         use crate::player::music::QueueSource;
+        if let QueueSource::Resume { position_ms } = source {
+            self.audio_queue = None;
+            if let Some(item) = crate::jf::ids::guid_of(row.id) {
+                let milliseconds = position_ms.min(row.duration_ms.max(1) as u64 - 1);
+                self.send(Request::SetQueue { items: vec![item], index: 0,
+                    position_ticks: (milliseconds as i64).saturating_mul(10_000) });
+            }
+            return true;
+        }
         use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
         let (reply, response) = std::sync::mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -179,7 +188,7 @@ impl Owner {
             let is_cancelled = || flag.load(Ordering::Acquire);
             let result = crate::jf::music::Session::capture(sid, binding).and_then(|session| {
                 let (mut rows, index) = match source {
-                    QueueSource::Single => (vec![row], 0),
+                    QueueSource::Single | QueueSource::Resume { .. } => (vec![row], 0),
                     QueueSource::Listing { listing, .. } if listing.uses_instant_mix() => (session.instant_mix(row.id)?, 0),
                     QueueSource::Listing { listing, query } => session.queue_with_options(listing, &row, query, is_cancelled)?,
                     QueueSource::WholeListing { listing, shuffle } => {

@@ -37,6 +37,7 @@ pub struct JfShelf {
 
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
+pub const HOME_AUDIO_RESUME: &str = "home.audio.resume";
 pub const HOME_MUSIC_RECENT: &str = "home.music.recent";
 pub const MY_MEDIA_SHELF: &str = "home.mymedia";
 pub const NEXT_UP_SHELF: &str = "home.nextup";
@@ -740,7 +741,8 @@ impl<'a> Jf<'a> {
     /// Home shelves from the signed-in user's views and activity.
     pub fn home_shelves(&self, count: i64) -> Option<JfHome> {
         let uid = self.user_id()?;
-        let (views, latest, channels, next) = std::thread::scope(|s| {
+        let (views, latest, channels, next, audio) = std::thread::scope(|s| {
+            let audio = nj_base::task::beside(s, "home-resume-audio", || self.continue_listening_items(count));
             let next = nj_base::task::beside(s, "home-next-up", || self.next_up_items(count));
             let views: QueryResult<BaseItemDto> = self.get(&Q::new("/UserViews").s("userId", &uid).build())?;
             // One `/Items/Latest` per library, asked together; the shelves keep the libraries' order.
@@ -767,7 +769,7 @@ impl<'a> Jf<'a> {
                 })))
             }).collect();
             let latest = asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>();
-            Some((views.items, latest, channels.finish(), next.finish()))
+            Some((views.items, latest, channels.finish(), next.finish(), audio.finish()))
         })?;
         // The TV home puts live channels and Next Up before the recently added library rows.
         let live_answered = channels.is_some();
@@ -784,6 +786,18 @@ impl<'a> Jf<'a> {
                 items: libraries,
                 ..Default::default()
             }));
+        }
+        match audio {
+            Some(items) if !items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {
+                identifier: HOME_AUDIO_RESUME.into(),
+                title: "Continue Listening".into(),
+                key: "/UserItems/Resume?MediaTypes=Audio".into(),
+                items,
+                ..Default::default()
+            })),
+            Some(_) => {},
+            None => out.push(JfHomeShelf::Unanswered { identifier: HOME_AUDIO_RESUME,
+                key: "/UserItems/Resume?MediaTypes=Audio".into() }),
         }
         out.extend(live_shelf(channels.map(|r| r.items).unwrap_or_default()).map(JfHomeShelf::Items));
         match next {
@@ -865,6 +879,13 @@ impl<'a> Jf<'a> {
         let resume = self.items(Q::new("/UserItems/Resume").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
             .s("MediaTypes", "Video").s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Logo,Thumb"))?;
         Some(self.without_hidden(resume.items))
+    }
+
+    pub fn continue_listening_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
+        let resume = self.items(Q::new("/UserItems/Resume").i("Limit", count).s("Fields", PLAYABLE_FIELDS)
+            .s("MediaTypes", "Audio").s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary"))?;
+        Some(self.without_hidden(resume.items).into_iter().filter(|item| matches!(item.kind.as_str(), "Audio" | "AudioBook")
+            && item.user_data.as_ref().is_some_and(|data| data.playback_position_ticks > 0)).collect())
     }
 
     fn next_up_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {

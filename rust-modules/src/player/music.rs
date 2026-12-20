@@ -149,7 +149,7 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    pub(crate) fn start(sid: ServerId, binding: Binding, track: i64, paused: bool) -> Result<Self, Error> {
+    pub(crate) fn start(sid: ServerId, binding: Binding, track: i64, paused: bool, resume_ms: u64) -> Result<Self, Error> {
         let target = music::original_audio(sid, binding, track).ok_or(Error::Account)?;
         let (reservation, abort) = curlio::reserve_private_transfer().map_err(|_| Error::Network)?;
         let shared = Arc::new(Shared {
@@ -166,7 +166,7 @@ impl Session {
             }
             let result = Input::open(&target.to_url(), reservation, &mut tenure)
                 .map_err(classify)
-                .and_then(|input| play(input, &output_tenure));
+                .and_then(|input| play(input, &output_tenure, resume_ms));
             if worker.stopped() { return; }
             let phase = match result {
                 Ok(()) => Phase::Ended,
@@ -252,6 +252,7 @@ impl Drop for QueueLoad {
 /// Source of a new native playback queue.
 pub(crate) enum QueueSource {
     Single,
+    Resume { position_ms: u64 },
     Listing { listing: Listing, query: AlbumQuery },
     WholeListing { listing: Listing, shuffle: bool },
 }
@@ -315,8 +316,12 @@ impl Owner {
         self.queue = Queue::new(vec![row.clone()], 0, seed);
         self.queue_revision = self.queue_revision.wrapping_add(1);
         self.binding = Some((sid, binding));
+        let resume_ms = match source {
+            QueueSource::Resume { position_ms } => position_ms.min(row.duration_ms.max(1) as u64 - 1),
+            _ => 0,
+        };
         let (listing, query, whole_listing, shuffle) = match source {
-            QueueSource::Single => (None, AlbumQuery::default(), None, false),
+            QueueSource::Single | QueueSource::Resume { .. } => (None, AlbumQuery::default(), None, false),
             QueueSource::Listing { listing, query } => (Some(listing), query, None, false),
             QueueSource::WholeListing { listing, shuffle } => (None, AlbumQuery::default(), Some(listing), shuffle),
         };
@@ -327,7 +332,7 @@ impl Owner {
         if shuffle {
             if let Some(queue) = &mut self.queue { queue.toggle_shuffle(); }
         }
-        if !deferred { self.start_current(video_clear, false); }
+        if !deferred { self.start_current_at(video_clear, false, resume_ms); }
         if listing.is_none() && whole_listing.is_none() { return; }
         let (reply, receipt) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -387,6 +392,10 @@ impl Owner {
     }
 
     fn start_current(&mut self, video_clear: bool, paused: bool) {
+        self.start_current_at(video_clear, paused, 0);
+    }
+
+    fn start_current_at(&mut self, video_clear: bool, paused: bool, resume_ms: u64) {
         // Deferred sources may carry a display-only album or library row. Never
         // pass that non-audio identifier to Session::start after a failed fetch.
         if self.deferred_queue.is_some() {
@@ -397,7 +406,7 @@ impl Owner {
         self.retire_session();
         self.reap();
         let (Some((sid, binding)), Some(queue)) = (self.binding, self.queue.as_ref()) else { return; };
-        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id, paused) }
+        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id, paused, resume_ms) }
             else { Err(Error::OutputUnavailable) };
         self.active = Some(result);
         nj_machine::idle::invalidate();
@@ -641,14 +650,24 @@ fn classify(error: original_pcm::Error) -> Error {
     }
 }
 
-fn play(mut stream: Input<'_>, tenure: &Tenure) -> Result<(), Error> {
+fn play(mut stream: Input<'_>, tenure: &Tenure, resume_ms: u64) -> Result<(), Error> {
+    if resume_ms != 0 {
+        // Establish the original first-sample timestamp without opening the PCM output.
+        // A resumed track must never briefly emit samples from its beginning.
+        for _ in 0..64 {
+            if stream.can_seek() { break; }
+            if !tenure.valid() { return Err(Error::Account); }
+            if !stream.advance(|_| Ok(())).map_err(classify)? { break; }
+        }
+        stream.seek_ms(resume_ms).map_err(classify)?;
+    }
     let spec = stream.spec();
     let mut output = sdl::Output::open(spec, tenure)?;
     let frame_bytes = spec.frame_bytes();
     let limit = (spec.rate as usize / 5).max(1) * frame_bytes;
     let bytes_per_second = frame_bytes as u64 * u64::from(spec.rate);
     let mut submitted = 0u64;
-    let mut base_ms = 0u64;
+    let mut base_ms = resume_ms;
     let mut active = false;
     let position = |base: u64, submitted: u64, queued: usize| base.saturating_add(
         submitted.saturating_sub(queued as u64).saturating_mul(1000) / bytes_per_second);

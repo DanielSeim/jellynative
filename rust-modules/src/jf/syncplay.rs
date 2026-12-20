@@ -279,7 +279,7 @@ impl Connection {
         let data = self.seat.send(Method::Get, &path, None)?;
         let item: super::models::BaseItemDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
         if super::ids::normalize(&item.id) != guid { return Err(Error::Protocol); }
-        if item.kind == "Audio" {
+        if matches!(item.kind.as_str(), "Audio" | "AudioBook") {
             super::music::Row::from_item(item, 0).map(MediaItem::Audio).ok_or(Error::Protocol)
         } else {
             Ok(MediaItem::Video(Box::new(super::convert::item(&item, 0))))
@@ -292,10 +292,10 @@ impl Connection {
             let ids = chunk.iter().map(|item| super::ids::normalize(&item.item_id)).collect::<Vec<_>>();
             if ids.iter().any(|id| id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit())) { return Err(Error::Protocol); }
             let path = super::api::Q::new("/Items").s("UserId", &self.seat.user).s("Ids", &ids.join(","))
-                .s("IncludeItemTypes", "Audio").b("Recursive", true).s("Fields", "MediaSources,PrimaryImageAspectRatio").build();
+                .s("IncludeItemTypes", "Audio,AudioBook").b("Recursive", true).s("Fields", "MediaSources,PrimaryImageAspectRatio").build();
             let data = self.seat.send(Method::Get, &path, None)?;
             let page: super::models::QueryResult<super::models::BaseItemDto> = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
-            for item in page.items.into_iter().filter(|item| item.kind == "Audio") {
+            for item in page.items.into_iter().filter(|item| matches!(item.kind.as_str(), "Audio" | "AudioBook")) {
                 let id = super::ids::normalize(&item.id);
                 if ids.contains(&id) { items.insert(id, item); }
             }

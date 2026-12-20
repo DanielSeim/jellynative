@@ -69,6 +69,11 @@ def generate_media(media):
             if probe != {"codec_name": "flac", "sample_rate": str(rate), "channels": channels,
                          "bits_per_raw_sample": str(bits)}:
                 raise RuntimeError(f"Unexpected audio properties for {song.name}: {probe}")
+    books = media / "books" / "Fixture Book"
+    books.mkdir(parents=True)
+    ff("-f", "lavfi", "-i", "sine=frequency=220:sample_rate=16000:duration=840",
+       "-metadata", "title=Fixture Book", "-metadata", "artist=Narration Test",
+       "-c:a", "flac", books / "Fixture Book.flac")
     os.link(feature / "poster.jpg", music / "cover.jpg")
     with (media / "SHA256SUMS").open("w", encoding="utf-8") as checksums:
         for path in sorted(media.rglob("*")):
@@ -155,7 +160,7 @@ def run_contract(root, env_path):
     signed = request("/Users/AuthenticateByName", "POST", {"Username": user, "Pw": password})
     token = field(signed, "AccessToken")
     for name, kind, path in [("Fixture Movies", "movies", "/media/movies"), ("Fixture Series", "tvshows", "/media/shows"),
-                              ("Fixture Music", "music", "/media/music")]:
+                              ("Fixture Music", "music", "/media/music"), ("Fixture Books", "books", "/media/books")]:
         query = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": path})
         request("/Library/VirtualFolders?" + query, "POST", {"LibraryOptions": {
             "EnableRealtimeMonitor": False, "MetadataFetchers": [], "ImageFetchers": [],
@@ -163,7 +168,7 @@ def run_contract(root, env_path):
     request("/Library/Refresh", "POST", token=token)
 
     def counts():
-        kinds = [("Movie", 2), ("Series", 1), ("Episode", 1), ("Audio", 63)]
+        kinds = [("Movie", 2), ("Series", 1), ("Episode", 1), ("Audio", 63), ("AudioBook", 1)]
         return all(field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1",
                            token=token), "TotalRecordCount") == total for kind, total in kinds)
 

@@ -318,3 +318,21 @@ pitch follow the actual LG NativeShell reference [50622006150](https://github.co
 The isolated native stock-server proof [50622363561](https://github.com/DanielSeim/jellynative/actions/runs/50622363561)
 selected the real album, opened its native track list and restored focus to the album on Back.
 Physical television verification remains pending.
+
+
+### Continue Listening and original audio startup
+
+Home queries the signed-in Jellyfin resumable audio collection independently of video Continue
+Watching. Jellyfin 10.11.11 regular music items clear playback-position ticks on the server;
+its AudioBook type retains them. The native audio route accepts either returned audio item
+and starts the original stream at the server's saved position. Before opening the output queue,
+it establishes the first decoded timestamp and discards decoder preroll to the requested sample.
+Unsupported random seeks report an audio error. Native group playback forwards the same position
+to the server-owned queue. The original PCM path remains format-preserving.
+
+The disposable stock proof [50624864182](https://github.com/DanielSeim/jellynative/actions/runs/50624864182)
+seeded an indexed audiobook at six minutes using stock Jellyfin's default resume thresholds.
+The native player opened at 360000 ms, advanced the original audio clock, stopped, and stored a
+later position. The automated stock contract now exercises this resumable item type as well.
+The final landscape playback capture [50626134080](https://github.com/DanielSeim/jellynative/actions/runs/50626134080) began at 360250 ms. The LG NativeShell reference [50627024490](https://github.com/DanielSeim/jellynative/actions/runs/50627024490) measured the landscape artwork at 393 by 221 pixels and shows the narrator above the title.
+On-device audio output and physical television Home acceptance remain pending.

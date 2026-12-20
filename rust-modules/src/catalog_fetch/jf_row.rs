@@ -37,7 +37,7 @@ pub(crate) fn home_audio(item:&BaseItemDto,sid:ServerId,section:i64,position:usi
     use crate::jf::{favorites::MusicGroup,music::Row};
     let group=match item.kind.as_str(){
         "MusicAlbum"=>MusicGroup::Albums,
-        "Audio"=>MusicGroup::Songs,
+        "Audio" | "AudioBook"=>MusicGroup::Songs,
         "MusicArtist"=>MusicGroup::Artists,
         _=>return None,
     };
@@ -45,7 +45,9 @@ pub(crate) fn home_audio(item:&BaseItemDto,sid:ServerId,section:i64,position:usi
     if row.name.is_empty(){return None;}
     Some(PmsMovie{
         sid,sec:section,title:clean(&row.name),year:item.production_year.unwrap_or(0) as i32,
-        dur_ns:row.duration_ms.saturating_mul(1_000_000),thumb:row.artwork.clone(),
+        dur_ns:row.duration_ms.saturating_mul(1_000_000),
+        resume_ms:item.user_data.as_ref().map_or(0, |data| ticks::to_ms(data.playback_position_ticks)),
+        still: crate::jf::images::home_playback_image(item), thumb:row.artwork.clone(),
         rk:row.id.to_string(),kind:super::KIND_HOME_AUDIO,
         home_audio:Some(super::HomeAudio{group,row}),
         ..Default::default()

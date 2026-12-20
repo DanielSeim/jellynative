@@ -2451,7 +2451,9 @@ fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
         let Some(binding)=crate::jf::music::binding(sid) else{return};
         if crate::jf::store::current().is_none(){return;}
         if audio.group==MusicGroup::Songs{
-            start_music(app,sid,binding,audio.row,None,ret);
+            let source = resume_ns.filter(|ns| *ns > 0).map_or(crate::player::music::QueueSource::Single,
+                |ns| crate::player::music::QueueSource::Resume { position_ms: (ns / 1_000_000) as u64 });
+            start_music_with_options(app,sid,binding,audio.row,source,ret);
         } else if let Some(page)=crate::screens::music::Page::favorites(audio.group,String::new()).open(&audio.row){
             bridge::nav_push_with_return(&mut app.pages,AppArg::Music{sid,page,binding:Some(binding)},ret);
         }
