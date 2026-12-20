@@ -615,3 +615,38 @@ fn live_syncplay_clock_queue_and_transport() {
     assert!(!seat().list().expect("group list after leave").iter().any(|g| g.group_id == group.group_id));
     super::store::forget_user(&l.stored.server, &l.stored.user_id);
 }
+
+
+#[test]
+#[ignore]
+fn live_stock_video_library_tabs_and_account_binding() {
+    use super::video_library::{Library, Query, Sort, Tab};
+    if std::env::var_os("NJ_STOCK_FIXTURE").is_none() { return; }
+    let _serial = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("Jellyfin seat");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let binding = super::favorites::binding(server).expect("account binding");
+    let movies = Library { sid: server, section: first_section(c, "movie").unwrap(), binding, name: "Fixture Movies".into(), series: false };
+    let series = Library { sid: server, section: first_section(c, "show").unwrap(), binding, name: "Fixture Series".into(), series: true };
+    let page = super::video_library::page(&movies, &Query::default(), 0).expect("movie grid");
+    assert_eq!(page.total, 2);
+    assert_eq!(page.rows.len(), 2);
+    assert_eq!(page.rows[0].title, "Fixture Aurora");
+    let reversed = super::video_library::page(&movies, &Query { sort: Sort::Name, descending: true, ..Default::default() }, 0).expect("reversed");
+    assert_eq!(reversed.rows[0].title, "Fixture Rapids");
+    let genres = super::video_library::page(&movies, &Query { tab: Tab::Genres, ..Default::default() }, 0).expect("genre grid");
+    let drama = genres.rows.iter().find(|row| row.title == "Drama").expect("fixture genre");
+    let filtered = super::video_library::page(&movies, &Query { tab: Tab::Genres, facet: Some((Tab::Genres, drama.rating_key.clone())), ..Default::default() }, 0).expect("genre members");
+    assert_eq!(filtered.rows.len(), 1);
+    assert_eq!(filtered.rows[0].title, "Fixture Aurora");
+    let episodes = super::video_library::page(&series, &Query { tab: Tab::Episodes, ..Default::default() }, 0).expect("episode tab");
+    assert_eq!(episodes.rows.len(), 1);
+    assert_eq!(episodes.rows[0].kind, "episode");
+    let stale = Library { binding: (binding.0, binding.1.wrapping_add(1)), ..movies };
+    assert!(super::video_library::page(&stale, &Query::default(), 0).is_none());
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
