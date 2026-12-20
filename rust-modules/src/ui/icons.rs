@@ -39,6 +39,7 @@ pub enum Icon {
     Agreement,
     Cc,
     Audio,
+    PlayingBars,
     Check,
     Chevron, // points RIGHT; the directional variants below are separate masks (the
     // rasterizer draws untransformed, so direction is per-asset, not a rotation)
@@ -306,6 +307,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Agreement => include_str!("../../../assets/icons/agreement.svg"),
         Icon::Cc => include_str!("../../../assets/icons/cc.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
+        Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),
         Icon::Chevron => include_str!("../../../assets/icons/chevron.svg"),
         Icon::ChevronLeft => include_str!("../../../assets/icons/chevron-left.svg"),

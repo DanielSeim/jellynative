@@ -657,17 +657,16 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::MainTab(tab) => {
                 let route = app.route();
-                use crate::screens::music::Page;
-                let music_home = tab == HomeTab::Home
-                    && matches!(&route, AppArg::Music { page, .. } if matches!(page, Page::Playing(_)) || page.uses_library_header());
-                if (music_home || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
+                let music_header = matches!(tab, HomeTab::Home | HomeTab::Search)
+                    && matches!(&route, AppArg::Music { page, .. } if page.uses_tv_header());
+                if (music_header || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
                     | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {
                     bridge::nav_tab(&mut app.pages, &mut app.bridge, tab, Some(HomeTab::Home), Some(ret));
                 }
             }
             ContentReq::Account => {
-                if matches!(app.route(), AppArg::Music { page, .. } if page.uses_library_header()) {
+                if matches!(app.route(), AppArg::Music { page, .. } if page.uses_tv_header()) {
                     bridge::open_account_menu(&mut app.pages);
                 } else {
                     chip_activate(&mut app.pages);

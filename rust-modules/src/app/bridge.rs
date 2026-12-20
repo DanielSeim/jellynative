@@ -841,7 +841,7 @@ impl Bridge {
         let route = d.top_arg().cloned().unwrap_or(AppArg::Home);
         let route = &route;
         let draws_strip = Self::draws_chrome_for(route);
-        let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_library_header());
+        let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_tv_header());
         if draws_strip || music_library {
             self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
             if let Some(io) = &self.home_io {
@@ -1657,10 +1657,17 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
-            AppFx::MusicTrackListFavorite { sid, binding, item, favorite, reply } => {
+            AppFx::MusicSongFavoriteRead { sid, binding, song, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-song-favorite", move || {
+                    let _ = reply.send(session.and_then(|session| session.song_favorite(song)));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MusicItemFavorite { sid, binding, item, favorite, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-album-favorite", move || {
-                    let _ = reply.send(session.and_then(|session| session.set_track_list_favorite(item, favorite)));
+                    let _ = reply.send(session.and_then(|session| session.set_item_favorite(item, favorite)));
                     nj_machine::idle::invalidate();
                 });
             }
