@@ -178,7 +178,8 @@ impl ShelfLayout {
         match identity {
             Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }) => Self::Library,
             Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
-            Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT | crate::jf::HOME_AUDIO_RESUME, .. }) => Self::HomeMusic,
+            Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT, .. }) => Self::HomeMusic,
+            Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. }) => Self::Resume,
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
@@ -3019,6 +3020,14 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 }
 
 fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
+    if item.home_audio.is_some() && row.layout == ShelfLayout::Resume {
+        let style = row.style();
+        let key = [&item.still, &item.art, &item.thumb].into_iter().find(|key| !key.is_empty()).unwrap_or(&item.thumb);
+        return Art::Jellyfin { sid:item.sid.raw(), key, res:(style.w as i32,style.h as i32),
+            title:&item.title, fallback: crate::ui::widgets::JellyfinCard::Media {
+                icon:Some(Icon::LibraryMusic),watched:false
+            }};
+    }
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
         ShelfLayout::HomeMusic => {
@@ -3083,11 +3092,14 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
 }
 
 fn home_tile_labels<'a>(view: HubsView<'a>, item: &'a PmsMovie, layout: ShelfLayout) -> (&'a str, Cow<'a, str>) {
-    if layout==ShelfLayout::HomeMusic {
-        if let Some(audio)=item.home_audio.as_ref(){
-            let subtitle: &str=match audio.group {MusicGroup::Albums=>&audio.row.artist,MusicGroup::Songs=>&audio.row.album,_=>""};
-            return (&item.title,Cow::Borrowed(subtitle));
-        }
+    if let Some(audio)=item.home_audio.as_ref(){
+        let subtitle: &str=match audio.group {
+            MusicGroup::Albums=>&audio.row.artist,
+            MusicGroup::Songs if audio.row.album.is_empty()=>&audio.row.artist,
+            MusicGroup::Songs=>&audio.row.album,
+            _=>""
+        };
+        return (&item.title,Cow::Borrowed(subtitle));
     }
     if let ShelfLayout::FavoriteSquare(group) = layout {
         if let Some((_, _, row)) = view.favorite_music(&item.rk) {
