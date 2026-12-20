@@ -806,9 +806,9 @@ def exercise(binary, out):
         send("left")
         expect(route="home", header="search")
         send("ok")
-        expect(route="search")
+        expect(route="global_search")
         send("back")
-        if focus().get("route") == "search":
+        if focus().get("route") == "global_search":
             send("back")
         expect(route="home", header="search")
         send("left")

@@ -14,6 +14,7 @@ fn content(arg: &crate::screens::registry::ContentArg) -> Value {
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
         ContentArg::RecentlyAdded(id) => json!({"recently_added":[id.sid.raw(),id.section,id.episodes,id.name]}),
+        ContentArg::GlobalSearch(id) => json!({"global_search":[id.sid.raw()]}),
         ContentArg::UserPreferences(id) => json!({"user_preferences":[id.sid.raw(),id.page as u32]}),
         ContentArg::VideoLibrary(id) => json!({"video_library":[id.sid.raw(),id.section,id.name,id.series]}),
         ContentArg::Favorites(id) => json!({"favorites":[id.sid.raw(),id.group.shelf(),id.binding,id.name]}),

@@ -1,4 +1,8 @@
 {
+  "jellyfin.search.partial": "Einige Suchergebnisse sind nicht verfügbar",
+  "jellyfin.search.people": "Personen",
+  "jellyfin.search.videos": "Videos",
+  "jellyfin.search.failed": "Suche nicht verfügbar",
   "jellyfin.user.about": "Über",
   "jellyfin.user.add": "Benutzer hinzufügen",
   "jellyfin.user.authorize": "Autorisieren",

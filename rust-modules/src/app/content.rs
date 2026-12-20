@@ -626,6 +626,28 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             if app.bridge.video_shuffle.take().is_some() { nj_machine::idle::invalidate(); }
         }
         match request {
+            ContentReq::GlobalSearchOpen { scope,hit } => {
+                if app.route() != AppArg::Content(ContentArg::GlobalSearch(scope.clone()))
+                    || crate::jf::favorites::binding(scope.sid) != Some(scope.binding) { continue; }
+                use crate::jf::{global_search::Kind, favorites::MusicGroup};
+                let sid=scope.sid;
+                match hit.kind {
+                    Kind::Song => if let Some(row)=hit.audio { start_music(app,sid,scope.binding,row,None,ret); },
+                    Kind::Artist | Kind::Album | Kind::Playlist if hit.audio.is_some() => {
+                        let group=match hit.kind {Kind::Artist=>MusicGroup::Artists,Kind::Album=>MusicGroup::Albums,_=>MusicGroup::Playlists};
+                        if let Some(page)=crate::screens::music::Page::favorites(group,String::new()).open(hit.audio.as_ref().unwrap()) {
+                            bridge::nav_push_with_return(&mut app.pages,AppArg::Music{sid,page,binding:Some(scope.binding)},ret);
+                        }
+                    }
+                    Kind::Playlist => bridge::nav_push_with_return(&mut app.pages,AppArg::Playlists{sid,item:Some(hit.key)},ret),
+                    Kind::Person => bridge::nav_push_with_return(&mut app.pages,AppArg::Content(ContentArg::Person{
+                        sid,key:hit.key,guid:hit.guid,name:hit.title,thumb:hit.image}),ret),
+                    Kind::Collection => bridge::nav_push_with_return(&mut app.pages,AppArg::Content(ContentArg::Collection(
+                        crate::catalog::collections::CollectionRef::by_rk(sid,&hit.key,0,&hit.title))),ret),
+                    Kind::Movie|Kind::Series|Kind::Episode|Kind::Video => bridge::open_detail(&mut app.pages,&mut app.bridge,sid,&hit.key,None,Some(ret)),
+                    _=>{}
+                }
+            }
             ContentReq::NativeSettings(page) => bridge::open_settings_at(&mut app.pages,page),
             ContentReq::VideoLibraryCancel => {},
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
@@ -859,7 +881,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 let detail_header = matches!(route, AppArg::Content(ContentArg::Detail { sid, .. })
                     if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some()));
                 let library_header = matches!(tab, HomeTab::Home | HomeTab::Search)
-                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
+                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)));
                 if (music_header || detail_header || library_header || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
                     | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {
@@ -868,7 +890,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::Account => {
                 if matches!(app.route(), AppArg::Music { page, .. } if page.uses_tv_header())
-                    || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)))
+                    || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)))
                     || matches!(app.route(), AppArg::Content(ContentArg::Detail { sid, .. })
                         if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())) {
                     bridge::open_account_menu_with_return(&mut app.pages, Some(ret));

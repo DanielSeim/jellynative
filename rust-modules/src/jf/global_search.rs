@@ -86,7 +86,6 @@ pub(crate) struct Hit {
     pub(crate) title: String,
     pub(crate) subtitle: String,
     pub(crate) image: String,
-    pub(crate) aspect: Option<f64>,
     pub(crate) kind: Kind,
     pub(crate) audio: Option<music::Row>,
 }
@@ -130,9 +129,6 @@ impl Hit {
             title: item.name,
             subtitle,
             image,
-            aspect: item
-                .primary_image_aspect_ratio
-                .filter(|ratio| ratio.is_finite() && *ratio > 0.0),
             kind,
             audio,
         })
@@ -142,6 +138,7 @@ impl Hit {
 #[derive(Clone, Debug)]
 pub(crate) struct Results {
     pub(crate) shelves: Vec<(Kind, Vec<Hit>)>,
+    pub(crate) suggestions: Vec<Hit>,
     pub(crate) partial: bool,
 }
 
@@ -175,8 +172,34 @@ pub(crate) fn fetch(scope: &Scope, term: &str) -> Option<Results> {
         return None;
     }
     let term = term.trim();
-    if term.is_empty() || term.chars().count() > 40 {
+    if term.chars().count() > 40 {
         return None;
+    }
+    if term.is_empty() {
+        let path = Q::new("/Items")
+            .s("UserId", &seat.user)
+            .s("SortBy", "IsFavoriteOrLiked,Random")
+            .s("IncludeItemTypes", "Movie,Series,MusicArtist")
+            .i("Limit", 20)
+            .b("Recursive", true)
+            .b("EnableImages", false)
+            .i("ImageTypeLimit", 0)
+            .b("EnableTotalRecordCount", false)
+            .build();
+        let data = seat.send(Method::Get, &path, None).ok()?;
+        let items = serde_json::from_slice::<QueryResult<BaseItemDto>>(&data)
+            .ok()?
+            .items;
+        let suggestions = items
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, item)| Hit::from_item(item, index))
+            .collect();
+        return Some(Results {
+            shelves: Vec::new(),
+            suggestions,
+            partial: false,
+        });
     }
     let responses = std::thread::scope(|threads| {
         let items = nj_base::task::beside(threads, "global-search-items", || {
@@ -191,11 +214,7 @@ pub(crate) fn fetch(scope: &Scope, term: &str) -> Option<Results> {
             request(&seat, "/Artists", None, term)
         });
         let people = request(&seat, "/Persons", None, term);
-        [
-            items.finish(),
-            artists.finish(),
-            people,
-        ]
+        [items.finish(), artists.finish(), people]
     });
     if !seat.is_current() || responses.iter().all(Option::is_none) {
         return None;
@@ -215,5 +234,9 @@ pub(crate) fn fetch(scope: &Scope, term: &str) -> Option<Results> {
         }
     }
     shelves.retain(|(_, rows)| !rows.is_empty());
-    Some(Results { shelves, partial })
+    Some(Results {
+        shelves,
+        suggestions: Vec::new(),
+        partial,
+    })
 }

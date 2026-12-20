@@ -35,6 +35,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         AppArg::Content(ContentArg::Person { .. } | ContentArg::Filmography { .. }) => "person",
         AppArg::Content(ContentArg::VideoLibrary(_)) => "video_library",
         AppArg::Content(ContentArg::UserPreferences(_)) => "user_preferences",
+        AppArg::Content(ContentArg::GlobalSearch(_)) => "global_search",
         AppArg::Content(ContentArg::Collection(_) | ContentArg::RecentlyAdded(_) | ContentArg::Favorites(_)) => "collection",
         AppArg::Search => "search",
         AppArg::Playlists { item: None, .. } => crate::screens::playlists::NAME,
@@ -77,7 +78,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
 /// holds one and asks about it. Its two readers are this module's word derivation and
 /// `app::bridge`'s argument tests, which used to keep a second copy of the same list.
 #[cfg(test)]
-pub(crate) fn every_route() -> [AppArg; 15] {
+pub(crate) fn every_route() -> [AppArg; 16] {
     use crate::screens::registry::ContentArg;
     let sid = crate::catalog::ServerId::UNSET;
     [
@@ -93,6 +94,7 @@ pub(crate) fn every_route() -> [AppArg; 15] {
         AppArg::Content(ContentArg::Collection(crate::catalog::collections::CollectionRef::by_tag(sid, 0, 1, ""))),
         AppArg::Content(ContentArg::VideoLibrary(crate::jf::video_library::Library { sid, section: 1, binding: (0,0), name: String::new(), series: false })),
         AppArg::Content(ContentArg::UserPreferences(crate::jf::user_preferences::Preferences {sid,binding:(0,0),name:String::new(),server:String::new(),page:crate::jf::user_preferences::Page::Root})),
+        AppArg::Content(ContentArg::GlobalSearch(crate::jf::global_search::Scope {sid,binding:(0,0)})),
         AppArg::Search,
         AppArg::Playlists { sid, item: None },
         AppArg::LiveTv { sid },
