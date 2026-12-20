@@ -84,5 +84,6 @@
   "music.view_album_artist": "Перейти к исполнителю альбома",
   "music.album_more": "Ещё",
   "music.seek_back": "Назад на 10 секунд",
-  "music.seek_forward": "Вперёд на 30 секунд"
+  "music.seek_forward": "Вперёд на 30 секунд",
+  "music.save_queue": "Сохранить очередь воспроизведения"
 }

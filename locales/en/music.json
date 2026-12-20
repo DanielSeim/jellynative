@@ -338,5 +338,9 @@
   "music.seek_forward": {
     "value": "Forward 30 seconds",
     "description": "Jump within the current song"
+  },
+  "music.save_queue": {
+    "value": "Save play queue",
+    "description": "Save the complete current music queue as an audio playlist"
   }
 }

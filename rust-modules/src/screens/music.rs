@@ -46,7 +46,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -247,6 +247,7 @@ impl LogicalState for Page {
                 match intent {
                     AudioIntent::Edit { playlist, name } => { c.u8(0).u64(*playlist as u64).str(name); }
                     AudioIntent::Add { song } => { c.u8(1).u64(*song as u64); }
+                    AudioIntent::SaveQueue { songs } => { c.u8(2).seq(songs.len()); for song in songs { c.u64(*song as u64); } }
                 }
             }
         }
@@ -256,7 +257,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, SaveQueue, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -282,6 +283,7 @@ const ADD_PLAYLIST: u32 = BAND - 17;
 const SONG_FAVORITE: u32 = BAND - 19;
 const SEEK_BACK: u32 = BAND - 20;
 const SEEK_FORWARD: u32 = BAND - 21;
+const SAVE_QUEUE: u32 = BAND - 22;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -653,6 +655,9 @@ impl MusicScreen {
                             Repeat::One => msg::music_repeat_one(),
                         };
                         section = button(section, Action::Repeat, REPEAT, Row::new(repeat));
+                        if state.queue.len > 0 && !state.queue.loading {
+                            section = button(section, Action::SaveQueue, SAVE_QUEUE, Row::new(msg::music_save_queue()));
+                        }
                     } else {
                         section = button(section, Action::Play, TRANSPORT, Row::new(msg::music_play()));
                     }
@@ -1211,6 +1216,7 @@ impl MusicScreen {
                     let Page::Track { row, .. } = &self.page else { return; };
                     ContentReq::MusicAppend(row.clone())
                 }
+                Some(Action::SaveQueue) => ContentReq::MusicSaveQueue,
                 Some(Action::SeekBack) => ContentReq::MusicSeekRelative(-10_000),
                 Some(Action::SeekForward) => ContentReq::MusicSeekRelative(30_000),
                 Some(Action::Previous) => ContentReq::MusicPrevious,

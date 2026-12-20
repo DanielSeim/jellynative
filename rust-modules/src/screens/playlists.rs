@@ -25,7 +25,7 @@ use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "playlists";
 pub(crate) const ADD_NAME: &str = "playlist_add";
-pub(crate) const SHAPE: &str = "Playlists{sid:u32,item:str,audio:bool,audio_direct:bool,page:u8,list:str,entry:str,editing:bool,draft:str,caret:u32,notice:u8,busy:u8,lists:[{id:str,name:str,thumb:str,member_thumb:?str,overview:str,count:?u32}],entries:[{id:str,name:str,rk:str,thumb:str,overview:str,year:?u32,runtime:?u64,rating:?u64,certificate:str,genres:[str]}],sel:u32,scroll:f32,velocity:f32}";
+pub(crate) const SHAPE: &str = "Playlists{sid:u32,item:str,audio:bool,audio_direct:bool,audio_queue:opt<[u64]>,page:u8,list:str,entry:str,editing:bool,draft:str,caret:u32,notice:u8,busy:u8,lists:[{id:str,name:str,thumb:str,member_thumb:?str,overview:str,count:?u32}],entries:[{id:str,name:str,rk:str,thumb:str,overview:str,year:?u32,runtime:?u64,rating:?u64,certificate:str,genres:[str]}],sel:u32,scroll:f32,velocity:f32}";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page { Lists, Entries, Actions, ConfirmRemove, Create, Rename, Added, Edit, QuickRemove }
@@ -65,6 +65,7 @@ pub(crate) struct PlaylistsScreen {
     item: Option<String>,
     audio_binding: Option<crate::jf::music::Binding>,
     audio_direct: bool,
+    audio_queue: Option<Vec<i64>>,
     page: Page,
     lists: Vec<Playlist>,
     member_covers: HashMap<String, String>,
@@ -84,7 +85,7 @@ pub(crate) struct PlaylistsScreen {
 
 impl PlaylistsScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, item: Option<String>) -> Self {
-        Self { entry, instance, sid, item, audio_binding: None, audio_direct: false, page: Page::Lists, lists: Vec::new(),
+        Self { entry, instance, sid, item, audio_binding: None, audio_direct: false, audio_queue: None, page: Page::Lists, lists: Vec::new(),
             member_covers: HashMap::new(), list: None,
             entries: Vec::new(), selected: None, draft: TextBuffer::new(String::new(), 0),
             editing: false, notice: Notice::None, pending: None,
@@ -103,11 +104,18 @@ impl PlaylistsScreen {
         let item = match &intent { AudioIntent::Add { song } => Some(song.to_string()), _ => None };
         let mut screen = Self::new(entry, instance, sid, item);
         screen.audio_binding = Some(binding);
-        if let AudioIntent::Edit { playlist, name } = intent {
-            screen.audio_direct = true;
-            screen.page = Page::Edit;
-            screen.list = ids::guid_of(playlist).map(|id| Playlist { id, name, ..Default::default() });
-            if screen.list.is_none() { screen.notice = Notice::Failed; }
+        match intent {
+            AudioIntent::Edit { playlist, name } => {
+                screen.audio_direct = true;
+                screen.page = Page::Edit;
+                screen.list = ids::guid_of(playlist).map(|id| Playlist { id, name, ..Default::default() });
+                if screen.list.is_none() { screen.notice = Notice::Failed; }
+            }
+            AudioIntent::SaveQueue { songs } => {
+                screen.audio_queue = Some(songs);
+                screen.page = Page::Create;
+            }
+            AudioIntent::Add { .. } => {}
         }
         screen
     }
@@ -280,10 +288,10 @@ impl PlaylistsScreen {
                     seat = self.entries.first().map(|e| Action::Entry(e.id.clone()));
                 }
             }
-            (Request::Create { .. }, Ok(Reply::Created(list))) => {
+            (Request::Create { .. } | Request::CreateAudioQueue { .. }, Ok(Reply::Created(list))) => {
                 self.lists.push(list.clone());
                 self.list = Some(list);
-                self.page = if self.item.is_some() { Page::Added } else { Page::Entries };
+                self.page = if self.item.is_some() || self.audio_queue.is_some() { Page::Added } else { Page::Entries };
                 self.entries.clear();
                 if self.page == Page::Entries { self.load_entries(fx); }
                 seat = None;
@@ -364,6 +372,10 @@ impl PlaylistsScreen {
                 return Handled::Yes;
             }
             Page::Lists | Page::Added => return Handled::No,
+            Page::Create if self.audio_queue.is_some() => {
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                return Handled::Yes;
+            }
             Page::Create => (Page::Lists, Some(Action::Create)),
             Page::Entries => (Page::Lists, self.list.as_ref().map(|p| Action::List(p.id.clone()))),
             Page::Edit => (Page::Entries, self.selected.clone().map(Action::Entry).or(Some(Action::Edit))),
@@ -426,7 +438,10 @@ impl PlaylistsScreen {
                 let name = self.draft.text().trim().to_owned();
                 if name.is_empty() { return; }
                 let request = match (&self.page, &self.list) {
-                    (Page::Create, _) => Request::Create { name, item: self.item.clone() },
+                    (Page::Create, _) => match &self.audio_queue {
+                        Some(songs) => Request::CreateAudioQueue { name, songs: songs.clone() },
+                        None => Request::Create { name, item: self.item.clone() },
+                    },
                     (Page::Rename, Some(list)) => Request::Rename { playlist: list.id.clone(), name },
                     _ => return,
                 };
@@ -514,7 +529,10 @@ impl<H: AppLike> Machine<H> for PlaylistsScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Mount => {
-                if self.audio_direct {
+                if self.audio_queue.is_some() {
+                    self.keyboard(true, fx);
+                    self.rebuild(Some(Action::Field), fx);
+                } else if self.audio_direct {
                     self.load_entries(fx);
                     self.rebuild(Some(Action::Rename), fx);
                 } else {
@@ -634,10 +652,11 @@ impl LogicalState for PlaylistsScreen {
     fn write(&self, c: &mut Canon) {
         let busy = match self.pending.as_ref().map(|p| &p.request) {
             None => 0, Some(Request::List) => 1, Some(Request::Entries { .. }) => 2,
-            Some(Request::Create { .. }) => 3, Some(Request::Rename { .. }) => 4,
+            Some(Request::Create { .. }) => 3, Some(Request::CreateAudioQueue { .. }) => 8, Some(Request::Rename { .. }) => 4,
             Some(Request::Add { .. }) => 5, Some(Request::Remove { .. }) => 6, Some(Request::Move { .. }) => 7,
         };
-        c.u32(u32::from(self.sid.raw())).str(self.item.as_deref().unwrap_or("")).bool(self.audio_binding.is_some()).bool(self.audio_direct).u8(self.page as u8)
+        c.u32(u32::from(self.sid.raw())).str(self.item.as_deref().unwrap_or("")).bool(self.audio_binding.is_some()).bool(self.audio_direct)
+            .option(self.audio_queue.as_ref(), |c, songs| { c.seq(songs.len()); for song in songs { c.u64(*song as u64); } }).u8(self.page as u8)
             .str(self.list.as_ref().map_or("", |p| p.id.as_str())).str(self.selected.as_deref().unwrap_or(""))
             .bool(self.editing).str(self.draft.text()).u32(self.draft.caret() as u32).u8(self.notice as u8).u8(busy)
             .u32(self.lists.len() as u32);
