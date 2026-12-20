@@ -1,7 +1,8 @@
 # Third-party notices
 
-This file accompanies the **Native Jelly** application package (`com.sostk.nativejelly`), an unofficial
-native Jellyfin client for LG webOS 4.x televisions. Native Jelly is a fork of PlxNative
+This file accompanies the **JellyNative** application package (`io.github.danielseim.jellynative`), an unofficial
+native Jellyfin client for LG webOS televisions. JellyNative is a fork of Native Jelly by sostk,
+which in turn is a fork of PlxNative
 (Copyright (c) 2026 Gleb Linnik) and is distributed under GPL-3.0-or-later (see `LICENSE`; the
 brand reservation and the non-affiliation statements are in `TRADEMARKS.md`, alongside it in both
 the repository and this package).
@@ -50,8 +51,9 @@ repository, which is also attached to each release.
 `--enable-gpl`, `--enable-version3` or `--enable-nonfree`, so no GPL-licensed or non-free FFmpeg
 component is present. Only demuxers, parsers, bitstream filters, subtitle decoders, the lossless
 and raw audio decoders (TrueHD/MLP, FLAC, ALAC, Vorbis, PCM) and the AC-3 encoder are enabled.
-Video, and audio the television takes as it is, are decoded by its hardware; audio it cannot decode
-is decoded by this FFmpeg and re-encoded to AC-3 on the set. The one
+Video, and audio the television takes as it is, are decoded by its hardware. The compatibility
+path for video can decode audio with FFmpeg and encode AC-3 on the set. Original music playback
+uses native lossless PCM decoding for sources such as FLAC. The one
 external library enabled is **zlib**, the television's own `libz.so.1` (not redistributed — see
 section 3), which the Matroska demuxer needs to inflate compressed subtitle tracks.
 
@@ -437,8 +439,8 @@ Their source paths and conversion oracle are recorded in `tests/fixtures/README.
 **Sentry Native 0.16.6** — Copyright (c) 2019 Sentry and individual contributors. Licence:
 **MIT** (`licenses/MIT.txt`). Its client library is statically linked into `nativejelly`; the
 out-of-process `sentry-crash` handler is shipped beside it. The handler is built with its HTTP
-transport disabled: it writes a crash envelope for PlxNative's consent-aware sender to deliver on
-the next launch. The source is patched for webOS's glibc 2.12 syscall surface and the 32-bit ARM
+transport disabled and writes local crash envelopes. JellyNative also disables the inherited
+external crash and usage destinations in the application sender. The source is patched for webOS's glibc 2.12 syscall surface and the 32-bit ARM
 APCS frame layout; the pinned source hash and complete patch are in `ci/build-sentry-native.sh` and
 `vendor/sentry-native/webos-arm32.patch`.
 
@@ -484,8 +486,8 @@ decline to guess one:
   application.
 **Historical NDK archive:** pre-migration builds included `libglibc_polyfills.a`, whose licence was not established. It is excluded from new linker inputs. This does not grant permission for previously distributed copies.
 
-**Non-affiliation.** PlxNative is an independent, unofficial application. It is not affiliated
-with, endorsed by, or sponsored by LG Electronics, Plex GmbH, Fandango Media (Rotten Tomatoes),
+**Non-affiliation.** JellyNative is an independent, unofficial Jellyfin application. It is not affiliated
+with, endorsed by, or sponsored by the Jellyfin project, LG Electronics, Plex GmbH, Fandango Media (Rotten Tomatoes),
 IMDb.com, or The Movie Database. "webOS", "LG", "Plex", "Rotten Tomatoes", "IMDb", "TMDB" and all
 other trademarks are the property of their respective owners. Where those names appear in the
 application, they identify whose review score is being shown and nothing more.
@@ -510,6 +512,7 @@ runtime notices listed below:
 
 | File | Required by |
 |---|---|
+| `licenses/Jellyfin-Web-GPL-2.0.txt` | Jellyfin Web locale strings (source: v10.11.11) |
 | `licenses/LGPL-2.1.txt` | FFmpeg, FriBidi, GLib, GNU C Library (§1) — GNU Lesser General Public License, version 2.1 |
 | `licenses/MIT.txt` | Feather Icons, Heroicons, the MIT-elected Rust packages, Sentry Native and libunwind (§2.2, §2.4, §2.6). One copy of the MIT text; the copyright holders it refers to are the ones named in this file |
 | `licenses/Apache-2.0.txt` | Google Material Design Icons; calendrical_calculations; moxcms; pxfm; compiler_builtins (§2.2, §2.4) |
@@ -542,6 +545,14 @@ Two third-party components exist in the PlxNative source repository but are **no
 package, and therefore carry no obligation discharged here: **libjpeg-turbo**
 (`libturbojpeg.so.0`, copied to developer televisions by the development deploy step only) and
 **jsmpeg** (a host-side development tool). Neither is present in the installed application.
+
+## Jellyfin Web localization attribution
+
+Some localized interface labels and help text in `locales/*/jellyfin.json` are adapted from
+[Jellyfin Web v10.11.11](https://github.com/jellyfin/jellyfin-web/tree/v10.11.11/src/strings)
+by the Jellyfin Web contributors. The upstream [package metadata](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/package.json)
+specifies GPL-2.0-or-later. The upstream license text is included verbatim in
+`licenses/Jellyfin-Web-GPL-2.0.txt`; the combined application elects GPL-3.0-or-later.
 
 ## Source-only attribution
 

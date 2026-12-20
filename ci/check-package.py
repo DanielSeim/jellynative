@@ -1463,6 +1463,7 @@ check('license = "GPL-3.0-or-later"' in (ROOT / "rust-modules/Cargo.toml").read_
       "Cargo elects GPL-3.0-or-later")
 check((ROOT / "LICENSING.md").exists(), "LICENSING.md present")
 NEEDED_LICENCES = {
+    "Jellyfin-Web-GPL-2.0.txt": "adapted Jellyfin Web locale strings",
     "LGPL-2.1.txt": "FFmpeg, GLib, glibc — dynamically linked, §6 notice duty",
     "MIT.txt": "Feather/Heroicons and the MIT-elected Rust crates",
     "Apache-2.0.txt": "Material Icons, moxcms, pxfm, compiler_builtins",
@@ -1479,6 +1480,11 @@ NEEDED_LICENCES = {
 for name, why in NEEDED_LICENCES.items():
     p = ROOT / "licenses" / name
     check(p.exists() and p.stat().st_size > 200, f"licenses/{name} — {why}")
+
+web_license = ROOT / "licenses/Jellyfin-Web-GPL-2.0.txt"
+check(web_license.is_file() and hashlib.sha256(web_license.read_bytes()).hexdigest() ==
+      "f371b80469fb235bc500ec29e0e85b682d4a6157a158567d828ff0be544d4f1d",
+      "Jellyfin Web GPLv2 text matches upstream v10.11.11")
 
 print("== localized appinfo (staged) ==")
 # The tracked half first, against the TRACKED title — `stage_resources` reapplies the flavour

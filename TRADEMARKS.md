@@ -9,10 +9,12 @@ is stated in `LICENSING.md`; this trademark guidance remains separate.
 
 ## Trademarks and brand assets
 
-The name **Native Jelly** and its logo and splash artwork — `assets/logo-master.png`,
-`assets/splash-master.png`, and the `pkg/icon*.png` / `pkg/largeIcon.png` / `pkg/splash.png` cut
-from them — identify this project. They are **not** licensed for use as the identity of a derived
-or redistributed work.
+The name **Native Jelly** and its original logo and splash artwork — `assets/logo-master.png`,
+`assets/splash-master.png` — identify the upstream project. Native Jelly reserves these marks for its own identity.
+
+**JellyNative** uses its own jellyfish mark (`assets/jellynative-mark.png`) and package artwork,
+with application ID `io.github.danielseim.jellynative`. It is an independent fork of
+[Native Jelly](https://github.com/sostk/native-jelly) by sostk.
 
 You may fork and redistribute this software under the GPL-3.0-or-later terms; please do so under your own name
 and mark, so that users can tell the two apart. This is the usual reservation made by projects that
