@@ -2285,6 +2285,15 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
     }
+    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_))) {
+        let Some(instance) = &page.inst else { return String::new() };
+        let mut out = String::from(" ");
+        instance.screen.state().probe(&mut out);
+        if let Some(key) = d.input.engine.current(InputOwner::Entry(page.id)) {
+            let _ = write!(out, " elem={} key={}:{}", key.elem, key.entry.0, key.elem);
+        }
+        return out;
+    }
     if matches!(page.arg, AppArg::Music { .. }) {
         let Some(instance) = &page.inst else { return String::new() };
         let mut out = String::from(" ");
