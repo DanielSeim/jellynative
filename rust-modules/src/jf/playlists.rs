@@ -149,8 +149,23 @@ impl Session {
             Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
         };
         if !playlist_access(&id, &self.0.user, &mut send)?.can_edit { return Err(Error::Forbidden); }
-        let members = membership(&playlist_path(&id)?, &mut send)?;
-        capture_occurrence(id, &selection, &members)
+        let path = playlist_path(&id)?;
+        let members = membership(&path, &mut send)?;
+        let mut occurrence = capture_occurrence(id, &selection, &members)?;
+        let visible = read_pages(&format!("{path}/Items"), &self.0.user, "", |item| {
+            Some((item.id, item.playlist_item_id.unwrap_or_default()))
+        }, &mut send)?;
+        // An ordinary server occurrence ID permits an atomic entry-level write. Retain the
+        // full-order stamp as well, so a concurrent reorder cannot change the chosen endpoint.
+        if visible.len() != members.len() || !visible.iter().zip(&members).all(|((id, _), member)| ids::normalize(id) == ids::normalize(member)) {
+            return Err(Error::Failed);
+        }
+        let (_, wire) = &visible[occurrence.position];
+        if !wire.is_empty() && !wire.contains(':') && visible.iter().filter(|(_, other)| other == wire).count() == 1 {
+            occurrence.entry.push(':');
+            occurrence.entry.push_str(wire);
+        }
+        Ok(occurrence)
     }
 
     pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
@@ -326,6 +341,7 @@ fn edit_position(
     send: &mut SendRequest<'_>,
 ) -> Result<Reply, Error> {
     let (index, stamp) = key.split_once(':').ok_or(Error::Failed)?;
+    let (stamp, wire) = stamp.split_once(':').map_or((stamp, None), |(stamp, wire)| (stamp, Some(wire)));
     let index: usize = index.parse().map_err(|_| Error::Failed)?;
     let mut item_ids = membership(path, send)?;
     if index >= item_ids.len()
@@ -334,11 +350,27 @@ fn edit_position(
     {
         return Err(Error::Failed);
     }
-    let selected = item_ids.remove(index);
-    if let Some(i) = destination {
-        item_ids.insert(i, selected);
+    if let Some(wire) = wire {
+        return write_occurrence(path, wire, destination, send);
     }
+    let selected = item_ids.remove(index);
+    if let Some(i) = destination { item_ids.insert(i, selected); }
+    // Stock Jellyfin 10.11.11 filters duplicates when replacing membership. Never send
+    // an update whose remaining duplicates could be silently removed by that API.
+    let normalized = item_ids.iter().map(|id| ids::normalize(id)).collect::<Vec<_>>();
+    unique_ids(normalized.iter().map(String::as_str))?;
     send(Method::Post, path, Some(json!({"Ids":item_ids})))?;
+    Ok(Reply::Saved)
+}
+
+fn write_occurrence(path: &str, entry: &str, destination: Option<usize>, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
+    if entry.is_empty() { return Err(Error::Failed); }
+    if let Some(index) = destination {
+        send(Method::Post, &format!("{path}/Items/{}/Move/{index}", segment(entry)?), None)?;
+    } else {
+        let path = Q::new(format!("{path}/Items")).s("entryIds", entry).build();
+        send(Method::Delete, &path, None)?;
+    }
     Ok(Reply::Saved)
 }
 
@@ -501,14 +533,7 @@ impl Request {
                 if let Some(key) = entry.strip_prefix('#') {
                     return edit_position(&playlist_path(&playlist)?, key, None, send);
                 }
-                if entry.is_empty() {
-                    return Err(Error::Failed);
-                }
-                let path = Q::new(format!("{}/Items", playlist_path(&playlist)?))
-                    .s("entryIds", &entry)
-                    .build();
-                send(Method::Delete, &path, None)?;
-                Ok(Reply::Saved)
+                write_occurrence(&playlist_path(&playlist)?, &entry, None, send)
             }
             Self::Move {
                 playlist,
@@ -518,13 +543,7 @@ impl Request {
                 if let Some(key) = entry.strip_prefix('#') {
                     return edit_position(&playlist_path(&playlist)?, key, Some(index), send);
                 }
-                let path = format!(
-                    "{}/Items/{}/Move/{index}",
-                    playlist_path(&playlist)?,
-                    segment(&entry)?
-                );
-                send(Method::Post, &path, None)?;
-                Ok(Reply::Saved)
+                write_occurrence(&playlist_path(&playlist)?, &entry, Some(index), send)
             }
         }
     }
@@ -533,6 +552,28 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn occurrence_write_uses_the_stamped_wire_id_and_never_replaces_remaining_duplicates() {
+        let a = "b1c10000000000000000000000000001";
+        let b = "b1c20000000000000000000000000002";
+        let members = vec![a, b, a];
+        let stamp = order_stamp(members.iter().copied());
+        let mut calls = Vec::new();
+        let reply = edit_position("/Playlists/p", &format!("1:{stamp}:{b}"), Some(0), &mut |method, path, _| {
+            calls.push((method, path.to_owned()));
+            Ok(serde_json::to_vec(&json!({"ItemIds":members})).unwrap())
+        });
+        assert_eq!(reply, Ok(Reply::Saved));
+        assert_eq!(calls[1], (Method::Post, format!("/Playlists/p/Items/{b}/Move/0")));
+        let mut writes = 0;
+        let reply = edit_position("/Playlists/p", &format!("1:{stamp}"), None, &mut |method, _, _| {
+            if method != Method::Get { writes += 1; }
+            Ok(serde_json::to_vec(&json!({"ItemIds":members})).unwrap())
+        });
+        assert_eq!(reply, Err(Error::Failed));
+        assert_eq!(writes, 0);
+    }
 
     #[test]
     fn held_duplicate_occurrence_rejects_stale_order_or_hidden_members() {
