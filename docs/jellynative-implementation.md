@@ -58,6 +58,35 @@ the first horizontally overlapping card slot, as in the TV reference. Groups tha
 preview retain a separate All action. [Reference remote trace](https://github.com/DanielSeim/jellynative/actions/runs/49687774872)
 The same header control opens the native group picker after the signed-in viewer policy grants SyncPlay access. For other viewers it opens the native destination picker. The official NativeShell reference and native group proof are recorded below.
 
+## Global television search and account preferences
+
+The signed-in global search uses a captured Jellyfin viewer and query, the measured television
+field and suggestion links, and horizontally navigable media groups. Movies, shows, episodes,
+people, playlists, artists, albums, songs, videos and collections are the supported groups.
+The actual stock server proof [50618632130](https://github.com/DanielSeim/jellynative/actions/runs/50618632130)
+verified suggestions, mixed media results, detail focus restoration and advancing native
+fullscreen audio. The exact merged ARM and Linux replay gates are
+[50621324557](https://github.com/DanielSeim/jellynative/actions/runs/50621324557) and
+[50621324611](https://github.com/DanielSeim/jellynative/actions/runs/50621324611).
+
+The native account page follows the stock television Settings, Profile and Quick Connect
+layout. Account authorization and password changes retain the captured account; private text
+is refused by the controlled recorder and excluded from input diagnostics.
+The isolated stock-server proof [50619008258](https://github.com/DanielSeim/jellynative/actions/runs/50619008258)
+verified a real Quick Connect request, a disposable password change and the returning account
+focus. The exact merged ARM and Linux gates are
+[50619987661](https://github.com/DanielSeim/jellynative/actions/runs/50619987661) and
+[50619987668](https://github.com/DanielSeim/jellynative/actions/runs/50619987668).
+
+Native Playback, Subtitles and Controls forms expose the supported account and device preferences.
+Their full-screen native option lists share the existing durable choice and account transaction
+controller. In the 1080p subtitle-mode reference [50620390265](https://github.com/DanielSeim/jellynative/actions/runs/50620390265),
+the focused option occupies x814–1106 and y412–488. The corresponding native simulator pixels
+in [50621390747](https://github.com/DanielSeim/jellynative/actions/runs/50621390747) occupy
+x813–1106 and y412–488. The same proof changed and restored the stock server's default-audio-track
+and subtitle-mode preferences. Remaining Home and advanced Display/Playback options and physical
+television verification are open.
+
 ## My Media library shortcuts
 
 The [Jellyfin TV reference](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/components/homesections/sections/libraryTiles.ts)
