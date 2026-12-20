@@ -60,7 +60,9 @@ impl Owner {
         }
         if let Some(receiver) = &self.probe_result {
             match receiver.try_recv() {
-                Ok(access) => { self.access = access.unwrap_or(Access::Denied); self.probe_result = None; nj_machine::idle::invalidate(); }
+                Ok(access) => { self.access = access.unwrap_or(Access::Denied); self.probe_result = None;
+                    if self.enabled() { nj_base::eventlog::log("syncplay: account access enabled"); }
+                    nj_machine::idle::invalidate(); }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.probe_result = None,
                 Err(std::sync::mpsc::TryRecvError::Empty) => {},
             }
@@ -153,6 +155,7 @@ impl Owner {
         if self.clock.is_none() || self.ready == !buffering { return; }
         if self.send(Request::Readiness { buffering, occurrence, position_ticks: position_ns.max(0) / 100, playing }) {
             self.ready = !buffering;
+            nj_base::eventlog::log(&format!("syncplay: local {} position_ns={position_ns}", if buffering { "buffering" } else { "ready" }));
         }
     }
 
@@ -200,10 +203,12 @@ impl Owner {
                     }
                     self.member = Some(group);
                     self.status = Status::Ready;
+                    nj_base::eventlog::log("syncplay: joined group");
                 }
                 Event::Left { group_id } if self.in_group(&group_id) => {
                     if self.owns_playback() { effects.push(PlaybackAction::Stop); }
                     self.clear_member();
+                    nj_base::eventlog::log("syncplay: left group");
                     self.send(Request::List);
                 }
                 Event::Participants { group_id, user, joined } if self.in_group(&group_id) => {
@@ -265,6 +270,7 @@ impl Owner {
             Update::Refused(_) => {
                 self.advance_pending = false;
                 if self.loading.is_some() {
+                    nj_base::eventlog::log("syncplay: media lookup refused");
                     self.abort(); effects.push(PlaybackAction::Stop);
                 } else { self.status = Status::Failed; }
             }
@@ -301,6 +307,7 @@ impl Owner {
                 let position_ns = target_ns(&command, clock.now_ms());
                 if command.command == CommandKind::Stop { self.clear_occurrence(); }
                 if command.command == CommandKind::Seek { self.ready = false; }
+                nj_base::eventlog::log(&format!("syncplay: command {:?} position_ns={}", command.command, position_ns.unwrap_or(-1)));
                 effects.push(PlaybackAction::Transport { kind: command.command, position_ns });
             }
         }
