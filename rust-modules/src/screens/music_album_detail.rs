@@ -180,8 +180,10 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
         if !self.rows.is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, 1,
             Rect::new(623.0, 298.0, 96.0, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
-        if count > 0 { out.push(group(TRACKS, GroupKind::Column, count,
-            Rect::new(TRACK_X, 0.0, TRACK_WIDTH, Rect::FULL.h))); }
+        if count > 0 {
+            out.push(GroupSpec { edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Screen],
+                ..group(TRACKS, GroupKind::Column, count, Rect::new(TRACK_X, 0.0, TRACK_WIDTH, Rect::FULL.h)) });
+        }
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
