@@ -2428,10 +2428,10 @@ pub(crate) struct TvLibraryChrome<'a> {
 }
 
 impl TvLibraryChrome<'_> {
-    pub(crate) const SEARCH_FRAME: Rect = Rect::new(1664.0, 12.0, 62.0, 64.0);
-    pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1731.0, 12.0, 62.0, 64.0);
+    pub(crate) const SEARCH_FRAME: Rect = Rect::new(1568.0, 21.0, 72.0, 76.0);
+    pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1684.0, 21.0, 72.0, 76.0);
 
-    pub(crate) const CLOCK_FRAME: Rect = Rect::new(1791.0, 12.0, 97.0, 64.0);
+    pub(crate) const CLOCK_FRAME: Rect = Rect::new(1760.0, 21.0, 120.0, 76.0);
 
     pub(crate) fn draw(value: Option<Self>, p: Painter, frames: [Rect; 3], focus: [bool; 2],
         icon_size: f32, clock_size: i32) {
@@ -2459,36 +2459,37 @@ pub(crate) struct TvLibraryTabs<'a> {
 }
 
 impl TvLibraryTabs<'_> {
-    pub(crate) fn tab_frames<const N: usize>(frame: Rect, labels: [&str; N],
+    pub(crate) const VIEWPORT: Rect = Rect::new(432.0, 0.0, 1032.0, 117.0);
+
+    pub(crate) fn tab_frames<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
         measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
-        // The reference TV tabs give each label about 30px on either side. Reserve space
-        // for the title and the account controls even when a translated tab row is wide.
-        const PADDING: f32 = 30.0;
-        let widths = labels.map(|label| {
-            measure.width_str(label, theme::size::JELLYFIN_CARD_TITLE, true) + 2.0 * PADDING
+        let widths = std::array::from_fn::<_, N, _>(|index| {
+            let size = if index == selected { theme::size::HEADLINE } else { theme::size::LABEL };
+            measure.width_str(labels[index], size, true) + 60.0
         });
         let total: f32 = widths.iter().sum();
-        let max_half = (frame.cx() - 328.0).min(TvLibraryChrome::SEARCH_FRAME.x - theme::space::MD - frame.cx());
-        let scale = ((2.0 * max_half) / total.max(1.0)).clamp(0.0, 1.0);
-        let mut x = frame.cx() - total * scale * 0.5;
+        let visible = focused.unwrap_or(selected).min(N.saturating_sub(1));
+        let before: f32 = widths.iter().take(visible).sum();
+        let offset = (before + widths.get(visible).copied().unwrap_or(0.0) / 2.0 - Self::VIEWPORT.w / 2.0)
+            .clamp(0.0, (total - Self::VIEWPORT.w).max(0.0));
+        let mut x = Self::VIEWPORT.x - offset;
         widths.map(|width| {
-            let width = width * scale;
-            let rect = Rect::new(x, frame.y, width, frame.h);
+            let rect = Rect::new(x, Self::VIEWPORT.y, width, Self::VIEWPORT.h);
             x += width;
             rect
         })
     }
 
     pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure) {
-        let title_right = self.tabs.first().map_or(self.frame.cx(), |(_, frame)| frame.x);
-        let title_frame = Rect::new(162.0, self.frame.y, (title_right - 178.0).max(0.0), self.frame.h);
-        draw_tv_page_header(p, measure, self.frame, self.title, title_frame, theme::size::CAPTION);
+        let title_frame = Rect::new(219.0, self.frame.y, Self::VIEWPORT.x - 219.0, self.frame.h);
+        draw_tv_page_header(p, measure, self.frame, self.title, title_frame, theme::size::HEADLINE);
+        let _scope = crate::ui::screen::ClipScope::open_in(p, Self::VIEWPORT);
+        let p = p.clipped(Self::VIEWPORT);
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
-            let size = if focused { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
-            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE }
-                else if selected { theme::TEXT_PRIMARY } else { theme::JELLYFIN_CARD_CAPTION };
+            let size = if selected { theme::size::HEADLINE } else { theme::size::LABEL };
+            let ink = if selected || focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION };
             let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
         }
