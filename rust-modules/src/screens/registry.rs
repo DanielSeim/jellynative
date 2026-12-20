@@ -2691,7 +2691,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x899f_0899_65e5_5a0a;
+const SCREEN_SHAPES_PIN: u64 = 0x4f4e_7660_60ad_4e9a;
 
 #[cfg(test)]
 mod arg_tests {
