@@ -446,7 +446,7 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     };
     if let Some(width) = transcode_width {
         for target in &mut transcoding {
-            target["Conditions"] = json!([cond("LessThanEqual", "Width", &width.to_string())]);
+            target["Conditions"] = json!([cond("LessThanEqual", "Width", &width.min(w).to_string())]);
         }
     }
     let mut codec = Vec::new();
@@ -1806,6 +1806,7 @@ mod tests {
         let ceiling = Ceiling { max_kbps: 4_000, max_w: 640, max_h: 360 };
         let p = profile(&ProfileAsk { ceiling: Some(ceiling), ..ask });
         assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "640");
+        assert_eq!(p["TranscodingProfiles"][0]["Conditions"][0]["Value"], "640");
         assert_eq!(p["MaxStreamingBitrate"], 4_000_000);
     }
 

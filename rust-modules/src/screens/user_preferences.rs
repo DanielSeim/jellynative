@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<u8>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -53,6 +53,7 @@ enum Action {
     Page(Page),
     Settings(SettingsPage),
     DefaultTrack,
+    LimitSupportedResolution,
     HidePlayed,
     HomeLibrary(usize),
     HomeMedia(usize),
@@ -276,6 +277,7 @@ impl PreferencesScreen {
                     })))),
                 row(msg::jellyfin_user_maximum_video_resolution(), Icon::LibraryMovie,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::VideoResolution))),
+                row(msg::jellyfin_user_limit_supported_resolution(), Icon::Check, Action::LimitSupportedResolution),
                 row(msg::jellyfin_user_skip_forward(), Icon::FastForward,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::PlaybackSkip(crate::jf::video_preferences::SkipTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
@@ -410,7 +412,7 @@ impl PreferencesScreen {
                 0 => 377.0,
                 1 => 537.0,
                 2 => 697.0,
-                _ => 1086.0 + (index - 3) as f32 * 158.0 + if index >= 8 { 90.0 } else { 0.0 },
+                _ => 1086.0 + (index - 3) as f32 * 158.0 + if index >= 9 { 90.0 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -783,6 +785,16 @@ impl PreferencesScreen {
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
                         Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
+                        Action::LimitSupportedResolution => {
+                            if self.receipt.is_none() {
+                                let (reply, receipt) = std::sync::mpsc::channel();
+                                self.receipt = Some(receipt);
+                                self.result = None;
+                                let limit = !crate::catalog::session::current_limit_supported_resolution();
+                                fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::LimitSupportedResolution { limit, reply })));
+                                fx.invalidate(Provenance::Input);
+                            }
+                        }
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -891,7 +903,7 @@ impl LogicalState for PreferencesScreen {
             for kind in crate::jf::video_preferences::SegmentKind::ALL { c.u8(actions.get(kind) as u8); }
         });
         c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_video_resolution),
-            |c, resolution| { c.u8(resolution as u8); });
+            |c, resolution| { c.u8(resolution as u8).bool(crate::catalog::session::current_limit_supported_resolution()); });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -917,8 +929,9 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " home_bitrate={} internet_bitrate={}",
                 bitrates.get(VideoNetwork::Home).and_then(|choice| choice.max_kbps()).unwrap_or(0),
                 bitrates.get(VideoNetwork::Internet).and_then(|choice| choice.max_kbps()).unwrap_or(0));
-            let _ = write!(out, " max_video_resolution={:?} effective_video_width={}",
-                crate::catalog::session::current_video_resolution(), crate::catalog::session::current_video_width_limit().unwrap_or(0));
+            let _ = write!(out, " max_video_resolution={:?} effective_video_width={} limit_supported_resolution={}",
+                crate::catalog::session::current_video_resolution(), crate::catalog::session::current_video_width_limit().unwrap_or(0),
+                crate::catalog::session::current_limit_supported_resolution());
             let actions = crate::jf::store::current_segment_actions();
             for kind in crate::jf::video_preferences::SegmentKind::ALL {
                 let _ = write!(out, " segment_{:?}={:?}", kind, actions.get(kind));
@@ -1512,8 +1525,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
                         }
                     }
-                    if self.account_failed || self.account_receipt.is_some() {
-                        let message = if self.account_failed {
+                    if self.account_failed || self.account_receipt.is_some() || self.preferences.page == Page::Playback && (self.receipt.is_some() || self.result == Some(false)) {
+                        let message = if self.account_failed || self.result == Some(false) {
                             msg::jellyfin_user_failed()
                         } else {
                             msg::jellyfin_user_working()
@@ -1571,7 +1584,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::LimitSupportedResolution | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1592,13 +1605,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 text(p, f.measure, Rect::new(231.0, rect.y - 83.0, 1458.0, 50.0),
                                     msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
                             }
-                            let checked = self.account_prefs().is_some_and(|prefs| match row.action {
+                            let checked = if matches!(row.action, Action::LimitSupportedResolution) {
+                                crate::catalog::session::current_limit_supported_resolution()
+                            } else { self.account_prefs().is_some_and(|prefs| match row.action {
                                 Action::HidePlayed => prefs.hide_played_in_latest,
                                 Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
                                 Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),
                                 Action::HomeGroup(_) => folder.is_some_and(|folder| prefs.folder_grouped(&folder.id)),
                                 _ => prefs.play_default_audio_track,
-                            });
+                            }) };
                             let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);
                             if checked {
                                 p.rrect(check, 4.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);
@@ -1615,6 +1630,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 label_ink,
                                 false,
                             );
+                            if matches!(row.action, Action::LimitSupportedResolution) {
+                                TextView::new(msg::jellyfin_user_limit_supported_resolution_help(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                    .with_measure(f.measure).max_lines(2)
+                                    .draw(p, Rect::new(rect.x + 65.0, rect.y + rect.h, rect.w - 65.0, 68.0));
+                            }
                             if matches!(row.action, Action::HomeGroup(index) if index + 1 == self.grouping_options().len()) {
                                 text(p, f.measure, Rect::new(235.0, rect.y + rect.h + 10.0, 1458.0, 50.0),
                                     msg::jellyfin_user_home_group_help(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, false);
