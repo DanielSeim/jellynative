@@ -428,3 +428,16 @@ focus to the selected library or folder after a successful refresh. The official
 libraries and grouped a folder. The native isolated proof
 [50641766988](https://github.com/DanielSeim/jellynative/actions/runs/50641766988) exercised both
 operations and restoration with the actual stock account. Physical television input remains open.
+
+### Native television collection context menus
+
+Held album and album-artist library cards open the shared native fullscreen item menu with the
+current tab's captured collection source and account binding. The official regular-viewer
+references [50642671152](https://github.com/DanielSeim/jellynative/actions/runs/50642671152) and
+[50644384115](https://github.com/DanielSeim/jellynative/actions/runs/50644384115) measured idle and
+active action lists. The native run [50647534128](https://github.com/DanielSeim/jellynative/actions/runs/50647534128)
+opened both menus, returned to the exact card, played and shuffled all 63 original album tracks,
+appended and inserted complete album lists while playback continued, and opened the actual album
+artist. The refined native idle album button was measured at x782.5–1137.5 and y371–447.5 at the
+1080p scale, compared with stock x784–1136 and y371–448. The active button was within one pixel
+of stock. Physical television input remains pending.
