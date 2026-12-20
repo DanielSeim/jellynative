@@ -592,7 +592,11 @@ impl TableView {
     }
 
     fn row_height_for(&self, row: &Row) -> f32 {
-        if row.detail.is_empty() && !row.sep && !row.is_note() {
+        if row.sep && row.label.is_empty() {
+            // Keep the measured divider gap in proportion to the stock television row
+            // (30.8px for a 77px action row); the original 60px rows still use 24px.
+            self.plain_row_h * (SEP_H / ROW_H)
+        } else if row.detail.is_empty() && !row.sep && !row.is_note() {
             self.plain_row_h
         } else {
             row.height_in(self.tall_row_h())

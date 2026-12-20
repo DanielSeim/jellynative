@@ -91,6 +91,12 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
+    MediaInfoRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        key: String,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::media_info::Info>>,
+    },
     MusicAlbumArtistRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1251,10 +1257,13 @@ impl ContentPanel {
                 let (sid, rk) = subject?;
                 (Style::Opaque { snapshot: true }, AppArg::Playlists { sid, item: Some(rk.to_owned()) })
             }
-            Self::Tracks { page } => (
-                Style::Alert,
-                AppArg::TracksPanel(crate::screens::tracks_panel::TracksPanelArg { page }),
-            ),
+            Self::Tracks { page } => {
+                let subject = subject.and_then(|(sid, rk)| {
+                    crate::jf::music::binding(sid).map(|binding| (sid, rk.to_owned(), binding))
+                });
+                let style = if subject.is_some() { Style::Opaque { snapshot: true } } else { Style::Alert };
+                (style, AppArg::TracksPanel(crate::screens::tracks_panel::TracksPanelArg { page, subject }))
+            },
             Self::About => (Style::Alert, AppArg::AboutPanel),
             Self::Bio => (Style::Alert, AppArg::PersonBio),
             Self::CollectionAbout => (Style::Alert, AppArg::CollectionAbout),
@@ -1860,7 +1869,7 @@ pub(crate) enum AppArg {
 pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind)},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
+     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -2138,7 +2147,7 @@ where
                 crate::screens::track_choice::TrackChoiceScreen::new(entry, arg.clone(), H::metadata(cx)),
             ),
             AppArg::TracksPanel(arg) => Box::new(
-                crate::screens::tracks_panel::TracksPanelScreen::new(entry, *arg),
+                crate::screens::tracks_panel::TracksPanelScreen::new(entry, arg.clone()),
             ),
             AppArg::AboutPanel => Box::new(
                 crate::screens::about_panel::AboutPanelScreen::new(entry),
@@ -2341,7 +2350,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             rk: "1".into(),
             anchor: [0; 4],
         }),
-        AppArg::TracksPanel(crate::screens::tracks_panel::TracksPanelArg { page: 1 }),
+        AppArg::TracksPanel(crate::screens::tracks_panel::TracksPanelArg { page: 1, subject: None }),
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
@@ -2615,7 +2624,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xa3eb_8651_f3ed_6e5f;
+const SCREEN_SHAPES_PIN: u64 = 0x0b70_8c22_4910_4d5b;
 
 #[cfg(test)]
 mod arg_tests {

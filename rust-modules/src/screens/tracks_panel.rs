@@ -621,7 +621,9 @@ pub(crate) fn feather_alpha(y: f32, top: f32, bottom: f32, edges: (bool, bool)) 
 /// The fields [`TracksPanelScreen::write`] canonicalises, for the recorder's shape pin (§5.4). The
 /// PAGE is in it deliberately: this panel's UP/DOWN moves nothing else in the app, so without it a
 /// replay grades the sheet opening and closing and nothing between.
-pub(crate) const SHAPE: &str = "TracksPanelScreen{page:i32,scroll:Spring{pos:f32,vel:f32},content_h:f32}";
+mod stock_info;
+
+pub(crate) const SHAPE: &str = "TracksPanelScreen{page:i32,scroll:Spring{pos:f32,vel:f32},content_h:f32,stock:bool,pending:bool,sources:u32}";
 
 /// What the container is asked to present.
 ///
@@ -629,14 +631,18 @@ pub(crate) const SHAPE: &str = "TracksPanelScreen{page:i32,scroll:Spring{pos:f32
 /// scrolled, which is the only way a headless capture reaches page 2, and every interactive opening
 /// passes 1. It is the same distinction `AppArg::Settings`'s root page draws, and it is why
 /// `ScreenArg::same_instance` compares the SCREEN and not the payload.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct TracksPanelArg {
     pub(crate) page: c_int,
+    pub(crate) subject: Option<(crate::catalog::ServerId, String, crate::jf::music::Binding)>,
 }
 
 impl nj_machine::machine::LogicalState for TracksPanelArg {
     fn write(&self, c: &mut nj_machine::machine::Canon) {
         c.u32(self.page as u32);
+        c.option(self.subject.as_ref(), |c, (sid, key, binding)| {
+            c.u32(sid.raw().into()).str(key).u32(binding.0).u32(binding.1);
+        });
     }
     fn probe(&self, out: &mut String) {
         out.push_str("tracks_panel_arg");
@@ -656,6 +662,9 @@ pub(crate) struct TracksPanelScreen {
     /// page turn can clamp without re-measuring text off the draw path (`text_width` reaches
     /// SDL_ttf, which the host suite cannot link).
     content_h: f32,
+    subject: Option<(crate::catalog::ServerId, String, crate::jf::music::Binding)>,
+    receipt: Option<std::sync::mpsc::Receiver<Option<crate::jf::media_info::Info>>>,
+    info: Option<crate::jf::media_info::Info>,
 }
 
 impl TracksPanelScreen {
@@ -665,6 +674,9 @@ impl TracksPanelScreen {
             page: arg.page.max(1),
             scroll: Spring::at(0.0),
             content_h: 0.0,
+            subject: arg.subject,
+            receipt: None,
+            info: None,
         }
     }
 
@@ -675,11 +687,20 @@ impl TracksPanelScreen {
         self.page
     }
 
+    pub(crate) fn stock_probe(&self) -> Option<(usize, usize, i32)> {
+        self.subject.as_ref()?;
+        let sources = self.info.as_ref().map_or(0, |info| info.sources.len());
+        let streams = self.info.as_ref().map_or(0, |info| {
+            info.sources.iter().map(|source| source.streams.len()).sum()
+        });
+        Some((sources, streams, self.page))
+    }
+
     /// UP/DOWN page the body. Answers whether the page actually moved, which is what decides
     /// whether the frame is repainted.
     fn step_page(&mut self, sym: c_int) -> bool {
         let sym = sym as u32;
-        let pages = pages_for(self.content_h, body_rect().h);
+        let pages = pages_for(self.content_h, self.view_height());
         let next = if sym == SDLK_UP {
             (self.page - 1).max(1)
         } else if sym == SDLK_DOWN {
@@ -692,8 +713,12 @@ impl TracksPanelScreen {
         moved
     }
 
+    fn view_height(&self) -> f32 {
+        if self.subject.is_some() { stock_info::VIEW } else { body_rect().h }
+    }
+
     fn tick(&mut self, dt: f32) {
-        let view = body_rect().h;
+        let view = self.view_height();
         // Re-clamp: the item can be replaced under an open panel (a refresh landing), and a page
         // past the new end would spring toward a scroll offset that shows nothing.
         //
@@ -1103,8 +1128,39 @@ impl<H: crate::screens::registry::AppLike> nj_machine::machine::Machine<H> for T
         use nj_machine::machine::{Edge, Fx, Handled, InputKind, Key, NavOp};
         use crate::ui::screen::ScreenEvent;
         match ev {
+            ScreenEvent::Mount if self.subject.is_some() => {
+                let (sid, key, binding) = self.subject.as_ref().unwrap();
+                let (reply, receipt) = std::sync::mpsc::channel();
+                self.receipt = Some(receipt);
+                fx.push(Fx::App(crate::screens::registry::AppFx::MediaInfoRead {
+                    sid: *sid, binding: *binding, key: key.clone(), reply,
+                }));
+                Handled::Yes
+            }
             ScreenEvent::Tick(t) => {
+                if let Some((sid, _, binding)) = &self.subject {
+                    if crate::jf::music::binding(*sid) != Some(*binding) {
+                        fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
+                        return Handled::Yes;
+                    }
+                }
+                if let Some(receipt) = &self.receipt {
+                    let result = match receipt.try_recv() {
+                        Ok(info) => Some(info),
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    };
+                    if let Some(info) = result {
+                        self.info = info;
+                        self.receipt = None;
+                        fx.invalidate(nj_machine::present::Provenance::Input);
+                    }
+                }
                 self.tick(t.dt());
+                Handled::Yes
+            }
+            ScreenEvent::Activate(_) if self.subject.is_some() => {
+                fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
                 Handled::Yes
             }
             ScreenEvent::Input(input) => match input.kind {
@@ -1222,7 +1278,10 @@ impl nj_machine::machine::LogicalState for TracksPanelScreen {
         c.u32(self.page as u32)
             .f32(self.scroll.pos)
             .f32(self.scroll.vel)
-            .f32(self.content_h);
+            .f32(self.content_h)
+            .bool(self.subject.is_some())
+            .bool(self.receipt.is_some())
+            .u32(self.info.as_ref().map_or(0, |info| info.sources.len() as u32));
     }
     fn probe(&self, out: &mut String) {
         out.push_str("tracks");
@@ -1252,9 +1311,21 @@ impl<H: crate::screens::registry::AppLike + crate::screens::registry::MetadataLi
     /// by `nav::page_alpha`, which is `Popover::scrim`'s own arithmetic and one factor more than
     /// the in-`draw` version could reach.
     fn scrim(&self) -> crate::ui::screen::Scrim {
-        crate::ui::screen::Scrim::dim(theme::underlay::DIM_PANEL)
+        if self.subject.is_some() { crate::ui::screen::Scrim::NONE }
+        else { crate::ui::screen::Scrim::dim(theme::underlay::DIM_PANEL) }
     }
     fn draw(&mut self, f: &mut crate::ui::screen::DrawFrame<'_, '_, H>) {
+        if self.subject.is_some() {
+            let p = f.painter.alpha(f.page_alpha);
+            self.content_h = stock_info::paint(p, f.measure, self.info.as_ref(), self.receipt.is_some(), self.scroll.pos);
+            f.stop(p, crate::ui::screen::Stop {
+                key: nj_machine::machine::FocusKey { entry: self.entry, elem: 0 },
+                rect: stock_info::BACK, rest_rect: stock_info::BACK, clip: Rect::FULL,
+                hover: crate::ui::screen::Hover::Ignore,
+                activate: crate::ui::screen::Activate::Direct,
+            });
+            return;
+        }
         // **The item is the one that LANDED, not the page's.** The panel is presented over exactly
         // one page and dismissed with it, so in practice they are the same item; reading
         // `metadata::current()` keeps this module's own dependency at the store it always had
@@ -1896,7 +1967,7 @@ mod tests {
         }
     }
     fn panel(entry: EntryId) -> TracksPanelScreen {
-        TracksPanelScreen::new(entry, TracksPanelArg { page: 1 })
+        TracksPanelScreen::new(entry, TracksPanelArg { page: 1, subject: None })
     }
     fn key_event(key: Key, sym: u32) -> ScreenEvent<HostFixture> {
         ScreenEvent::Input(InputEvent {
