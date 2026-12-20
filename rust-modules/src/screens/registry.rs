@@ -247,6 +247,7 @@ pub(crate) enum PreferenceCmd {
     EpisodeNavigation { value: crate::catalog::session::EpisodeNavigation, reply: std::sync::mpsc::Sender<bool> },
     SkipInterval { interval: crate::catalog::session::SkipInterval, reply: std::sync::mpsc::Sender<bool> },
     HomeSection { slot: u8, section: crate::jf::home_preferences::Section, reply: std::sync::mpsc::Sender<bool> },
+    HomeOrientation { orientation: crate::jf::home_preferences::Orientation, reply: std::sync::mpsc::Sender<bool> },
     VideoAudioChannels { channels: crate::jf::video_preferences::AudioChannels, reply: std::sync::mpsc::Sender<bool> },
     RootBack { choice: crate::catalog::session::RootBack, reply: std::sync::mpsc::Sender<bool> },
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },

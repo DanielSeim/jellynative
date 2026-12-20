@@ -43,6 +43,35 @@ impl Section {
     }
 }
 
+/// The stock TV settings expose this persisted choice. Both values use the same vertical
+/// shelf document in the measured Jellyfin 10.11.11 LG NativeShell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Orientation {
+    Horizontal,
+    Vertical,
+}
+impl Orientation {
+    pub(crate) const OPTIONS: [Self; 2] = [Self::Horizontal, Self::Vertical];
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Horizontal => msg::jellyfin_user_home_horizontal(),
+            Self::Vertical => msg::jellyfin_user_home_vertical(),
+        }
+    }
+}
+
+pub(crate) fn change_orientation(
+    sid: crate::catalog::ServerId,
+    binding: super::music::Binding,
+    orientation: Orientation,
+) -> bool {
+    let Ok(seat) = super::signed_in::SignedIn::capture(sid) else { return false; };
+    if seat.binding() != binding || !seat.is_current() { return false; }
+    let Some(client) = crate::catalog::client_for(sid) else { return false; };
+    super::store::set_home_orientation(&client.origin().server_url(), &seat.user, orientation)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Layout(pub(crate) [Section; 10]);
 

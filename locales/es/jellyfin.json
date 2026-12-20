@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_orientation": "Pantalla de inicio en modo TV",
+  "jellyfin.user.home_horizontal": "Horizontal",
+  "jellyfin.user.home_vertical": "Vertical",
+  "jellyfin.user.home_orientation_help": "Los cambios se aplican al volver a cargar el cliente.",
   "jellyfin.user.home_library_my_media": "Mostrar en la pantalla de inicio",
   "jellyfin.user.home_library_visible": "Mostrar en secciones de inicio como «Añadido recientemente» y «Seguir viendo»",
   "jellyfin.media_info.container": "Contenedor",

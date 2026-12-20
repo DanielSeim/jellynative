@@ -117,6 +117,7 @@ pub(crate) enum PickerKind {
     HbrSupport,
     HomeSection(u8),
     VideoAudioChannels,
+    HomeOrientation,
 }
 
 impl SettingsPage {
@@ -141,6 +142,7 @@ impl PickerKind {
             Self::DtsPassthrough=>12, Self::TruehdPassthrough=>13, Self::HbrSupport=>14,
             Self::HomeSection(slot)=>15u8.saturating_add(slot),
             Self::VideoAudioChannels=>25,
+            Self::HomeOrientation=>26,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
@@ -148,7 +150,7 @@ impl PickerKind {
         match self {
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
-            PickerKind::HomeSection(_) => SettingsPage::Favourites,
+            PickerKind::HomeSection(_) | PickerKind::HomeOrientation => SettingsPage::Favourites,
         }
     }
 }
