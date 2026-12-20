@@ -328,7 +328,13 @@ and album artist navigation were exercised against the isolated stock server in
 [50634327420](https://github.com/DanielSeim/jellynative/actions/runs/50634327420).
 The stock regular-viewer row order was captured independently in
 [50632472291](https://github.com/DanielSeim/jellynative/actions/runs/50632472291).
-Additional stock actions and physical television input verification remain open.
+Regular movie cards present Play, Play All from Here when a captured queue is available, and
+Media Info. Media Info reads the original source and stream metadata through the captured
+sign-in and uses the stock fullscreen technical document with scrolling and Back focus.
+The regular viewer reference [50633002973](https://github.com/DanielSeim/jellynative/actions/runs/50633002973)
+and native proof [50634770617](https://github.com/DanielSeim/jellynative/actions/runs/50634770617)
+exercised the movie and original FLAC audiobook information, stream counts and focus restoration.
+Other stock action rows and physical television input verification remain open.
 
 ### Continue Listening and original audio startup
 

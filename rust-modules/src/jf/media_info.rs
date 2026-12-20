@@ -125,7 +125,7 @@ fn stream(s: MediaStream) -> Stream {
         &mut fields,
         Level,
         s.level
-            .filter(|n| n.is_finite() && *n >= 0.0)
+            .filter(|n| n.is_finite() && *n > 0.0)
             .map(|n| n.to_string()),
     );
     if video {
