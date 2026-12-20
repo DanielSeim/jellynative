@@ -5360,3 +5360,23 @@ mod beside_tests {
         assert!(super::fetch_full(server.sid, &crate::jf::ids::rating_key(EP)).is_none());
     }
 }
+
+#[cfg(test)]
+#[test]
+fn a_refused_or_stale_favorite_landing_keeps_the_loaded_value() {
+    use crate::catalog::ServerId;
+    use std::sync::{Arc, mpsc};
+    let mut state = MetadataState::default();
+    let adapter = Arc::new(MetadataAdapter::default());
+    state.current = Some(Detail { sid: ServerId::UNSET, rk: "fixture".into(), favorite: Some(false), ..Default::default() });
+    for result in [false, true] {
+        let (send, receive) = mpsc::channel();
+        state.favorite_jobs.push(FavoriteJob { sid: ServerId::UNSET, rk: "fixture".into(),
+            binding: (u32::MAX, u32::MAX), on: true, result: receive });
+        assert_eq!(pump_favorites(&mut state, &adapter), (false, false));
+        send.send(result).unwrap();
+        assert_eq!(pump_favorites(&mut state, &adapter), (true, false));
+        assert_eq!(state.current.as_ref().unwrap().favorite, Some(false));
+        assert!(state.favorite_jobs.is_empty());
+    }
+}

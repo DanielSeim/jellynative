@@ -48,7 +48,7 @@ fn overview<'a>(detail: &'a Detail, measure: &'a dyn Measure) -> TextView<'a> {
 }
 
 pub(super) fn content_top(detail: &Detail, measure: &dyn Measure) -> f32 {
-    (OVERVIEW_Y + overview(detail, measure).measure_h(W) + 32.0).max(POSTER.y + POSTER.h + 36.0)
+    (OVERVIEW_Y + overview(detail, measure).measure_h(W) + 32.0).max(Rect::FULL.h + 20.0)
 }
 
 fn line(p: Painter, measure: &dyn Measure, text: &str, frame: Rect, size: i32,
@@ -162,7 +162,7 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
             };
             p.rrect(rect, 5.0, 5.0, if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_SEARCH_FIELD });
             let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
-            line(p, measure, &value, Rect::new(rect.x + 2.0, rect.y, rect.w - 48.0, rect.h), 27, false, ink);
+            line(p, measure, &value, Rect::new(rect.x + 2.0, rect.y + 11.0, rect.w - 48.0, rect.h - 11.0), 27, false, ink);
             icons::draw(p, Icon::ChevronDown, Rect::new(rect.x + rect.w - 40.0, rect.cy() - 13.0, 26.0, 26.0), ink);
             continue;
         }
