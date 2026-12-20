@@ -428,3 +428,7 @@ from 2071298535695320965 to 8542363366579195862. All three anchors were rerecord
 The synchronized music lyrics page updates the controlled playback shape fingerprint
 from 8542363366579195862 to 5580801077360325925. All three anchors were rerecorded in
 [run 50589324873](https://github.com/DanielSeim/jellynative/actions/runs/50589324873).
+
+The native current-song queue action sheet updates the controlled playback shape fingerprint
+from 5580801077360325925 to 9721581174999781586. All three anchors were rerecorded in
+[run 50594463686](https://github.com/DanielSeim/jellynative/actions/runs/50594463686).
