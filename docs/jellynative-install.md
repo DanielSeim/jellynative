@@ -68,15 +68,19 @@ The Installed list reads the app's name, icon and version from the television. I
 it opens a details page when it also finds an entry for the same app ID in the
 [webOS Homebrew repository](https://github.com/webosbrew/dev-manager-desktop/blob/v1.99.21/src/app/core/services/apps-repo.service.ts).
 
-On 15 December 2026 the public catalog returned HTTP 404 for
-`io.github.danielseim.jellynative` and HTTP 200 for `com.sostk.nativejelly`.
+On 20 December 2026 the public catalog still returned HTTP 404 for
+`io.github.danielseim.jellynative` and HTTP 200 for `org.jellyfin.webos`.
 The locally installed JellyNative candidate therefore appears in the Installed
 list without the catalog detail page. Using root or Developer Mode changes how
 the app is installed. The detail page uses the same catalog lookup in either case.
 
 A stable JellyNative catalog listing requires a published release with an
 accessible IPK manifest and a submission approved by the
-[webOS Homebrew catalog maintainers](https://github.com/webosbrew/apps-repo#submit-your-application).
+[webOS Homebrew catalog maintainers](https://repo.webosbrew.org/submit).
+Submit the stable app ID, JellyNative icon, description and release manifest URL
+following those instructions after device acceptance. Then confirm the catalog
+endpoint returns HTTP 200 and opens the correct JellyNative details page from
+the Installed list in Dev Manager. The external catalog review is still pending.
 
 ## Verify or return to an earlier build
 
