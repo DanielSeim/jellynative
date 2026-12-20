@@ -248,6 +248,7 @@ pub(crate) struct Owner {
     queue: Option<Queue>,
     queue_revision: u64,
     pending: Option<QueueLoad>,
+    additions: std::collections::VecDeque<(QueueLoad, bool)>,
     deferred_queue: Option<DeferredQueue>,
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
@@ -270,7 +271,7 @@ impl Owner {
                 position_ms: 0, queue: QueueView::default() },
         };
         snapshot.queue = QueueView { index: queue.place(), len: queue.len(), shuffle: queue.shuffle_enabled(),
-            repeat: queue.repeat(), loading: self.pending.is_some(), failed: self.queue_failed };
+            repeat: queue.repeat(), loading: self.pending.is_some() || !self.additions.is_empty(), failed: self.queue_failed };
         Some((queue.current(), snapshot))
     }
 
@@ -381,6 +382,46 @@ impl Owner {
         nj_machine::idle::invalidate();
     }
 
+    /// Read a complete album before changing the current queue. The owned receipt
+    /// is cancelled on stop or a new binding, and additions publish in request order.
+    pub(crate) fn queue_album(&mut self, sid: ServerId, binding: Binding, album: i64, next: bool) {
+        if self.binding != Some((sid, binding)) || self.snapshot().is_none()
+            || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
+        let (reply, receipt) = mpsc::channel();
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let worker_cancelled = Arc::clone(&cancelled);
+        if nj_base::task::spawn_small("music-queue-add", move || {
+            let rows = music::Session::capture(sid, binding).and_then(|session|
+                session.complete_listing(Listing::AlbumTracks(album), || worker_cancelled.load(Ordering::Acquire)));
+            let _ = reply.send(rows);
+            nj_machine::idle::invalidate();
+        }) {
+            self.additions.push_back((QueueLoad { receipt, cancelled, start: None }, next));
+        } else {
+            self.queue_failed = true;
+        }
+        nj_machine::idle::invalidate();
+    }
+
+    fn receive_additions(&mut self) {
+        if self.pending.is_some() { return; }
+        while let Some((pending, _)) = self.additions.front() {
+            let response = match pending.receipt.try_recv() {
+                Ok(response) => response,
+                Err(TryRecvError::Disconnected) => None,
+                Err(TryRecvError::Empty) => break,
+            };
+            let (_, next) = self.additions.pop_front().expect("pending album addition");
+            if let (Some((tracks, _)), Some(queue), None) = (response, self.queue.as_mut(), self.deferred_queue) {
+                if next { queue.insert_next(tracks); } else { queue.append(tracks); }
+                self.queue_revision = self.queue_revision.wrapping_add(1);
+            } else {
+                self.queue_failed = true;
+            }
+            nj_machine::idle::invalidate();
+        }
+    }
+
     pub(crate) fn next(&mut self) { self.advance(Advance::Manual); }
 
     fn advance(&mut self, reason: Advance) {
@@ -425,6 +466,7 @@ impl Owner {
         if self.queue.take().is_none() { return; }
         self.binding = None;
         self.pending = None;
+        self.additions.clear();
         self.deferred_queue = None;
         self.queue_failed = false;
         self.appended_while_loading.clear();
@@ -438,6 +480,7 @@ impl Owner {
         }
         self.reap();
         self.receive_queue();
+        self.receive_additions();
         if let Some(Ok(session)) = &mut self.active { session.report(&mut self.reporter, false); }
         if self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
             self.advance(Advance::Ended);

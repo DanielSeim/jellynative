@@ -391,3 +391,8 @@ Album favorite requests record pending and failed states and change the combined
 5325085403643223929 to 9435174558238733198. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50580475376](https://github.com/DanielSeim/jellynative/actions/runs/50580475376)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Album context menu state and artist identity change the combined fingerprint from
+9435174558238733198 to 14404778054474651139. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50582573526](https://github.com/DanielSeim/jellynative/actions/runs/50582573526)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
