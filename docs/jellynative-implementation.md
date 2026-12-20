@@ -417,3 +417,14 @@ verified a stereo fixture requires a mono audio encode under the chosen limit an
 Strict Original keeps the stereo source. Native proof [50628168195](https://github.com/DanielSeim/jellynative/actions/runs/50628168195)
 selected and restored Mono and Auto through the television picker. Real decoder and audio output
 verification remains pending.
+
+### Native library ordering and folder grouping
+
+The stock Home preferences expose ordered library rows with separate Up and Down buttons and
+eligible folder grouping checkboxes. The native form uses the measured regular-viewer TV layout
+and updates the captured Jellyfin account configuration, preserving unrelated values and restoring
+focus to the selected library or folder after a successful refresh. The official reference
+[50640647999](https://github.com/DanielSeim/jellynative/actions/runs/50640647999) reordered two granted
+libraries and grouped a folder. The native isolated proof
+[50641766988](https://github.com/DanielSeim/jellynative/actions/runs/50641766988) exercised both
+operations and restoration with the actual stock account. Physical television input remains open.
