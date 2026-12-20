@@ -31,11 +31,37 @@ impl Tab {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum Sort { #[default] Name, DateAdded, PremiereDate, Rating, Runtime }
+pub(crate) enum Sort {
+    #[default] Name, DateAdded, PremiereDate, Rating, Runtime,
+    Random, Critics, DatePlayed, ParentalRating, PlayCount, EpisodeAdded,
+}
 
 impl Sort {
-    pub(crate) fn field(self) -> &'static str {
-        match self { Self::Name => "SortName", Self::DateAdded => "DateCreated", Self::PremiereDate => "PremiereDate", Self::Rating => "CommunityRating", Self::Runtime => "Runtime" }
+    pub(crate) const MOVIES: [Self; 10] = [Self::Name, Self::Random, Self::Rating,
+        Self::Critics, Self::DateAdded, Self::DatePlayed, Self::ParentalRating, Self::PlayCount,
+        Self::PremiereDate, Self::Runtime];
+    pub(crate) const SERIES: [Self; 8] = [Self::Name, Self::Random, Self::Rating,
+        Self::DateAdded, Self::EpisodeAdded, Self::DatePlayed, Self::ParentalRating, Self::PremiereDate];
+
+    pub(crate) fn field(self, series: bool) -> &'static str {
+        match (self, series) {
+            (Self::Name | Self::Random, true) => "SortName",
+            (Self::Name | Self::Random, false) => "SortName,ProductionYear",
+            (Self::Rating, true) => "CommunityRating,SortName",
+            (Self::Rating, false) => "CommunityRating,SortName,ProductionYear",
+            (Self::Critics, _) => "CriticRating,SortName,ProductionYear",
+            (Self::DateAdded, true) => "DateCreated,SortName",
+            (Self::DateAdded, false) => "DateCreated,SortName,ProductionYear",
+            (Self::EpisodeAdded, _) => "DateLastContentAdded,SortName",
+            (Self::DatePlayed, true) => "SeriesDatePlayed,SortName",
+            (Self::DatePlayed, false) => "DatePlayed,SortName,ProductionYear",
+            (Self::ParentalRating, true) => "OfficialRating,SortName",
+            (Self::ParentalRating, false) => "OfficialRating,SortName,ProductionYear",
+            (Self::PlayCount, _) => "PlayCount,SortName,ProductionYear",
+            (Self::PremiereDate, true) => "PremiereDate,SortName",
+            (Self::PremiereDate, false) => "PremiereDate,SortName,ProductionYear",
+            (Self::Runtime, _) => "Runtime,SortName,ProductionYear",
+        }
     }
 }
 
@@ -44,13 +70,23 @@ pub(crate) struct Query {
     pub tab: Tab,
     pub sort: Sort,
     pub descending: bool,
+    pub random_seed: u64,
     pub unwatched: bool,
     pub facet: Option<(Tab, String)>,
     pub initial: Option<char>,
 }
 
 impl Default for Query {
-    fn default() -> Self { Self { tab: Tab::Items, sort: Sort::Name, descending: false, unwatched: false, facet: None, initial: None } }
+    fn default() -> Self { Self { tab: Tab::Items, sort: Sort::Name, descending: false, random_seed: 0, unwatched: false, facet: None, initial: None } }
+}
+
+impl Query {
+    pub(crate) fn choose_sort(&mut self, sort: Sort) {
+        use std::hash::{BuildHasher, RandomState};
+        if sort == self.sort { return; }
+        self.sort = sort;
+        self.random_seed = if sort == Sort::Random { RandomState::new().hash_one(()) } else { 0 };
+    }
 }
 
 pub(crate) const PAGE_SIZE: usize = 60;
@@ -67,6 +103,11 @@ fn primary(library: &Library, tab: Tab) -> &'static str {
 }
 
 pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Page> {
+    if query.sort == Sort::Random && !matches!(query.tab, Tab::Suggestions | Tab::Upcoming)
+        && (!query.tab.facet() || query.facet.is_some()) {
+        if start != 0 { return None; }
+        return random_page(library, query);
+    }
     let seat = SignedIn::capture(library.sid).ok()?;
     if seat.binding() != library.binding || !seat.is_current() { return None; }
     let parent = ids::guid_of(library.section)?;
@@ -85,7 +126,7 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
             .s("EnableImageTypes", "Primary,Backdrop,Thumb").s("ImageTypeLimit", "1");
     }
     if query.tab != Tab::Upcoming {
-        request = request.s("SortBy", if query.tab == Tab::Suggestions { "DateCreated" } else { query.sort.field() })
+        request = request.s("SortBy", if query.tab == Tab::Suggestions { "DateCreated" } else { query.sort.field(item_type == "Series") })
             .s("SortOrder", if query.descending || query.tab == Tab::Suggestions { "Descending" } else { "Ascending" });
     }
     if query.tab == Tab::Favorites { request = request.b("IsFavorite", true); }
@@ -104,6 +145,36 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
     Some(Page { rows, total, next: (start + len < total).then_some(start + len) })
 }
 
+
+/// Random ordering on Jellyfin changes for every request. Read a complete stable listing
+/// once, then order the unique item IDs with the captured seed used by both UI and Play All.
+fn random_page(library: &Library, query: &Query) -> Option<Page> {
+    use std::collections::HashSet;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let stable = Query { sort: Sort::Name, descending: false, random_seed: 0, ..query.clone() };
+    let mut rows = Vec::new();
+    let mut keys = HashSet::new();
+    let mut total = None;
+    loop {
+        let answer = page(library, &stable, rows.len())?;
+        if total.is_some_and(|count| count != answer.total) { return None; }
+        total = Some(answer.total);
+        for row in answer.rows {
+            if row.rating_key.is_empty() || !keys.insert(row.rating_key.clone()) { return None; }
+            rows.push(row);
+        }
+        let Some(next) = answer.next else { break; };
+        if next != rows.len() { return None; }
+    }
+    if rows.len() != total? || super::favorites::binding(library.sid) != Some(library.binding) { return None; }
+    rows.sort_by_cached_key(|row| {
+        let mut hash = DefaultHasher::new();
+        (query.random_seed, &row.rating_key).hash(&mut hash);
+        (hash.finish(), row.rating_key.clone())
+    });
+    if query.descending { rows.reverse(); }
+    Some(Page { total: rows.len(), rows, next: None })
+}
 
 pub(crate) fn playable(library: &Library, query: &Query) -> bool {
     if query.tab.facet() && query.facet.is_none() { return false; }

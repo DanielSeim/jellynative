@@ -496,6 +496,18 @@
     "value": "Date added",
     "description": "Native Jellyfin video library control"
   },
+  "jellyfin.library.show_added": {
+    "value": "Date Show Added",
+    "description": "Native Jellyfin video library sorting choice"
+  },
+  "jellyfin.library.episode_added": {
+    "value": "Date Episode Added",
+    "description": "Native Jellyfin video library sorting choice"
+  },
+  "jellyfin.library.parental_rating": {
+    "value": "Parental Rating",
+    "description": "Native Jellyfin video library sorting choice"
+  },
   "jellyfin.library.premiere": {
     "value": "Release date",
     "description": "Native Jellyfin video library control"

@@ -2480,6 +2480,22 @@ impl TvLibraryChrome<'_> {
     }
 }
 
+/// The radio row used in the stock television library sorting panels.
+pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, selected: bool) {
+    let ring = Rect::new(frame.x + 10.0, frame.cy() - 14.0, 28.0, 28.0);
+    if focused {
+        let halo = Rect::new(ring.cx() - 26.0, ring.cy() - 26.0, 52.0, 52.0);
+        p.rrect(halo, 26.0, 26.0, theme::JELLYFIN_DIALOG_FOCUS);
+    }
+    let mark = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    p.rring(ring, 14.0, 3.5, mark);
+    if selected { p.rrect(ring.inset(7.0), 7.0, 7.0, mark); }
+    let label_frame = Rect::new(frame.x + 54.0, frame.y, frame.w - 62.0, frame.h);
+    let text = measure.fit_line(label, label_frame.w, theme::size::LABEL, false);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
+}
+
 /// A centered row of text tabs for a Jellyfin TV library.
 pub(crate) struct TvLibraryTabs<'a> {
     pub frame: Rect,
