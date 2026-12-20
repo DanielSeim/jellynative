@@ -285,6 +285,9 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
         if group == MusicGroup::Albums { section = section.separator(); }
         section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
             Row::new(msg::music_view_album_artist()).licon(Icon::User));
+    } else {
+        // Stock leaves its group divider visible even when the viewer has no secondary actions.
+        section = section.separator();
     }
     Form::new().section(section)
 }

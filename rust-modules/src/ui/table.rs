@@ -706,13 +706,15 @@ impl TableView {
         use crate::ui::{icons, label::Label};
         let rows: Vec<_> = self.sections.iter().flat_map(|section| section.rows.iter()).collect();
         let mut previous: Option<f32> = None;
+        let divider = |x, w, middle| {
+            for offset in [-7.7, 7.7] {
+                p.rrect(Rect::new(x, middle + offset - 1.0, w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
+            }
+        };
         self.visible_row_frames(frame, |index, rect| {
             if let Some(bottom) = previous {
                 if rect.y > bottom + 2.0 {
-                    let middle = (rect.y + bottom) * 0.5;
-                    for offset in [-7.7, 7.7] {
-                        p.rrect(Rect::new(rect.x, middle + offset - 1.0, rect.w, 2.0), 0.0, 0.0, theme::JELLYFIN_DIALOG_DIVIDER);
-                    }
+                    divider(rect.x, rect.w, (rect.y + bottom) * 0.5);
                 }
             }
             previous = Some(rect.y + rect.h);
@@ -727,6 +729,9 @@ impl TableView {
             let label = measure.fit_line(&row.label, label_rect.w, theme::size::LABEL, false);
             Label::new(label.as_ptr(), theme::size::LABEL, ink).draw(p, label_rect);
         });
+        if let (Some(row), Some(bottom)) = (rows.last().filter(|row| row.sep), previous) {
+            divider(frame.x + SIDE, frame.w - 2.0 * SIDE, bottom + self.row_height_for(row) * 0.5);
+        }
     }
 
     /// The next SELECTABLE row from `i` in direction `delta` (−1/+1; 0 answers `i` itself if
