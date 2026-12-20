@@ -1600,8 +1600,8 @@ impl LogicalState for MusicScreen {
         use std::fmt::Write as _;
         out.push_str("page=");
         self.page.probe(out);
-        let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
-            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+        let _ = write!(out, " rows={} selected={} busy={} queue_size={}", self.rows.len(),
+            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some(), self.queue_len);
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options() || tabs.active == Category::Albums) {
             let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
