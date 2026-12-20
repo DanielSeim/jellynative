@@ -2058,7 +2058,14 @@ mod step_ladder_tests {
                     continue;
                 }
                 assert!(!reqs.is_empty(), "{name}: a click on {elem} asked for nothing");
-                assert!(!reqs.iter().any(|r| matches!(r, PlayerReq::Transport(_))), "{name}: {elem} -> {reqs:?}");
+                if elem == player_hud::ELEM_TV_PLAY {
+                    assert_eq!(reqs, vec![PlayerReq::Transport(None)], "{name}: Play/Pause");
+                } else {
+                    assert!(!reqs.iter().any(|r| matches!(r, PlayerReq::Transport(_))), "{name}: {elem} -> {reqs:?}");
+                }
+                if elem == player_hud::ELEM_TV_BACK {
+                    assert_eq!(reqs, vec![PlayerReq::Exit], "{name}: Back");
+                }
                 assert!(page.hud.until >= 1_000 + input::HUD_LINGER_MS, "{name}: a click re-arms the linger");
                 if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&elem) {
                     assert_eq!(page.hud.nav.btn, (elem - ELEM_ROW_BASE) as i32, "{name}: the CLICKED item arms");
