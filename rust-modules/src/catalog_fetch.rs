@@ -1029,7 +1029,7 @@ fn project_jf(
         };
         let items: Vec<PmsMovie> = if shelf.identifier == crate::jf::MY_MEDIA_SHELF {
             shelf.items.iter().filter_map(|it| jf_row::library(it, sid)).collect()
-        } else if shelf.identifier == crate::jf::HOME_MUSIC_RECENT {
+        } else if matches!(shelf.identifier.as_str(), crate::jf::HOME_AUDIO_RESUME | crate::jf::HOME_MUSIC_RECENT) {
             shelf.items.iter().enumerate().filter_map(|(index,item)| jf_row::home_audio(item,sid,shelf.section,index)).collect()
         } else if shelf.identifier == crate::jf::NEXT_UP_SHELF {
             shelf.items.iter().filter_map(|it| playback(it, shelf.section)).collect()

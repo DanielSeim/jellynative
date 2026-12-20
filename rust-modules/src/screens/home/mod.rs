@@ -178,7 +178,7 @@ impl ShelfLayout {
         match identity {
             Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }) => Self::Library,
             Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
-            Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT, .. }) => Self::HomeMusic,
+            Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT | crate::jf::HOME_AUDIO_RESUME, .. }) => Self::HomeMusic,
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
@@ -1581,11 +1581,11 @@ impl HomeScreen {
                     fx.push(Fx::App(AppFx::Home(HomeReq::Library { sid: item.sid, rk: item.rk.clone() })));
                     return;
                 }
-                if self
-                    .rows
-                    .get(row)
-                    .is_some_and(|h| h.identity == HomeHubIdentity::ContinueWatching)
-                {
+                let identity = self.rows.get(row).and_then(|h| h.identity.borrowed());
+                if matches!(identity, Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. })) {
+                    (item, HomeReq::Play { sid: item.sid, rk: item.rk.clone(),
+                        resume_ns: item.resume_ms.saturating_mul(1_000_000) })
+                } else if matches!(identity, Some(HubIdentity::ContinueWatching)) {
                     let resume_ns =
                         crate::metadata::resume_ns(item.resume_ms, item.dur_ns / 1_000_000);
                     (

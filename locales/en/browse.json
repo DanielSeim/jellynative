@@ -2024,6 +2024,10 @@
     "value": "My Media",
     "description": "Jellyfin Home shelf of the viewer's library shortcuts"
   },
+  "browse.home.hub.continue_listening": {
+    "value": "Continue Listening",
+    "description": "Jellyfin Home shelf of tracks with a saved playback position"
+  },
   "browse.home.hub.next_up": {
     "value": "Next Up",
     "description": "Jellyfin Home shelf heading for the next episodes of series"
