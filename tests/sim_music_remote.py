@@ -456,11 +456,12 @@ def exercise(binary, out):
         send("down")
         send("ok")  # Add Jazz as an alternative.
         wait_for("multiple genres", lambda: album_pages[-1].get("Genres") == ["Instrumental|Jazz"])
-        send("ck:981,468")  # Expand Parental ratings.
-        send("ck:981,548")
+        send("ck:981,613")  # Expand Parental ratings.
+        send("ck:981,699")
         wait_for("the selected rating", lambda: album_pages[-1].get("OfficialRatings") == ["PG"])
-        send("ck:981,598")  # Expand Tags.
-        send("ck:981,660")
+        send("ck:981,750")  # Expand the partially visible Tags heading.
+        send("down")  # Scroll to its choice, using the same focus geometry.
+        send("ok")
         wait_for("the selected tag", lambda: album_pages[-1].get("Tags") == ["A & B"])
         send("down")
         send("ok")  # Expand Years.

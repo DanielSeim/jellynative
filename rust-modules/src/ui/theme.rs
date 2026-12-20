@@ -616,6 +616,10 @@ pub const JELLYFIN_HEADER: [f32; 4] = rgb8(0x20, 0x20, 0x20);
 /// Fill of the text field on the Jellyfin TV search page.
 pub const JELLYFIN_SEARCH_FIELD: [f32; 4] = rgb8(0x27, 0x27, 0x27);
 pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;
+/// Dark theme focus halo on a television dialog radio control.
+pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
+/// Divider below a collapsible Jellyfin TV filter group.
+pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
 pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);
 /// A Live TV guide cell: a programme yet to start (`screens::livetv`) — a quiet overlay weight, so
 /// the schedule reads as one sheet with seams rather than as rows of controls.
