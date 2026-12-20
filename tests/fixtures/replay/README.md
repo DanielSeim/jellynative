@@ -411,3 +411,8 @@ The account-bound audio playlist editor and its permissions change the combined 
 1998668290581173018 to 4983150332197297464. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50585312722](https://github.com/DanielSeim/jellynative/actions/runs/50585312722)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Fullscreen music favorite request state changes the combined fingerprint from
+4983150332197297464 to 11935458271263801217. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50587158004](https://github.com/DanielSeim/jellynative/actions/runs/50587158004)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
