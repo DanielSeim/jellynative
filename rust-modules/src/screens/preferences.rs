@@ -348,6 +348,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::DisplayLanguage) => 27,
             Self::Field(PickerKind::DateTimeLocale(_)) => 28,
             Self::Field(PickerKind::NetworkBitrate(target)) => 29 + target.network as u32,
+            Self::Field(PickerKind::SegmentAction(target)) => 31 + target.kind as u32,
             Self::Retry => 6,
         })
     }

@@ -9547,7 +9547,7 @@ mod media_segment_action_tests {
         let mut session = PlaybackSession::IDLE;
         session.segment_actions = session.segment_actions.with(SegmentKind::Recap, SegmentAction::Skip)
             .with(SegmentKind::Commercial, SegmentAction::Skip);
-        let head = |ms| Playhead { playing: true, pos_ns: ms * 1_000_000, dur_ns: 20_000_000_000 };
+        let head = |ms: i64| Playhead { playing: true, pos_ns: ms * 1_000_000, dur_ns: 20_000_000_000 };
         assert_eq!(session.automatic_segment(head(900), metadata.view()), None);
         // Intro overlaps the enabled recap and must not hide it.
         assert_eq!(session.automatic_segment(head(1_100), metadata.view()), Some(recap));
