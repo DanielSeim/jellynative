@@ -285,7 +285,7 @@ fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
     }
     if matches!(audio.group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
         section = section.item(ItemRow::AudioShuffle, RowKind::Button, action(AudioAction::Shuffle),
-            Row::new(msg::music_shuffle()).licon(Icon::Shuffle));
+            Row::new(msg::music_album_shuffle()).licon(Icon::Shuffle));
     }
     if audio.group != MusicGroup::Playlists {
         section = section.item(ItemRow::AudioMix, RowKind::Button, action(AudioAction::InstantMix),
@@ -994,7 +994,7 @@ mod tests {
         built(super::build(m, from_deck))
     }
     fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>) -> Built {
-        built(super::build_with(m, from_deck, trailer, false))
+        built(super::build_with(m, from_deck, trailer, false, None))
     }
     fn build_episode(rk: &str, mark: PosterMark) -> Built {
         built(super::build_episode(rk, mark, false))

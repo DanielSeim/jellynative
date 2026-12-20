@@ -369,7 +369,7 @@ pub(crate) enum SearchReq {
     Back,
     Detail { sid: crate::catalog::ServerId, rk: String },
     Person { sid: crate::catalog::ServerId, key: String, guid: String, name: String, thumb: String },
-    ItemMenu { sid: crate::catalog::ServerId, rk: String, hub: Option<HomeHubIdentity> },
+    ItemMenu { sid: crate::catalog::ServerId, rk: String },
     /// OK on a Collections-shelf hit. `rk` is the collection's ratingKey (empty for a tag-shaped
     /// hit from a server that ignored `includeCollections`), `tag` its tag id; both are checked
     /// against the retained selection before the route is built from it.
@@ -383,7 +383,7 @@ pub(crate) enum SearchReq {
 pub(crate) enum HomeReq {
     Play { sid: crate::catalog::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: crate::catalog::ServerId, rk: String },
-    ItemMenu { sid: crate::catalog::ServerId, rk: String },
+    ItemMenu { sid: crate::catalog::ServerId, rk: String, hub: Option<HomeHubIdentity> },
     Library { sid: crate::catalog::ServerId, rk: String },
     /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
     FoldToHero,
