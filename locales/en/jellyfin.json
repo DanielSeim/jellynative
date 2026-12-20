@@ -154,6 +154,30 @@
     "value": "None",
     "description": "Television Home preference section title or selector option"
   },
+  "jellyfin.user.channels_title": {
+    "value": "Maximum allowed audio channels",
+    "description": "Video playback maximum audio channel selector"
+  },
+  "jellyfin.user.channels_auto": {
+    "value": "Auto",
+    "description": "Video playback maximum audio channel selector"
+  },
+  "jellyfin.user.channels_mono": {
+    "value": "Mono",
+    "description": "Video playback maximum audio channel selector"
+  },
+  "jellyfin.user.channels_stereo": {
+    "value": "Stereo",
+    "description": "Video playback maximum audio channel selector"
+  },
+  "jellyfin.user.channels_51": {
+    "value": "5.1 Channels",
+    "description": "Video playback maximum audio channel selector"
+  },
+  "jellyfin.user.channels_71": {
+    "value": "7.1 Channels",
+    "description": "Video playback maximum audio channel selector"
+  },
   "jellyfin.user.heading": {
     "value": "User",
     "description": "Native Jellyfin user preferences"

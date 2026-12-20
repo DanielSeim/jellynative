@@ -31,7 +31,7 @@ def generate_media(media):
         "-f", "lavfi", "-i", "sine=frequency=660:sample_rate=48000:duration=42",
         "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-threads", "2",
         "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
-        "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=deu",
+        "-ac:a:0", "2", "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=deu",
         "-movflags", "+faststart", video,
     )
     for lang, caption in (("en", "JellyNative English subtitle"), ("de", "JellyNative deutscher Untertitel")):

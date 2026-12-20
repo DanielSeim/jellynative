@@ -200,6 +200,8 @@ impl PreferencesScreen {
                 ),
             ],
             Page::Playback => vec![
+                row(msg::jellyfin_user_channels_title(), Icon::LibraryMusic,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::VideoAudioChannels))),
                 row(
                     msg::jellyfin_settings_audio_language(),
                     Icon::LibraryMusic,
@@ -338,8 +340,8 @@ impl PreferencesScreen {
             match index {
                 0 => 377.0,
                 1 => 537.0,
-                2 => 850.0,
-                _ => 850.0 + (index - 2) as f32 * 158.0,
+                2 => 697.0,
+                _ => 1086.0 + (index - 3) as f32 * 158.0,
             }
         } else if self.preferences.page == Page::Home {
             377.0 + index as f32 * 158.0
@@ -461,6 +463,7 @@ impl PreferencesScreen {
                 crate::catalog::session::RootBack::LaunchApp(name) => name,
             },
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
+                PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::HomeSection(slot) => crate::jf::store::current_home_layout().unwrap_or_default()
                     .0.get(slot as usize).copied().unwrap_or_default().label().into(),
                 PickerKind::AudioLanguage => self.language_value(true),
@@ -692,6 +695,9 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if self.preferences.page == Page::Playback {
+            let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
+        }
         if self.account_page() {
             let _ = write!(
                 out,
@@ -1222,7 +1228,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         text(
                             p,
                             f.measure,
-                            Rect::new(231.0, 715.0 - scroll, 1458.0, 66.0),
+                            Rect::new(231.0, 951.0 - scroll, 1458.0, 66.0),
                             msg::jellyfin_settings_video_quality(),
                             theme::size::DISPLAY,
                             theme::JELLYFIN_CARD_TITLE,

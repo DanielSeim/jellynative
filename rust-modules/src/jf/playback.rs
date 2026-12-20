@@ -532,6 +532,28 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     })
 }
 
+/// The user-selected limit also constrains audio copied into a direct or remuxed video stream.
+/// Preserve every measured hardware constraint, including limits narrower than the user's choice.
+fn constrain_video_audio(profile: &mut Value, codecs: &[&str], limit: u32) {
+    let Some(rows) = profile["CodecProfiles"].as_array_mut() else { return; };
+    for row in rows.iter_mut().filter(|row| row["Type"] == "VideoAudio") {
+        if let Some(conditions) = row["Conditions"].as_array_mut() {
+            if let Some(channel) = conditions.iter_mut().find(|condition| condition["Property"] == "AudioChannels") {
+                let measured = channel["Value"].as_str().and_then(|value| value.parse::<u32>().ok()).unwrap_or(limit);
+                channel["Value"] = Value::String(measured.min(limit).to_string());
+            } else {
+                conditions.push(cond("LessThanEqual", "AudioChannels", &limit.to_string()));
+            }
+        }
+    }
+    for name in codecs.iter().copied() {
+        if !rows.iter().any(|row| row["Type"] == "VideoAudio" && row["Codec"] == name) {
+            rows.push(json!({"Type":"VideoAudio", "Codec":name,
+                "Conditions":[cond("LessThanEqual", "AudioChannels", &limit.to_string())]}));
+        }
+    }
+}
+
 fn cond(condition: &str, property: &str, value: &str) -> Value {
     json!({ "Condition": condition, "Property": property, "Value": value, "IsRequired": false })
 }
@@ -892,7 +914,7 @@ impl Jf<'_> {
         let caps = crate::catalog::capabilities::Capabilities::for_attempt(ask.caps);
         static LOGGED: std::sync::Once = std::sync::Once::new();
         LOGGED.call_once(|| nj_base::eventlog::log(&format!("jf: capabilities {}", caps.summary())));
-        let profile = device_profile(&caps, &ProfileAsk {
+        let mut profile = device_profile(&caps, &ProfileAsk {
             direct: ask.direct_play,
             forced: ask.forced,
             ceiling: ask.ceiling,
@@ -901,7 +923,15 @@ impl Jf<'_> {
             embed_bitmap,
             live: ask.live,
         });
-        let r = match self.playback_info(&guid, profile, caps.max_audio_channels(), &InfoAsk {
+        let selected = if ask.forced { None } else {
+            self.user_id().and_then(|user| super::store::video_audio_channels(&self.origin().server_url(), &user).limit())
+        };
+        if let Some(limit) = selected { constrain_video_audio(&mut profile, &caps.audio_codecs(), limit); }
+        let max_channels = match (caps.max_audio_channels(), selected) {
+            (Some(device), Some(user)) => Some(device.min(user)),
+            (device, user) => device.or(user),
+        };
+        let r = match self.playback_info(&guid, profile, max_channels, &InfoAsk {
             direct_play: ask.direct_play,
             // Strict Original means the file as it is or nothing, so it never offers the copy.
             direct_stream: ask.video_copy && !ask.forced,
@@ -1477,6 +1507,26 @@ mod tests {
             &crate::catalog::capabilities::Capabilities::of(&d, nj_platform::devcaps::dv::DvCapability::Unknown),
             ask,
         )
+    }
+
+    #[test]
+    fn video_audio_channel_preference_constrains_every_offered_codec() {
+        let mut d = device();
+        d.audio_channels.insert("aac".into(), 2);
+        let caps = crate::catalog::capabilities::Capabilities::of(&d, nj_platform::devcaps::dv::DvCapability::Unknown);
+        let ask = ProfileAsk { direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let mut offered = device_profile(&caps, &ask);
+        constrain_video_audio(&mut offered, &caps.audio_codecs(), 6);
+        let rows = offered["CodecProfiles"].as_array().unwrap();
+        assert!(rows.iter().any(|row| row["Type"] == "VideoAudio" && row["Codec"] == "aac"
+            && row["Conditions"][0]["Value"] == "2"));
+        constrain_video_audio(&mut offered, &caps.audio_codecs(), 1);
+        for name in offered["DirectPlayProfiles"][0]["AudioCodec"].as_str().unwrap().split(',') {
+            assert!(offered["CodecProfiles"].as_array().unwrap().iter().any(|row|
+                row["Type"] == "VideoAudio" && row["Codec"] == name
+                    && row["Conditions"].as_array().unwrap().iter().any(|condition|
+                        condition["Property"] == "AudioChannels" && condition["Value"] == "1")), "{name}");
+        }
     }
 
     #[test]
