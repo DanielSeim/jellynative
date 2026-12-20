@@ -235,7 +235,8 @@ impl Listing {
                         .s("IncludeItemTypes", "Audio"))),
                     Category::AlbumArtists => return Some(album_query.apply(Q::new("/Artists/AlbumArtists").s("ParentId", &library)
                         .s("IncludeItemTypes", "MusicAlbum"))),
-                    Category::Tracks => items("Audio").s("ParentId", &library),
+                    Category::Tracks => return Some(items("Audio").s("ParentId", &library)
+                        .s("SortBy", "Album,SortName").s("SortOrder", "Ascending")),
                     // Audio playlists belong to the viewer and may span several music libraries.
                     Category::Playlists => items("Playlist").s("MediaTypes", "Audio"),
                     Category::Genres => Q::new("/MusicGenres").s("ParentId", &library)
@@ -675,6 +676,23 @@ mod tests {
             Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
         }).expect("filtered page");
         assert!(page.rows.is_empty() && page.next.is_none());
+    }
+
+    #[test]
+    fn song_library_uses_album_sort_for_every_page() {
+        let guid = "d311100000000000000000000000099";
+        let listing = Listing::Category { library: ids::intern(guid), category: Category::Tracks };
+        for start in [0, 60] {
+            let page = read_page(listing, start, "listener", |path| {
+                for value in [format!("ParentId={guid}"), "IncludeItemTypes=Audio".into(),
+                    "SortBy=Album%2CSortName".into(), "SortOrder=Ascending".into(),
+                    format!("StartIndex={start}")] {
+                    assert!(path.contains(&value), "{path} missing {value}");
+                }
+                Some(br#"{"Items":[],"TotalRecordCount":60}"#.to_vec())
+            }).expect("song page");
+            assert!(page.rows.is_empty());
+        }
     }
 
     #[test]

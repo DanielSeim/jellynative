@@ -228,6 +228,9 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
             if url.path == f'/Playlists/{audio_playlist["Id"]}/Items':
                 return self._send(200, mock_jf.json_bytes({"Items": [tracks[2], tracks[0]], "TotalRecordCount": 2}))
             if url.path == "/Items" and q.get("ParentId") in ([MUSIC_ID], [album["Id"]]) and q.get("IncludeItemTypes") == ["Audio"]:
+                if q.get("ParentId") == [MUSIC_ID]:
+                    assert q["SortBy"] == ["Album,SortName"], q
+                    assert q["SortOrder"] == ["Ascending"], q
                 start = int(q["StartIndex"][0])
                 limit = int(q["Limit"][0])
                 offsets.append(start)
@@ -753,9 +756,11 @@ def exercise(binary, out):
         expect(page="songs", rows=60, busy="false", selected=3, press=0)
         send("down")
         wait_for("first song below the tabs", lambda: focus().get("key", "").endswith(":3"))
-        send("ok")
+        send("right")
         expect(page="song-info", selected=TRANSPORT, press=0)
-        send("play")
+        send("back")
+        expect(page="songs", selected=3)
+        send("ok")
         expect(page="now-playing", selected=TRANSPORT, audio="playing", queue=f"1/{TRACK_COUNT}")
         wait_for("both song pages and the original FLAC request", lambda: 60 in offsets and requested == [track_id(0)])
         wait_for("fresh song report", lambda: reports[-1][0] == "/Sessions/Playing")
@@ -809,6 +814,8 @@ def exercise(binary, out):
             expect(repeat=repeat, press=0)
         before_back = int(focus()["audio_ms"])
         send("back")
+        expect(page="songs", selected=3)
+        send("right")
         expect(page="song-info", selected=TRANSPORT)
         send("down")
         expect(selected=APPEND)

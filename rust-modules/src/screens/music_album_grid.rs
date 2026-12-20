@@ -34,7 +34,7 @@ impl GridGeometry {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Kind { Album, Artist, ArtistCard, ArtistList, Playlist, Genre }
+pub(super) enum Kind { Album, Artist, ArtistCard, ArtistList, SongList, Playlist, Genre }
 
 impl Kind {
     pub fn from_artist_view(view: ArtistView) -> Self {
@@ -47,7 +47,8 @@ impl Kind {
             Category::AlbumArtists | Category::Artists => Some(Self::Artist),
             Category::Playlists => Some(Self::Playlist),
             Category::Genres => Some(Self::Genre),
-            Category::Suggestions | Category::Tracks => None,
+            Category::Tracks => Some(Self::SongList),
+            Category::Suggestions => None,
         }
     }
 
@@ -62,6 +63,8 @@ impl Kind {
                 pitch_x: 285.5, pitch_y: 335.0, cols: COLS, visible_rows: VISIBLE_ROWS },
             Self::ArtistList => GridGeometry { x: 63.0, y: 310.0, size: 1713.0,
                 pitch_x: 0.0, pitch_y: 121.5, cols: 1, visible_rows: 5 },
+            Self::SongList => GridGeometry { x: 49.0, y: 310.0, size: 1823.0,
+                pitch_x: 0.0, pitch_y: 121.5, cols: 1, visible_rows: 6 },
             Self::Playlist | Self::Genre => GridGeometry { x: 76.0, y: 232.0, size: 240.5,
                 pitch_x: 299.0, pitch_y: 365.0, cols: COLS, visible_rows: VISIBLE_ROWS },
         }
@@ -71,13 +74,15 @@ impl Kind {
         let icon = match self {
             Self::Artist | Self::ArtistCard | Self::ArtistList => Icon::User,
             Self::Playlist => Icon::LibraryPlaylists,
-            Self::Album | Self::Genre => Icon::LibraryMusic,
+            Self::Album | Self::Genre | Self::SongList => Icon::LibraryMusic,
         };
         MusicTile { row, subtitle: if self == Self::Album { &row.artist } else { "" }, icon }
     }
 }
 
 const FOOTER: Rect = Rect::new(790.0, 975.0, 340.0, 55.0);
+const SONG_FOOTER: Rect = Rect::new(790.0, 1040.0, 340.0, 40.0);
+const SONG_COUNT: Rect = Rect::new(735.0, 218.0, 178.0, 54.0);
 const STATUS: Rect = Rect::new(280.0, 163.0, 560.0, 42.0);
 const CONTENT: GroupId = GroupId(0);
 
@@ -87,7 +92,7 @@ pub(super) struct MusicGrid<'a> {
     pub rows: &'a [music::Row],
     pub selected: Option<u32>,
     pub footer: Option<(u32, &'a str)>,
-    pub artist_count: Option<(usize, usize)>,
+    pub result_count: Option<(usize, usize)>,
 }
 
 impl MusicGrid<'_> {
@@ -124,7 +129,7 @@ impl MusicGrid<'_> {
         } else { 0.0 };
         Rect::new(geometry.x + leading + col as f32 * geometry.pitch_x,
             geometry.y + (row as f32 - self.first_row() as f32) * geometry.pitch_y,
-            geometry.size, if self.kind == Kind::ArtistList { geometry.pitch_y } else { geometry.size })
+            geometry.size, if matches!(self.kind, Kind::ArtistList | Kind::SongList) { geometry.pitch_y } else { geometry.size })
     }
 
     fn clip(&self) -> Rect {
@@ -137,10 +142,22 @@ impl MusicGrid<'_> {
     fn cell_hit(&self, index: usize) -> Rect {
         let card = self.cell(index);
         match self.kind {
-            Kind::ArtistList => card,
+            Kind::ArtistList | Kind::SongList => card,
             Kind::ArtistCard => Rect::new(card.x - 13.0, card.y - 13.0, card.w + 26.0, 314.0),
             _ => Rect::new(card.x, card.y, card.w, self.kind.geometry().pitch_y - 15.0),
         }
+    }
+
+    fn footer_frame(&self) -> Rect {
+        if self.kind == Kind::SongList { SONG_FOOTER } else { FOOTER }
+    }
+
+    fn draw_count<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, frame: Rect,
+        loaded: usize, total: usize) {
+        let count = nj_platform::i18n::msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
+        let label = f.measure.fit_line(&count, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
+        Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+            .h(HAlign::Center).draw(painter, frame);
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
@@ -148,6 +165,9 @@ impl MusicGrid<'_> {
         TextView::new(status, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
             .with_measure(f.measure).h(HAlign::Center).max_lines(1).draw(painter, STATUS);
         let geometry = self.kind.geometry();
+        if self.kind == Kind::SongList {
+            if let Some((loaded, total)) = self.result_count { self.draw_count(f, painter, SONG_COUNT, loaded, total); }
+        }
         let first = self.first_row() * geometry.cols;
         let last = (first + geometry.visible_rows * geometry.cols).min(self.rows.len());
         for index in first..last {
@@ -159,32 +179,30 @@ impl MusicGrid<'_> {
             let rect = self.cell_hit(index);
             match self.kind {
                 Kind::ArtistList => tile.draw_list(f, painter, rect, sid, show_artwork, focused),
+                Kind::SongList => tile.draw_song(f, painter, rect, sid, show_artwork, focused),
                 Kind::ArtistCard => tile.draw_poster_card(f, painter, card, rect, sid, show_artwork, focused),
                 _ => tile.draw(f, painter, card, sid, show_artwork, focused),
             }
             f.stop(painter, Stop { key, rect, rest_rect: rect, clip: self.clip(),
                 hover: Hover::Focus, activate: Activate::Direct });
         }
-        if let Some((loaded, total)) = self.artist_count.filter(|_| self.footer.is_none() && last == self.rows.len()) {
+        if let Some((loaded, total)) = self.result_count.filter(|_| self.footer.is_none() && last == self.rows.len()) {
             let rows = (last.saturating_sub(first)).div_ceil(geometry.cols);
             let y = geometry.y + rows as f32 * geometry.pitch_y
-                + if self.kind == Kind::ArtistList { 26.0 } else { 0.0 };
+                + if matches!(self.kind, Kind::ArtistList | Kind::SongList) { 26.0 } else { 0.0 };
             if y + 42.0 <= Rect::FULL.h {
-                let count = nj_platform::i18n::msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
-                let frame = Rect::new(790.0, y, 340.0, 42.0);
-                let label = f.measure.fit_line(&count, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
-                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
-                    .h(HAlign::Center).draw(painter, frame);
+                self.draw_count(f, painter, Rect::new(790.0, y, 340.0, 42.0), loaded, total);
             }
         }
-        if let Some((elem, label)) = self.footer {
+        if let Some((elem, label)) = self.footer.filter(|_| self.kind != Kind::SongList || last == self.rows.len()) {
             let key = self.key(elem);
+            let footer = self.footer_frame();
             if let Ok(label) = std::ffi::CString::new(label) {
-                widgets::Button::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, FOOTER)
+                widgets::Button::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, footer)
                     .style(widgets::ControlStyle::Keyline).focused(f.focus.current == Some(key))
                     .draw(&Env::inert(), painter);
             }
-            f.stop(painter, Stop { key, rect: FOOTER, rest_rect: FOOTER, clip: Rect::FULL,
+            f.stop(painter, Stop { key, rect: footer, rest_rect: footer, clip: Rect::FULL,
                 hover: Hover::Focus, activate: Activate::Direct });
         }
     }
@@ -236,6 +254,26 @@ impl MusicTile<'_> {
         }
     }
 
+    fn draw_song<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, rect: Rect,
+        sid: ServerId, show_artwork: bool, focused: bool) {
+        if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+        let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
+        widgets::card(painter, card, self.art(card, sid, show_artwork), 2.0, false, 1.0, 0.0);
+        let label = Rect::new(card.x + card.w + 20.25, rect.y + 24.375, rect.w - 255.0, 36.375);
+        let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
+        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        let caption = Rect::new(label.x, label.y + label.h, label.w, label.h);
+        let artist = f.measure.fit_line(&self.row.artist, caption.w, theme::size::JELLYFIN_CARD_TITLE, false);
+        Label::new(artist.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION).draw(painter, caption);
+        if self.row.duration_ms > 0 {
+            let duration = super::time(self.row.duration_ms as u64);
+            let frame = Rect::new(rect.x + rect.w - 160.0, rect.y, 128.0, rect.h);
+            let duration = f.measure.fit_line(&duration, frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
+            Label::new(duration.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION)
+                .h(HAlign::Right).draw(painter, frame);
+        }
+    }
+
     fn draw_poster_card<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
         panel: Rect, sid: ServerId, show_artwork: bool, focused: bool) {
         painter.rrect(panel, 19.0, 19.0, theme::JELLYFIN_HEADER);
@@ -283,7 +321,7 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
             return Some(Placed { rect, rest_rect: rect, clip: self.clip(), index: Some(index as u32) });
         }
         self.footer.filter(|(key, _)| key == elem).map(|_| Placed {
-            rect: FOOTER, rest_rect: FOOTER, clip: Rect::FULL, index: Some(self.rows.len() as u32),
+            rect: self.footer_frame(), rest_rect: self.footer_frame(), clip: Rect::FULL, index: Some(self.rows.len() as u32),
         })
     }
 
@@ -308,13 +346,17 @@ mod tests {
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
         let rows = [row];
         let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Artist, rows: &rows,
-            selected: Some(ROW_BASE), footer: None, artist_count: None };
+            selected: Some(ROW_BASE), footer: None, result_count: None };
         assert_eq!(grid.cell(0), Rect::new(76.0, 334.0, 227.0, 227.0));
         grid.kind = Kind::from_artist_view(ArtistView::PosterCard);
         assert_eq!(grid.cell_hit(0), Rect::new(63.0, 321.0, 253.0, 314.0));
         grid.kind = Kind::from_artist_view(ArtistView::List);
         assert_eq!(grid.cell(0), Rect::new(63.0, 310.0, 1713.0, 121.5));
         assert_eq!(grid.cell(1).y, 431.5);
+        grid.kind = Kind::SongList;
+        assert_eq!(grid.cell(0), Rect::new(49.0, 310.0, 1823.0, 121.5));
+        assert_eq!(grid.cell(5).y, 917.5);
+        assert_eq!(grid.footer_frame().y, 1040.0);
         grid.kind = Kind::Genre;
         assert_eq!(grid.cell(0), Rect::new(76.0, 232.0, 240.5, 240.5));
         grid.kind = Kind::Playlist;
@@ -326,7 +368,7 @@ mod tests {
         let row = music::Row { id: 1, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None, position: 0 };
         let rows = vec![row; 17];
-        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Album, rows: &rows, selected: Some(ROW_BASE), footer: None, artist_count: None };
+        let mut grid = MusicGrid { entry: EntryId(1), kind: Kind::Album, rows: &rows, selected: Some(ROW_BASE), footer: None, result_count: None };
         assert_eq!(grid.cell(0), Rect::new(54.0, 231.0, 279.0, 279.0));
         assert_eq!(grid.cell(5).x + SIZE, FRAME.x + FRAME.w);
         assert_eq!(grid.cell(6).y, FRAME.y + PITCH_Y);
