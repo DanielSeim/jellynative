@@ -65,19 +65,116 @@ impl Sort {
     }
 }
 
+/// Static choices from Jellyfin Web's movie, series and episode filter dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(crate) enum Filter {
+    Played, Unplayed, Resumable, Favorite, Continuing, Ended, Unreleased,
+    Subtitles, Trailer, SpecialFeatures, ThemeSong, ThemeVideo,
+    Bluray, Dvd, Hd, FourK, Sd, ThreeD, SpecialEpisode, MissingEpisode, FutureEpisode,
+}
+
+impl Filter {
+    pub(crate) const GENERAL: [Self; 4] = [Self::Played, Self::Unplayed, Self::Resumable, Self::Favorite];
+    pub(crate) const EPISODES: [Self; 7] = [Self::Played, Self::Unplayed, Self::Resumable, Self::Favorite,
+        Self::SpecialEpisode, Self::MissingEpisode, Self::FutureEpisode];
+    pub(crate) const STATUS: [Self; 3] = [Self::Continuing, Self::Ended, Self::Unreleased];
+    pub(crate) const FEATURES: [Self; 5] = [Self::Subtitles, Self::Trailer, Self::SpecialFeatures, Self::ThemeSong, Self::ThemeVideo];
+    pub(crate) const VIDEO: [Self; 6] = [Self::Bluray, Self::Dvd, Self::Hd, Self::FourK, Self::Sd, Self::ThreeD];
+
+    fn bit(self) -> u32 { 1 << self as u8 }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Played => msg::jellyfin_library_filter_played(),
+            Self::Unplayed => msg::jellyfin_library_filter_unplayed(),
+            Self::Resumable => msg::jellyfin_library_filter_resumable(),
+            Self::Favorite => msg::browse_favorites_title(),
+            Self::Continuing => msg::jellyfin_library_filter_continuing(),
+            Self::Ended => msg::jellyfin_library_filter_ended(),
+            Self::Unreleased => msg::jellyfin_library_filter_unreleased(),
+            Self::Subtitles => msg::jellyfin_library_filter_subtitles(),
+            Self::Trailer => msg::browse_detail_trailer(),
+            Self::SpecialFeatures => msg::jellyfin_library_filter_special_features(),
+            Self::ThemeSong => msg::jellyfin_library_filter_theme_song(),
+            Self::ThemeVideo => msg::jellyfin_library_filter_theme_video(),
+            Self::Bluray => "BD", Self::Dvd => "DVD", Self::Hd => "HD", Self::FourK => "4K", Self::Sd => "SD", Self::ThreeD => "3D",
+            Self::SpecialEpisode => msg::jellyfin_library_filter_special_episode(),
+            Self::MissingEpisode => msg::jellyfin_library_filter_missing_episode(),
+            Self::FutureEpisode => msg::jellyfin_library_filter_future_episode(),
+        }
+    }
+}
+
+/// The stock dynamic facets are identical for music and video. Share their delimiter checks,
+/// sorted choices and query encoding rather than introducing a second parser.
+pub(crate) use super::music::{AlbumFacet as Facet, AlbumFacets as Facets};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Filters {
+    flags: u32,
+    pub(crate) facets: Facets,
+}
+
+impl Filters {
+    pub(crate) fn contains(&self, choice: Filter) -> bool { self.flags & choice.bit() != 0 }
+
+    pub(crate) fn toggle(&mut self, choice: Filter) {
+        self.flags ^= choice.bit();
+        if self.contains(choice) {
+            match choice {
+                Filter::Hd => self.flags &= !Filter::Sd.bit(),
+                Filter::Sd => self.flags &= !Filter::Hd.bit(),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn active(&self) -> bool { self.flags != 0 || self.facets.active() }
+
+    pub(crate) fn write(&self, canon: &mut nj_machine::machine::Canon) {
+        canon.u32(self.flags);
+        self.facets.write(canon);
+    }
+
+    fn apply(&self, mut query: Q) -> Q {
+        for (key, choices) in [
+            ("Filters", &[(Filter::Played, "IsPlayed"), (Filter::Unplayed, "IsUnPlayed"),
+                (Filter::Resumable, "IsResumable"), (Filter::Favorite, "IsFavorite")][..]),
+            ("SeriesStatus", &[(Filter::Continuing, "Continuing"), (Filter::Ended, "Ended"),
+                (Filter::Unreleased, "Unreleased")][..]),
+            ("VideoTypes", &[(Filter::Bluray, "Bluray"), (Filter::Dvd, "Dvd")][..]),
+        ] {
+            let values: Vec<_> = choices.iter().filter(|(choice, _)| self.contains(*choice)).map(|(_, value)| *value).collect();
+            if !values.is_empty() { query = query.s(key, &values.join(",")); }
+        }
+        for (choice, key) in [(Filter::Subtitles, "HasSubtitles"), (Filter::Trailer, "HasTrailer"),
+            (Filter::SpecialFeatures, "HasSpecialFeature"), (Filter::ThemeSong, "HasThemeSong"),
+            (Filter::ThemeVideo, "HasThemeVideo"), (Filter::FourK, "Is4K"), (Filter::ThreeD, "Is3D"),
+            (Filter::MissingEpisode, "IsMissing"), (Filter::FutureEpisode, "IsUnaired")] {
+            if self.contains(choice) { query = query.b(key, true); }
+        }
+        if self.contains(Filter::Hd) { query = query.b("IsHD", true); }
+        if self.contains(Filter::Sd) { query = query.b("IsHD", false); }
+        if self.contains(Filter::SpecialEpisode) { query = query.i("ParentIndexNumber", 0); }
+        self.facets.apply(query)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Query {
     pub tab: Tab,
     pub sort: Sort,
     pub descending: bool,
     pub random_seed: u64,
-    pub unwatched: bool,
+    pub filters: Filters,
     pub facet: Option<(Tab, String)>,
     pub initial: Option<char>,
 }
 
 impl Default for Query {
-    fn default() -> Self { Self { tab: Tab::Items, sort: Sort::Name, descending: false, random_seed: 0, unwatched: false, facet: None, initial: None } }
+    fn default() -> Self { Self { tab: Tab::Items, sort: Sort::Name, descending: false, random_seed: 0, filters: Filters::default(), facet: None, initial: None } }
 }
 
 impl Query {
@@ -100,6 +197,18 @@ pub(crate) struct Page {
 fn primary(library: &Library, tab: Tab) -> &'static str {
     match tab { Tab::Episodes | Tab::Upcoming => "Episode", Tab::Collections => "BoxSet",
         _ if library.series => "Series", _ => "Movie" }
+}
+
+pub(crate) fn filter_facets(library: &Library, tab: Tab) -> Option<Facets> {
+    let seat = SignedIn::capture(library.sid).ok()?;
+    if seat.binding() != library.binding || !seat.is_current() { return None; }
+    let kind = primary(library, tab);
+    if !matches!(kind, "Movie" | "Series" | "Episode") { return Some(Facets::default()); }
+    let parent = ids::guid_of(library.section)?;
+    let path = Q::new("/Items/Filters").s("UserId", &seat.user).s("ParentId", &parent)
+        .s("IncludeItemTypes", kind).build();
+    let facets = Facets::decode(&seat.send(Method::Get, &path, None).ok()?)?;
+    seat.is_current().then_some(facets)
 }
 
 pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Page> {
@@ -130,7 +239,7 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
             .s("SortOrder", if query.descending || query.tab == Tab::Suggestions { "Descending" } else { "Ascending" });
     }
     if query.tab == Tab::Favorites { request = request.b("IsFavorite", true); }
-    if query.unwatched && !facet_grid { request = request.b("IsPlayed", false); }
+    if !facet_grid { request = query.filters.apply(request); }
     if let Some((kind, ref facet)) = query.facet {
         request = request.s(if kind == Tab::Genres { "GenreIds" } else { "StudioIds" }, &ids::guid_of_key(facet)?);
     }

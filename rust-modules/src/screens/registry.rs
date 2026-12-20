@@ -42,6 +42,7 @@ pub(crate) enum AppFx {
     GlobalSearch { scope: crate::jf::global_search::Scope, query: String, reply: std::sync::mpsc::Sender<Option<crate::jf::global_search::Results>> },
     UserPreferenceAction { preferences: crate::jf::user_preferences::Preferences, request: crate::jf::user_preferences::Request, reply: std::sync::mpsc::Sender<bool> },
     VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
+    VideoLibraryFilters { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::Facets>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
     /// Account and install preference IO, admitted by the application before work starts.

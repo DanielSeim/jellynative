@@ -890,6 +890,34 @@ fn live_stock_video_library_tabs_and_account_binding() {
     assert_eq!(random.rows.iter().map(|row| row.rating_key.as_str()).collect::<Vec<_>>(), queue.iter().map(|row| row.rk.as_str()).collect::<Vec<_>>());
     let opposite = super::video_library::page(&movies, &Query { descending: true, ..random_query }, 0).expect("reverse seeded order");
     assert_eq!(random.rows.iter().rev().map(|row| row.rating_key.as_str()).collect::<Vec<_>>(), opposite.rows.iter().map(|row| row.rating_key.as_str()).collect::<Vec<_>>());
+    use super::video_library::{Facet, Filter};
+    let movie_facets = super::video_library::filter_facets(&movies, Tab::Items).expect("video facets");
+    assert!(movie_facets.contains(Facet::Genre, "Drama"));
+    assert!(movie_facets.contains(Facet::Year, "2026"));
+    let mut filtered_query = Query::default();
+    filtered_query.filters.facets.toggle(Facet::Genre, "Drama");
+    filtered_query.filters.facets.toggle(Facet::Year, "2026");
+    let filtered_page = super::video_library::page(&movies, &filtered_query, 0).expect("combined genre and year filter");
+    assert_eq!(filtered_page.rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["Fixture Aurora"]);
+    let filtered_queue = super::video_library::complete_queue(&movies, &filtered_query, None).expect("filtered Play All");
+    assert_eq!(filtered_queue.len(), 1);
+    assert_eq!(filtered_queue[0].title, "Fixture Aurora");
+    let mut resolution_query = Query::default();
+    resolution_query.filters.toggle(Filter::Hd);
+    resolution_query.filters.toggle(Filter::Sd);
+    assert!(!resolution_query.filters.contains(Filter::Hd));
+    assert!(resolution_query.filters.contains(Filter::Sd));
+    assert_eq!(super::video_library::page(&movies, &resolution_query, 0).expect("SD filter").total, 2);
+    for flag in [Filter::Played, Filter::Unplayed, Filter::Resumable, Filter::Favorite, Filter::Subtitles,
+        Filter::Trailer, Filter::SpecialFeatures, Filter::ThemeSong, Filter::ThemeVideo, Filter::Bluray,
+        Filter::Dvd, Filter::FourK, Filter::ThreeD] {
+        let mut query = Query::default(); query.filters.toggle(flag);
+        assert!(super::video_library::page(&movies, &query, 0).is_some(), "stock movie filter {flag:?}");
+    }
+    for flag in Filter::STATUS {
+        let mut query = Query::default(); query.filters.toggle(flag);
+        assert!(super::video_library::page(&series, &query, 0).is_some(), "stock series filter {flag:?}");
+    }
     let genres = super::video_library::page(&movies, &Query { tab: Tab::Genres, ..Default::default() }, 0).expect("genre grid");
     let drama = genres.rows.iter().find(|row| row.title == "Drama").expect("fixture genre");
     let filtered = super::video_library::page(&movies, &Query { tab: Tab::Genres, facet: Some((Tab::Genres, drama.rating_key.clone())), ..Default::default() }, 0).expect("genre members");
@@ -906,5 +934,6 @@ fn live_stock_video_library_tabs_and_account_binding() {
     assert!(shuffled.iter().enumerate().all(|(index, row)| row.kind == "movie" && row.item_id == index as i64 + 1 && row.resume_ms == 0));
     let stale = Library { binding: (binding.0, binding.1.wrapping_add(1)), ..movies };
     assert!(super::video_library::page(&stale, &Query::default(), 0).is_none());
+    assert!(super::video_library::filter_facets(&stale, Tab::Items).is_none());
     super::store::forget_user(&l.stored.server, &l.stored.user_id);
 }

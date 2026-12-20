@@ -2480,6 +2480,31 @@ impl TvLibraryChrome<'_> {
     }
 }
 
+/// Shared checkbox and collapsible heading paint for native Jellyfin TV filter lists.
+pub(crate) fn draw_tv_filter_row(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    rect: Rect, label: &str, focused: bool, icon: Option<crate::ui::icons::Icon>, checked: Option<bool>) {
+    use crate::ui::icons::{self, Icon};
+    let ground = if focused { theme::JELLYFIN_HEADER } else { theme::JELLYFIN_ACTION_BACKGROUND };
+    let ink = theme::JELLYFIN_CARD_TITLE;
+    if focused { p.rrect(rect.inset(2.0), 4.0, 4.0, ground); }
+    if let Some(icon) = icon {
+        icons::draw(p, icon, Rect::new(rect.x + rect.w - 51.0, rect.cy() - 14.0, 28.0, 28.0), ink);
+        p.rrect(Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 2.0), 1.0, 1.0, theme::JELLYFIN_DIALOG_DIVIDER);
+    }
+    if let Some(checked) = checked {
+        let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 13.5, 27.0, 27.0);
+        let mark = if checked { theme::JELLYFIN_HEADER_ACTIVE } else { ink };
+        p.rrect(box_frame, 2.0, 2.0, mark);
+        if checked { icons::draw(p, Icon::Check, box_frame.inset(2.0), ground); }
+        else { p.rrect(box_frame.inset(2.0), 1.0, 1.0, ground); }
+    }
+    let left = if checked.is_some() { 53.0 } else if icon.is_some() { 2.0 } else { 12.0 };
+    let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 38.0, rect.h);
+    let size = if icon.is_some() { theme::size::HEADLINE } else { theme::size::LABEL };
+    let text = measure.fit_line(label, label_frame.w, size, false);
+    Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
+}
+
 /// The radio row used in the stock television library sorting panels.
 pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, selected: bool) {

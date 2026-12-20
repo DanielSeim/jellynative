@@ -145,7 +145,7 @@ impl AlbumFacets {
         }
     }
 
-    fn apply(&self, mut query: Q) -> Q {
+    pub(crate) fn apply(&self, mut query: Q) -> Q {
         for facet in AlbumFacet::ALL {
             let values = self.values(facet);
             if !values.is_empty() {
@@ -156,7 +156,7 @@ impl AlbumFacets {
         query
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
         #[derive(Default, serde::Deserialize)]
         #[serde(default, rename_all = "PascalCase")]
         struct Reply {

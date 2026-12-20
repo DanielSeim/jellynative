@@ -4,7 +4,7 @@ use super::{AppLike, EntryId, FocusKey, Rect};
 use crate::jf::music::{AlbumFacet, AlbumFacets, AlbumQuery};
 use crate::ui::label::Label;
 use crate::ui::screen::{Activate, Dir, DrawFrame, Hover, Placed, Step, Stop};
-use crate::ui::{icons::{self, Icon}, theme, Painter};
+use crate::ui::{icons::Icon, theme, Painter};
 use nj_machine::machine::Canon;
 use nj_platform::i18n::msg;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -249,26 +249,7 @@ impl View<'_> {
         label: &str, icon: Option<Icon>, checked: Option<bool>) {
         let key = self.key(elem);
         let focused = f.focus.current == Some(key);
-        let ground = if focused { theme::JELLYFIN_HEADER } else { theme::SURFACE_APP };
-        let ink = theme::JELLYFIN_CARD_TITLE;
-        if focused { p.rrect(rect.inset(2.0), 4.0, 4.0, ground); }
-        if let Some(icon) = icon {
-            icons::draw(p, icon, Rect::new(rect.x + rect.w - 51.0, rect.cy() - 14.0, 28.0, 28.0), ink);
-            let divider = Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 2.0);
-            p.rrect(divider, 1.0, 1.0, theme::JELLYFIN_DIALOG_DIVIDER);
-        }
-        if let Some(checked) = checked {
-            let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 13.5, 27.0, 27.0);
-            let mark = if checked { theme::JELLYFIN_HEADER_ACTIVE } else { ink };
-            p.rrect(box_frame, 2.0, 2.0, mark);
-            if checked { icons::draw(p, Icon::Check, box_frame.inset(2.0), ground); }
-            else { p.rrect(box_frame.inset(2.0), 1.0, 1.0, ground); }
-        }
-        let left = if checked.is_some() { 53.0 } else if icon.is_some() { 2.0 } else { 12.0 };
-        let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 38.0, rect.h);
-        let size = if icon.is_some() { theme::size::HEADLINE } else { theme::size::LABEL };
-        let text = f.measure.fit_line(label, label_frame.w, size, false);
-        Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
+        crate::ui::widgets::draw_tv_filter_row(p, f.measure, rect, label, focused, icon, checked);
         f.stop(p, Stop { key, rect, rest_rect: rect, clip: VIEWPORT, hover: Hover::Focus, activate: Activate::Direct });
     }
 }
