@@ -46,7 +46,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>}>,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -56,6 +56,7 @@ pub(crate) enum Page {
     Track { row: Box<music::Row>, source: Listing },
     Playing(Box<music::Row>),
     Search { library: i64, name: String },
+    PlaylistEditor(crate::jf::playlists::AudioIntent),
 }
 
 fn category_title(category: Category) -> &'static str {
@@ -81,7 +82,7 @@ impl Page {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
             Self::Categories { library, .. } => Some(Listing::Category { library: *library, category: Category::Albums }),
-            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } => None,
+            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } | Self::PlaylistEditor(_) => None,
         }
     }
 
@@ -124,6 +125,7 @@ impl Page {
             Self::Libraries => msg::music_title(),
             Self::Categories { name, .. } | Self::List { name, .. } | Self::Search { name, .. } => name,
             Self::Track { row, .. } | Self::Playing(row) => &row.name,
+            Self::PlaylistEditor(_) => msg::jellyfin_playlist_title(),
         }
     }
 
@@ -219,6 +221,7 @@ impl LogicalState for Page {
             Self::List { listing: Listing::Libraries, .. } => "libraries",
             Self::List { listing: Listing::InstantMix, .. } => "instant-mix",
             Self::List { listing: Listing::ArtistTracks { .. }, .. } => "artist-songs",
+            Self::PlaylistEditor(_) => "playlist-editor",
             Self::Track { .. } => "song-info",
             Self::Playing(_) => "now-playing",
             Self::Search { .. } => "music-search",
@@ -236,6 +239,14 @@ impl LogicalState for Page {
             Self::Track { row, source } => { c.u8(3); write_row(c, row); write_listing(c, *source); }
             Self::Playing(row) => { c.u8(4); write_row(c, row); }
             Self::Search { library, name } => { c.u8(5).u64(*library as u64).str(name); }
+            Self::PlaylistEditor(intent) => {
+                use crate::jf::playlists::AudioIntent;
+                c.u8(6);
+                match intent {
+                    AudioIntent::Edit { playlist, name } => { c.u8(0).u64(*playlist as u64).str(name); }
+                    AudioIntent::Add { song } => { c.u8(1).u64(*song as u64); }
+                }
+            }
         }
     }
 }
@@ -243,7 +254,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, Shuffle, Repeat, Append, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, Shuffle, Repeat, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -265,6 +276,7 @@ const ALBUM_MIX: u32 = BAND - 10;
 const ALBUM_SHUFFLE: u32 = BAND - 11;
 const ALBUM_FAVORITE: u32 = BAND - 12;
 const ALBUM_MORE: u32 = BAND - 16;
+const ADD_PLAYLIST: u32 = BAND - 17;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -280,6 +292,7 @@ pub(crate) struct MusicScreen {
     rows: Vec<music::Row>,
     receipt: Option<Receiver<Option<music::BrowseReply>>>,
     parent_detail: Option<music::MusicParentDetail>,
+    refreshing_playlist: bool,
     album_more_open: bool,
     favorite_receipt: Option<Receiver<Option<bool>>>,
     favorite_failed: bool,
@@ -316,7 +329,7 @@ impl MusicScreen {
         };
         let [albums, album_artists, artists] = preferences.queries;
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
-            receipt: None, parent_detail: None, album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
+            receipt: None, parent_detail: None, refreshing_playlist: false, album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
             playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
@@ -449,7 +462,7 @@ impl MusicScreen {
         if !self.is_parent_detail() { return None; }
         let footer = self.form.index_of_key(RowKey(MORE)).map(|_| (MORE,
             if self.failed { msg::music_retry() } else { msg::music_load_more() }));
-        Some(album_detail::DetailView { entry: self.entry, name: self.page.title(),
+        Some(album_detail::DetailView { entry: self.entry, name: self.parent_detail.as_ref().map_or_else(|| self.page.title(), |detail| detail.row.name.as_str()),
             detail: self.parent_detail.as_ref(), kind: if self.is_playlist_detail() { album_detail::Kind::Playlist }
                 else if self.is_artist_detail() { album_detail::Kind::Artist } else { album_detail::Kind::Album }, favorite_pending: self.favorite_receipt.is_some(),
             more_open: self.album_more_open, player_available: self.player_available, rows: &self.rows, total: self.total,
@@ -598,6 +611,7 @@ impl MusicScreen {
                         section = button(section, Action::Append, APPEND,
                             Row::new(msg::music_add_to_queue()).value(self.queue_len.to_string()));
                     }
+                    section = button(section, Action::AddPlaylist, ADD_PLAYLIST, Row::new(msg::jellyfin_playlist_add()));
                 }
                 Page::Playing(_) => {
                     if let Some(state) = self.playing {
@@ -629,16 +643,18 @@ impl MusicScreen {
                     }
                 }
                 _ => {
-                    if self.is_parent_detail() && (!self.rows.is_empty() || self.is_artist_detail() && self.parent_detail.is_some()) {
-                        section = button(section, Action::PlayTrackList, TRANSPORT, Row::new(msg::music_play()));
-                        if !self.is_playlist_detail() {
-                            section = button(section, Action::AlbumMix, ALBUM_MIX, Row::new(msg::music_instant_mix()));
+                    if self.is_parent_detail() {
+                        if !self.rows.is_empty() || self.is_artist_detail() && self.parent_detail.is_some() {
+                            section = button(section, Action::PlayTrackList, TRANSPORT, Row::new(msg::music_play()));
+                            if !self.is_playlist_detail() {
+                                section = button(section, Action::AlbumMix, ALBUM_MIX, Row::new(msg::music_instant_mix()));
+                            }
+                            section = button(section, Action::AlbumShuffle, ALBUM_SHUFFLE, Row::new(msg::music_album_shuffle()));
                         }
-                        section = button(section, Action::AlbumShuffle, ALBUM_SHUFFLE, Row::new(msg::music_album_shuffle()));
                         if let Some(detail) = &self.parent_detail {
                             let label = if detail.favorite { msg::music_remove_album_favorite() } else { msg::music_add_album_favorite() };
                             section = button(section, Action::TrackListFavorite, ALBUM_FAVORITE, Row::new(label));
-                            if self.player_available || (self.is_album_detail() && detail.artist.is_some()) {
+                            if self.player_available || detail.can_edit || (self.is_album_detail() && detail.artist.is_some()) {
                                 section = button(section, Action::AlbumMore, ALBUM_MORE, Row::new(msg::music_album_more()));
                             }
                         }
@@ -774,6 +790,7 @@ impl MusicScreen {
             self.search = None;
             self.rows.clear();
             self.parent_detail = None;
+            self.refreshing_playlist = false;
             self.album_more_open = false;
             self.favorite_receipt = None;
             self.favorite_failed = false;
@@ -816,12 +833,14 @@ impl MusicScreen {
             Err(TryRecvError::Empty) => return,
         };
         self.receipt = None;
+        let refreshing = std::mem::take(&mut self.refreshing_playlist);
         let previous = self.form.selected_id().copied();
         let mut prefer = previous;
         if let Some(reply) = result {
             if let Some(detail) = reply.detail { self.parent_detail = Some(detail); }
             let page = reply.page;
-            if !page.rows.is_empty() && (self.rows.is_empty() || previous == Some(Action::More)) {
+            if refreshing { self.rows.clear(); }
+            if !refreshing && !page.rows.is_empty() && (self.rows.is_empty() || previous == Some(Action::More)) {
                 prefer = if self.rows.is_empty() && self.is_parent_detail() {
                     Some(Action::PlayTrackList)
                 } else { Some(Action::Item(self.rows.len())) };
@@ -956,7 +975,7 @@ impl MusicScreen {
             return;
         }
         if self.is_parent_detail() && self.album_more_open {
-            use album_detail::{MENU_ARTIST, MENU_NEXT, MENU_QUEUE};
+            use album_detail::{MENU_ARTIST, MENU_EDIT, MENU_NEXT, MENU_QUEUE};
             if elem == BACK {
                 self.album_more_open = false;
                 self.focus_on(ALBUM_MORE, fx);
@@ -969,6 +988,13 @@ impl MusicScreen {
                 MENU_QUEUE | MENU_NEXT => {
                     let Some(listing) = self.page.artist_source().or_else(|| self.page.listing()) else { return; };
                     ContentReq::MusicQueueTrackList { listing, next: elem == MENU_NEXT }
+                }
+                MENU_EDIT => {
+                    let Some(detail) = &self.parent_detail else { return; };
+                    if !self.is_playlist_detail() || !detail.can_edit { return; }
+                    ContentReq::Music(Page::PlaylistEditor(crate::jf::playlists::AudioIntent::Edit {
+                        playlist: detail.row.id, name: detail.row.name.clone(),
+                    }))
                 }
                 MENU_ARTIST => {
                     let (Page::List { library, .. }, Some(detail)) = (&self.page, &self.parent_detail) else { return; };
@@ -1107,6 +1133,10 @@ impl MusicScreen {
                 Some(Action::Pause) => ContentReq::MusicPause(None),
                 Some(Action::Stop) => ContentReq::MusicStop,
                 Some(Action::OpenPlayer) => ContentReq::MusicShow,
+                Some(Action::AddPlaylist) => {
+                    let Page::Track { row, .. } = &self.page else { return; };
+                    ContentReq::Music(Page::PlaylistEditor(crate::jf::playlists::AudioIntent::Add { song: row.id }))
+                }
                 Some(Action::Append) => {
                     let Page::Track { row, .. } = &self.page else { return; };
                     ContentReq::MusicAppend(row.clone())
@@ -1136,6 +1166,16 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 self.request(fx);
                 if self.search.is_some() { self.focus_on(library_search::FIELD, fx); }
                 else { self.rebuild(None, false, fx); }
+            }
+            ScreenEvent::Uncover if self.is_playlist_detail() && self.receipt.is_none() => {
+                if let (Some(listing), Some(binding)) = (self.page.listing(), self.binding) {
+                    let (reply, receipt) = mpsc::channel();
+                    self.receipt = Some(receipt);
+                    self.refreshing_playlist = true;
+                    self.failed = false;
+                    fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing,
+                        album_query: Default::default(), start: 0, want_detail: true, reply }));
+                }
             }
             ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover | ScreenEvent::Suspend
                 if self.search.is_some() => self.search_keyboard(false, fx),
@@ -1482,8 +1522,9 @@ impl LogicalState for MusicScreen {
             for genre in &detail.genres { c.str(genre); }
             c.bool(detail.favorite).bool(detail.artist.is_some());
             if let Some((id, name)) = &detail.artist { c.u64(*id as u64).str(name); }
+            c.bool(detail.can_edit);
         }
-        c.bool(self.album_more_open).bool(self.favorite_receipt.is_some()).bool(self.favorite_failed);
+        c.bool(self.refreshing_playlist).bool(self.album_more_open).bool(self.favorite_receipt.is_some()).bool(self.favorite_failed);
         c.bool(self.search.is_some());
         if let Some(search) = &self.search { search.write(c); }
     }

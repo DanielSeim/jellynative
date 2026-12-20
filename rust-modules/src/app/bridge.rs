@@ -1612,6 +1612,14 @@ impl Bridge {
                 Delivery::Machine(AppMsg::Session(crate::auth::owner::SessionEvent::Command(command))))),
             AppFx::SessionEffect(effect) => self.session_effect(effect, out),
             AppFx::Preferences(command) => super::preferences::execute(command),
+            AppFx::AudioPlaylist { sid, binding, request, reply } => {
+                let session = crate::jf::playlists::Session::capture_audio(sid, binding);
+                nj_base::task::spawn_small("audio-playlist", move || {
+                    let result = session.and_then(|session| session.execute_audio(request));
+                    let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::Playlist { sid, request, reply } => {
                 let session = crate::jf::playlists::Session::capture(sid);
                 nj_base::task::spawn_small("playlist", move || {

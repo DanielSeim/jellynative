@@ -1,4 +1,4 @@
-//! Custom Jellyfin video playlists. The media ID opens a title; PlaylistItemId identifies
+//! Custom Jellyfin video and audio playlists. The media ID opens a title; PlaylistItemId identifies
 //! one occurrence for move/remove, even when the same title appears twice.
 use super::{api::Q, ids, images, models::BaseItemDto, ticks};
 use super::signed_in::{RequestError, SignedIn};
@@ -86,9 +86,28 @@ impl From<RequestError> for Error {
 
 pub(crate) struct Session(SignedIn);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum AudioIntent {
+    Edit { playlist: i64, name: String },
+    Add { song: i64 },
+}
+
 impl Session {
     pub fn capture(sid: ServerId) -> Result<Self, Error> {
         Ok(Self(SignedIn::capture(sid)?))
+    }
+
+    pub fn capture_audio(sid: ServerId, binding: super::music::Binding) -> Result<Self, Error> {
+        let session = SignedIn::capture(sid)?;
+        if session.binding() != binding { return Err(Error::Forbidden); }
+        Ok(Self(session))
+    }
+
+    pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
+        request.run_kind(&self.0.user, true, &mut |method, path, payload| {
+            let bytes = payload.map(|json| json.to_string());
+            Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+        })
     }
 
     pub fn execute(self, request: Request) -> Result<Reply, Error> {
@@ -289,8 +308,30 @@ fn unique_ids<'a>(ids: impl Iterator<Item = &'a str>) -> Result<(), Error> {
     Ok(())
 }
 
+pub(super) fn can_edit(playlist: &str, user: &str, send: &mut SendRequest<'_>) -> bool {
+    let (Ok(path), Ok(user)) = (playlist_path(playlist), segment(user)) else { return false; };
+    let path = format!("{path}/Users/{user}");
+    let Ok(bytes) = send(Method::Get, &path, None) else { return false; };
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Permission { can_edit: bool }
+    serde_json::from_slice::<Permission>(&bytes).is_ok_and(|permission| permission.can_edit)
+}
+
 impl Request {
     fn run(self, user: &str, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
+        self.run_kind(user, false, send)
+    }
+
+    fn run_kind(self, user: &str, audio: bool, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
+        if audio {
+            let playlist = match &self {
+                Self::Entries { playlist } | Self::Rename { playlist, .. } | Self::Add { playlist, .. }
+                | Self::Remove { playlist, .. } | Self::Move { playlist, .. } => Some(playlist.as_str()),
+                Self::List | Self::Create { .. } => None,
+            };
+            if playlist.is_some_and(|id| !can_edit(id, user, send)) { return Err(Error::Forbidden); }
+        }
         match self {
             Self::List => {
                 let path = Q::new("/Items")
@@ -299,16 +340,23 @@ impl Request {
                     .s("SortBy", "SortName")
                     .s("SortOrder", "Ascending")
                     .build();
-                let lists = read_pages(&path, user, "ChildCount,Overview", |item| {
-                    (item.media_type.as_deref() != Some("Audio")).then(|| Playlist::from(item))
+                let mut lists = read_pages(&path, user, "ChildCount,Overview", |item| {
+                    let is_audio = item.media_type.as_deref() == Some("Audio");
+                    (is_audio == audio).then(|| Playlist::from(item))
                 }, send)?;
+                if audio {
+                    lists.retain(|playlist| can_edit(&playlist.id, user, send));
+                }
                 unique_ids(lists.iter().map(|p| p.id.as_str()))?;
                 Ok(Reply::Lists(lists))
             }
             Self::Entries { playlist } => {
                 let path = format!("{}/Items", playlist_path(&playlist)?);
                 let rows = read_pages(&path, user, "Overview,Genres", |item| {
-                    Some((item.id.clone(), Entry::from(item)))
+                    let guid = item.id.clone();
+                    let mut entry = Entry::from(item);
+                    if audio { entry.rating_key = ids::rating_key(&guid); }
+                    Some((guid, entry))
                 }, send)?;
                 Ok(Reply::Entries(entries(rows)))
             }
@@ -324,7 +372,7 @@ impl Request {
                     .transpose()?
                     .into_iter()
                     .collect();
-                let data = json!({"Name": name, "Ids": ids, "MediaType": "Video", "UserId": user, "IsPublic": false});
+                let data = json!({"Name": name, "Ids": ids, "MediaType": if audio { "Audio" } else { "Video" }, "UserId": user, "IsPublic": false});
                 let bytes = send(Method::Post, "/Playlists", Some(data))?;
                 let created: Created = serde_json::from_slice(&bytes).map_err(|_| Error::Failed)?;
                 if created.id.is_empty() {
@@ -349,7 +397,7 @@ impl Request {
             Self::Add { playlist, item } => {
                 let guid = ids::guid_of_key(&item).ok_or(Error::Failed)?;
                 let playlist = playlist_path(&playlist)?;
-                if membership(&playlist, send)?.iter().any(|id| ids::normalize(id) == guid) {
+                if !audio && membership(&playlist, send)?.iter().any(|id| ids::normalize(id) == guid) {
                     return Ok(Reply::AlreadyPresent);
                 }
                 let path = Q::new(format!("{playlist}/Items"))
@@ -394,6 +442,57 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn audio_playlist_creation_and_duplicate_addition_are_audio_and_permission_bound() {
+        let song = "e311100000000000000000000000001";
+        let key = ids::rating_key(song);
+        let mut requests = Vec::new();
+        let reply = Request::Create { name: "Mix".into(), item: Some(key.clone()) }.run_kind("viewer", true,
+            &mut |method, path, body| {
+                assert_eq!(method, Method::Post);
+                assert_eq!(path, "/Playlists");
+                let body = body.unwrap();
+                assert_eq!(body["MediaType"], "Audio");
+                assert_eq!(body["Ids"], json!([song]));
+                Ok(json!({"Id":"fixture"}).to_string().into_bytes())
+            }).unwrap();
+        assert!(matches!(reply, Reply::Created(_)));
+        let reply = Request::Add { playlist: "fixture".into(), item: key }.run_kind("viewer", true,
+            &mut |method, path, body| {
+                requests.push((method, path.to_owned()));
+                assert!(body.is_none());
+                if path.ends_with("/Users/viewer") { return Ok(br#"{"CanEdit":true}"#.to_vec()); }
+                assert!(path.contains("/Items?ids="));
+                Ok(Vec::new())
+            }).unwrap();
+        assert_eq!(reply, Reply::Saved);
+        assert_eq!(requests.len(), 2);
+        let denied = Request::Rename { playlist: "fixture".into(), name: "Changed".into() }.run_kind("viewer", true,
+            &mut |method, path, _| {
+                assert_eq!(method, Method::Get);
+                assert!(path.ends_with("/Users/viewer"));
+                Ok(br#"{"CanEdit":false}"#.to_vec())
+            });
+        assert_eq!(denied, Err(Error::Forbidden));
+    }
+
+    #[test]
+    fn audio_playlist_picker_only_returns_editable_audio_lists() {
+        let lists = Request::List.run_kind("viewer", true, &mut |_method, path, _| {
+            if path.starts_with("/Items?") {
+                return Ok(json!({"Items":[
+                    {"Id":"editable", "Name":"Editable", "MediaType":"Audio"},
+                    {"Id":"readonly", "Name":"Read only", "MediaType":"Audio"},
+                    {"Id":"video", "Name":"Video", "MediaType":"Video"}
+                ],"TotalRecordCount":3}).to_string().into_bytes());
+            }
+            Ok(json!({"CanEdit":path.contains("editable")}).to_string().into_bytes())
+        }).unwrap();
+        let Reply::Lists(lists) = lists else { panic!("lists"); };
+        assert_eq!(lists.iter().map(|list| list.id.as_str()).collect::<Vec<_>>(), ["editable"]);
+    }
+
 
     #[test]
     fn list_pages_remain_scoped_to_the_viewer_and_filter_audio() {

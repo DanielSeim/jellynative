@@ -75,7 +75,7 @@ fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
 impl PlaylistsScreen {
     pub(super) fn browsing(&self) -> bool {
-        self.item.is_none() && matches!(self.page, Page::Lists | Page::Entries)
+        self.item.is_none() && self.audio_binding.is_none() && matches!(self.page, Page::Lists | Page::Entries)
     }
 
     fn len(&self) -> usize {
