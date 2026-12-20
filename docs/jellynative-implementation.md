@@ -126,7 +126,7 @@ The player requests each original audio stream after the mix resolves. If the mi
 the player shows a retryable queue error and waits for a successful request.
 Favorite music lists reuse the same account binding and the paginated music reader.
 The fullscreen player's Dark presentation puts artwork, song information and elapsed time in
-the measured TV layout. Ten-second back, previous, play or pause, stop, next, thirty-second forward, favorite, lyrics, shuffle and repeat are grouped
+the measured TV layout. Back and forward jumps default to ten and thirty seconds. Those controls, previous, play or pause, stop, next, favorite, lyrics, shuffle and repeat are grouped
 on a horizontal row for remote or pointer input. The Home button returns to the start screen
 with the current song playing. Open More and Media Info to read the original audio format and queue position.
 The ordered queue sits beneath the player with covers, track names and durations. Down from the
@@ -458,3 +458,16 @@ track button was within one pixel horizontally and half a pixel vertically. The 
 contract [50645829820](https://github.com/DanielSeim/jellynative/actions/runs/50645829820) verified
 ordered album and descending-library suffixes and the parent album identity. Physical television
 and on-device output verification remain open.
+
+### Native directional skip lengths
+
+The stock Playback form exposes independent forward and back lengths of 5, 10, 15, 20, 25 and
+30 seconds. The official LG NativeShell reference [50649213723](https://github.com/DanielSeim/jellynative/actions/runs/50649213723)
+measured 286 by 77 pixel selector rows, the 30 and 10 second defaults and independent stored
+values. JellyNative retains both choices in the signed-in viewer's existing private roster. The
+new settings apply to original native music seeks and video television transport clicks and short
+physical transport presses. The separate general D-pad scrub option retains its existing behavior.
+The native proof [50649566868](https://github.com/DanielSeim/jellynative/actions/runs/50649566868)
+selected five seconds forward and twenty-five seconds back, verified the choices after restarting,
+and exercised both directions on paused original audiobook audio and the native stock video
+simulator. Actual television seek and output acceptance remains pending.
