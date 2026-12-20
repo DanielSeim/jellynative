@@ -26,6 +26,15 @@ impl From<RequestError> for Error {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Status { #[default] Idle, Loading, Ready, Failed }
+
+pub(crate) struct View<'a> {
+    pub status: Status,
+    pub groups: &'a [Group],
+    pub member: Option<&'a Group>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
 pub(crate) struct Group {

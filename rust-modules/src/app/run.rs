@@ -1133,8 +1133,9 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 &mut app.bridge,
             );
         } else if matches!(key, Key::Pause) {
-            key_pause(&mut app.adapters.player, app.last_input, &mut app.pages);
+            if !app.bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Pause, None) { key_pause(&mut app.adapters.player, app.last_input, &mut app.pages); }
         } else if matches!(key, Key::Play) {
+            if app.bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Unpause, None) { return; }
             key_play(&mut app.player.session,
                 &mut app.adapters.player,
                 app.last_input,
@@ -1145,6 +1146,8 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 &mut app.bridge,
             );
         } else if matches!(key, Key::PlayPause) {
+            let kind = if paused() { crate::jf::syncplay::CommandKind::Unpause } else { crate::jf::syncplay::CommandKind::Pause };
+            if app.bridge.syncplay.transport(kind, None) { return; }
             // ONE key, both directions. `key_play`/`key_pause` are each half of the
             // toggle, so this arm picks; off the player route `key_play` is what starts
             // playback, which is the right answer for a PLAYPAUSE press on a card.
@@ -1159,7 +1162,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                     &mut app.bridge,
                 );
             } else {
-                key_pause(&mut app.adapters.player, app.last_input, &mut app.pages);
+                if !app.bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Pause, None) { key_pause(&mut app.adapters.player, app.last_input, &mut app.pages); }
             }
         } else if matches!(key, Key::Exit) {
             // The remote's EXIT key — LG's checklist item 38 wants the app terminated,
@@ -1499,6 +1502,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // failure there is. It observes the value the HUD renders and reports only transitions,
         // so the steady-state cost is one atomic load.
         crate::player::report::tick(&mut app.player.session);
+        super::syncplay::tick(app);
         // end-of-stream: the pipeline drained at the credits → hand off to Up Next when the
         // show has another episode queued and the Next episode preference is not Off, else leave
         // the player (back to the detail page or home, whichever is behind), instead of freezing
