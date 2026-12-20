@@ -859,7 +859,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 let detail_header = matches!(route, AppArg::Content(ContentArg::Detail { sid, .. })
                     if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some()));
                 let library_header = matches!(tab, HomeTab::Home | HomeTab::Search)
-                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_)));
+                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
                 if (music_header || detail_header || library_header || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
                     | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {
