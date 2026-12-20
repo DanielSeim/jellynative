@@ -641,7 +641,7 @@ impl MusicScreen {
     fn request_album_facets<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         let (Some(Listing::Category { library, category }), Some(binding)) =
             (self.page.listing(), self.binding) else { return; };
-        let Some(index) = Self::category_option_index(category) else { return; };
+        let Some(index) = category.browse_option_index() else { return; };
         if !self.category_filters[index].needs_request() { return; }
         let (reply, receipt) = mpsc::channel();
         self.category_filters[index].requesting(receipt);
