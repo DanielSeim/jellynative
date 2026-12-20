@@ -766,12 +766,19 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicShow => {
-                if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
-                    if !app.bridge.music.bound_to(sid, binding) { continue; }
-                    if let Some((row, _)) = app.bridge.music.snapshot() {
-                        let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
-                        bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
-                    }
+                let binding = match app.route() {
+                    AppArg::Music { sid, binding: Some(binding), .. } => Some((sid, binding)),
+                    AppArg::Content(ContentArg::GlobalSearch(scope)) => Some((scope.sid, scope.binding)),
+                    AppArg::Content(ContentArg::VideoLibrary(library)) => Some((library.sid, library.binding)),
+                    AppArg::Content(ContentArg::UserPreferences(preferences)) => Some((preferences.sid, preferences.binding)),
+                    AppArg::Content(ContentArg::Detail { sid, .. }) => crate::jf::music::binding(sid).map(|binding| (sid, binding)),
+                    _ => None,
+                };
+                let Some((sid, binding)) = binding else { continue };
+                if crate::jf::music::binding(sid) != Some(binding) || !app.bridge.music.bound_to(sid, binding) { continue; }
+                if let Some((row, _)) = app.bridge.music.snapshot() {
+                    let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
+                    bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
                 }
             }
             ContentReq::MusicPause(paused) => {

@@ -82,6 +82,7 @@ fn bare(sid: ServerId, rk: &str) -> DetailScreen {
         local_by_key: Default::default(), gone_episodes: Default::default(),
         return_pending: false,
         movie_more: false, group_access: false, group_member: false,
+        player_available: false,
         pending_season: None,
         season_settle: 0.0,
         preview_dwell: 0.0,

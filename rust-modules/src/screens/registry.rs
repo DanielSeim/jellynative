@@ -1376,12 +1376,14 @@ pub(crate) trait CollectionLike: AppLike + Sized {
 /// that needs `crate::metadata::MetadataView` rather than the app-concrete `Bridge`.
 pub(crate) trait SyncPlayLike: AppLike + Sized {
     fn syncplay<'a>(cx: &Cx<'a, Self>) -> crate::jf::syncplay::View<'a>;
+    fn music_player_available(_: &Cx<'_, Self>) -> bool { false }
 }
 
 pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
     fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
     fn detail_group(_: &Cx<'_, Self>) -> (bool, bool) { (false, false) }
+    fn detail_music_player(_: &Cx<'_, Self>) -> bool { false }
     fn detail_end_time(_: &Cx<'_, Self>, _: i64) -> Option<String> { None }
     fn video_shuffle_status(_: &Cx<'_, Self>, _: crate::catalog::ServerId, _: &str) -> (bool, bool) { (false, false) }
 }
@@ -2687,7 +2689,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xc2f0_a3d1_cd85_60a2;
+const SCREEN_SHAPES_PIN: u64 = 0xd6cd_4ee8_4131_2c25;
 
 #[cfg(test)]
 mod arg_tests {

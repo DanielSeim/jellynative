@@ -54,33 +54,43 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
     }
 }
 
-pub(super) const HEADER_KEYS: [u32; 5] = [16, 17, 18, 19, 25];
-const HEADER_RECTS: [Rect; 5] = [
+pub(super) const HEADER_KEYS: [u32; 6] = [16, 17, 18, 19, 25, 26];
+const HEADER_RECTS: [Rect; 4] = [
     Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
     Rect::new(1582.0, 22.0, 75.0, 75.0), Rect::new(1673.0, 22.0, 75.0, 75.0),
-    Rect::new(1492.0, 22.0, 75.0, 75.0),
 ];
-pub(super) fn header_rect(index: usize) -> Rect { HEADER_RECTS[index] }
+pub(super) fn header_order(group: bool, player: bool) -> impl Iterator<Item = usize> {
+    [0, 1, 4, 5, 2, 3].into_iter().filter(move |&i| (i != 4 || group) && (i != 5 || player))
+}
 
-pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widgets::TvLibraryChrome<'_>>, group: (bool, bool)) {
+pub(super) fn header_rect(index: usize, player: bool) -> Rect {
+    match index {
+        4 => widgets::TvLibraryChrome::auxiliary_frame(HEADER_RECTS[2], 1 + u32::from(player)),
+        5 => widgets::TvLibraryChrome::auxiliary_frame(HEADER_RECTS[2], 1),
+        _ => HEADER_RECTS[index],
+    }
+}
+
+pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widgets::TvLibraryChrome<'_>>, group: (bool, bool), player: bool) {
     for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
-        let rect = header_rect(index);
+        let rect = header_rect(index, player);
         let focused = selected == Some(HEADER_KEYS[index]);
         if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
         icons::draw(p, icon, Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
             if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
     }
     for index in 2..4 {
-        if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index), 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index, player), 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
     }
     if group.0 {
-        let rect = header_rect(4);
+        let rect = header_rect(4, player);
         let focused = selected == Some(HEADER_KEYS[4]);
         icons::draw(p, Icon::SyncPlayGroup, Rect::new(rect.cx()-23.0,rect.cy()-23.0,46.0,46.0),
             if focused || group.1 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
     }
+    if player { widgets::TvLibraryChrome::draw_audio_player(p, header_rect(5, player), selected == Some(HEADER_KEYS[5])); }
     widgets::TvLibraryChrome::draw(chrome, p,
-        [header_rect(2), header_rect(3), Rect::new(1758.0, 22.0, 119.0, 75.0)],
+        [header_rect(2, player), header_rect(3, player), Rect::new(1758.0, 22.0, 119.0, 75.0)],
         [selected == Some(HEADER_KEYS[2]), selected == Some(HEADER_KEYS[3])], 38.0, 27);
 }
 
@@ -261,6 +271,18 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
 mod tests {
     use super::*;
     use crate::ui::fixture::FixtureMeasure;
+
+    #[test]
+    fn active_player_retains_header_order_with_and_without_syncplay() {
+        assert_eq!(header_order(false, false).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        assert_eq!(header_order(false, true).collect::<Vec<_>>(), [0, 1, 5, 2, 3]);
+        assert_eq!(header_order(true, true).collect::<Vec<_>>(), [0, 1, 4, 5, 2, 3]);
+        let group = header_rect(4, true);
+        let player = header_rect(5, true);
+        let search = header_rect(2, true);
+        assert!(group.x + group.w < player.x && player.x + player.w < search.x);
+        assert!((search.x - player.x - 90.7).abs() < 0.1);
+    }
 
     #[test]
     fn original_jellyfin_episode_uses_still_and_lower_transport() {

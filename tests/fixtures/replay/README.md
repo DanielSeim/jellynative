@@ -528,3 +528,7 @@ check in isolated Linux run 50661401615.
 The native network video quality selectors change the combined fingerprint from
 9350964152391730667 to 17797518982230670416. All three anchors passed the recording vocabulary
 check in isolated Linux run 50662366528.
+
+Native active video, Search and account Player headers change the combined fingerprint from
+17797518982230670416 to 12529665339908469143. All three anchors passed the recording vocabulary
+check in isolated Linux run 50663260371.

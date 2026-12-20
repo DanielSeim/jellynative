@@ -102,25 +102,28 @@ impl HeaderActions {
 
     pub fn rect(self, elem: u32, search: Rect, account: Rect) -> Option<Rect> {
         let slots = match elem {
-            SYNCPLAY if self.group_access => if self.player_available { 2.0 } else { 1.0 },
-            PLAYER if self.player_available => 1.0,
+            SYNCPLAY if self.group_access => if self.player_available { 2 } else { 1 },
+            PLAYER if self.player_available => 1,
             SEARCH => return Some(search),
             ACCOUNT => return Some(account),
             _ => return None,
         };
-        Some(Rect::new(search.x - 90.7 * slots, search.y, search.w, search.h))
+        Some(TvLibraryChrome::auxiliary_frame(search, slots))
     }
 
     pub fn draw<H: AppLike>(self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, entry: EntryId,
         focus: Option<u32>, frame: Rect, search: Rect) {
-        for (elem, icon, size) in [(SYNCPLAY, Icon::SyncPlayGroup, 46.0), (PLAYER, Icon::LibraryMusic, 38.0)] {
+        for elem in [SYNCPLAY, PLAYER] {
             let Some(rect) = self.rect(elem, search, search) else { continue; };
             let focused = focus == Some(elem);
-            let ink = if focused || elem == SYNCPLAY && self.group_member {
-                theme::JELLYFIN_HEADER_ACTIVE
-            } else { theme::JELLYFIN_CARD_TITLE };
-            let size = if focused && elem == PLAYER { size * 1.3 } else { size };
-            icons::draw(painter, icon, Rect::new(rect.cx()-size*0.5, rect.cy()-size*0.5, size, size), ink);
+            if elem == PLAYER {
+                TvLibraryChrome::draw_audio_player(painter, rect, focused);
+            } else {
+                let size = 46.0;
+                let ink = if focused || self.group_member { theme::JELLYFIN_HEADER_ACTIVE }
+                    else { theme::JELLYFIN_CARD_TITLE };
+                icons::draw(painter, Icon::SyncPlayGroup, Rect::new(rect.cx()-size*0.5, rect.cy()-size*0.5, size, size), ink);
+            }
             f.stop(painter, Stop { key: FocusKey{entry,elem}, rect, rest_rect:rect, clip:frame,
                 hover:Hover::Focus, activate:Activate::Direct });
         }

@@ -2366,8 +2366,12 @@ impl TvHomeControl {
     fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool, player_available: bool) {
         let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
         let frame = self.frame_active(player_available);
-        let size = if focused && self == Self::Player { 38.0 * 1.3 } else { 38.0 };
-        crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
+        if self == Self::Player {
+            TvLibraryChrome::draw_audio_player(p, frame, focused);
+        } else {
+            let size = 38.0;
+            crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), ink);
+        }
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
@@ -2446,6 +2450,19 @@ impl TvLibraryChrome<'_> {
     pub(crate) const ACCOUNT_FRAME: Rect = Rect::new(1673.0,22.0,75.0,75.0);
 
     pub(crate) const CLOCK_FRAME: Rect = Rect::new(1760.0, 21.0, 120.0, 76.0);
+
+    /// The stock TV header places auxiliary controls one button pitch before Search.
+    pub(crate) fn auxiliary_frame(search: Rect, slot: u32) -> Rect {
+        Rect::new(search.x - 90.7 * slot as f32, search.y, search.w, search.h)
+    }
+
+    /// Active audio remains reachable from any signed-in television page.
+    pub(crate) fn draw_audio_player(p: Painter, frame: Rect, focused: bool) {
+        let size = if focused { 45.0 * 1.3 } else { 45.0 };
+        let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::LibraryMusic,
+            Rect::new(frame.cx() - size / 2.0, frame.cy() - size / 2.0, size, size), ink);
+    }
 
     pub(crate) fn draw(value: Option<Self>, p: Painter, frames: [Rect; 3], focus: [bool; 2],
         icon_size: f32, clock_size: i32) {
