@@ -85,5 +85,7 @@
   "music.album_more": "Mehr",
   "music.seek_back": "10 Sekunden zurück",
   "music.seek_forward": "30 Sekunden vor",
-  "music.save_queue": "Warteschlange speichern"
+  "music.save_queue": "Warteschlange speichern",
+  "music.lyrics": "Liedtext",
+  "music.no_lyrics": "Kein Liedtext verfügbar"
 }

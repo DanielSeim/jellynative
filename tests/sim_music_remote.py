@@ -947,6 +947,8 @@ def exercise(binary, out):
         send("ok")
         expect(song_favorite="false", song_favorite_pending="false")
         send("right")
+        expect(selected=0x40000000 - 23)
+        send("right")
         expect(selected=SHUFFLE)
         send("ok")
         expect(shuffle="true", press=0)

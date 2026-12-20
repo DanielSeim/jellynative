@@ -624,6 +624,12 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     app.bridge.music.seek_relative(milliseconds);
                 }
             }
+            ContentReq::MusicSeekLyric { song, position_ms } => {
+                if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Lyrics, .. })
+                    && app.bridge.music.snapshot().is_some_and(|(row, _)| row.id == song) {
+                    app.bridge.music.seek_to(position_ms);
+                }
+            }
             ContentReq::MusicSeekTo(milliseconds) => {
                 if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Playing(_), .. }) {
                     app.bridge.music.seek_to(milliseconds);

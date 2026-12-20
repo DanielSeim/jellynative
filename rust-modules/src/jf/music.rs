@@ -571,6 +571,12 @@ pub(crate) fn original_audio(sid: ServerId, binding: Binding, track: i64) -> Opt
 #[derive(Clone, Copy)]
 pub(crate) enum PlaybackEvent { Started, Progress, Stopped }
 
+#[derive(Clone, Debug)]
+pub(crate) struct LyricLine {
+    pub(crate) text: String,
+    pub(crate) start_ms: Option<u64>,
+}
+
 pub(crate) struct Session(SignedIn);
 
 impl Session {
@@ -678,6 +684,23 @@ impl Session {
             _ => None,
         };
         Some(BrowseReply { page, detail })
+    }
+
+    pub(crate) fn lyrics(&self, song: i64) -> Option<Vec<LyricLine>> {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Response { lyrics: Vec<Line> }
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Line { text: String, start: Option<i64> }
+
+        let id = ids::guid_of(song)?;
+        let bytes = self.0.send(Method::Get, &format!("/Audio/{id}/Lyrics"), None).ok()?;
+        let response: Response = serde_json::from_slice(&bytes).ok()?;
+        Some(response.lyrics.into_iter().map(|line| LyricLine {
+            text: line.text,
+            start_ms: line.start.and_then(|ticks| u64::try_from(ticks::to_ms(ticks)).ok()),
+        }).collect())
     }
 
     pub(crate) fn song_favorite(&self, song: i64) -> Option<bool> {
