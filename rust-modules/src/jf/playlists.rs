@@ -89,6 +89,24 @@ impl From<RequestError> for Error {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PlaylistAccess { pub(crate) can_edit: bool, pub(crate) can_delete: bool }
 
+/// A held playlist row captures the visible ordered prefix and total from its page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TrackSelection {
+    pub(crate) prefix: Vec<i64>,
+    pub(crate) position: usize,
+    pub(crate) total: usize,
+}
+
+/// The occurrence key includes a fingerprint of all unfiltered membership. Even identical
+/// tracks remain individually addressable, and a subsequent edit invalidates this receipt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Occurrence {
+    pub(crate) playlist: String,
+    pub(crate) entry: String,
+    pub(crate) position: usize,
+    pub(crate) total: usize,
+}
+
 static AUDIO_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn audio_revision() -> u64 {
@@ -122,6 +140,17 @@ impl Session {
             let bytes = payload.map(|json| json.to_string());
             Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
         })
+    }
+
+    pub(crate) fn audio_occurrence(&self, playlist: i64, selection: TrackSelection) -> Result<Occurrence, Error> {
+        let id = ids::guid_of(playlist).ok_or(Error::Failed)?;
+        let mut send = |method, path: &str, payload: Option<Value>| {
+            let bytes = payload.map(|json| json.to_string());
+            Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+        };
+        if !playlist_access(&id, &self.0.user, &mut send)?.can_edit { return Err(Error::Forbidden); }
+        let members = membership(&playlist_path(&id)?, &mut send)?;
+        capture_occurrence(id, &selection, &members)
     }
 
     pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
@@ -272,6 +301,19 @@ fn membership(path: &str, send: &mut SendRequest<'_>) -> Result<Vec<String>, Err
     let bytes = send(Method::Get, path, None)?;
     let membership: Membership = serde_json::from_slice(&bytes).map_err(|_| Error::Failed)?;
     Ok(membership.item_ids)
+}
+
+fn capture_occurrence(playlist: String, selection: &TrackSelection, members: &[String]) -> Result<Occurrence, Error> {
+    if members.len() != selection.total || selection.position >= selection.prefix.len()
+        || selection.prefix.len() > members.len()
+        || !selection.prefix.iter().zip(members).all(|(key, guid)| {
+            ids::guid_of(*key).is_some_and(|id| id == ids::normalize(guid))
+        }) {
+        return Err(Error::Failed);
+    }
+    let stamp = order_stamp(members.iter().map(String::as_str));
+    let position = selection.position;
+    Ok(Occurrence { playlist, entry: format!("#{position}:{stamp}"), position, total: members.len() })
 }
 
 /// Jellyfin's ID-based delete can remove both copies, and its move can pick the first.
@@ -491,6 +533,23 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_duplicate_occurrence_rejects_stale_order_or_hidden_members() {
+        let a = "b1c10000000000000000000000000001".to_string();
+        let b = "b1c20000000000000000000000000002".to_string();
+        let members = vec![a.clone(), b.clone(), a.clone()];
+        let selection = TrackSelection { prefix: vec![ids::intern(&a), ids::intern(&b), ids::intern(&a)], position: 2, total: 3 };
+        let occurrence = capture_occurrence("p".into(), &selection, &members).unwrap();
+        assert_eq!(occurrence.position, 2);
+        assert_eq!(occurrence.total, 3);
+        assert_eq!(occurrence.entry, format!("#2:{}", order_stamp(members.iter().map(String::as_str))));
+        assert_eq!(capture_occurrence("p".into(), &selection, &[a.clone(), a.clone(), b.clone()]), Err(Error::Failed));
+        let hidden = TrackSelection { total: 2, ..selection.clone() };
+        assert_eq!(capture_occurrence("p".into(), &hidden, &members), Err(Error::Failed));
+        let short = TrackSelection { prefix: selection.prefix[..2].to_vec(), ..selection };
+        assert_eq!(capture_occurrence("p".into(), &short, &members), Err(Error::Failed));
+    }
 
     #[test]
     fn deleting_audio_playlist_requires_the_current_item_delete_permission() {

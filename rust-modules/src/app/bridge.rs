@@ -1736,6 +1736,14 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MusicPlaylistOccurrenceRead { sid, binding, playlist, selection, reply } => {
+                let session = crate::jf::playlists::Session::capture_audio(sid, binding);
+                nj_base::task::spawn_small("music-playlist-occurrence", move || {
+                    let result = session.and_then(|session| session.audio_occurrence(playlist, selection)).ok();
+                    let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicAlbumRead { sid, binding, item, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-album-link", move || {

@@ -1371,7 +1371,12 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let Some(binding) = self.binding else { return Handled::No; };
                 let query = if self.page.song_library().is_some() { self.category_queries[3].clone() }
                     else { music::AlbumQuery::default() };
-                fx.push(Fx::App(AppFx::Content(ContentReq::MusicItemMenu { row: Box::new(row.clone()), binding, group, source, query })));
+                let playlist_track = if matches!(source, Listing::PlaylistTracks(_)) && group == crate::jf::favorites::MusicGroup::Songs {
+                    self.total.map(|total| crate::jf::playlists::TrackSelection {
+                        prefix: self.rows.iter().map(|row| row.id).collect(), position: row.position, total,
+                    })
+                } else { None };
+                fx.push(Fx::App(AppFx::Content(ContentReq::MusicItemMenu { row: Box::new(row.clone()), binding, group, source, query, playlist_track })));
             }
             ScreenEvent::PressCommit(_) => {
                 let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };

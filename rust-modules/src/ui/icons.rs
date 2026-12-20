@@ -272,6 +272,9 @@ pub enum Icon {
     Album,
     InfoFilled,
     Delete,
+    PlaylistRemove,
+    VerticalTop,
+    VerticalBottom,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -397,6 +400,9 @@ fn src(id: Icon) -> &'static str {
         Icon::Album => include_str!("../../../assets/icons/album.svg"),
         Icon::InfoFilled => include_str!("../../../assets/icons/info-filled.svg"),
         Icon::Delete => include_str!("../../../assets/icons/delete.svg"),
+        Icon::PlaylistRemove => include_str!("../../../assets/icons/playlist-remove.svg"),
+        Icon::VerticalTop => include_str!("../../../assets/icons/vertical-top.svg"),
+        Icon::VerticalBottom => include_str!("../../../assets/icons/vertical-bottom.svg"),
     }
 }
 

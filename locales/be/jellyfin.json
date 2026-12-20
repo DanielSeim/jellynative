@@ -237,6 +237,8 @@
   "jellyfin.playlist.open": "Звесткі пра відэа",
   "jellyfin.playlist.up": "Перамясціць вышэй",
   "jellyfin.playlist.down": "Перамясціць ніжэй",
+  "jellyfin.playlist.top": "Перамясціць у пачатак",
+  "jellyfin.playlist.bottom": "Перамясціць у канец",
   "jellyfin.playlist.remove": "Прыбраць са спіса",
   "jellyfin.playlist.confirm": "Прыбраць гэты запіс са спіса?",
   "jellyfin.playlist.pick": "Выберыце спіс для гэтага відэа.",
