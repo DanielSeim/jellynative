@@ -687,6 +687,15 @@ impl TracksPanelScreen {
         self.page
     }
 
+    pub(crate) fn stock_probe(&self) -> Option<(usize, usize, i32)> {
+        self.subject.as_ref()?;
+        let sources = self.info.as_ref().map_or(0, |info| info.sources.len());
+        let streams = self.info.as_ref().map_or(0, |info| {
+            info.sources.iter().map(|source| source.streams.len()).sum()
+        });
+        Some((sources, streams, self.page))
+    }
+
     /// UP/DOWN page the body. Answers whether the page actually moved, which is what decides
     /// whether the frame is repainted.
     fn step_page(&mut self, sym: c_int) -> bool {

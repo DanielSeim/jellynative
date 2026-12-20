@@ -296,6 +296,34 @@ fn live_playback_decisions_reports_and_watched_state() {
 
 #[test]
 #[ignore]
+fn live_stock_original_media_info() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("stock viewer");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let binding = super::music::binding(server).expect("stock viewer binding");
+    let library = first_section(c, "movie").expect("stock movies");
+    let page = j.section_page(&SectionQuery { section_key: library, sort: "titleSort", filters: &[],
+        start: 0, size: 2, include_meta: false }).expect("stock movies");
+    assert_eq!(page.items.len(), 2);
+    let key = ids::rating_key(&page.items[0].id);
+    let info = super::media_info::read(server, binding, &key).expect("stock original source information");
+    assert_eq!(info.sources.len(), 1);
+    let source = &info.sources[0];
+    assert!(source.fields.iter().any(|field| field.label == super::media_info::Label::Container
+        && matches!(&field.value, super::media_info::Value::Text(value) if value == "mp4")));
+    assert_eq!(source.streams.iter().filter(|stream| stream.kind == "Video").count(), 1);
+    assert_eq!(source.streams.iter().filter(|stream| stream.kind == "Audio").count(), 2);
+    assert!(super::media_info::read(server, (binding.0, binding.1.wrapping_add(1)), &key).is_none());
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
+
+#[test]
+#[ignore]
 fn live_stock_home_played_and_library_exclusions() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
     let _guard = nj_base::testlock::serial();

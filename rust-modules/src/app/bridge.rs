@@ -2184,6 +2184,15 @@ pub(crate) fn content_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             out.push('-');
         }
     }
+    if let Some((sources, streams, page)) = d.nav.modals.surfaces.iter()
+        .filter(|surface| surface.phase != Phase::Hidden)
+        .filter_map(|surface| surface.entry.inst.as_ref())
+        .filter_map(|instance| instance.screen.as_any())
+        .filter_map(|screen| screen.downcast_ref::<crate::screens::tracks_panel::TracksPanelScreen>())
+        .find_map(|panel| panel.stock_probe()) {
+        use std::fmt::Write;
+        let _ = write!(out, " media_info=1 media_sources={sources} media_streams={streams} media_page={page}");
+    }
     out
 }
 
