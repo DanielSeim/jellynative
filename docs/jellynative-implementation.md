@@ -520,3 +520,13 @@ minute precision for the clock, detail end times and guide. The isolated native 
 [50659491637](https://github.com/DanielSeim/jellynative/actions/runs/50659491637) selected German
 and US English, checked persistence across restart and restored Auto. Physical television
 rendering remains pending.
+
+### Verified native queue persistence
+
+Save Queue submits the complete ordered current playback queue and reads the created private
+playlist membership back from Jellyfin. It reports exact membership, omitted duplicate
+occurrences, different membership or unavailable verification. A successful creation is not
+retried when verification fails. The stock Jellyfin 10.11.11 implementation deduplicates items
+when creating a playlist. Isolated native run [50657966735](https://github.com/DanielSeim/jellynative/actions/runs/50657966735)
+played an original 63-track album, appended a duplicate, saved the 64-occurrence queue and
+verified the actual 63-item private playlist and explicit duplicate-omission notice.
