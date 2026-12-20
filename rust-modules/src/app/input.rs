@@ -619,6 +619,11 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
     // (`ItemMenuScreen::activate`): a row with no target never becomes a request at all.
     match act {
         Action::AddToPlaylist(rk) => super::bridge::open_add_to_playlist(pages, sid, rk),
+        Action::MediaInfo { rk, binding } => {
+            if crate::jf::music::binding(sid) == Some(binding) {
+                super::bridge::open_media_info(pages, sid, rk, binding);
+            }
+        },
         Action::GoToItem(rk) => {
             let _ = from_home; // see the note below `apply_item_action`
             super::bridge::open_detail(pages, bridge, sid, &rk, None, None);
@@ -735,11 +740,6 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
             let Some(audio) = item.home_audio else { return; };
             let row = audio.row;
             if action == AudioAction::Artist { return; }
-            if action == AudioAction::MediaInfo {
-                let page = crate::screens::music::Page::Track { row: Box::new(row), source: Listing::Favorites(MusicGroup::Songs) };
-                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
-                return;
-            }
             let source = if action == AudioAction::InstantMix {
                 QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
             } else {

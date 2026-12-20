@@ -193,6 +193,14 @@ pub struct MediaStream {
     pub color_space: Option<String>,
     pub pixel_format: Option<String>,
     pub audio_spatial_format: Option<String>,
+    pub codec_tag: Option<String>,
+    #[serde(rename = "IsAVC")]
+    pub is_avc: Option<bool>,
+    pub aspect_ratio: Option<String>,
+    pub is_anamorphic: Option<bool>,
+    pub is_interlaced: Option<bool>,
+    pub ref_frames: Option<i64>,
+    pub nal_length_size: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

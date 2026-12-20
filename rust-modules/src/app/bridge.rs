@@ -1714,6 +1714,12 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
+            AppFx::MediaInfoRead { sid, binding, key, reply } => {
+                nj_base::task::spawn_small("media-info", move || {
+                    let _ = reply.send(crate::jf::media_info::read(sid, binding, &key));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicAlbumArtistRead { sid, binding, item, album, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-queue-artist", move || {
@@ -3205,6 +3211,14 @@ pub(crate) fn background(d: &mut Dispatcher<AppHost>) {
 /// edges: webOS sends `will` and `did` and tells the app nothing about which arrives first.
 pub(crate) fn foreground(d: &mut Dispatcher<AppHost>) {
     d.resume();
+}
+
+pub(super) fn open_media_info(d: &mut Dispatcher<AppHost>, sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding) {
+    if surface_up(d, |arg| matches!(arg, AppArg::TracksPanel(_))) { return; }
+    d.nav.next_style = Style::Opaque { snapshot: true };
+    d.request(MachineId::Nav, NavOp::Present(AppArg::TracksPanel(crate::screens::tracks_panel::TracksPanelArg {
+        page: 1, subject: Some((sid, key, binding)),
+    })));
 }
 
 pub(crate) fn open_add_to_playlist(d: &mut Dispatcher<AppHost>, sid: crate::catalog::ServerId, rk: String) {

@@ -1,6 +1,7 @@
 //! Item context menus opened by a hold on a media card, episode or season.
 //! Jellyfin TV uses an opaque centered action sheet. Other catalog providers retain the
-//! original anchored row menu. The captured subject and source queue survive Home refetches.
+//! original anchored row menu. The captured subject and source queue survive Home refetches,
+//! and technical information is read in its own account-bound document.
 
 use std::borrow::Cow;
 use std::convert::Infallible;
@@ -26,7 +27,7 @@ use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AudioAction { Play, Shuffle, InstantMix, MediaInfo, Artist }
+pub(crate) enum AudioAction { Play, Shuffle, InstantMix, Artist = 4 }
 
 /// What the highlighted row does on OK. Every variant carries the identity it needs, captured when
 /// the menu opened — a hub refetch can re-order the catalog underneath an open panel, so nothing
@@ -63,6 +64,7 @@ pub(crate) enum Action {
     Audio { rk: String, action: AudioAction, binding: crate::jf::music::Binding },
     AudioArtist { rk: String, artist: i64, name: String, binding: crate::jf::music::Binding },
     PlayAll { rk: String, binding: crate::jf::music::Binding },
+    MediaInfo { rk: String, binding: crate::jf::music::Binding },
 }
 
 impl Action {
@@ -94,7 +96,7 @@ impl Action {
             | Action::RemoveFromDeck(rk)
             | Action::AddToPlaylist(rk)
             | Action::Play(rk) => rk,
-            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::PlayAll { rk, .. } => rk,
+            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::PlayAll { rk, .. } | Action::MediaInfo { rk, .. } => rk,
         }
     }
 
@@ -113,6 +115,7 @@ impl Action {
             Action::Audio { .. } => 10,
             Action::AudioArtist { .. } => 11,
             Action::PlayAll { .. } => 12,
+            Action::MediaInfo { .. } => 13,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
@@ -121,7 +124,7 @@ impl Action {
         if let Action::Audio { action, binding, .. } = self {
             c.u8(*action as u8).u32(binding.0).u32(binding.1);
         }
-        if let Action::PlayAll { binding, .. } = self { c.u32(binding.0).u32(binding.1); }
+        if let Action::PlayAll { binding, .. } | Action::MediaInfo { binding, .. } = self { c.u32(binding.0).u32(binding.1); }
         if let Action::AudioArtist { artist, name, binding, .. } = self {
             c.u64(*artist as u64).str(name).u32(binding.0).u32(binding.1);
         }
@@ -186,7 +189,7 @@ pub(crate) enum ItemRow {
     AudioPlay,
     AudioShuffle,
     AudioMix,
-    AudioInfo,
+    MediaInfo,
     AudioArtist,
     PlayAll,
 }
@@ -214,7 +217,7 @@ impl FormId for ItemRow {
             ItemRow::AudioPlay => 10,
             ItemRow::AudioShuffle => 11,
             ItemRow::AudioMix => 12,
-            ItemRow::AudioInfo => 13,
+            ItemRow::MediaInfo => 13,
             ItemRow::AudioArtist => 14,
             ItemRow::PlayAll => 15,
         })
@@ -255,13 +258,32 @@ fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
             Row::new(msg::music_instant_mix()).licon(Icon::InstantMix));
     }
     if audio.group == MusicGroup::Songs {
-        section = section.separator().item(ItemRow::AudioInfo, RowKind::Button, action(AudioAction::MediaInfo),
+        section = section.separator().item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: row.rk.clone(), binding },
             Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
     }
     if matches!(audio.group, MusicGroup::Albums | MusicGroup::Songs) {
         if audio.group == MusicGroup::Albums { section = section.separator(); }
         section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
             Row::new(msg::music_view_album_artist()).licon(Icon::LibraryMusic));
+    }
+    Form::new().section(section)
+}
+
+fn build_stock_movie(m: &PmsMovie, binding: crate::jf::music::Binding, play_all: bool, from_deck: bool) -> ItemForm {
+    let mut section = FormSection::new("")
+        .item(ItemRow::Play, RowKind::Button, Action::Play(m.rk.clone()),
+            Row::new(nj_platform::i18n::msg::music_play()).licon(Icon::Play));
+    if play_all {
+        section = section.item(ItemRow::PlayAll, RowKind::Button,
+            Action::PlayAll { rk: m.rk.clone(), binding },
+            Row::new(nj_platform::i18n::msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
+    }
+    section = section.separator().item(ItemRow::MediaInfo, RowKind::Button,
+        Action::MediaInfo { rk: m.rk.clone(), binding },
+        Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::Info));
+    if from_deck {
+        section = section.item(ItemRow::RemoveFromDeck, RowKind::Button, Action::RemoveFromDeck(m.rk.clone()),
+            Row::new(nj_platform::i18n::msg::browse_menu_remove_deck()).licon(Icon::Close).destructive(true));
     }
     Form::new().section(section)
 }
@@ -558,6 +580,8 @@ impl ItemMenuScreen {
             ItemMenuKind::Card { row, from_deck } => {
                 if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
                     build_audio(row, audio, binding, !self.arg.home_queue.is_empty())
+                } else if let Some(binding) = crate::jf::music::binding(self.arg.sid).filter(|_| row.kind == 0) {
+                    build_stock_movie(row, binding, !self.arg.home_queue.is_empty(), *from_deck)
                 } else {
                     let trailer = cached_trailer(self.arg.sid, row, meta);
                     build_with(row, *from_deck, trailer.as_ref(), jellyfin, (!self.arg.home_queue.is_empty()).then(|| crate::jf::music::binding(self.arg.sid)).flatten())
@@ -967,7 +991,15 @@ mod tests {
     }
 
     #[test]
-    fn only_jellyfin_movies_and_episodes_offer_the_playlist_picker() {
+    fn stock_recent_movie_has_the_regular_viewer_actions_in_stock_order() {
+        let binding = (3, 5);
+        let menu = built(super::build_stock_movie(&item(0, PosterMark::None), binding, true, false));
+        assert_eq!(menu.ids(), vec![ItemRow::Play, ItemRow::PlayAll, ItemRow::MediaInfo]);
+        assert_eq!(menu.action(ItemRow::MediaInfo), Action::MediaInfo { rk: "42".into(), binding });
+    }
+
+    #[test]
+    fn legacy_jellyfin_menu_offers_the_playlist_picker_for_leaves() {
         for kind in 0..=3 {
             for jellyfin in [false, true] {
                 let menu = built(super::build_with(&item(kind, PosterMark::None), false, None, jellyfin, None));

@@ -1,4 +1,156 @@
 {
+  "jellyfin.media_info.container": {
+    "value": "Container",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.size": {
+    "value": "Size",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.title": {
+    "value": "Title",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.language": {
+    "value": "Language",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.codec": {
+    "value": "Codec",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.codec_tag": {
+    "value": "Codec tag",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.avc": {
+    "value": "AVC",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.profile": {
+    "value": "Profile",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.level": {
+    "value": "Level",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.resolution": {
+    "value": "Resolution",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.aspect_ratio": {
+    "value": "Aspect ratio",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.anamorphic": {
+    "value": "Anamorphic",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.interlaced": {
+    "value": "Interlaced",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.frame_rate": {
+    "value": "Framerate",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.bitrate": {
+    "value": "Bitrate",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.bit_depth": {
+    "value": "Bit depth",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.video_range": {
+    "value": "Video range",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.video_range_type": {
+    "value": "Video range type",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.pixel_format": {
+    "value": "Pixel format",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.reference_frames": {
+    "value": "Ref frames",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.nal": {
+    "value": "NAL",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.layout": {
+    "value": "Layout",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.channels": {
+    "value": "Channels",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.sample_rate": {
+    "value": "Sample rate",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.default": {
+    "value": "Default",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.forced": {
+    "value": "Forced",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.external": {
+    "value": "External",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.hearing_impaired": {
+    "value": "Hearing impaired",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.color_space": {
+    "value": "Color space",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.color_transfer": {
+    "value": "Color transfer",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.color_primaries": {
+    "value": "Color primaries",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.yes": {
+    "value": "Yes",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.no": {
+    "value": "No",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.video": {
+    "value": "Video",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.audio": {
+    "value": "Audio",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.subtitle": {
+    "value": "Subtitle",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.loading": {
+    "value": "Loading media information…",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
+  "jellyfin.media_info.unavailable": {
+    "value": "Media information unavailable",
+    "description": "Technical media information field on the Jellyfin TV client"
+  },
   "jellyfin.menu.play_all_from_here": {
     "value": "Play all from here",
     "description": "Play a captured Home shelf queue in display order"
