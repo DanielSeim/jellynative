@@ -6,13 +6,31 @@ use crate::ui::detail_layout::HeroChain;
 use crate::ui::icons::{self, Icon};
 use crate::ui::text_view::TextView;
 use crate::ui::{theme, widgets, Painter, Rect};
-use nj_machine::machine::Measure;
+use nj_machine::machine::{GroupId, Measure};
 use nj_platform::i18n::msg;
 
 const X: f32 = 623.0;
 const W: f32 = 1193.0;
 const POSTER: Rect = Rect::new(96.0, 113.0, 480.0, 720.0);
 const OVERVIEW_Y: f32 = 678.0;
+pub(super) const HEADER_GROUP: GroupId = GroupId(9);
+pub(super) const HEADER_KEYS: [u32; 4] = [16, 17, 18, 19];
+const HEADER_RECTS: [Rect; 4] = [
+    Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
+    Rect::new(1680.0, 22.0, 75.0, 75.0), Rect::new(1773.0, 22.0, 75.0, 75.0),
+];
+pub(super) fn header_rect(index: usize) -> Rect { HEADER_RECTS[index] }
+
+pub(super) fn draw_header(p: Painter, selected: Option<u32>) {
+    for (index, icon) in [Icon::BackArrow, Icon::Home, Icon::Search, Icon::User].into_iter().enumerate() {
+        let rect = header_rect(index);
+        let focused = selected == Some(HEADER_KEYS[index]);
+        if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        icons::draw(p, icon, Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
+            if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
+    }
+}
+
 
 pub(super) fn applies(detail: &Detail) -> bool {
     detail.kind == "movie"
@@ -94,7 +112,7 @@ pub(super) fn draw_actions(p: Painter, set: HeroSet, selected: Option<u32>, y: f
                 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
         }
         let (icon, ink) = match control {
-            HeroCtl::Play => (Icon::Play, theme::WHITE),
+            HeroCtl::Play => (Icon::Play, theme::TINT_WHITE),
             HeroCtl::Restart => (Icon::Restart, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Trailer => (Icon::Trailer, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::MarkWatched => (Icon::Check, theme::JELLYFIN_CARD_TITLE),
@@ -103,7 +121,7 @@ pub(super) fn draw_actions(p: Painter, set: HeroSet, selected: Option<u32>, y: f
             HeroCtl::Tracks => (Icon::Audio, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Version | HeroCtl::Alt => (Icon::ChevronDown, theme::JELLYFIN_CARD_TITLE),
         };
-        let ink = if focused { theme::WHITE } else { ink };
+        let ink = if focused { theme::TINT_WHITE } else { ink };
         icons::draw(p, icon, Rect::new(rect.cx() - 21.0, rect.cy() - 21.0, 42.0, 42.0), ink);
     }
 }

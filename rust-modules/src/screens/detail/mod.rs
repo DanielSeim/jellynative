@@ -604,6 +604,7 @@ impl DetailScreen {
             .map(|l| {
                 let col = match l {
                     Located::Hero(control) => hero::index_of(facts.hero, control).unwrap_or(0) as i32,
+                    Located::Header(index) => -1 - index as i32,
                     // The heading shares its section with the cards; -1 is the slot no card has.
                     Located::CollectionHeading => -1,
                     _ => l.index() as i32,
@@ -1029,6 +1030,9 @@ impl DetailScreen {
     /// `tracks` is [`Self::tracks_available`] — the page's own answer, threaded in because this is
     /// an associated fn and because the About footer's element range is exactly what it decides.
     fn locate_local(elem: u32, tracks: bool) -> Option<Located> {
+        if let Some(index) = stock_movie::HEADER_KEYS.iter().position(|&key| key == elem) {
+            return Some(Located::Header(index));
+        }
         if let Some(c) = hero::HeroCtl::of_elem(elem) {
             return Some(Located::Hero(c));
         }
@@ -1091,6 +1095,9 @@ impl DetailScreen {
         }
         let clamp = |col: i32, len: usize| (col.max(0) as usize).min(len.saturating_sub(1));
         let local = match intent.spot.section {
+            0 if intent.spot.col < 0 && stock_movie::applies(d) => {
+                stock_movie::HEADER_KEYS.get((-1 - intent.spot.col) as usize).copied()
+            }
             0 => {
                 let set = self.hero_set(meta);
                 let (_, n) = hero::hero_ctls(set);
@@ -1176,6 +1183,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         });
 
         let Some(d) = self.detail(meta) else { return };
+        if set.stock_movie && !self.full_trailer() {
+            out.push(GroupSpec { id: stock_movie::HEADER_GROUP, kind: GroupKind::Row { wrap: false },
+                seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
+                extent: Rect::new(0.0, -self.scroll_target, Rect::FULL.w, 113.0),
+                len: stock_movie::HEADER_KEYS.len(), elem: ElemKind::Control });
+        }
         let (sections, n) = self.sections(Some(d));
         for &section in &sections[1..n] {
             let top = self.section_top_settled(section, d, measure) - self.scroll_target;
@@ -1333,9 +1346,14 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 match dir {
                     Dir::Left if i > 0 => Some(controls[i - 1].elem()),
                     Dir::Right if i + 1 < n => Some(controls[i + 1].elem()),
+                    Dir::Up if set.stock_movie => Some(stock_movie::HEADER_KEYS[1]),
                     _ => None,
                 }
             }
+            Located::Header(i) => match dir {
+                Dir::Down => Some(hero::ELEM_PLAY),
+                _ => row_move(i, stock_movie::HEADER_KEYS.len(), dir).map(|index| stock_movie::HEADER_KEYS[index]),
+            },
             Located::Season(i) => {
                 row_move(i, self.detail(meta).map(|d| d.seasons.len()).unwrap_or(0), dir)
                     .and_then(season::elem)
@@ -1413,6 +1431,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     (base.scaled(self.ctl_pop.scale(i)),
                         base.scaled(crate::ui::widgets::CTRL_FOCUS_SCALE), Some(i as u32))
                 }
+            }
+            Located::Header(i) => {
+                let mut rect = stock_movie::header_rect(i);
+                rect.y -= vertical;
+                (rect, rect, Some(i as u32))
             }
             Located::Season(i) => {
                 let base = self.season_metrics.rect(
@@ -1704,6 +1727,7 @@ impl DetailScreen {
             Located::Hero(c) => {
                 hero::focusable(c, self.full_trailer()) && hero::index_of(self.hero_set(meta), c).is_some()
             }
+            Located::Header(i) => !self.full_trailer() && d.is_some_and(stock_movie::applies) && i < stock_movie::HEADER_KEYS.len(),
             Located::Season(i) => d.is_some_and(|d| i < d.seasons.len().min(64)),
             Located::Episode(i, _) => {
                 d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
@@ -2176,6 +2200,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
             }
             let hero = p.translate(0.0, -self.scroll.pos).alpha(self.preview_chrome);
+            stock_movie::draw_header(hero, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem));
             stock_movie::draw(hero, detail, measure);
             self.draw_buttons(hero, f, stock_movie::chain().btn_y, nav_page_alpha);
         } else {
@@ -2835,6 +2860,7 @@ impl DetailScreen {
         if !self.full_trailer() {
             let (controls, n) = hero::hero_ctls(set);
             elems.extend(controls[..n].iter().map(|c| (c.elem(), Activate::Press)));
+            if set.stock_movie { elems.extend(stock_movie::HEADER_KEYS.into_iter().map(|key| (key, Activate::Press))); }
         }
         if let Some(d) = self.detail(meta) {
             elems.extend(
@@ -3061,6 +3087,7 @@ fn rating_mark(art: crate::metadata::RatingArt) -> &'static [crate::ui::widgets:
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Located {
     Hero(hero::HeroCtl),
+    Header(usize),
     Season(usize),
     Episode(usize, episodes::Row),
     Related(usize),
@@ -3075,6 +3102,7 @@ impl Located {
     fn local_key(self) -> Option<u32> {
         match self {
             Self::Hero(control) => Some(control.elem()),
+            Self::Header(index) => stock_movie::HEADER_KEYS.get(index).copied(),
             Self::Season(index) => season::elem(index),
             Self::Episode(index, row) => episodes::elem(index, row),
             Self::Related(index) => related::elem(index),
@@ -3088,7 +3116,7 @@ impl Located {
     }
     fn section(self) -> i32 {
         match self {
-            Self::Hero(_) => 0,
+            Self::Hero(_) | Self::Header(_) => 0,
             Self::Season(_) => 1,
             Self::Episode(_, _) => 2,
             Self::Related(_) => 3,
@@ -3102,6 +3130,7 @@ impl Located {
     fn group(self) -> GroupId {
         match self {
             Self::Hero(_) => hero::HERO_GROUP,
+            Self::Header(_) => stock_movie::HEADER_GROUP,
             Self::Season(_) => season::SEASON_GROUP,
             Self::Episode(_, _) => episodes::EPISODES_GROUP,
             Self::Related(_) => related::RELATED_GROUP,
@@ -3116,6 +3145,7 @@ impl Located {
     fn index(self) -> usize {
         match self {
             Self::Hero(c) => c.elem() as usize,
+            Self::Header(index) => index,
             Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
             | Self::Collection(i) => i,
             Self::CollectionHeading => 0,
@@ -3867,6 +3897,16 @@ impl DetailScreen {
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
             Some(Located::Hero(ctl)) => self.activate_hero(ctl, cx, fx, meta),
+            Some(Located::Header(index)) if self.valid(Located::Header(index), meta) => {
+                use crate::screens::registry::HomeTab;
+                match index {
+                    0 => self.content(fx, ContentReq::Back),
+                    1 => self.content(fx, ContentReq::MainTab(HomeTab::Home)),
+                    2 => self.content(fx, ContentReq::MainTab(HomeTab::Search)),
+                    3 => self.content(fx, ContentReq::Account),
+                    _ => {}
+                }
+            }
             Some(Located::Season(i)) => {
                 // A direct press skips the dwell entirely — pre-loading `season_settle` past the
                 // threshold fires on the very NEXT `tick` rather than after a full `SETTLE_S`.
@@ -3941,6 +3981,7 @@ impl DetailScreen {
                     );
                 }
             }
+            Some(Located::Header(_)) => {},
             Some(Located::About(0)) => self.content(fx, ContentReq::Panel(ContentPanel::About)),
             Some(Located::About(1)) => {
                 self.content(fx, ContentReq::Panel(ContentPanel::Tracks { page: 1 }))
