@@ -182,6 +182,19 @@ impl<H: PlayerLike> Machine<H> for LyricsScreen {
                     self.scroll = (self.scroll + dy * 80.0).clamp(0.0, self.max_scroll());
                     fx.invalidate(Provenance::Input);
                 }
+                InputKind::Key { key, sym, wcode, edge: Edge::Down, .. } => {
+                    use crate::ui::consts::{classify_input, Key as RemoteKey};
+                    let request = match classify_input(*key, *sym, *wcode) {
+                        RemoteKey::Pause => ContentReq::MusicPause(Some(true)),
+                        RemoteKey::Play => ContentReq::MusicPause(Some(false)),
+                        RemoteKey::PlayPause => ContentReq::MusicPause(None),
+                        RemoteKey::Stop => ContentReq::MusicStop,
+                        RemoteKey::Left { alt: true } => ContentReq::MusicSeekRelative(-10_000),
+                        RemoteKey::Right { alt: true } => ContentReq::MusicSeekRelative(30_000),
+                        _ => return Handled::No,
+                    };
+                    fx.push(Fx::App(AppFx::Content(request)));
+                }
                 _ => return Handled::No,
             },
             _ => return Handled::No,
@@ -271,6 +284,8 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
                 .draw(p, Rect::new(0.0, VIEWPORT.y, Rect::FULL.w, 100.0));
             return;
         }
+        let _clip = f.clip(p, VIEWPORT);
+        let clipped = p.clipped(VIEWPORT);
         for (index, line) in self.lines.iter().enumerate() {
             let Some(rect) = self.line_rect(index) else { continue; };
             if rect.y + rect.h <= VIEWPORT.y { continue; }
@@ -282,7 +297,6 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
                 Some(current) if index > current => 0.3,
                 _ => 1.0,
             };
-            let clipped = p.clipped(VIEWPORT);
             if focused { clipped.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
             TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(f.measure).break_long_words().draw(clipped.alpha(if focused { 1.0 } else { opacity }), rect.inset(24.0));
