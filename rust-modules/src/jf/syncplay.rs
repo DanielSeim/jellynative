@@ -9,6 +9,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
+pub(crate) mod worker;
+
 pub(crate) type Binding = (u32, u32);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -231,6 +233,28 @@ impl Connection {
     fn post(&self, path: &str, body: Option<Value>) -> Result<Vec<u8>, Error> {
         let body = body.map(|data| data.to_string());
         Ok(self.seat.send(Method::Post, path, body.as_deref().map(str::as_bytes))?)
+    }
+
+    pub(crate) fn list(&self) -> Result<Vec<Group>, Error> {
+        let data = self.seat.send(Method::Get, "/SyncPlay/List", None)?;
+        serde_json::from_slice(&data).map_err(|_| Error::Protocol)
+    }
+
+    pub(crate) fn item(&self, guid: &str) -> Result<crate::catalog::Metadata, Error> {
+        if !guid.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-') { return Err(Error::Protocol); }
+        let guid = super::ids::normalize(guid);
+        if guid.len() != 32 { return Err(Error::Protocol); }
+        let path = super::api::Q::new(format!("/Items/{guid}")).s("userId", &self.seat.user).build();
+        let data = self.seat.send(Method::Get, &path, None)?;
+        let item: super::models::BaseItemDto = serde_json::from_slice(&data).map_err(|_| Error::Protocol)?;
+        if super::ids::normalize(&item.id) != guid { return Err(Error::Protocol); }
+        Ok(super::convert::item(&item, 0))
+    }
+
+    pub(crate) fn advance(&self, playlist_item_id: &str, previous: bool) -> Result<(), Error> {
+        if playlist_item_id.is_empty() { return Err(Error::Protocol); }
+        self.post(if previous { "/SyncPlay/PreviousItem" } else { "/SyncPlay/NextItem" },
+            Some(json!({"PlaylistItemId": playlist_item_id}))).map(|_| ())
     }
 
     pub(crate) fn create(&self, name: &str) -> Result<Group, Error> {
