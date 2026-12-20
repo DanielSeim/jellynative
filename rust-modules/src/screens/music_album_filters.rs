@@ -35,7 +35,7 @@ impl Filters {
         self.receipt = Some(receipt);
     }
 
-    pub fn poll(&mut self) -> bool {
+    pub fn poll(&mut self, query: &AlbumQuery) -> bool {
         let Some(receipt) = &self.receipt else { return false; };
         let available = match receipt.try_recv() {
             Ok(result) => result,
@@ -44,7 +44,8 @@ impl Filters {
         };
         self.receipt = None;
         self.failed = available.is_none();
-        self.available = available.map(|facets| {
+        self.available = available.map(|mut facets| {
+            facets.include_selected(&query.facets);
             let mut canon = Canon::new();
             facets.write(&mut canon);
             (facets, canon.finish())
@@ -60,14 +61,20 @@ impl Filters {
                 return true;
             }
             Action::Facet(facet, index) => {
-                if let Some(value) = self.available.as_ref().and_then(|(values, _)| values.values(facet).get(index)) {
-                    query.facets.toggle(facet, value);
+                let values = self.choices(query, facet);
+                if let Some(value) = values.get(index).cloned() {
+                    query.facets.toggle(facet, &value);
                     return true;
                 }
             }
             Action::Retry => {}
         }
         false
+    }
+
+    fn choices<'a>(&'a self, query: &'a AlbumQuery, facet: AlbumFacet) -> &'a [String] {
+        if let Some((available, _)) = &self.available { return available.values(facet); }
+        if self.failed { query.facets.values(facet) } else { &[] }
     }
 
     pub fn write(&self, canon: &mut Canon) {
@@ -106,7 +113,7 @@ impl View<'_> {
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
 
     fn values(&self, facet: AlbumFacet) -> &[String] {
-        self.filters.available.as_ref().map_or(&[], |(available, _)| available.values(facet))
+        self.filters.choices(self.query, facet)
     }
 
     fn sections(&self) -> impl Iterator<Item = Section> + '_ {
@@ -260,5 +267,37 @@ impl View<'_> {
         let text = f.measure.fit_line(label, label_frame.w, size, false);
         Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
         f.stop(p, Stop { key, rect, rest_rect: rect, clip: VIEWPORT, hover: Hover::Focus, activate: Activate::Direct });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retired_saved_facets_can_be_removed_even_if_the_server_cannot_supply_them() {
+        let mut query = AlbumQuery::default();
+        query.facets.toggle(AlbumFacet::Genre, "Retired");
+        let mut filters = Filters::default();
+        let (reply, receipt) = std::sync::mpsc::channel();
+        filters.requesting(receipt);
+        let mut server = AlbumFacets::default();
+        server.toggle(AlbumFacet::Genre, "Jazz");
+        reply.send(Some(server)).unwrap();
+        assert!(filters.poll(&query));
+        assert_eq!(filters.choices(&query, AlbumFacet::Genre), ["Jazz", "Retired"]);
+        assert!(filters.apply(Action::Facet(AlbumFacet::Genre, 1), &mut query));
+        assert!(!query.facets.active());
+
+        query.facets.toggle(AlbumFacet::Genre, "Retired");
+        let mut filters = Filters::default();
+        let (reply, receipt) = std::sync::mpsc::channel();
+        filters.requesting(receipt);
+        assert!(filters.choices(&query, AlbumFacet::Genre).is_empty());
+        reply.send(None).unwrap();
+        assert!(filters.poll(&query));
+        assert_eq!(filters.choices(&query, AlbumFacet::Genre), ["Retired"]);
+        assert!(filters.apply(Action::Facet(AlbumFacet::Genre, 0), &mut query));
+        assert!(!query.facets.active());
     }
 }

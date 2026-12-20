@@ -89,6 +89,17 @@ impl AlbumFacets {
 
     pub(crate) fn active(&self) -> bool { self.0.iter().any(|values| !values.is_empty()) }
 
+    /// A selected value may disappear from the server's facet catalog while an account is away.
+    /// Keep it in the dialog alongside current choices so it can still be removed.
+    pub(crate) fn include_selected(&mut self, selected: &Self) {
+        for facet in AlbumFacet::ALL {
+            let values = &mut self.0[facet as usize];
+            values.extend_from_slice(selected.values(facet));
+            values.sort_unstable();
+            values.dedup();
+        }
+    }
+
     pub(crate) fn toggle(&mut self, facet: AlbumFacet, value: &str) {
         let values = &mut self.0[facet as usize];
         match values.binary_search_by(|entry| entry.as_str().cmp(value)) {

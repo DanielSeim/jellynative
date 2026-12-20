@@ -674,8 +674,8 @@ impl MusicScreen {
         if self.suggestions().is_some() {
             for shelf in music::SuggestionShelf::ALL { self.request_suggestions(shelf, fx); }
         }
-        for filters in &mut self.category_filters {
-            if filters.poll() { fx.invalidate(Provenance::Input); }
+        for (filters, query) in self.category_filters.iter_mut().zip(&self.category_queries) {
+            if filters.poll(query) { fx.invalidate(Provenance::Input); }
         }
         let Some(receipt) = &self.receipt else { return; };
         let result = match receipt.try_recv() {
