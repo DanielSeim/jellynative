@@ -183,7 +183,7 @@ impl LibraryScreen {
         let shift = if self.series_sort() { 42.75 } else { 0.0 };
         let y = if index < count { 256.4 + shift + index as f32 * 42.65 }
             else { 808.0 - shift + (index-count) as f32 * 42.65 };
-        Rect::new(panel.x + 30.0, y, panel.w - 60.0, 42.65)
+        Rect::new(panel.x + 32.0, y, panel.w - 64.0, 42.65)
     }
 
     fn menu_len(&self) -> usize { match self.menu { Menu::Closed => 0, Menu::Sort => self.sort_options().len() + 2, Menu::Filter => 2, Menu::View => 2 } }
