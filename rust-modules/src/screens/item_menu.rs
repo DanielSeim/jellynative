@@ -275,11 +275,11 @@ fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
     }
     if group == MusicGroup::Songs {
         section = section.separator().item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: rk.to_owned(), binding },
-            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
+            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::InfoFilled));
     }
     if track_album == Some(true) {
         section = section.item(ItemRow::AudioAlbum, RowKind::Button, action(AudioAction::Album),
-            Row::new(msg::music_view_album()).licon(Icon::LibraryMusic));
+            Row::new(msg::music_view_album()).licon(Icon::Album));
     }
     if matches!(group, MusicGroup::Albums | MusicGroup::Songs) {
         if group == MusicGroup::Albums { section = section.separator(); }
@@ -300,7 +300,7 @@ fn build_stock_movie(m: &PmsMovie, binding: crate::jf::music::Binding, play_all:
     }
     section = section.separator().item(ItemRow::MediaInfo, RowKind::Button,
         Action::MediaInfo { rk: m.rk.clone(), binding },
-        Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::Info));
+        Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::InfoFilled));
     if from_deck {
         section = section.item(ItemRow::RemoveFromDeck, RowKind::Button, Action::RemoveFromDeck(m.rk.clone()),
             Row::new(nj_platform::i18n::msg::browse_menu_remove_deck()).licon(Icon::Close).destructive(true));
