@@ -16,12 +16,15 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 pub(crate) const SHAPE: &str = "MusicLyrics{song:opt<u64>,busy:bool,lines:[{text:str,start:opt<u64>}],current:opt<u64>,selected:u32,manual:bool,scroll:f32}";
 const HEADER_GROUP: GroupId = GroupId(0);
 const LINE_GROUP: GroupId = GroupId(1);
-const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, 1920.0, 90.0);
-const VIEWPORT: Rect = Rect::new(0.0, 104.0, 1920.0, 976.0);
+const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, 1920.0, 88.0);
+const VIEWPORT: Rect = Rect::new(0.0, 88.0, 1920.0, 992.0);
 const CONTROLS: [Rect; 4] = [
     Rect::new(23.0, 15.0, 56.0, 56.0), Rect::new(88.0, 15.0, 56.0, 56.0),
     Rect::new(1667.0, 15.0, 56.0, 56.0), Rect::new(1735.0, 15.0, 56.0, 56.0),
 ];
+const NOW_PLAYING: u32 = super::BAND - 24;
+const NOW_PLAYING_RECT: Rect = Rect::new(1600.0, 15.0, 56.0, 56.0);
+const FOCUS_HEADER: [u32; 5] = [BACK, HOME, NOW_PLAYING, SEARCH, ACCOUNT];
 const FIRST_LINE: u32 = 3;
 const TYPE: i32 = 38;
 
@@ -64,15 +67,17 @@ impl LyricsScreen {
     }
 
     fn layout(&mut self, measure: &dyn nj_machine::machine::Measure) {
-        let width = self.lines.iter().map(|line| measure.width_str(&line.text, TYPE, false))
-            .fold(0.0f32, f32::max).clamp(280.0, 1540.0) + 60.0;
+        let max_width = self.lines.iter().map(|line| measure.width_str(&line.text, TYPE, false))
+            .fold(0.0f32, f32::max).clamp(1.0, 1540.0) + 37.5;
+        let left = (Rect::FULL.w - max_width) / 2.0;
         let mut y = VIEWPORT.y;
         self.frames = self.lines.iter().map(|line| {
+            let width = (measure.width_str(&line.text, TYPE, false) + 37.5).clamp(37.5, max_width);
             let text = TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
                 .with_measure(measure).break_long_words();
-            let height = (text.measure_h(width - 60.0) + 30.0).max(82.0);
-            let rect = Rect::new((Rect::FULL.w - width) / 2.0, y, width, height);
-            y += height + 6.0;
+            let height = (text.measure_h((width - 37.5).max(1.0)) + 23.0).max(75.0);
+            let rect = Rect::new(left, y, width, height);
+            y += height + 7.5;
             rect
         }).collect();
     }
@@ -162,7 +167,7 @@ impl<H: PlayerLike> Machine<H> for LyricsScreen {
             }
             ScreenEvent::Activate(elem) => {
                 let request = match *elem {
-                    BACK => ContentReq::Back,
+                    BACK | NOW_PLAYING => ContentReq::Back,
                     HOME => ContentReq::MainTab(HomeTab::Home),
                     SEARCH => ContentReq::MainTab(HomeTab::Search),
                     ACCOUNT => ContentReq::Account,
@@ -207,20 +212,20 @@ impl<H: AppLike> Focusable<H> for LyricsScreen {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         let group = |id, kind, len, extent| GroupSpec { id, kind, len, extent, seat: Seat::Remembered,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], elem: ElemKind::Bare };
-        out.push(group(HEADER_GROUP, GroupKind::Row { wrap: false }, HEADER_KEYS.len(), HEADER_FRAME));
+        out.push(group(HEADER_GROUP, GroupKind::Row { wrap: false }, FOCUS_HEADER.len(), HEADER_FRAME));
         if !self.lines.is_empty() { out.push(group(LINE_GROUP, GroupKind::Column, self.lines.len(), VIEWPORT)); }
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        if HEADER_KEYS.contains(elem) { Some(HEADER_GROUP) }
+        if FOCUS_HEADER.contains(elem) { Some(HEADER_GROUP) }
         else { self.index(*elem).map(|_| LINE_GROUP) }
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
-        let next = if let Some(index) = HEADER_KEYS.iter().position(|&elem| elem == key.elem) {
+        let next = if let Some(index) = FOCUS_HEADER.iter().position(|&elem| elem == key.elem) {
             match dir {
-                Dir::Left => index.checked_sub(1).and_then(|index| HEADER_KEYS.get(index)).copied(),
-                Dir::Right => HEADER_KEYS.get(index + 1).copied(),
+                Dir::Left => index.checked_sub(1).and_then(|index| FOCUS_HEADER.get(index)).copied(),
+                Dir::Right => FOCUS_HEADER.get(index + 1).copied(),
                 _ => None,
             }
         } else if let Some(index) = self.index(key.elem) {
@@ -234,6 +239,7 @@ impl<H: AppLike> Focusable<H> for LyricsScreen {
     }
 
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
+        if *elem == NOW_PLAYING { return Some(Placed { rect: NOW_PLAYING_RECT, rest_rect: NOW_PLAYING_RECT, clip: HEADER_FRAME, index: Some(2) }); }
         if let Some(index) = HEADER_KEYS.iter().position(|key| key == elem) {
             let rect = CONTROLS[index];
             return Some(Placed { rect, rest_rect: rect, clip: HEADER_FRAME, index: Some(index as u32) });
@@ -244,7 +250,7 @@ impl<H: AppLike> Focusable<H> for LyricsScreen {
     }
 
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if HEADER_KEYS.contains(&want.elem) || self.index(want.elem).is_some() { want }
+        if FOCUS_HEADER.contains(&want.elem) || self.index(want.elem).is_some() { want }
         else { self.key(BACK) }
     }
 
@@ -274,9 +280,17 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+        p.rrect(HEADER_FRAME, 0.0, 0.0, theme::JELLYFIN_HEADER);
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|focus| focus.elem);
         MusicHeader { frame: HEADER_FRAME, controls: CONTROLS, clock: Rect::new(1790.0, 15.0, 100.0, 56.0),
             icon_size: 28.0, clock_size: super::PLAYER_TYPE }.draw(f, p, self.entry, focus, H::music_chrome(f.cx));
+        TextView::new(msg::music_lyrics(), 24, theme::JELLYFIN_CARD_TITLE)
+            .with_measure(f.measure).max_lines(1).draw(p, Rect::new(162.0, 30.0, 500.0, 44.0));
+        let ink = if focus == Some(NOW_PLAYING) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::LibraryMusic,
+            Rect::new(NOW_PLAYING_RECT.cx() - 14.0, NOW_PLAYING_RECT.cy() - 14.0, 28.0, 28.0), ink);
+        f.stop(p, Stop { key: self.key(NOW_PLAYING), rect: NOW_PLAYING_RECT, rest_rect: NOW_PLAYING_RECT,
+            clip: HEADER_FRAME, hover: Hover::Focus, activate: Activate::Direct });
         if self.lines.is_empty() {
             let status = if self.receipt.is_some() { msg::music_loading() } else { msg::music_no_lyrics() };
             TextView::new(status, TYPE, theme::JELLYFIN_CARD_TITLE)
@@ -297,9 +311,9 @@ impl<H: PlayerLike> Screen<H> for LyricsScreen {
                 Some(current) if index > current => 0.3,
                 _ => 1.0,
             };
-            if focused { clipped.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+            if focused { clipped.rrect(rect, 9.0, 9.0, theme::JELLYFIN_LYRICS_FOCUS); }
             TextView::new(&line.text, TYPE, theme::JELLYFIN_CARD_TITLE)
-                .with_measure(f.measure).break_long_words().draw(clipped.alpha(if focused { 1.0 } else { opacity }), rect.inset(24.0));
+                .with_measure(f.measure).break_long_words().draw(clipped.alpha(if focused { 1.0 } else { opacity }), Rect::new(rect.x + 18.75, rect.y + 24.0, (rect.w - 37.5).max(1.0), rect.h - 24.0));
             f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: VIEWPORT,
                 hover: Hover::Focus, activate: Activate::Direct });
         }
