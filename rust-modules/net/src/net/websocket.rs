@@ -250,7 +250,7 @@ fn connect_easy(origin: &Origin, resolve: Option<&str>, deadline: Instant, tls: 
     // remain alive for the complete connect-only perform, and the easy guard owns cleanup.
     unsafe {
         macro_rules! opt {
-            (:expr) => { if  != 0 { return Err(Error::Unavailable); } };
+            ($call:expr) => { if $call != 0 { return Err(Error::Unavailable); } };
         }
         let handle = curl_easy_init();
         if handle.is_null() { return Err(Error::Unavailable); }
