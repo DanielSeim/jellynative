@@ -1135,6 +1135,15 @@ pub(crate) enum ContentReq {
     Panel(ContentPanel),
 }
 
+/// Which media track section a Jellyfin TV dropdown opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum TrackChoiceFilter {
+    #[default]
+    Both,
+    Audio,
+    Subtitles,
+}
+
 /// **Which page-owned panel [`ContentReq::Panel`] asks for** — any content page's, not one
 /// screen's: the Detail page's three, the Person page's biography sheet and the Collection page's
 /// summary sheet.
@@ -1153,7 +1162,7 @@ pub(crate) enum ContentPanel {
     Versions { anchor: [u32; 4] },
     /// *Audio & Subtitles* (`screens::track_choice`), the pre-play track chooser, anchored to the
     /// drawn rect of the pill that opened it, as `Versions` is.
-    TrackChoice { anchor: [u32; 4], filter: crate::screens::track_choice::Filter },
+    TrackChoice { anchor: [u32; 4], filter: TrackChoiceFilter },
     /// Add the movie on this details page to a custom video playlist.
     AddToPlaylist,
     /// *Track information* (`screens::tracks_panel`), opened at 1-based `page`. Every interactive
@@ -2287,7 +2296,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         }),
         AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg {
             playing_part: None,
-            filter: crate::screens::track_choice::Filter::Both,
+            filter: TrackChoiceFilter::Both,
             host: nj_machine::machine::InstanceId(1),
             sid: crate::catalog::ServerId::UNSET,
             rk: "1".into(),

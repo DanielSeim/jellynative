@@ -50,14 +50,7 @@ pub(crate) const SHAPE: [&str; 2] = [
     crate::ui::table::TableView::MOTION_SHAPE,
 ];
 
-/// Which media track section a Jellyfin TV dropdown opens.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(crate) enum Filter {
-    #[default]
-    Both,
-    Audio,
-    Subtitles,
-}
+use crate::screens::registry::TrackChoiceFilter as Filter;
 
 impl Filter {
     fn includes(self, pick: Pick) -> bool {

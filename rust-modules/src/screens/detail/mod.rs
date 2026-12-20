@@ -4053,9 +4053,9 @@ impl DetailScreen {
                         hero::HeroCtl::Alt => ContentPanel::AltSources { anchor },
                         hero::HeroCtl::Version => ContentPanel::Versions { anchor },
                         _ => ContentPanel::TrackChoice { anchor, filter: match ctl {
-                            hero::HeroCtl::Subtitles => crate::screens::track_choice::Filter::Subtitles,
-                            _ if set.stock_movie => crate::screens::track_choice::Filter::Audio,
-                            _ => crate::screens::track_choice::Filter::Both,
+                            hero::HeroCtl::Subtitles => crate::screens::registry::TrackChoiceFilter::Subtitles,
+                            _ if set.stock_movie => crate::screens::registry::TrackChoiceFilter::Audio,
+                            _ => crate::screens::registry::TrackChoiceFilter::Both,
                         } },
                     };
                     self.content(fx, ContentReq::Panel(panel));

@@ -194,9 +194,9 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
             ContentPanel::AltSources { anchor } => json!({"alt_sources":anchor}),
             ContentPanel::Versions { anchor } => json!({"versions":anchor}),
             ContentPanel::TrackChoice { anchor, filter } => match filter {
-                crate::screens::track_choice::Filter::Both => json!({"track_choice":anchor}),
-                crate::screens::track_choice::Filter::Audio => json!({"track_choice_audio":anchor}),
-                crate::screens::track_choice::Filter::Subtitles => json!({"track_choice_subtitles":anchor}),
+                crate::screens::registry::TrackChoiceFilter::Both => json!({"track_choice":anchor}),
+                crate::screens::registry::TrackChoiceFilter::Audio => json!({"track_choice_audio":anchor}),
+                crate::screens::registry::TrackChoiceFilter::Subtitles => json!({"track_choice_subtitles":anchor}),
             },
             ContentPanel::Tracks { page } => json!({"tracks":page}),
             ContentPanel::AddToPlaylist => json!("add_to_playlist"),
