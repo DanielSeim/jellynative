@@ -57,4 +57,6 @@ The [branded 1.0.0 candidate](https://github.com/DanielSeim/jellynative/actions/
 
 The account Display preference for episode images on Continue Watching and Next Up is implemented. Native proof 50692618573 verified both real Home shelves render their series images by default and individual episode artwork when enabled, with durable signed-account selection. Stock reference 50692477940 verified the corresponding official image owners.
 
+The account Display Backdrops option now draws dimmed, server-provided artwork on the native movie, series, season and episode detail pages. Stock reference 50693203008 and native proof 50695134411 verified the default dark surface, enabled image colors and account persistence. Other stock page backgrounds and physical display acceptance remain open.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.
