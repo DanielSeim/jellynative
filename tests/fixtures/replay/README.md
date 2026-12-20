@@ -459,3 +459,7 @@ recording vocabulary check in isolated Linux run 50618209044.
 Native television preference forms and fullscreen selectors change the combined fingerprint
 from 15403182982808973387 to 7863759208581470338. All three anchors passed the recording
 vocabulary check in isolated Linux run 50622099160.
+
+Typed music rows on the native Home screen change the combined fingerprint from
+7863759208581470338 to 15354474847458097335. All three anchors passed the recording vocabulary
+check in isolated Linux run 50624052350.

@@ -37,6 +37,7 @@ pub struct JfShelf {
 
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
+pub const HOME_MUSIC_RECENT: &str = "home.music.recent";
 pub const MY_MEDIA_SHELF: &str = "home.mymedia";
 pub const NEXT_UP_SHELF: &str = "home.nextup";
 const NEXT_UP_PATH: &str = "/Shows/NextUp";
@@ -752,7 +753,10 @@ impl<'a> Jf<'a> {
                     .s("EnableImageTypes", "Primary").build())
             });
             let asks: Vec<_> = views.items.iter().filter_map(|v| {
-                let sec = convert::section(v)?;
+                let sec = if v.collection_type.as_deref()==Some("music") {
+                    crate::catalog::LibrarySection {key:ids::intern(&v.id).to_string(),kind:"music".into(),
+                        title:v.name.clone(),size:v.child_count.or(v.recursive_item_count).unwrap_or(0),assorted:false}
+                } else {convert::section(v)?};
                 let parent = ids::normalize(&v.id);
                 let uid = uid.as_str();
                 Some((sec, nj_base::task::beside(s, "home-latest", move || -> Option<Vec<BaseItemDto>> {
@@ -797,6 +801,7 @@ impl<'a> Jf<'a> {
             let section: i64 = sec.key.parse().unwrap_or(0);
             let (identifier, type_num) = match sec.kind.as_str() {
                 "show" => ("home.television.recent", 2),
+                "music" => (HOME_MUSIC_RECENT, 8),
                 _ => ("home.movies.recent", 1),
             };
             let key = format!("/hubs/home/recentlyAdded?type={type_num}&sectionID={section}");

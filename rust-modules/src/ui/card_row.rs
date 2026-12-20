@@ -94,6 +94,9 @@ impl RowStyle {
     pub(crate) const WEBOS_POSTER: RowStyle = RowStyle { w: 241.0, h: 362.0, gap: 59.0,
         ..Self::WEBOS_LIBRARY };
 
+    /// Square music artwork on the original webOS Home shelf.
+    pub(crate) const WEBOS_SQUARE: RowStyle = RowStyle { h: Self::WEBOS_POSTER.w, ..Self::WEBOS_POSTER };
+
     /// The Jellyfin TV horizontal poster slots are 15.6vw including the 24px gap.
     pub(crate) const JELLYFIN_POSTER: RowStyle = RowStyle {
         w: 275.52,

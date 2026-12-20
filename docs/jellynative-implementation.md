@@ -307,3 +307,14 @@ The exact combined implementation passed its hosted integration gates in
 [50612341871](https://github.com/DanielSeim/jellynative/actions/runs/50612341871) and
 [50612341876](https://github.com/DanielSeim/jellynative/actions/runs/50612341876).
 Group music uses the same captured group protocol for original PCM, exact queue occurrences, repeat and shuffle, initial readiness and transport. The two-client stock-server proofs [50608733263](https://github.com/DanielSeim/jellynative/actions/runs/50608733263) and [50613180096](https://github.com/DanielSeim/jellynative/actions/runs/50613180096) verified advancing audio, shared pause/resume/stop, the 63-song queue, repeat, shuffle and a second-song transition. Remaining group settings and physical television synchronization are open.
+
+
+### Home music shelves
+
+Music library shortcuts and grouped recently added audio items are distinct Jellyfin item types.
+The Home shelf preserves original music identities and artwork, opens album and artist detail
+routes, and opens an original-audio player for a song. The square album card and vertical shelf
+pitch follow the actual LG NativeShell reference [50622006150](https://github.com/DanielSeim/jellynative/actions/runs/50622006150).
+The isolated native stock-server proof [50622363561](https://github.com/DanielSeim/jellynative/actions/runs/50622363561)
+selected the real album, opened its native track list and restored focus to the album on Back.
+Physical television verification remains pending.

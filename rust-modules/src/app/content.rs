@@ -1144,7 +1144,7 @@ fn home_requests(app: &mut App, now: u32) {
                 let snapshot = app.bridge.home_hubs_snapshot();
                 if snapshot.view().favorite_music(&rk).is_some() { continue; }
                 let Some(item) = home_item(snapshot.view(), sid, &rk)
-                    .filter(|item| crate::screens::item_menu::has_actions(item)) else { continue };
+                    .filter(|item| item.home_audio.is_none() && crate::screens::item_menu::has_actions(item)) else { continue };
                 let from_deck = home_menu_from_deck(&ret);
                 let opener = app.bridge.home_opener(&app.pages, entry, ret.focus);
                 // `from_home: true` is the ONE thing `MenuHost::Home` still decided by phase 10;
@@ -2446,6 +2446,17 @@ fn activate_home_item(app: &mut App, source: MachineId, entry: EntryId,
     let snapshot = app.bridge.home_hubs_snapshot();
     let Some(mut item) = home_item(snapshot.view(), sid, rk)
         .filter(|item| !item.is_library_tile()).cloned() else { return };
+    if let Some(audio)=item.home_audio.take() {
+        use crate::jf::favorites::MusicGroup;
+        let Some(binding)=crate::jf::music::binding(sid) else{return};
+        if crate::jf::store::current().is_none(){return;}
+        if audio.group==MusicGroup::Songs{
+            start_music(app,sid,binding,audio.row,None,ret);
+        } else if let Some(page)=crate::screens::music::Page::favorites(audio.group,String::new()).open(&audio.row){
+            bridge::nav_push_with_return(&mut app.pages,AppArg::Music{sid,page,binding:Some(binding)},ret);
+        }
+        return;
+    }
     if let Some((binding, group, row)) = snapshot.view().favorite_music(rk) {
         use crate::jf::{favorites::MusicGroup, music::Listing};
         use crate::screens::music::Page;

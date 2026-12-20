@@ -294,6 +294,14 @@ fn live_stock_fixture_music_and_series() {
     super::store::remember(l.stored.clone());
     let binding = music::binding(server).expect("installed music binding");
     let session = music::Session::capture(server, binding).expect("installed music session");
+    let home = j.home_shelves(12).expect("stock Home shelves");
+    let latest_music = home.shelves.iter().find_map(|shelf| match shelf {
+        super::JfHomeShelf::Items(shelf) if shelf.identifier == super::HOME_MUSIC_RECENT => Some(shelf),
+        _ => None,
+    }).expect("stock Home recently added music");
+    assert_eq!(latest_music.items.len(), 1);
+    assert_eq!(latest_music.items[0].kind, "MusicAlbum");
+    assert!(music::Row::from_item(latest_music.items[0].clone(), 0).is_some());
     use super::global_search::{self, Kind};
     let scope = global_search::Scope { sid: server, binding };
     let suggestions = global_search::fetch(&scope, "").expect("stock global search suggestions");
