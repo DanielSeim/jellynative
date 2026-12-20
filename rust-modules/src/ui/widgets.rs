@@ -2455,6 +2455,7 @@ impl TvLibraryChrome<'_> {
 /// A centered row of text tabs for a Jellyfin TV library.
 pub(crate) struct TvLibraryTabs<'a> {
     pub frame: Rect,
+    pub viewport: Rect,
     pub title: &'a str,
     pub tabs: &'a [(&'a str, Rect)],
     pub selected: usize,
@@ -2464,29 +2465,35 @@ pub(crate) struct TvLibraryTabs<'a> {
 impl TvLibraryTabs<'_> {
     pub(crate) const VIEWPORT: Rect = Rect::new(432.0, 0.0, 1032.0, 117.0);
 
+    #[cfg(test)]
     pub(crate) fn tab_frames<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
         measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
+        Self::tab_frames_in(labels, selected, focused, measure, Self::VIEWPORT)
+    }
+
+    pub(crate) fn tab_frames_in<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
+        measure: &dyn nj_machine::machine::Measure, viewport: Rect) -> [Rect; N] {
         let widths = std::array::from_fn::<_, N, _>(|index| {
             measure.width_str(labels[index], theme::size::LABEL, true) + 82.0
         });
         let total: f32 = widths.iter().sum();
         let visible = focused.unwrap_or(selected).min(N.saturating_sub(1));
         let before: f32 = widths.iter().take(visible).sum();
-        let offset = (before + widths.get(visible).copied().unwrap_or(0.0) / 2.0 - Self::VIEWPORT.w / 2.0)
-            .clamp(0.0, (total - Self::VIEWPORT.w).max(0.0));
-        let mut x = Self::VIEWPORT.x - offset;
+        let offset = (before + widths.get(visible).copied().unwrap_or(0.0) / 2.0 - viewport.w / 2.0)
+            .clamp(0.0, (total - viewport.w).max(0.0));
+        let mut x = viewport.x - offset;
         widths.map(|width| {
-            let rect = Rect::new(x, Self::VIEWPORT.y, width, Self::VIEWPORT.h);
+            let rect = Rect::new(x, viewport.y, width, viewport.h);
             x += width;
             rect
         })
     }
 
     pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure) {
-        let title_frame = Rect::new(219.0, self.frame.y, Self::VIEWPORT.x - 219.0, self.frame.h);
+        let title_frame = Rect::new(219.0, self.frame.y, self.viewport.x - 219.0, self.frame.h);
         draw_tv_page_header(p, measure, self.frame, self.title, title_frame, theme::size::HEADLINE);
-        let _scope = crate::ui::screen::ClipScope::open_in(p, Self::VIEWPORT);
-        let p = p.clipped(Self::VIEWPORT);
+        let _scope = crate::ui::screen::ClipScope::open_in(p, self.viewport);
+        let p = p.clipped(self.viewport);
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);

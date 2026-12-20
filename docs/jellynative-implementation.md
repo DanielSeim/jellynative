@@ -530,3 +530,13 @@ retried when verification fails. The stock Jellyfin 10.11.11 implementation dedu
 when creating a playlist. Isolated native run [50657966735](https://github.com/DanielSeim/jellynative/actions/runs/50657966735)
 played an original 63-track album, appended a duplicate, saved the 64-occurrence queue and
 verified the actual 63-item private playlist and explicit duplicate-omission notice.
+
+### Native television return to the music player
+
+Music library and parent detail headers expose Player while the current account owns an active
+original audio session. The header shares the stock button order with SyncPlay, Search and
+Account and reserves the corresponding space in the tab viewport. Selecting Player opens the
+existing queue after validating its account binding. Hosted native run
+[50657966735](https://github.com/DanielSeim/jellynative/actions/runs/50657966735) reopened the
+same original audio queue from album detail and the library header. Physical remote and
+on-device rendering remain pending.
