@@ -1506,7 +1506,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // so the steady-state cost is one atomic load.
         crate::player::report::tick(&mut app.player.session);
         super::syncplay::tick(app);
-        if playback_may_run(app) && super::bridge::player(&app.pages).is_some() {
+        let automatic_exit = if playback_may_run(app) && super::bridge::player(&app.pages).is_some() {
             let ps = &mut app.player.session;
             let head = crate::metadata::Playhead {
                 playing: crate::player::is_playing(ps),
@@ -1516,14 +1516,14 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             if let Some(marker) = ps.automatic_segment(head, app.bridge.metadata_view()) {
                 let slot = crate::appkit::player_hud::ControlSlot::Skip(crate::appkit::skip_pill::prompt_for(marker));
                 activate_ctrl_row(ps, &mut app.adapters.player, slot, &mut app.refresh_hubs_at,
-                    0, &mut app.pages, &mut app.bridge);
-            }
-        }
+                    0, &mut app.pages, &mut app.bridge)
+            } else { false }
+        } else { false };
         // end-of-stream: the pipeline drained at the credits → hand off to Up Next when the
         // show has another episode queued and the Next episode preference is not Off, else leave
         // the player (back to the detail page or home, whichever is behind), instead of freezing
         // on the last frame.
-        if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && crate::player::ended() {
+        if !automatic_exit && playback_may_run(app) && super::bridge::player(&app.pages).is_some() && crate::player::ended() {
             let handed_off_to_up_next = finish_playback(&mut app.player.session,
                 &mut app.adapters.player,
                 &mut app.refresh_hubs_at,
@@ -1535,7 +1535,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             // the navigation (applied at the next commit), so the route still reads `Player` here
             // even on a real exit — the return value is the only live signal for it this frame.
             crate::dev::scenarios::maybe_replay_after_eos(app, handed_off_to_up_next);
-        } else if playback_may_run(app)
+        } else if !automatic_exit && playback_may_run(app)
             && crate::player::ended()
             && super::content::off_route_orphan(
                 app.adapters.player.is_live(),
@@ -1550,7 +1550,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         }
         // Up Next countdown elapsed → start the queued episode on its own. Beside the EOS
         // handoff so the whole auto-advance chain reads in one place.
-        if playback_may_run(app)
+        if !automatic_exit && playback_may_run(app)
             && super::bridge::player(&app.pages).is_some_and(|p| p.up_next.expired(fr.now))
         {
             if !play_up_next(&mut app.player.session,

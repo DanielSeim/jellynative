@@ -9530,6 +9530,38 @@ pub(crate) fn adjacent_episode(ps: &PlaybackSession, forward: bool) -> Option<Up
     up_next_of(ps.queue.get(if forward { at + 1 } else { at - 1 })?)
 }
 
+#[cfg(all(test, feature = "hostsim"))]
+mod media_segment_action_tests {
+    use super::*;
+    use crate::jf::video_preferences::{SegmentAction, SegmentKind};
+    use crate::metadata::{Marker, MarkerKind, Playhead};
+
+    #[test]
+    fn only_enabled_segments_auto_skip_at_the_forward_boundary() {
+        let _serial = nj_base::testlock::serial();
+        let mut metadata = crate::stores::metadata::MetadataStore::default();
+        let intro = Marker { kind: MarkerKind::Intro, start_ms: 1_000, end_ms: 8_000, final_seg: false };
+        let recap = Marker { kind: MarkerKind::Recap, start_ms: 1_000, end_ms: 9_000, final_seg: false };
+        let short = Marker { kind: MarkerKind::Commercial, start_ms: 10_000, end_ms: 10_500, final_seg: false };
+        crate::metadata::set_playing_markers_for_test(metadata.state_mut(), vec![intro, recap, short]);
+        let mut session = PlaybackSession::IDLE;
+        session.segment_actions = session.segment_actions.with(SegmentKind::Recap, SegmentAction::Skip)
+            .with(SegmentKind::Commercial, SegmentAction::Skip);
+        let head = |ms| Playhead { playing: true, pos_ns: ms * 1_000_000, dur_ns: 20_000_000_000 };
+        assert_eq!(session.automatic_segment(head(900), metadata.view()), None);
+        // Intro overlaps the enabled recap and must not hide it.
+        assert_eq!(session.automatic_segment(head(1_100), metadata.view()), Some(recap));
+        metadata.run(crate::stores::metadata::MetadataCmd::MarkSkipped(recap));
+        assert_eq!(session.automatic_segment(head(3_200), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(10_100), metadata.view()), None);
+        session.segment_actions = session.segment_actions.with(SegmentKind::Intro, SegmentAction::Skip);
+        // A backward seek into the intro does not trigger a new automatic skip.
+        assert_eq!(session.automatic_segment(head(2_000), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(500), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(1_000), metadata.view()), Some(intro));
+    }
+}
+
 #[cfg(test)]
 mod playback_navigation_settings_tests {
     use super::*;
