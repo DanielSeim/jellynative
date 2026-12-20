@@ -233,7 +233,7 @@ impl HubProjection {
 
     fn pitch(&self, band: f32) -> f32 {
         if self.layout.is_webos_home() {
-            match self.layout {ShelfLayout::WebOsPoster=>585.0,ShelfLayout::HomeMusic=>464.0,_=>455.0}
+            match self.layout {ShelfLayout::WebOsPoster=>585.0,ShelfLayout::HomeMusic=>495.0,_=>455.0}
         } else if let ShelfLayout::FavoriteSquare(group) = self.layout {
             music_favorite_pitch(group)
         } else if self.layout.is_favorite() {
