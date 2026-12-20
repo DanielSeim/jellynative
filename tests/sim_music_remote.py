@@ -720,10 +720,12 @@ def exercise(binary, out):
 
         def retained_music_preferences():
             # Steerable installs use their own runtime session file or the Jellyfin fallback.
-            for name in ("auth.json", "jellyfin.json"):
+            for name in ("state/session.json", "auth.json", "jellyfin.json"):
                 try:
                     value = json.loads((runtime / name).read_text())
-                except (OSError, ValueError):
+                    if name == "state/session.json":
+                        value = json.loads(value["state"]["Data"]["payload"])
+                except (OSError, ValueError, KeyError, TypeError):
                     continue
                 roster = value.get("jellyfin", value.get("extensions", {}).get("jellyfin", value))
                 for entry in roster.get("music_browse", []):
