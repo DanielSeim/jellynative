@@ -294,6 +294,30 @@ fn live_stock_fixture_music_and_series() {
     super::store::remember(l.stored.clone());
     let binding = music::binding(server).expect("installed music binding");
     let session = music::Session::capture(server, binding).expect("installed music session");
+    let books: super::models::QueryResult<super::models::BaseItemDto> = j.get(&super::api::Q::new("/Items")
+        .s("IncludeItemTypes", "AudioBook").s("userId", &l.stored.user_id).b("Recursive", true).build())
+        .expect("stock resumable audiobook");
+    assert_eq!(books.items.len(), 1);
+    let book = &books.items[0];
+    let key = ids::rating_key(&book.id);
+    let mut resume_report = super::models::PlaybackReport {
+        item_id: book.id.clone(), media_source_id: book.id.clone(),
+        play_session_id: "9dbe9042269f4452bcd1f97e05f56923".into(), play_method: "DirectPlay".into(),
+        ..Default::default()
+    };
+    use super::music::PlaybackEvent as AudioEvent;
+    assert!(session.report_playback(AudioEvent::Started, &resume_report));
+    resume_report.position_ticks = 360 * 10_000_000;
+    assert!(session.report_playback(AudioEvent::Progress, &resume_report));
+    assert!(session.report_playback(AudioEvent::Stopped, &resume_report));
+    let audio = j.continue_listening_items(12).expect("stock Continue Listening");
+    let resumed = audio.iter().find(|item| item.id == book.id).expect("resumable audiobook on Home");
+    assert_eq!(resumed.user_data.as_ref().unwrap().playback_position_ticks, resume_report.position_ticks);
+    let home_audio = j.home_shelves(12).expect("stock audio Home shelf");
+    assert!(home_audio.shelves.iter().any(|entry| matches!(entry,
+        super::JfHomeShelf::Items(shelf) if shelf.identifier == super::HOME_AUDIO_RESUME
+            && shelf.items.iter().any(|item| item.id == book.id))));
+    assert!(j.unscrobble(&key), "clear disposable audiobook progress");
     let home = j.home_shelves(12).expect("stock Home shelves");
     let latest_music = home.shelves.iter().find_map(|shelf| match shelf {
         super::JfHomeShelf::Items(shelf) if shelf.identifier == super::HOME_MUSIC_RECENT => Some(shelf),
