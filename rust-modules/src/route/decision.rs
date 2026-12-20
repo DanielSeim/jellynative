@@ -5746,6 +5746,17 @@ pub(crate) fn set_default_quality(q: Quality) -> bool {
     saved
 }
 
+pub(crate) fn set_video_resolution(resolution: crate::catalog::session::VideoResolutionLimit) -> bool {
+    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_video_resolution(resolution)))
+        .is_some_and(|write| matches!(write.classify(),
+            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
+    if saved {
+        crate::catalog::session::restore_video_resolution(resolution);
+        nj_machine::idle::invalidate();
+    }
+    saved
+}
+
 /// The client-rendered subtitle caption's text size — install-wide, like [`DIRECT_PLAY_MODE`].
 static SUBTITLE_SIZE: AtomicU8 = AtomicU8::new(1); // SubtitleSize::Medium's index
 
@@ -6268,6 +6279,7 @@ impl ResolveEnv {
             cached_item: meta.cached_playing(sid, rk, ""),
             quality: quality(),
             jellyfin_bitrates: crate::jf::video_preferences::capture_video_bitrates(sid),
+            video_width_limit: crate::catalog::session::current_video_width_limit(),
             direct_play_mode: direct_play_mode(),
             src_kbps: resolve_src_kbps(meta.current(), sid, rk),
             omit_queue_continuous: false,
@@ -6345,7 +6357,9 @@ fn playback_preview_with_capability(
     let network = crate::jf::video_preferences::VideoNetwork::for_location(location);
     let account_limit = crate::jf::video_preferences::capture_video_bitrates(d.sid)
         .get(network).and_then(|choice| choice.max_kbps());
-    if account_limit.is_some_and(|limit| d.bitrate == 0 || d.bitrate > limit) {
+    let width_limit = crate::catalog::session::current_video_width_limit();
+    if account_limit.is_some_and(|limit| d.bitrate == 0 || d.bitrate > limit)
+        || width_limit.is_some_and(|limit| d.width <= 0 || d.width > i64::from(limit)) {
         policy.direct_play = false;
         policy.remux = false;
     }

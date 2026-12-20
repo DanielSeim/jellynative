@@ -804,7 +804,7 @@ impl Default for CanonicalSessionPreferences {
         Self {
             language: nj_platform::i18n::Preference::System,
             playback_quality: None,
-        video_resolution: VideoResolutionLimit::Auto,
+            video_resolution: VideoResolutionLimit::Auto,
             direct_play_mode: DirectPlayMode::Auto,
             auto_sign_in: false,
             last_library: Vec::new(),
@@ -1237,6 +1237,21 @@ impl VideoResolutionLimit {
             Self::Uhd8k => "8K",
         }
     }
+}
+
+static VIDEO_RESOLUTION_LIMIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(VideoResolutionLimit::Auto as u8);
+
+pub(crate) fn current_video_resolution() -> VideoResolutionLimit {
+    VideoResolutionLimit::OPTIONS.get(VIDEO_RESOLUTION_LIMIT.load(std::sync::atomic::Ordering::Relaxed) as usize)
+        .copied().unwrap_or_default()
+}
+
+pub(crate) fn current_video_width_limit() -> Option<u32> {
+    current_video_resolution().width(nj_base::surface::video_screen_width())
+}
+
+pub(crate) fn restore_video_resolution(resolution: VideoResolutionLimit) {
+    VIDEO_RESOLUTION_LIMIT.store(resolution as u8, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Persisted quality names are a file-format contract and must survive refactors.

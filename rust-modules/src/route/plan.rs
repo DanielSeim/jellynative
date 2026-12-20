@@ -830,6 +830,7 @@ pub(crate) struct ResolveEnv {
     /// process-global the main thread can move while the resolve is in flight.
     pub quality: Quality,
     pub jellyfin_bitrates: crate::jf::video_preferences::VideoBitrates,
+    pub video_width_limit: Option<u32>,
     /// Captured with the quality preference; never re-read by a worker.
     pub direct_play_mode: DirectPlayMode,
     /// The SOURCE's whole-stream bitrate in **kbps**, or `0` when nobody has measured it — the
@@ -1336,7 +1337,9 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // An observed source above the explicit account limit must not be copied.
     // Unknown rates still go to PlaybackInfo, whose static and streaming limits let the server
     // decide with its own complete source metadata.
-    let account_requires_encode = account_quality.and_then(|choice| choice.max_kbps())
+    let width_requires_encode = !forced && env.video_width_limit
+        .is_some_and(|limit| i64::from(src_w) > i64::from(limit));
+    let account_requires_encode = width_requires_encode || account_quality.and_then(|choice| choice.max_kbps())
         .is_some_and(|limit| plan.transport_kbps > limit);
     plan.contract.no_video_copy |= account_requires_encode;
     let direct_candidate = if account_requires_encode { false } else if live {
