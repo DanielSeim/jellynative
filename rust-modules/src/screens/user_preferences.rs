@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -41,6 +41,9 @@ const ACCOUNT: u32 = 5;
 const ROW: u32 = 16;
 const FIELD: u32 = 64;
 const SUBMIT: u32 = 68;
+const HOME_FIXED_ROWS: usize = 12;
+const HOME_ORDER_TOP: f32 = 2383.0;
+const HOME_ORDER_ROW: f32 = 90.7;
 const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, 1920.0, 117.0);
 const BODY_CLIP: Rect = Rect::new(0.0, 117.0, 1920.0, 963.0);
 
@@ -53,6 +56,8 @@ enum Action {
     HomeLibrary(usize),
     HomeMedia(usize),
     HomeLanding(usize, crate::jf::home_preferences::LandingTarget),
+    HomeOrder(usize, bool),
+    HomeGroup(usize),
     SignOut,
     SwitchUser,
     AddUser,
@@ -65,6 +70,11 @@ impl Action {
             _ => None,
         }
     }
+}
+
+enum PendingHomeFocus {
+    Order { id: String, down: bool },
+    Group { id: String },
 }
 
 struct MenuRow {
@@ -85,6 +95,7 @@ pub(crate) struct PreferencesScreen {
     account: Option<(PreferenceRequest, PreferenceSnapshot)>,
     account_receipt: Option<std::sync::mpsc::Receiver<AccountPreferenceReply>>,
     account_failed: bool,
+    pending_home_focus: Option<PendingHomeFocus>,
 }
 
 impl PreferencesScreen {
@@ -101,6 +112,7 @@ impl PreferencesScreen {
             account: None,
             account_receipt: None,
             account_failed: false,
+            pending_home_focus: None,
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -193,6 +205,10 @@ impl PreferencesScreen {
                 .chain(std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed)))
                 .chain((0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))))))
+                .chain(self.home_libraries().iter().enumerate().flat_map(|(index, _)| [
+                    row(msg::jellyfin_user_home_library_order(), Icon::ChevronUp, Action::HomeOrder(index, false)),
+                    row(msg::jellyfin_user_home_library_order(), Icon::ChevronDown, Action::HomeOrder(index, true)),
+                ]))
                 .chain(self.home_libraries().iter().enumerate().flat_map(|(index, library)| {
                     let included = self.account_prefs().is_some_and(|prefs| prefs.library_in_my_media(&library.id));
                     [
@@ -206,6 +222,8 @@ impl PreferencesScreen {
                             }))),
                     ].into_iter().flatten()
                 }))
+                .chain((0..self.grouping_options().len()).map(|index| row(
+                    msg::jellyfin_user_home_library_folders(), Icon::Check, Action::HomeGroup(index))))
                 .collect(),
             Page::Controls => vec![
                 row(
@@ -337,6 +355,13 @@ impl PreferencesScreen {
         if !self.keys().contains(&elem) {
             return None;
         }
+        if self.preferences.page == Page::Home {
+            if let Some(Action::HomeOrder(index, down)) = elem.checked_sub(ROW)
+                .and_then(|index| self.rows().get(index as usize).map(|row| row.action)) {
+                let x = if down { 1599.36 } else { 1508.64 };
+                return Some(Rect::new(x, HOME_ORDER_TOP + HOME_ORDER_ROW * index as f32 + 7.8 - self.scroll as f32, 75.0, 75.0));
+            }
+        }
         match self.preferences.page {
             Page::QuickConnect => Some(if elem == FIELD {
                 Rect::new(63.0, 490.0, 1458.0, 64.0)
@@ -379,19 +404,26 @@ impl PreferencesScreen {
                 1 => 530.5,
                 2..=11 => 716.0 + (index - 2) as f32 * 158.0,
                 _ => {
-                    let mut y = 2510.0;
+                    let start = HOME_FIXED_ROWS + 2 * self.home_libraries().len();
+                    let mut y = HOME_ORDER_TOP + HOME_ORDER_ROW * self.home_libraries().len() as f32 + 190.0;
+                    if index < start { return HOME_ORDER_TOP + HOME_ORDER_ROW * ((index - HOME_FIXED_ROWS) / 2) as f32; }
                     let mut previous = None;
                     let mut previous_landing = false;
-                    for row in self.rows().iter().skip(12).take(index - 11) {
+                    let mut previous_group = false;
+                    for row in self.rows().iter().skip(start).take(index - start + 1) {
                         let library = row.action.home_library_index();
                         let landing = matches!(row.action, Action::HomeLanding(_, _));
-                        if previous.is_some() {
+                        let group = matches!(row.action, Action::HomeGroup(_));
+                        if group {
+                            y += if previous_group { 77.0 } else if previous.is_some() { 278.0 } else { 135.0 };
+                        } else if previous.is_some() {
                             y += if previous == library {
                                 if landing { 134.0 } else { 76.0 }
                             } else if previous_landing { 242.0 } else { 218.0 };
                         }
                         previous = library;
                         previous_landing = landing;
+                        previous_group = group;
                     }
                     y
                 },
@@ -415,6 +447,10 @@ impl PreferencesScreen {
 
     fn home_libraries(&self) -> &[crate::jf::preferences::HomeLibrary] {
         self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.home_libraries.as_slice())
+    }
+
+    fn grouping_options(&self) -> &[crate::jf::preferences::GroupingOption] {
+        self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.grouping_options.as_slice())
     }
 
     fn load_account<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
@@ -442,24 +478,42 @@ impl PreferencesScreen {
                         if self.account_prefs().is_some_and(|previous|
                             previous.hide_played_in_latest != snapshot.preferences.hide_played_in_latest
                             || previous.latest_items_excludes != snapshot.preferences.latest_items_excludes
-                            || previous.my_media_excludes != snapshot.preferences.my_media_excludes) {
+                            || previous.my_media_excludes != snapshot.preferences.my_media_excludes
+                            || previous.ordered_views != snapshot.preferences.ordered_views
+                            || previous.grouped_folders != snapshot.preferences.grouped_folders) {
                             fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
                                 crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                         }
                         self.account = Some((request, snapshot));
                         self.account_failed = false;
+                        let target = match self.pending_home_focus.take() {
+                            Some(PendingHomeFocus::Order { id, down }) => self.home_libraries().iter().position(|library| library.id == id)
+                                .map(|index| ROW + (HOME_FIXED_ROWS + index * 2 + usize::from(down)) as u32),
+                            Some(PendingHomeFocus::Group { id }) => self.grouping_options().iter().position(|folder| folder.id == id)
+                                .and_then(|folder| self.rows().iter().position(|row| matches!(row.action, Action::HomeGroup(index) if index == folder)))
+                                .map(|index| ROW + index as u32),
+                            None => None,
+                        };
+                        if let Some(key) = target {
+                            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(
+                                ScreenEvent::Enter(crate::ui::screen::Enter::Fresh { focus: crate::ui::screen::FocusTarget::Elem(self.key(key)) }))));
+                            fx.remember(BODY, key);
+                        }
                     }
                     (_, Err(crate::jf::preferences::PreferenceError::Stale)) => {
+                        self.pending_home_focus = None;
                         self.account = None;
                         self.load_account(fx);
                     }
                     _ => {
+                        self.pending_home_focus = None;
                         self.account_failed = true;
                     }
                 }
             }
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.account_receipt = None;
+                self.pending_home_focus = None;
                 self.account_failed = true;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -467,7 +521,7 @@ impl PreferencesScreen {
         fx.invalidate(Provenance::Input);
     }
 
-    fn toggle_account_checkbox<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
+    fn save_account_action<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
         if self.account_receipt.is_some() {
             return;
         }
@@ -485,6 +539,17 @@ impl PreferencesScreen {
             Action::HomeMedia(index) => {
                 let Some(library) = base.home_libraries.get(index) else { return; };
                 PreferenceUpdate { media_library: Some((library.id.clone(), !base.preferences.library_in_my_media(&library.id))), ..Default::default() }
+            },
+            Action::HomeOrder(index, down) => {
+                let Some(library) = base.home_libraries.get(index) else { return; };
+                if (down && index + 1 >= base.home_libraries.len()) || (!down && index == 0) { return; }
+                self.pending_home_focus = Some(PendingHomeFocus::Order { id: library.id.clone(), down });
+                PreferenceUpdate { move_library: Some((library.id.clone(), down)), ..Default::default() }
+            },
+            Action::HomeGroup(index) => {
+                let Some(folder) = base.grouping_options.get(index) else { return; };
+                self.pending_home_focus = Some(PendingHomeFocus::Group { id: folder.id.clone() });
+                PreferenceUpdate { group_folder: Some((folder.id.clone(), !base.preferences.folder_grouped(&folder.id))), ..Default::default() }
             },
             _ => return,
         };
@@ -698,7 +763,7 @@ impl PreferencesScreen {
                         Action::HomeLanding(_, target) => self.request(fx,
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
-                        Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) => self.toggle_account_checkbox(row.action, fx),
+                        Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -778,6 +843,16 @@ impl LogicalState for PreferencesScreen {
         }
         let orientation = if self.preferences.page == Page::Home { crate::jf::store::current_home_orientation() } else { None };
         c.option(orientation, |c, value| { c.u8(value as u8); });
+        c.seq(self.home_libraries().len());
+        for library in self.home_libraries() { c.u64(library.key as u64); }
+        c.seq(self.grouping_options().len());
+        for option in self.grouping_options() { c.bool(self.account_prefs().is_some_and(|prefs| prefs.folder_grouped(&option.id))); }
+        c.option(self.pending_home_focus.as_ref(), |c, pending| {
+            match pending {
+                PendingHomeFocus::Order { id, down } => { c.u8(0).str(id).bool(*down); }
+                PendingHomeFocus::Group { id } => { c.u8(1).str(id); }
+            }
+        });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -812,6 +887,8 @@ impl LogicalState for PreferencesScreen {
                     let media_visible = libraries.iter().filter(|library| library.supports_media && prefs.library_in_my_media(&library.id)).count();
                     let _ = write!(out, " home_libraries={} home_visible={visible} my_media_visible={media_visible}", libraries.len());
                     let _ = write!(out, " home_orientation={:?}", crate::jf::store::current_home_orientation());
+                    let grouped = self.grouping_options().iter().filter(|option| prefs.folder_grouped(&option.id)).count();
+                    let _ = write!(out, " home_grouping_options={} home_grouped={grouped}", self.grouping_options().len());
                 }
             }
         }
@@ -986,6 +1063,22 @@ impl<H: SyncPlayLike> Focusable<H> for PreferencesScreen {
         let Some(index) = keys.iter().position(|elem| *elem == key.elem) else {
             return Step::Edge;
         };
+        if group == BODY && self.preferences.page == Page::Home {
+            if let Some(Action::HomeOrder(row, down)) = self.rows().get(index).map(|row| row.action) {
+                let first = HOME_FIXED_ROWS;
+                let end = first + 2 * self.home_libraries().len();
+                let next = match dir {
+                    Dir::Left if down => index.checked_sub(1),
+                    Dir::Right if !down => Some(index + 1),
+                    Dir::Up if row > 0 => index.checked_sub(2),
+                    Dir::Up => first.checked_sub(1),
+                    Dir::Down if row + 1 < self.home_libraries().len() => Some(index + 2),
+                    Dir::Down => Some(end),
+                    _ => None,
+                };
+                return next.and_then(|index| keys.get(index)).map_or(Step::Edge, |elem| Step::Move(self.key(*elem)));
+            }
+        }
         let next = match (group == HEADER, dir) {
             (true, Dir::Left) | (false, Dir::Up) => index.checked_sub(1),
             (true, Dir::Right) | (false, Dir::Down) => Some(index + 1),
@@ -1373,7 +1466,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
                         let selected = focus == Some(elem);
-                        let heading_room = if row.action.home_library_index().is_some() { 113.0 } else { 40.0 };
+                        let heading_room = if matches!(row.action, Action::HomeGroup(_)) { 170.0 }
+                            else if row.action.home_library_index().is_some() || matches!(row.action, Action::HomeOrder(_, _)) { 113.0 }
+                            else { 40.0 };
                         if rect.y + rect.h < BODY_CLIP.y - 40.0
                             || rect.y > BODY_CLIP.y + BODY_CLIP.h + heading_room
                         {
@@ -1384,7 +1479,28 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         } else {
                             theme::JELLYFIN_CARD_TITLE
                         };
-                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_)) {
+                        if let Action::HomeOrder(view, down) = row.action {
+                            if !down {
+                                let y = rect.y - 7.8;
+                                if view == 0 {
+                                    text(p, f.measure, Rect::new(231.0, y - 110.0, 1458.0, 72.0),
+                                        msg::jellyfin_user_home_library_order(), theme::size::DISPLAY,
+                                        theme::JELLYFIN_CARD_TITLE, false);
+                                }
+                                p.rrect(Rect::new(231.0, y, 1458.0, HOME_ORDER_ROW), 0.0, 0.0, theme::JELLYFIN_HEADER);
+                                let circle = Rect::new(260.0, y + 7.0, 77.0, 77.0);
+                                p.rrect(circle, 38.5, 38.5, theme::JELLYFIN_HEADER_ACTIVE);
+                                icons::draw(p, Icon::LibraryMixed, circle.inset(21.0), theme::TINT_WHITE);
+                                if let Some(library) = self.home_libraries().get(view) {
+                                    text(p, f.measure, Rect::new(365.0, y, 1080.0, HOME_ORDER_ROW),
+                                        &library.name, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                                }
+                            }
+                            if selected { p.rrect(rect.inset(4.0), 36.0, 36.0, theme::JELLYFIN_HEADER_ACTIVE); }
+                            icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
+                            continue;
+                        }
+                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1395,10 +1511,21 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                         &library.name, theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
                                 }
                             }
+                            let folder = match row.action {
+                                Action::HomeGroup(index) => self.grouping_options().get(index),
+                                _ => None,
+                            };
+                            if matches!(row.action, Action::HomeGroup(0)) {
+                                text(p, f.measure, Rect::new(231.0, rect.y - 165.0, 1458.0, 72.0),
+                                    msg::jellyfin_user_home_library_folders(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                text(p, f.measure, Rect::new(231.0, rect.y - 83.0, 1458.0, 50.0),
+                                    msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                            }
                             let checked = self.account_prefs().is_some_and(|prefs| match row.action {
                                 Action::HidePlayed => prefs.hide_played_in_latest,
                                 Action::HomeLibrary(_) => library.is_some_and(|library| prefs.library_in_home(&library.id)),
                                 Action::HomeMedia(_) => library.is_some_and(|library| prefs.library_in_my_media(&library.id)),
+                                Action::HomeGroup(_) => folder.is_some_and(|folder| prefs.folder_grouped(&folder.id)),
                                 _ => prefs.play_default_audio_track,
                             });
                             let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);
@@ -1412,11 +1539,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 p,
                                 f.measure,
                                 Rect::new(rect.x + 65.0, rect.y, rect.w - 65.0, rect.h),
-                                row.name,
+                                folder.map_or(row.name, |folder| folder.name.as_str()),
                                 theme::size::LABEL,
                                 label_ink,
                                 false,
                             );
+                            if matches!(row.action, Action::HomeGroup(index) if index + 1 == self.grouping_options().len()) {
+                                text(p, f.measure, Rect::new(235.0, rect.y + rect.h + 10.0, 1458.0, 50.0),
+                                    msg::jellyfin_user_home_group_help(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, false);
+                            }
                             continue;
                         }
                         let home_section;

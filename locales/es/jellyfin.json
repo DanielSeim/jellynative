@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_library_order": "Orden de bibliotecas",
+  "jellyfin.user.home_library_folders": "Carpetas de bibliotecas",
+  "jellyfin.user.home_group_description": "Agrupar automáticamente las siguientes carpetas en vistas como películas, música y series",
+  "jellyfin.user.home_group_help": "Las carpetas sin marcar se mostrarán en su propia vista.",
   "jellyfin.user.library_landing": "Pantalla predeterminada",
   "jellyfin.user.home_orientation": "Pantalla de inicio en modo TV",
   "jellyfin.user.home_horizontal": "Horizontal",

@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_library_order": "Парадак бібліятэк",
+  "jellyfin.user.home_library_folders": "Папкі бібліятэк",
+  "jellyfin.user.home_group_description": "Аўтаматычна групаваць змесціва наступных папак у праглядах фільмаў, музыкі і серыялаў",
+  "jellyfin.user.home_group_help": "Неадзначаныя папкі будуць паказвацца асобна.",
   "jellyfin.user.library_landing": "Экран па змаўчанні",
   "jellyfin.user.home_orientation": "Галоўны экран у рэжыме ТБ",
   "jellyfin.user.home_horizontal": "Гарызантальны",

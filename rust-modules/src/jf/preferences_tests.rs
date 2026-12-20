@@ -194,6 +194,36 @@ fn my_media_visibility_uses_its_own_array_and_rejects_the_wrong_view_type() {
 }
 
 #[test]
+fn order_and_group_changes_keep_other_account_configuration() {
+    let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let mut original = config();
+    original["OrderedViews"] = json!([a,b,"previously-unavailable"]);
+    let mut server = Server::new(original.clone());
+    let mut base = load(&mut server).unwrap();
+    base.home_libraries = Arc::new(vec![
+        HomeLibrary { id:a.into(), key:1, name:"Movies".into(), landing_kind:None, supports_latest:true, supports_media:false },
+        HomeLibrary { id:b.into(), key:2, name:"Series".into(), landing_kind:None, supports_latest:true, supports_media:false },
+    ]);
+    base.grouping_options = Arc::new(vec![GroupingOption { id:a.into(), name:"Movies".into() }]);
+    let saved = save(&mut server, &base, PreferenceUpdate { move_library: Some((a.into(),true)), ..Default::default() }).unwrap();
+    assert_eq!(saved.home_libraries[0].id, b);
+    assert_eq!(saved.preferences.ordered_views, vec![b,a,"previously-unavailable"]);
+    let mut expected = original.clone();
+    expected["OrderedViews"] = json!([b,a,"previously-unavailable"]);
+    expected["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
+    let grouped = save(&mut server, &base, PreferenceUpdate { group_folder: Some((a.into(),true)), ..Default::default() }).unwrap();
+    assert!(grouped.preferences.folder_grouped(a));
+    expected = original;
+    expected["GroupedFolders"] = json!([a]);
+    expected["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
+    let rejected = save(&mut server, &base, PreferenceUpdate { group_folder: Some((b.into(),true)), ..Default::default() });
+    assert!(matches!(rejected, Err(PreferenceError::InvalidPreference)));
+}
+
+#[test]
 fn a_save_writes_and_clears_languages() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();

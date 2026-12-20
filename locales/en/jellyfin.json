@@ -1,4 +1,20 @@
 {
+  "jellyfin.user.home_library_order": {
+    "value": "Library Order",
+    "description": "Native TV Home library order and grouping controls"
+  },
+  "jellyfin.user.home_library_folders": {
+    "value": "Library Folders",
+    "description": "Native TV Home library order and grouping controls"
+  },
+  "jellyfin.user.home_group_description": {
+    "value": "Automatically group content from the following folders into views such as 'Movies', 'Music' and 'TV'",
+    "description": "Native TV Home library order and grouping controls"
+  },
+  "jellyfin.user.home_group_help": {
+    "value": "Folders that are unchecked will be displayed by themselves in their own view.",
+    "description": "Native TV Home library order and grouping controls"
+  },
   "jellyfin.user.library_landing": {
     "value": "Default screen",
     "description": "Default screen for a television library"

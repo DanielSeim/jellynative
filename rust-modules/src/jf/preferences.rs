@@ -81,6 +81,8 @@ pub(crate) struct AudioPreferences {
     pub hide_played_in_latest: bool,
     pub latest_items_excludes: Vec<String>,
     pub my_media_excludes: Vec<String>,
+    pub ordered_views: Vec<String>,
+    pub grouped_folders: Vec<String>,
     /// The server's languages, in its order. Shared by every snapshot of one load.
     pub cultures: Arc<Vec<Culture>>,
 }
@@ -88,7 +90,7 @@ pub(crate) struct AudioPreferences {
 impl Default for AudioPreferences {
     fn default() -> Self {
         Self { audio_language: None, play_default_audio_track: false, subtitle_language: None,
-            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), my_media_excludes: Vec::new(), cultures: Arc::default() }
+            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), my_media_excludes: Vec::new(), ordered_views: Vec::new(), grouped_folders: Vec::new(), cultures: Arc::default() }
     }
 }
 
@@ -107,6 +109,10 @@ impl AudioPreferences {
                 .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             my_media_excludes: config.get("MyMediaExcludes").and_then(Value::as_array)
                 .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+            ordered_views: config.get("OrderedViews").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+            grouped_folders: config.get("GroupedFolders").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             cultures,
         }
     }
@@ -120,6 +126,8 @@ impl AudioPreferences {
             && self.hide_played_in_latest == other.hide_played_in_latest
             && self.latest_items_excludes == other.latest_items_excludes
             && self.my_media_excludes == other.my_media_excludes
+            && self.ordered_views == other.ordered_views
+            && self.grouped_folders == other.grouped_folders
     }
 
     /// Write the edited fields into `config`, leaving every other field as it is.
@@ -160,6 +168,16 @@ impl AudioPreferences {
     pub(crate) fn library_in_my_media(&self, id: &str) -> bool {
         !self.my_media_excludes.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
     }
+    pub(crate) fn folder_grouped(&self, id: &str) -> bool {
+        self.grouped_folders.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub(crate) struct GroupingOption {
+    pub id: String,
+    pub name: String,
 }
 
 /// What a load or save confirmed, for the sign-in it was made under.
@@ -167,6 +185,7 @@ impl AudioPreferences {
 pub(crate) struct PreferenceSnapshot {
     pub preferences: AudioPreferences,
     pub home_libraries: Arc<Vec<HomeLibrary>>,
+    pub grouping_options: Arc<Vec<GroupingOption>>,
     owner: PreferenceRequest,
 }
 
@@ -180,6 +199,8 @@ pub(crate) struct PreferenceUpdate {
     pub hide_played_in_latest: Option<bool>,
     pub latest_library: Option<(String, bool)>,
     pub media_library: Option<(String, bool)>,
+    pub move_library: Option<(String, bool)>,
+    pub group_folder: Option<(String, bool)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,7 +249,7 @@ impl PreferenceRequest {
         -> (Self, PreferenceSnapshot)
     {
         let request = Self { server: server.into(), user_id: super::ids::normalize(user_id) };
-        (request.clone(), PreferenceSnapshot { preferences, home_libraries: Arc::default(), owner: request })
+        (request.clone(), PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), owner: request })
     }
 
     pub(crate) fn load(&self) -> Result<PreferenceSnapshot, PreferenceError> {
@@ -238,31 +259,43 @@ impl PreferenceRequest {
 
     pub(crate) fn load_home(&self) -> Result<PreferenceSnapshot, PreferenceError> {
         let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
-        self.with_server(|send| {
-            let mut snapshot = self.load_with(send)?;
-            let path = super::api::Q::new("/UserViews").s("userId", &self.user_id).b("IncludeHidden", true).build();
-            let bytes = accepted(send(Method::Get, &path, None))?;
-            let result: super::models::QueryResult<super::models::BaseItemDto> =
-                serde_json::from_slice(&bytes).map_err(|_| PreferenceError::InvalidResponse)?;
-            snapshot.home_libraries = Arc::new(result.items.into_iter()
-                .filter(|item| !item.id.is_empty() && !item.name.is_empty())
-                .map(|item| {
-                    let collection = item.collection_type.as_deref().unwrap_or_default();
-                    HomeLibrary { key: super::ids::intern(&item.id), id: item.id, name: item.name,
-                        landing_kind: super::home_preferences::LandingKind::from_collection(collection),
-                        supports_latest: !matches!(collection, "playlists" | "livetv" | "boxsets" | "channels"),
-                        supports_media: item.kind == "Channel" || matches!(collection, "boxsets" | "playlists"),
-                    }
-                }).filter(|library| library.key != 0 && (library.supports_latest || library.supports_media || library.landing_kind.is_some())).collect());
-            Ok(snapshot)
-        })
+        self.with_server(|send| self.load_home_with(send))
+    }
+
+    fn load_home_with(&self, send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
+        -> Result<PreferenceSnapshot, PreferenceError>
+    {
+        let mut snapshot = self.load_with(send)?;
+        let path = super::api::Q::new("/UserViews").s("userId", &self.user_id).b("IncludeHidden", true).build();
+        let bytes = accepted(send(Method::Get, &path, None))?;
+        let result: super::models::QueryResult<super::models::BaseItemDto> =
+            serde_json::from_slice(&bytes).map_err(|_| PreferenceError::InvalidResponse)?;
+        snapshot.home_libraries = Arc::new(result.items.into_iter()
+            .filter(|item| !item.id.is_empty() && !item.name.is_empty())
+            .map(|item| {
+                let collection = item.collection_type.as_deref().unwrap_or_default();
+                HomeLibrary { key: super::ids::intern(&item.id), id: item.id, name: item.name,
+                    landing_kind: super::home_preferences::LandingKind::from_collection(collection),
+                    supports_latest: !matches!(collection, "playlists" | "livetv" | "boxsets" | "channels"),
+                    supports_media: item.kind == "Channel" || matches!(collection, "boxsets" | "playlists"),
+                }
+            }).filter(|library| library.key != 0).collect());
+        let path = format!("/Users/{}/GroupingOptions", self.user_id);
+        snapshot.grouping_options = Arc::new(accepted(send(Method::Get, &path, None)).ok()
+            .and_then(|bytes| serde_json::from_slice::<Vec<GroupingOption>>(&bytes).ok()).unwrap_or_default()
+            .into_iter().filter(|option| !option.id.is_empty() && !option.name.is_empty()).collect());
+        Ok(snapshot)
     }
 
     pub(crate) fn save(&self, base: &PreferenceSnapshot, update: PreferenceUpdate)
         -> Result<PreferenceSnapshot, PreferenceError>
     {
         let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
-        self.with_server(|send| self.save_with(base, update, send))
+        self.with_server(|send| {
+            let refresh = update.group_folder.is_some();
+            let saved = self.save_with(base, update, send)?;
+            if refresh { Ok(self.load_home_with(send).unwrap_or(saved)) } else { Ok(saved) }
+        })
     }
 
     /// Run `f` against the live server client, if it is still this request's sign-in.
@@ -308,11 +341,33 @@ impl PreferenceRequest {
                 }
             }
         }
-        let next = update.apply(&base.preferences)?;
+        if let Some((id, _)) = &update.group_folder {
+            if !base.grouping_options.iter().any(|option| super::ids::normalize(&option.id) == super::ids::normalize(id)) {
+                return Err(PreferenceError::InvalidPreference);
+            }
+        }
+        let movement = update.move_library.clone();
+        let mut next = update.apply(&base.preferences)?;
+        let mut libraries = (*base.home_libraries).clone();
+        if let Some((id, down)) = movement {
+            let Some(index) = libraries.iter().position(|library| super::ids::normalize(&library.id) == super::ids::normalize(&id))
+                else { return Err(PreferenceError::InvalidPreference); };
+            let neighbor = if down { index.checked_add(1).filter(|index| *index < libraries.len()) } else { index.checked_sub(1) };
+            if let Some(neighbor) = neighbor {
+                libraries.swap(index, neighbor);
+                next.ordered_views = libraries.iter().map(|library| library.id.clone()).collect();
+                for previous in &base.preferences.ordered_views {
+                    if !next.ordered_views.iter().any(|id| super::ids::normalize(id) == super::ids::normalize(previous)) {
+                        next.ordered_views.push(previous.clone());
+                    }
+                }
+            }
+        }
         let mut config = self.configuration(send)?;
         let now = AudioPreferences::read(&Value::Object(config.clone()), base.preferences.cultures.clone());
         if !now.same_fields(&base.preferences) { return Err(PreferenceError::Stale); }
-        let snapshot = PreferenceSnapshot { preferences: next.clone(), home_libraries: base.home_libraries.clone(), owner: self.clone() };
+        let snapshot = PreferenceSnapshot { preferences: next.clone(), home_libraries: Arc::new(libraries),
+            grouping_options: base.grouping_options.clone(), owner: self.clone() };
         if next.same_fields(&now) { return Ok(snapshot); }
         next.write(&mut config);
         if next.latest_items_excludes != now.latest_items_excludes {
@@ -320,6 +375,12 @@ impl PreferenceRequest {
         }
         if next.my_media_excludes != now.my_media_excludes {
             config.insert("MyMediaExcludes".into(), serde_json::json!(next.my_media_excludes));
+        }
+        if next.ordered_views != now.ordered_views {
+            config.insert("OrderedViews".into(), serde_json::json!(next.ordered_views));
+        }
+        if next.grouped_folders != now.grouped_folders {
+            config.insert("GroupedFolders".into(), serde_json::json!(next.grouped_folders));
         }
         let body = serde_json::to_vec(&Value::Object(config)).map_err(|_| PreferenceError::InvalidPreference)?;
         let path = format!("/Users/Configuration?userId={}", self.user_id);
@@ -342,7 +403,7 @@ impl PreferenceRequest {
     }
 
     fn snapshot(&self, preferences: AudioPreferences) -> PreferenceSnapshot {
-        PreferenceSnapshot { preferences, home_libraries: Arc::default(), owner: self.clone() }
+        PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), owner: self.clone() }
     }
 }
 
@@ -400,6 +461,14 @@ impl PreferenceUpdate {
         if let Some(v) = self.play_default_audio_track { next.play_default_audio_track = v; }
         if let Some(v) = self.subtitle_mode { next.subtitle_mode = v; }
         if let Some(v) = self.hide_played_in_latest { next.hide_played_in_latest = v; }
+        if let Some((id, grouped)) = self.group_folder {
+            let key = super::ids::normalize(&id);
+            if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err(PreferenceError::InvalidPreference);
+            }
+            next.grouped_folders.retain(|entry| super::ids::normalize(entry) != key);
+            if grouped { next.grouped_folders.push(id); }
+        }
         for (request, exclusions) in [(self.latest_library, &mut next.latest_items_excludes),
             (self.media_library, &mut next.my_media_excludes)] {
             if let Some((id, visible)) = request {

@@ -356,6 +356,45 @@ fn live_stock_account_home_library_visibility() {
 
 #[test]
 #[ignore]
+fn live_stock_library_order_and_folder_grouping() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("stock viewer");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let req = super::preferences::PreferenceRequest::capture().expect("stock viewer");
+    let base = req.load_home().expect("stock order and grouping options");
+    assert!(base.home_libraries.len() >= 2);
+    let first = base.home_libraries[0].id.clone();
+    let second = base.home_libraries[1].id.clone();
+    let original: serde_json::Value = j.get("/Users/Me").expect("stock account");
+    let original_config = original["Configuration"].clone();
+    let moved = req.save(&base, super::preferences::PreferenceUpdate {
+        move_library: Some((first.clone(), true)), ..Default::default()
+    }).expect("stock library move");
+    assert_eq!(moved.home_libraries[0].id, second);
+    let refreshed = req.load_home().expect("server reordered views");
+    assert_eq!(refreshed.home_libraries[0].id, second);
+    assert_eq!(refreshed.home_libraries[1].id, first);
+    let group = refreshed.grouping_options.first().expect("stock group folder").id.clone();
+    let grouped = req.save(&refreshed, super::preferences::PreferenceUpdate {
+        group_folder: Some((group.clone(), true)), ..Default::default()
+    }).expect("stock grouped folder");
+    assert!(grouped.preferences.folder_grouped(&group));
+    let actual: serde_json::Value = j.get("/Users/Me").expect("grouped account");
+    assert!(actual["Configuration"]["GroupedFolders"].as_array().unwrap().iter()
+        .any(|value| value.as_str().is_some_and(|id| ids::normalize(id) == ids::normalize(&group))));
+    let path = format!("/Users/Configuration?userId={}", l.stored.user_id);
+    let body = serde_json::to_vec(&original_config).unwrap();
+    assert!(j.reply(&path, crate::http::Method::Post, Some(&body)).is_some_and(|reply| (200..300).contains(&reply.status)));
+    super::store::forget_user(&l.stored.server, &l.stored.user_id);
+}
+
+#[test]
+#[ignore]
 fn live_stock_home_played_and_library_exclusions() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
     let _guard = nj_base::testlock::serial();

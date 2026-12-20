@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_library_order": "Bibliotheksreihenfolge",
+  "jellyfin.user.home_library_folders": "Bibliotheksordner",
+  "jellyfin.user.home_group_description": "Inhalte der folgenden Ordner automatisch in Ansichten wie „Filme“, „Musik“ und „Serien“ gruppieren",
+  "jellyfin.user.home_group_help": "Nicht ausgewählte Ordner werden in ihrer eigenen Ansicht angezeigt.",
   "jellyfin.user.library_landing": "Standardansicht",
   "jellyfin.user.home_orientation": "Startseite im Fernsehmodus",
   "jellyfin.user.home_horizontal": "Horizontal",
