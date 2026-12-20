@@ -461,6 +461,7 @@ pub(crate) struct MusicParentDetail {
     pub(crate) genres: Vec<String>,
     pub(crate) favorite: bool,
     pub(crate) artist: Option<(i64, String)>,
+    pub(crate) can_edit: bool,
 }
 
 impl MusicParentDetail {
@@ -475,7 +476,7 @@ impl MusicParentDetail {
             let id = ids::intern(&artist.id);
             (id != 0 && !artist.name.is_empty()).then(|| (id, artist.name.clone()))
         });
-        Some(Self { row: Row::from_item(item, 0)?, aspect, genres, favorite, artist })
+        Some(Self { row: Row::from_item(item, 0)?, aspect, genres, favorite, artist, can_edit: false })
     }
 }
 
@@ -691,7 +692,14 @@ impl Session {
         let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user)
             .s("Fields", "Genres,PrimaryImageAspectRatio").build();
         let bytes = self.0.send(Method::Get, &path, None).ok()?;
-        MusicParentDetail::decode(item, kind, &bytes)
+        let mut detail = MusicParentDetail::decode(item, kind, &bytes)?;
+        if kind == "Playlist" {
+            detail.can_edit = super::playlists::can_edit(&id, &self.0.user, &mut |method, path, payload| {
+                let body = payload.map(|value| value.to_string());
+                Ok(self.0.send(method, path, body.as_deref().map(str::as_bytes))?)
+            });
+        }
+        Some(detail)
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {

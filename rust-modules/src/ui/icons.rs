@@ -259,6 +259,7 @@ pub enum Icon {
     LibraryMusicVideo,
     LibraryPlaylists,
     PlaylistAdd,
+    Edit,
     LibraryMixed,
 }
 
@@ -371,6 +372,7 @@ fn src(id: Icon) -> &'static str {
         Icon::LibraryPhoto => include_str!("../../../assets/icons/library-photo.svg"),
         Icon::LibraryMusicVideo => include_str!("../../../assets/icons/library-music-video.svg"),
         Icon::PlaylistAdd => include_str!("../../../assets/icons/playlist-add.svg"),
+        Icon::Edit => include_str!("../../../assets/icons/edit.svg"),
         Icon::LibraryPlaylists => include_str!("../../../assets/icons/library-queue.svg"),
         Icon::LibraryMixed => include_str!("../../../assets/icons/library-folder.svg"),
     }

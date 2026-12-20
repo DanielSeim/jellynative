@@ -25,7 +25,7 @@ use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "playlists";
 pub(crate) const ADD_NAME: &str = "playlist_add";
-pub(crate) const SHAPE: &str = "Playlists{sid:u32,item:str,page:u8,list:str,entry:str,editing:bool,draft:str,caret:u32,notice:u8,busy:u8,lists:[{id:str,name:str,thumb:str,member_thumb:?str,overview:str,count:?u32}],entries:[{id:str,name:str,rk:str,thumb:str,overview:str,year:?u32,runtime:?u64,rating:?u64,certificate:str,genres:[str]}],sel:u32,scroll:f32,velocity:f32}";
+pub(crate) const SHAPE: &str = "Playlists{sid:u32,item:str,audio:bool,audio_direct:bool,page:u8,list:str,entry:str,editing:bool,draft:str,caret:u32,notice:u8,busy:u8,lists:[{id:str,name:str,thumb:str,member_thumb:?str,overview:str,count:?u32}],entries:[{id:str,name:str,rk:str,thumb:str,overview:str,year:?u32,runtime:?u64,rating:?u64,certificate:str,genres:[str]}],sel:u32,scroll:f32,velocity:f32}";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page { Lists, Entries, Actions, ConfirmRemove, Create, Rename, Added, Edit, QuickRemove }
@@ -63,6 +63,8 @@ pub(crate) struct PlaylistsScreen {
     instance: InstanceId,
     sid: ServerId,
     item: Option<String>,
+    audio_binding: Option<crate::jf::music::Binding>,
+    audio_direct: bool,
     page: Page,
     lists: Vec<Playlist>,
     member_covers: HashMap<String, String>,
@@ -82,7 +84,7 @@ pub(crate) struct PlaylistsScreen {
 
 impl PlaylistsScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId, item: Option<String>) -> Self {
-        Self { entry, instance, sid, item, page: Page::Lists, lists: Vec::new(),
+        Self { entry, instance, sid, item, audio_binding: None, audio_direct: false, page: Page::Lists, lists: Vec::new(),
             member_covers: HashMap::new(), list: None,
             entries: Vec::new(), selected: None, draft: TextBuffer::new(String::new(), 0),
             editing: false, notice: Notice::None, pending: None,
@@ -93,6 +95,21 @@ impl PlaylistsScreen {
     fn member(&self) -> Option<(usize, &Entry)> {
         let id = self.selected.as_ref()?;
         self.entries.iter().enumerate().find(|(_, e)| &e.id == id)
+    }
+
+    pub(crate) fn new_audio(entry: EntryId, instance: InstanceId, sid: ServerId,
+        binding: crate::jf::music::Binding, intent: crate::jf::playlists::AudioIntent) -> Self {
+        use crate::jf::{ids, playlists::AudioIntent};
+        let item = match &intent { AudioIntent::Add { song } => Some(song.to_string()), _ => None };
+        let mut screen = Self::new(entry, instance, sid, item);
+        screen.audio_binding = Some(binding);
+        if let AudioIntent::Edit { playlist, name } = intent {
+            screen.audio_direct = true;
+            screen.page = Page::Edit;
+            screen.list = ids::guid_of(playlist).map(|id| Playlist { id, name, ..Default::default() });
+            if screen.list.is_none() { screen.notice = Notice::Failed; }
+        }
+        screen
     }
 
     fn rows(&self) -> PlaylistForm {
@@ -119,7 +136,7 @@ impl PlaylistsScreen {
             Page::Actions => {
                 if let Some((i, e)) = self.member() {
                     rows = named(&e.name);
-                    if !e.rating_key.is_empty() {
+                    if self.audio_binding.is_none() && !e.rating_key.is_empty() {
                         rows = command(rows, Action::Open, 3, msg::jellyfin_playlist_open());
                     }
                     if i > 0 { rows = command(rows, Action::Up, 4, msg::jellyfin_playlist_up()); }
@@ -181,7 +198,7 @@ impl PlaylistsScreen {
     /// bar, so its frame starts where the poster pages' header does; the destination picker is a
     /// surface without the bar and keeps the full-screen route frame.
     fn layout(&self) -> RouteLayout {
-        if self.item.is_some() { RouteLayout::screen() } else { RouteLayout::below_tab_bar() }
+        if self.item.is_some() || self.audio_binding.is_some() { RouteLayout::screen() } else { RouteLayout::below_tab_bar() }
     }
 
     fn view(&self) -> TableScreen<'_> {
@@ -213,7 +230,10 @@ impl PlaylistsScreen {
         let (reply, receipt) = mpsc::channel();
         self.pending = Some(Pending { request: request.clone(), receipt, moved: None });
         self.notice = Notice::None;
-        fx.push(Fx::App(AppFx::Playlist { sid: self.sid, request, reply }));
+        let effect = if let Some(binding) = self.audio_binding {
+            AppFx::AudioPlaylist { sid: self.sid, binding, request, reply }
+        } else { AppFx::Playlist { sid: self.sid, request, reply } };
+        fx.push(Fx::App(effect));
         fx.invalidate(Provenance::Input);
     }
 
@@ -331,6 +351,14 @@ impl PlaylistsScreen {
             None => {}
         }
         let (page, seat) = match self.page {
+            Page::Lists | Page::Added if self.audio_binding.is_some() => {
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                return Handled::Yes;
+            }
+            Page::Edit if self.audio_direct => {
+                fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                return Handled::Yes;
+            }
             Page::Lists if self.item.is_none() => {
                 fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
                 return Handled::Yes;
@@ -449,6 +477,7 @@ impl PlaylistsScreen {
             Action::Retry => {
                 if matches!(self.page, Page::Edit | Page::Entries) { self.load_entries(fx); } else { self.request(Request::List, fx); }
             }
+            Action::Done if self.audio_binding.is_some() => fx.push(Fx::App(AppFx::Content(ContentReq::Back))),
             Action::Done => fx.push(Fx::Nav(NavOp::Dismiss(self.entry))),
         }
     }
@@ -463,6 +492,7 @@ impl PlaylistsScreen {
     }
 
     fn open_member<H: AppLike>(&self, fx: &mut Effects<'_, H>) {
+        if self.audio_binding.is_some() { return; }
         if let Some((_, e)) = self.member().filter(|(_, e)| !e.rating_key.is_empty()) {
             fx.push(Fx::App(AppFx::Content(ContentReq::Present(ContentArg::Detail {
                 sid: self.sid, rk: e.rating_key.clone(),
@@ -484,8 +514,13 @@ impl<H: AppLike> Machine<H> for PlaylistsScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Mount => {
-                self.request(Request::List, fx);
-                self.rebuild(Some(Action::Create), fx);
+                if self.audio_direct {
+                    self.load_entries(fx);
+                    self.rebuild(Some(Action::Rename), fx);
+                } else {
+                    self.request(Request::List, fx);
+                    self.rebuild(Some(Action::Create), fx);
+                }
             }
             ScreenEvent::Tick(t) => {
                 let focus = cx.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
@@ -602,7 +637,7 @@ impl LogicalState for PlaylistsScreen {
             Some(Request::Create { .. }) => 3, Some(Request::Rename { .. }) => 4,
             Some(Request::Add { .. }) => 5, Some(Request::Remove { .. }) => 6, Some(Request::Move { .. }) => 7,
         };
-        c.u32(u32::from(self.sid.raw())).str(self.item.as_deref().unwrap_or("")).u8(self.page as u8)
+        c.u32(u32::from(self.sid.raw())).str(self.item.as_deref().unwrap_or("")).bool(self.audio_binding.is_some()).bool(self.audio_direct).u8(self.page as u8)
             .str(self.list.as_ref().map_or("", |p| p.id.as_str())).str(self.selected.as_deref().unwrap_or(""))
             .bool(self.editing).str(self.draft.text()).u32(self.draft.caret() as u32).u8(self.notice as u8).u8(busy)
             .u32(self.lists.len() as u32);
