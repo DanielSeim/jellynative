@@ -315,5 +315,14 @@
   "jellyfin.user.maximum_video_resolution": "Maximal erlaubte Auflösung der Videotranskodierung",
   "jellyfin.user.screen_resolution": "Bildschirmauflösung",
   "jellyfin.user.limit_supported_resolution": "Maximale unterstützte Videoauflösung limitieren",
-  "jellyfin.user.limit_supported_resolution_help": "\"Maximal erlaubte Auflösung der Videotranskodierung\" als maximal unterstützte Videoauflösung verwenden."
+  "jellyfin.user.limit_supported_resolution_help": "\"Maximal erlaubte Auflösung der Videotranskodierung\" als maximal unterstützte Videoauflösung verwenden.",
+  "jellyfin.user.preferred_video_codec": "Bevorzugter transkodierter Videocodec",
+  "jellyfin.user.preferred_audio_codec": "Bevorzugter Transcode-Audiocodec bei der Videowiedergabe",
+  "jellyfin.user.preferred_video_codec_help": "Wähle den bevorzugten Videocodec für die Transkodierung aus. Wenn der bevorzugte Codec nicht unterstützt wird, verwendet der Server den nächstbesten verfügbaren Codec.",
+  "jellyfin.user.preferred_audio_codec_help": "Wählen Sie den bevorzugten Audiocodec für die Transkodierung von Videoinhalten. Wenn der bevorzugte Codec nicht unterstützt wird, verwendet der Server den nächstbesten verfügbaren Codec.",
+  "jellyfin.user.video_advanced": "Erweitertes Video",
+  "jellyfin.user.enable_dts": "DTS zulassen (DCA)",
+  "jellyfin.user.enable_dts_help": "Aktiviere diese Funktion nur, wenn dein Gerät DTS unterstützt oder an einen kompatiblen Audioreceiver angeschlossen ist. Andernfalls kann es zu Wiedergabefehlern kommen.",
+  "jellyfin.user.enable_truehd": "TrueHD aktivieren",
+  "jellyfin.user.enable_truehd_help": "Nur aktivieren, wenn dein Gerät TrueHD unterstützt oder an einen kompatiblen Audioreceiver angeschlossen ist. Andernfalls kann es zu Wiedergabefehlern kommen."
 }

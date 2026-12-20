@@ -688,3 +688,23 @@ of a 1280px movie with the supported-resolution switch off. After enabling that 
 and restarting, a stock Jellyfin session reported an actual video conversion at or below
 640px and its playback clock advanced. The B4 physical panel, performance and native
 decoder behavior remain pending.
+
+### Preferred video and audio conversion codecs
+
+The Advanced Video form retains the stock choices Auto/H264/HEVC/AV1 for video and
+Auto/AAC/AC3/ALAC/DTS/FLAC/Opus for audio. Each install preference changes the ordering
+of codecs already admitted in a video conversion profile. Unsupported codec choices remain
+saved, but the client keeps its capability-derived fallback and never advertises an unsupported
+codec. Direct profiles and the native original music decoder are independent of these settings.
+The DTS and TrueHD passthrough checkboxes preserve independent effective values, including
+when editing an older session in which TrueHD inherited the DTS choice.
+
+Official webOS shell proof [50678712803](https://github.com/DanielSeim/jellynative/actions/runs/50678712803)
+verified the exact stock choices and persistence. The native selector highlight bounds in
+logical 1920px coordinates were (849,451)–(1071,527) for video and
+(851.5,335.5)–(1068.5,411.5) for audio, against stock (849,451)–(1071,528)
+and (851,335)–(1069,412). Native proof [50682468501](https://github.com/DanielSeim/jellynative/actions/runs/50682468501)
+verified durable HEVC/AAC choices, independently persisted DTS and TrueHD controls across
+restart, an unsupported Opus movie audio source negotiated as AAC while copying H264 video,
+actual AAC packets reaching the native demuxer and an advancing playback clock. Hardware
+passthrough and encoder/decoder behavior on the B4 remain pending.

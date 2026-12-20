@@ -657,3 +657,19 @@ fn maximum_video_resolution_is_an_optional_install_preference() {
     assert_eq!(recovered.video_resolution(), VideoResolutionLimit::Auto);
     assert_eq!(VideoResolutionLimit::Screen.width(None), None);
 }
+
+#[test]
+fn the_video_transcode_codec_preferences_round_trip_independently() {
+    use crate::catalog::session::{PreferredVideoAudioCodec, PreferredVideoCodec, TranscodeCodecPreferences};
+    let old = Session::default();
+    assert_eq!(old.transcode_codecs, TranscodeCodecPreferences::default());
+    let saved = old.with_preferred_video_codec(PreferredVideoCodec::Hevc)
+        .with_preferred_video_audio_codec(PreferredVideoAudioCodec::Aac);
+    let restored: Session = serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap();
+    assert_eq!(restored.transcode_codecs.video, PreferredVideoCodec::Hevc);
+    assert_eq!(restored.transcode_codecs.audio, PreferredVideoAudioCodec::Aac);
+    let next = restored.with_preferred_video_codec(PreferredVideoCodec::Auto);
+    assert_eq!(next.transcode_codecs.audio, PreferredVideoAudioCodec::Aac);
+    let reset = next.with_preferred_video_audio_codec(PreferredVideoAudioCodec::Auto);
+    assert!(serde_json::to_value(reset).unwrap().get("transcode_codecs").is_none());
+}

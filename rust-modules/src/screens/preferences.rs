@@ -53,6 +53,8 @@ impl PickerKind {
         Self::NetworkBitrate(target) => target.network.label(),
         Self::SegmentAction(target) => target.kind.label(),
         Self::VideoResolution => nj_platform::i18n::msg::jellyfin_user_maximum_video_resolution(),
+        Self::PreferredVideoCodec => nj_platform::i18n::msg::jellyfin_user_preferred_video_codec(),
+        Self::PreferredVideoAudioCodec => nj_platform::i18n::msg::jellyfin_user_preferred_audio_codec(),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality(), Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode(),
@@ -70,7 +72,7 @@ impl PickerKind {
     fn copy(self) -> &'static str { match self {
         Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => "",
         Self::DisplayLanguage => nj_platform::i18n::msg::settings_language_copy(),
-        Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution => "",
+        Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => "",
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
@@ -87,7 +89,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -107,7 +109,7 @@ pub(crate) fn display_language_label(language: nj_platform::i18n::Preference) ->
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+enum Value { PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -236,6 +238,8 @@ impl Txn {
             Value::NetworkBitrate(target, choice) => PreferenceCmd::NetworkBitrate { target, choice, reply },
             Value::SegmentAction(target, action) => PreferenceCmd::SegmentAction { target, action, reply },
             Value::VideoResolution(resolution) => PreferenceCmd::VideoResolution { resolution, reply },
+            Value::PreferredVideoCodec(codec) => PreferenceCmd::PreferredVideoCodec { codec, reply },
+            Value::PreferredVideoAudioCodec(codec) => PreferenceCmd::PreferredVideoAudioCodec { codec, reply },
             Value::Quality(quality) => PreferenceCmd::Quality { quality, reply },
             Value::DirectPlay(mode) => PreferenceCmd::DirectPlay { mode, reply },
             Value::SubtitleSize(size) => PreferenceCmd::SubtitleSize { size, reply },
@@ -352,6 +356,8 @@ impl FormId for RowId {
             Self::Field(PickerKind::NetworkBitrate(target)) => 29 + target.network as u32,
             Self::Field(PickerKind::SegmentAction(target)) => 31 + target.kind as u32,
             Self::Field(PickerKind::VideoResolution) => 36,
+            Self::Field(PickerKind::PreferredVideoCodec) => 37,
+            Self::Field(PickerKind::PreferredVideoAudioCodec) => 38,
             Self::Retry => 6,
         })
     }
@@ -482,6 +488,8 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::NetworkBitrate(target) => Value::NetworkBitrate(target, target.current()),
         PickerKind::SegmentAction(target) => Value::SegmentAction(target, target.current()),
         PickerKind::VideoResolution => Value::VideoResolution(crate::catalog::session::current_video_resolution()),
+        PickerKind::PreferredVideoCodec => Value::PreferredVideoCodec(crate::catalog::session::current_transcode_codecs().video),
+        PickerKind::PreferredVideoAudioCodec => Value::PreferredVideoAudioCodec(crate::catalog::session::current_transcode_codecs().audio),
         PickerKind::VideoAudioChannels => Value::VideoAudioChannels(crate::jf::store::current_video_audio_channels()),
         PickerKind::PlaybackSkip(target) => Value::PlaybackSkip(target, target.current()),
         PickerKind::HomeOrientation => Value::HomeOrientation(crate::jf::store::current_home_orientation()),
@@ -511,6 +519,10 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
 /// `PickerKind`'s picker options.
 fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Vec<(String, Value)> {
     match field {
+        PickerKind::PreferredVideoCodec => crate::catalog::session::PreferredVideoCodec::OPTIONS.into_iter()
+            .map(|codec| (codec.label().into(), Value::PreferredVideoCodec(codec))).collect(),
+        PickerKind::PreferredVideoAudioCodec => crate::catalog::session::PreferredVideoAudioCodec::OPTIONS.into_iter()
+            .map(|codec| (codec.label().into(), Value::PreferredVideoAudioCodec(codec))).collect(),
         PickerKind::VideoResolution => crate::catalog::session::VideoResolutionLimit::OPTIONS.into_iter()
             .map(|resolution| (resolution.label().into(), Value::VideoResolution(resolution))).collect(),
         PickerKind::SegmentAction(target) => crate::jf::video_preferences::SegmentAction::ALL.into_iter()

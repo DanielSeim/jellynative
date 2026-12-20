@@ -228,8 +228,9 @@ impl<'a> Capabilities<'a> {
     ///
     /// VP9 and AV1 trail the list where the table lists their decoders, so a progressive
     /// conversion that only has to change the audio or the container can COPY such a source
-    /// (Jellyfin copies only a codec the target list names). They are never the head, so they are
-    /// never what the server encodes to.
+    /// (Jellyfin copies only a codec the target list names). The returned default order keeps
+    /// H.264 first. The signed install's explicit preferred codec can reorder this supported list
+    /// in a progressive video transcode profile.
     pub(crate) fn transcode_video_codecs(&self) -> Vec<&'static str> {
         let mut codecs = match self.device.encode_vcodec() {
             "h264" => vec!["h264"],

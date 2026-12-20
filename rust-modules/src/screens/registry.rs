@@ -287,6 +287,8 @@ pub(crate) enum PreferenceCmd {
     NetworkBitrate { target: crate::jf::video_preferences::BitrateTarget, choice: crate::jf::video_preferences::VideoBitrate, reply: std::sync::mpsc::Sender<bool> },
     SegmentAction { target: crate::jf::video_preferences::SegmentTarget, action: crate::jf::video_preferences::SegmentAction, reply: std::sync::mpsc::Sender<bool> },
     VideoResolution { resolution: crate::catalog::session::VideoResolutionLimit, reply: std::sync::mpsc::Sender<bool> },
+    PreferredVideoCodec { codec: crate::catalog::session::PreferredVideoCodec, reply: std::sync::mpsc::Sender<bool> },
+    PreferredVideoAudioCodec { codec: crate::catalog::session::PreferredVideoAudioCodec, reply: std::sync::mpsc::Sender<bool> },
     LimitSupportedResolution { limit: bool, reply: std::sync::mpsc::Sender<bool> },
     VideoBrowse { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, preferences: crate::jf::video_library::BrowsePreferences, reply: std::sync::mpsc::Sender<bool> },
 }
@@ -2694,7 +2696,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xebd3_0c78_c024_ed3b;
+const SCREEN_SHAPES_PIN: u64 = 0xdf26_9e2f_dc4e_9cf4;
 
 #[cfg(test)]
 mod arg_tests {
