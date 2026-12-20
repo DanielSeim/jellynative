@@ -540,3 +540,14 @@ existing queue after validating its account binding. Hosted native run
 [50657966735](https://github.com/DanielSeim/jellynative/actions/runs/50657966735) reopened the
 same original audio queue from album detail and the library header. Physical remote and
 on-device rendering remain pending.
+
+### Native television Home and Favorites Player shortcut
+
+The active Player control appears between SyncPlay and Search on both Home and Favorites
+when an original audio queue is active. Its independently stable focus key restores the same
+control on Back and seats Search when Stop removes the Player control. Stock reference
+[50658432242](https://github.com/DanielSeim/jellynative/actions/runs/50658432242) captured the
+focused and idle header geometry. The native proof
+[50659587304](https://github.com/DanielSeim/jellynative/actions/runs/50659587304) reopened the
+same original 63-track queue from both pages, verified remembered focus on Back and adjacent
+focus after Stop. Physical television input remains pending.
