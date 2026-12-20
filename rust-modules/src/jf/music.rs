@@ -467,7 +467,7 @@ pub(crate) struct MusicParentDetail {
 impl MusicParentDetail {
     fn decode(parent: i64, kind: &str, data: &[u8]) -> Option<Self> {
         let item: BaseItemDto = serde_json::from_slice(data).ok()?;
-        if item.kind != kind || ids::guid_of(parent)? != item.id { return None; }
+        if (item.kind != kind && !(kind == "Audio" && item.kind == "AudioBook")) || ids::guid_of(parent)? != item.id { return None; }
         if kind == "Playlist" && item.media_type.as_deref().is_some_and(|media| media != "Audio") { return None; }
         let aspect = item.primary_image_aspect_ratio.filter(|ratio| ratio.is_finite() && *ratio > 0.0);
         let genres = item.genres.clone();
@@ -686,8 +686,8 @@ impl Session {
         Some(BrowseReply { page, detail })
     }
 
-    pub(crate) fn album_artist_of_song(&self, song: i64) -> Option<(i64, String)> {
-        self.parent_detail(song, "Audio")?.artist
+    pub(crate) fn album_artist_of_item(&self, item: i64, album: bool) -> Option<(i64, String)> {
+        self.parent_detail(item, if album { "MusicAlbum" } else { "Audio" })?.artist
     }
 
     pub(crate) fn lyrics(&self, song: i64) -> Option<Vec<LyricLine>> {

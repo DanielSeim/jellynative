@@ -1142,15 +1142,18 @@ fn home_requests(app: &mut App, now: u32) {
                 activate_home_item(app, source, entry, sid, &rk, None, ret, now),
             HomeReq::ItemMenu { sid, rk } => {
                 let snapshot = app.bridge.home_hubs_snapshot();
-                if snapshot.view().favorite_music(&rk).is_some() { continue; }
-                let Some(item) = home_item(snapshot.view(), sid, &rk)
-                    .filter(|item| item.home_audio.is_none() && crate::screens::item_menu::has_actions(item)) else { continue };
+                let Some(mut item) = home_item(snapshot.view(), sid, &rk)
+                    .filter(|item| crate::screens::item_menu::has_actions(item)).cloned() else { continue };
+                if let Some((binding, group, row)) = snapshot.view().favorite_music(&rk) {
+                    if crate::jf::music::binding(sid) != Some(binding) { continue; }
+                    item.home_audio = Some(crate::catalog_fetch::HomeAudio { group, row: row.clone() });
+                }
                 let from_deck = home_menu_from_deck(&ret);
                 let opener = app.bridge.home_opener(&app.pages, entry, ret.focus);
                 // `from_home: true` is the ONE thing `MenuHost::Home` still decided by phase 10;
                 // since D1 it carries no navigation of its own — the container is the only history
                 // there is, and a menu opened on the root leaves onto the root's own stack.
-                let arg = bridge::card_menu_arg(item, from_deck, true, entry, ret.focus, opener.rect);
+                let arg = bridge::card_menu_arg(&item, from_deck, true, entry, ret.focus, opener.rect);
                 bridge::open_item_menu(&mut app.pages, arg);
                 app.input.press.cancel();
                 app.ok_armed = false;
@@ -2429,15 +2432,27 @@ fn start_music(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf:
 
 fn start_music_with_options(app: &mut App, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
     row: crate::jf::music::Row, source: crate::player::music::QueueSource, ret: ReturnState<u32, PageMemory>) {
-    if app.bridge.syncplay.member() {
-        app.bridge.syncplay.play_audio(sid, binding, row, source);
+    start_music_on_route(&mut app.player.session, &mut app.adapters.player, &mut app.pages,
+        &mut app.bridge, sid, binding, row, source, Some(ret));
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_music_on_route(ps: &mut crate::route::PlaybackSession,
+    pa: &mut crate::player::adapter::PlayerAdapter, pages: &mut crate::ui::dispatch::Dispatcher<bridge::AppHost>,
+    bridge: &mut bridge::Bridge, sid: crate::catalog::ServerId, binding: crate::jf::music::Binding,
+    row: crate::jf::music::Row, source: crate::player::music::QueueSource, ret: Option<ReturnState<u32, PageMemory>>) {
+    if crate::jf::music::binding(sid) != Some(binding) { return; }
+    if bridge.syncplay.member() {
+        bridge.syncplay.play_audio(sid, binding, row, source);
         return;
     }
-    let mounted = bridge::player(&app.pages).is_some();
-    let ready = clear_engine_for_play(&mut app.player.session, &mut app.adapters.player, mounted);
+    let mounted = bridge::player(pages).is_some();
+    let ready = clear_engine_for_play(ps, pa, mounted);
     let page = crate::screens::music::Page::Playing(Box::new(row.clone()));
-    app.bridge.music.start(sid, binding, row, source, ready);
-    bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+    bridge.music.start(sid, binding, row, source, ready);
+    let arg = AppArg::Music { sid, page, binding: Some(binding) };
+    if let Some(ret) = ret { bridge::nav_push_with_return(pages, arg, ret); }
+    else { bridge::nav_push(pages, arg); }
 }
 
 #[allow(clippy::too_many_arguments)]

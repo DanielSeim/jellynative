@@ -1714,10 +1714,10 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
-            AppFx::MusicAlbumArtistRead { sid, binding, song, reply } => {
+            AppFx::MusicAlbumArtistRead { sid, binding, item, album, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-queue-artist", move || {
-                    let _ = reply.send(session.and_then(|session| session.album_artist_of_song(song)));
+                    let _ = reply.send(session.and_then(|session| session.album_artist_of_item(item, album)));
                     nj_machine::idle::invalidate();
                 });
             }

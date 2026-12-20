@@ -696,6 +696,44 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                 detail: None, guid: String::new(),
             });
         }
+        Action::AudioArtist { artist, name, binding, .. } => {
+            if crate::jf::music::binding(sid) == Some(binding) {
+                let page = crate::screens::music::Page::List { library: 0,
+                    listing: crate::jf::music::Listing::ArtistAlbums(artist), name };
+                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
+            }
+        }
+        Action::Audio { rk, action, binding } => {
+            use crate::jf::{favorites::MusicGroup, music::Listing};
+            use crate::player::music::QueueSource;
+            use crate::screens::item_menu::AudioAction;
+            if crate::jf::music::binding(sid) != Some(binding) { return; }
+            let Some(item) = item.filter(|item| item.rk == rk) else { return; };
+            let Some(audio) = item.home_audio else { return; };
+            let row = audio.row;
+            if action == AudioAction::Artist { return; }
+            if action == AudioAction::MediaInfo {
+                let page = crate::screens::music::Page::Track { row: Box::new(row), source: Listing::Favorites(MusicGroup::Songs) };
+                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
+                return;
+            }
+            let source = if action == AudioAction::InstantMix {
+                QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
+            } else {
+                let listing = match audio.group {
+                    MusicGroup::Albums => Some(Listing::AlbumTracks(row.id)),
+                    MusicGroup::Artists => Some(Listing::ArtistTracks { artist: row.id, library: None, album_artist: false }),
+                    MusicGroup::Playlists => Some(Listing::PlaylistTracks(row.id)),
+                    MusicGroup::Songs => None,
+                };
+                match listing {
+                    Some(listing) => QueueSource::WholeListing { listing, shuffle: action == AudioAction::Shuffle },
+                    None if item.resume_ms > 0 => QueueSource::Resume { position_ms: item.resume_ms as u64 },
+                    None => QueueSource::Single,
+                }
+            };
+            super::content::start_music_on_route(ps, pa, pages, bridge, sid, binding, row, source, None);
+        }
         Action::Play(rk) => {
             if let Some(row) = item.as_ref().filter(|row| row.rk == rk) {
                 super::playback::play_item_now_with(ps, pa, row, false, Origin::Here, HUD_LINGER_MS,

@@ -62,6 +62,9 @@ use crate::ui::table::{Row, MENU_MAX_W, MENU_MIN_W};
 use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Rect};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AudioAction { Play, Shuffle, InstantMix, MediaInfo, Artist }
+
 /// What the highlighted row does on OK. Every variant carries the identity it needs, captured when
 /// the menu opened — a hub refetch can re-order the catalog underneath an open panel, so nothing
 /// here is an index.
@@ -94,6 +97,8 @@ pub(crate) enum Action {
     RemoveFromDeck(String),
     AddToPlaylist(String),
     Play(String),
+    Audio { rk: String, action: AudioAction, binding: crate::jf::music::Binding },
+    AudioArtist { rk: String, artist: i64, name: String, binding: crate::jf::music::Binding },
 }
 
 impl Action {
@@ -125,7 +130,7 @@ impl Action {
             | Action::RemoveFromDeck(rk)
             | Action::AddToPlaylist(rk)
             | Action::Play(rk) => rk,
-            Action::PlayTrailer { rk, .. } => rk,
+            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } => rk,
         }
     }
 
@@ -141,10 +146,18 @@ impl Action {
             Action::PlayTrailer { .. } => 7,
             Action::AddToPlaylist(_) => 8,
             Action::Play(_) => 9,
+            Action::Audio { .. } => 10,
+            Action::AudioArtist { .. } => 11,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
             c.u32(*season as u32);
+        }
+        if let Action::Audio { action, binding, .. } = self {
+            c.u8(*action as u8).u32(binding.0).u32(binding.1);
+        }
+        if let Action::AudioArtist { artist, name, binding, .. } = self {
+            c.u64(*artist as u64).str(name).u32(binding.0).u32(binding.1);
         }
         if let Action::PlayTrailer {
             part,
@@ -179,7 +192,7 @@ const EDGE: f32 = theme::space::XL;
 const EDGE_X: f32 = crate::ui::consts::MARGIN_X;
 
 pub(crate) const SHAPE: &str =
-    "ItemMenu{stock:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str}>],sel:i32,\
+    "ItemMenu{stock:bool,artist_pending:bool,artist_failed:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,binding:(u32,u32)}>],sel:i32,\
      table:TableViewMotion}";
 
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
@@ -204,6 +217,11 @@ pub(crate) enum ItemRow {
     RemoveFromDeck,
     AddToPlaylist,
     Play,
+    AudioPlay,
+    AudioShuffle,
+    AudioMix,
+    AudioInfo,
+    AudioArtist,
 }
 
 impl ItemRow {
@@ -226,6 +244,11 @@ impl FormId for ItemRow {
             ItemRow::RemoveFromDeck => 7,
             ItemRow::AddToPlaylist => 8,
             ItemRow::Play => 9,
+            ItemRow::AudioPlay => 10,
+            ItemRow::AudioShuffle => 11,
+            ItemRow::AudioMix => 12,
+            ItemRow::AudioInfo => 13,
+            ItemRow::AudioArtist => 14,
         })
     }
 }
@@ -242,6 +265,33 @@ type ItemForm = Form<ItemRow, Action, Infallible>;
 #[cfg(test)]
 fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
     build_with(m, from_deck, None, false)
+}
+
+fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
+    binding: crate::jf::music::Binding) -> ItemForm {
+    use crate::jf::favorites::MusicGroup;
+    use nj_platform::i18n::msg;
+    let action = |action| Action::Audio { rk: row.rk.clone(), action, binding };
+    let mut section = FormSection::new("")
+        .item(ItemRow::AudioPlay, RowKind::Button, action(AudioAction::Play), Row::new(msg::music_play()).licon(Icon::Play));
+    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
+        section = section.item(ItemRow::AudioShuffle, RowKind::Button, action(AudioAction::Shuffle),
+            Row::new(msg::music_shuffle()).licon(Icon::Shuffle));
+    }
+    if audio.group != MusicGroup::Playlists {
+        section = section.item(ItemRow::AudioMix, RowKind::Button, action(AudioAction::InstantMix),
+            Row::new(msg::music_instant_mix()).licon(Icon::InstantMix));
+    }
+    if audio.group == MusicGroup::Songs {
+        section = section.separator().item(ItemRow::AudioInfo, RowKind::Button, action(AudioAction::MediaInfo),
+            Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
+    }
+    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Songs) {
+        if audio.group == MusicGroup::Albums { section = section.separator(); }
+        section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
+            Row::new(msg::music_view_album_artist()).licon(Icon::LibraryMusic));
+    }
+    Form::new().section(section)
 }
 
 fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool) -> ItemForm {
@@ -482,6 +532,8 @@ pub(crate) struct ItemMenuScreen {
     repeat: RepeatGate,
     built: bool,
     stock: bool,
+    artist: Option<(crate::jf::music::Binding, std::sync::mpsc::Receiver<Option<(i64, String)>>)>,
+    artist_failed: bool,
 }
 
 /// Play Trailer only when the already-loaded Detail is this movie/show and already has a trailer.
@@ -511,6 +563,8 @@ impl ItemMenuScreen {
             repeat: RepeatGate::IDLE,
             built: false,
             stock,
+            artist: None,
+            artist_failed: false,
         }
     }
 
@@ -525,8 +579,12 @@ impl ItemMenuScreen {
         let jellyfin = self.stock;
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
-                let trailer = cached_trailer(self.arg.sid, row, meta);
-                build_with(row, *from_deck, trailer.as_ref(), jellyfin)
+                if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
+                    build_audio(row, audio, binding)
+                } else {
+                    let trailer = cached_trailer(self.arg.sid, row, meta);
+                    build_with(row, *from_deck, trailer.as_ref(), jellyfin)
+                }
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
             ItemMenuKind::Season { mark } => build_season(&self.arg.rk, *mark),
@@ -576,6 +634,23 @@ impl ItemMenuScreen {
                 Activation::Action(act) => act,
                 Activation::Push(never) => match never {},
             });
+        if let Some(Action::Audio { action: AudioAction::Artist, binding, .. }) = &act {
+            if self.artist.is_some() { return; }
+            let ItemMenuKind::Card { row, .. } = &self.arg.kind else { return; };
+            let Some(audio) = row.home_audio.as_ref() else { return; };
+            let (reply, receipt) = std::sync::mpsc::channel();
+            self.artist = Some((*binding, receipt));
+            self.artist_failed = false;
+            fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.arg.sid, binding: *binding,
+                item: audio.row.id, album: audio.group == crate::jf::favorites::MusicGroup::Albums, reply }));
+            fx.invalidate(nj_machine::present::Provenance::Input);
+            return;
+        }
+        self.artist = None;
+        self.commit(act, fx);
+    }
+
+    fn commit<H: AppLike>(&self, act: Option<Action>, fx: &mut Effects<'_, H>) {
         // Every arm of the dispatch turns an rk into a blocking fetch, a scrobble or a play; an
         // empty one would fetch nothing and land on a blank page. `build` already refuses to offer
         // such a row — this is the belt to that braces, since the rows are data-driven off hub
@@ -631,6 +706,21 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Machine<H> for ItemMen
                     .and_then(|key| self.form.index_of_key(RowKey(key.elem)))
                     .map_or(self.form.table.sel, |i| i as i32);
                 self.form.table.update(tick.dt(), self.frame(cx.measure).h);
+                if let Some((binding, receipt)) = &self.artist {
+                    let binding = *binding;
+                    let result = match receipt.try_recv() {
+                        Ok(result) => Some(result),
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    };
+                    if let Some(result) = result {
+                        self.artist = None;
+                        if let Some((artist, name)) = result.filter(|_| crate::jf::music::binding(self.arg.sid) == Some(binding)) {
+                            self.commit(Some(Action::AudioArtist { rk: self.arg.rk.clone(), artist, name, binding }), fx);
+                        } else { self.artist_failed = true; }
+                        fx.invalidate(nj_machine::present::Provenance::Input);
+                    }
+                }
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 if let Some(i) = self.form.index_of_key(RowKey(to.elem)) {
@@ -776,6 +866,13 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
                 let _clip = f.clip(p, r);
                 self.form.table.draw_webos_actions(p, r, selected, f.measure);
             }
+            if self.artist.is_some() || self.artist_failed {
+                let message = if self.artist_failed { nj_platform::i18n::msg::music_album_artist_unavailable() }
+                    else { nj_platform::i18n::msg::music_loading() };
+                let text = f.measure.fit_line(message, 1650.0, theme::size::LABEL, false);
+                crate::ui::label::Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                    .h(crate::ui::label::HAlign::Center).draw(p, Rect::new(135.0, 980.0, 1650.0, 50.0));
+            }
             f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: STOCK_BACK }, rect: STOCK_BACK_FRAME,
                 rest_rect: STOCK_BACK_FRAME, clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
         } else {
@@ -808,7 +905,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
 
 impl LogicalState for ItemMenuScreen {
     fn write(&self, c: &mut Canon) {
-        c.bool(self.stock);
+        c.bool(self.stock).bool(self.artist.is_some()).bool(self.artist_failed);
         self.arg.write(c);
         let n = self.form.table.n_rows() as usize;
         c.seq(n);

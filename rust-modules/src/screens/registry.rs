@@ -94,7 +94,8 @@ pub(crate) enum AppFx {
     MusicAlbumArtistRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
-        song: i64,
+        item: i64,
+        album: bool,
         reply: std::sync::mpsc::Sender<Option<(i64, String)>>,
     },
     MusicLyrics {
