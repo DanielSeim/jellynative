@@ -247,7 +247,8 @@ fn a_movie_details_playlist_button_presents_the_picker_for_that_movie() {
             sid, rk: rk.into(), kind: kind.into(), ..Default::default()
         }));
         let set = screen.hero_set(test_store().view());
-        assert_eq!(hero::index_of(set, hero::HeroCtl::AddToPlaylist), offered.then_some(1));
+        assert_eq!(hero::index_of(set, hero::HeroCtl::AddToPlaylist), offered.then_some(2));
+        if offered { assert_eq!(hero::index_of(set, hero::HeroCtl::MarkWatched), Some(1)); }
         let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_PLAYLIST), None);
         let panel = effects.iter().find_map(|e| match &e.fx {
             Fx::App(AppFx::Content(ContentReq::Panel(panel))) => Some(*panel),
