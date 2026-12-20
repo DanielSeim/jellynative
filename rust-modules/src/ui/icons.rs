@@ -49,6 +49,7 @@ pub enum Icon {
     /// one [`ink_x`] entry and a row's drill-in chevron and a crumb's return chevron are visibly
     /// the same object pointing two ways.
     ChevronLeft,
+    BackArrow,
     /// The watch-state ACTIONS, as **filled** discs: a check knocked out of one for "Mark as
     /// Watched", a minus knocked out of one for "Mark as Unwatched" (`screens::item_menu::state_rows`).
     /// Filled is the rule, not a preference: it is what stops an ACTION being read as a STATE. The
@@ -257,6 +258,7 @@ pub enum Icon {
     LibraryPhoto,
     LibraryMusicVideo,
     LibraryPlaylists,
+    PlaylistAdd,
     LibraryMixed,
 }
 
@@ -306,6 +308,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Check => include_str!("../../../assets/icons/check.svg"),
         Icon::Chevron => include_str!("../../../assets/icons/chevron.svg"),
         Icon::ChevronLeft => include_str!("../../../assets/icons/chevron-left.svg"),
+        Icon::BackArrow => include_str!("../../../assets/icons/back-arrow.svg"),
         Icon::ChevronDown => include_str!("../../../assets/icons/chevron-down.svg"),
         Icon::ChevronUp => include_str!("../../../assets/icons/chevron-up.svg"),
         Icon::CheckCircleFill => include_str!("../../../assets/icons/check-circle-fill.svg"),
@@ -367,6 +370,7 @@ fn src(id: Icon) -> &'static str {
         Icon::LibraryTv => include_str!("../../../assets/icons/library-tv.svg"),
         Icon::LibraryPhoto => include_str!("../../../assets/icons/library-photo.svg"),
         Icon::LibraryMusicVideo => include_str!("../../../assets/icons/library-music-video.svg"),
+        Icon::PlaylistAdd => include_str!("../../../assets/icons/playlist-add.svg"),
         Icon::LibraryPlaylists => include_str!("../../../assets/icons/library-queue.svg"),
         Icon::LibraryMixed => include_str!("../../../assets/icons/library-folder.svg"),
     }
