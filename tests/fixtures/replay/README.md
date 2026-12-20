@@ -495,3 +495,7 @@ check in isolated Linux run 50642612838.
 Native music collection context menus change the combined fingerprint from 11641462333085609407
 to 182215818693570207. All three anchors passed the recording vocabulary check in isolated
 Linux run 50644996974.
+
+Native song context menus, ordered suffix playback and album parent lookup change the combined
+fingerprint from 182215818693570207 to 15526730758815666528. All three anchors passed the
+recording vocabulary check in isolated Linux run 50646511302.
