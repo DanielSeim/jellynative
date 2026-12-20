@@ -62,6 +62,18 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::PreferredVideoCodec { codec, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::route::set_preferred_video_codec(codec));
+                nj_machine::idle::invalidate();
+            });
+        }
+        PreferenceCmd::PreferredVideoAudioCodec { codec, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(crate::route::set_preferred_video_audio_codec(codec));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::VideoResolution { resolution, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_video_resolution(resolution));

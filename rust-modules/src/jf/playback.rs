@@ -544,8 +544,6 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
     })
 }
 
-/// The user-selected limit also constrains audio copied into a direct or remuxed video stream.
-/// Preserve every measured hardware constraint, including limits narrower than the user's choice.
 /// Stock Jellyfin moves an explicitly preferred codec to the front of a VIDEO transcode
 /// profile only when it is already in that profile's supported list. Direct play and
 /// original audio-only streaming never participate.
@@ -567,6 +565,8 @@ fn prioritize_transcode_codecs(profile: &mut Value, preferences: crate::catalog:
     }
 }
 
+/// The user-selected limit also constrains audio copied into a direct or remuxed video stream.
+/// Preserve every measured hardware constraint, including limits narrower than the user's choice.
 fn constrain_video_audio(profile: &mut Value, codecs: &[&str], limit: u32) {
     let Some(rows) = profile["CodecProfiles"].as_array_mut() else { return; };
     for row in rows.iter_mut().filter(|row| row["Type"] == "VideoAudio") {

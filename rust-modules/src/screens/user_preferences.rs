@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8)>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -314,6 +314,10 @@ impl PreferencesScreen {
                     Icon::LibraryMusic,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::TruehdPassthrough)),
                 ),
+                row(msg::jellyfin_user_preferred_video_codec(), Icon::Play,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoCodec))),
+                row(msg::jellyfin_user_preferred_audio_codec(), Icon::LibraryMusic,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoAudioCodec))),
             ]).collect(),
             Page::Subtitles => vec![
                 row(
@@ -621,6 +625,8 @@ impl PreferencesScreen {
                 PickerKind::NetworkBitrate(target) => target.current().label(),
                 PickerKind::SegmentAction(target) => target.current().label().into(),
                 PickerKind::VideoResolution => crate::catalog::session::current_video_resolution().label().into(),
+                PickerKind::PreferredVideoCodec => crate::catalog::session::current_transcode_codecs().video.label().into(),
+                PickerKind::PreferredVideoAudioCodec => crate::catalog::session::current_transcode_codecs().audio.label().into(),
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
@@ -904,6 +910,8 @@ impl LogicalState for PreferencesScreen {
         });
         c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_video_resolution),
             |c, resolution| { c.u8(resolution as u8).bool(crate::catalog::session::current_limit_supported_resolution()); });
+        c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_transcode_codecs),
+            |c, choices| { c.u8(choices.video as u8).u8(choices.audio as u8); });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -932,6 +940,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " max_video_resolution={:?} effective_video_width={} limit_supported_resolution={}",
                 crate::catalog::session::current_video_resolution(), crate::catalog::session::current_video_width_limit().unwrap_or(0),
                 crate::catalog::session::current_limit_supported_resolution());
+            let codecs = crate::catalog::session::current_transcode_codecs();
+            let _ = write!(out, " preferred_video_codec={:?} preferred_video_audio_codec={:?}", codecs.video, codecs.audio);
             let actions = crate::jf::store::current_segment_actions();
             for kind in crate::jf::video_preferences::SegmentKind::ALL {
                 let _ = write!(out, " segment_{:?}={:?}", kind, actions.get(kind));
@@ -1680,6 +1690,16 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(rect.x + rect.w - 55.0, rect.cy() - 16.0, 32.0, 32.0),
                             theme::JELLYFIN_CARD_TITLE,
                         );
+                        let codec_help = match row.action {
+                            Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoCodec)) => Some(msg::jellyfin_user_preferred_video_codec_help()),
+                            Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoAudioCodec)) => Some(msg::jellyfin_user_preferred_audio_codec_help()),
+                            _ => None,
+                        };
+                        if let Some(help) = codec_help {
+                            TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                .with_measure(f.measure).max_lines(2)
+                                .draw(p, Rect::new(rect.x, rect.y + rect.h + 3.0, rect.w, 68.0));
+                        }
                     }
                 }
             }
