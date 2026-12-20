@@ -172,7 +172,7 @@
   "probe": "controlled=home version=1"
  },
  "schema": 3,
- "state_fp": 684367136285797783,
+ "state_fp": 1752057550900013175,
  "triggers": [
   "nativejelly-app-init",
   "nativejelly-rec",
