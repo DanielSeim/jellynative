@@ -343,11 +343,11 @@ refinements the table understated:
   runtime abort, not a link error.
 - The Starfish/ACB seam pokes decompile-derived offsets into private LG objects (the current slot's
   `object+0x4c`, and `MEDIA_CUSTOM_CONTENT_INFO+0x28`).
-- **Resolution is a compile-time constant everywhere.** The tree contains **zero** calls to
-  `SDL_GetWindowSize`, `SDL_GL_GetDrawableSize` or `SDL_GetCurrentDisplayMode`.
-  `glViewport(0,0,1920,1080)`, the scissor math, `u_screen` and `acb_start(0,0,1920,1080)` all assume
-  the surface *is* 1080p. Whether webOS normalises a native app's graphics plane to 1080p on a 4K
-  panel is **assumed, not verified** — and the severity of this finding hangs entirely on that.
+- **Resolution.** The current renderer retains the 1920×1080 logical canvas and reads the actual
+  window and drawable at boot. The measured physical panel width is separately available for the
+  explicitly selected Screen Resolution video limit. Earlier firmware reports document a 3840×2160
+  panel with a 1920×1080 drawable. JellyNative B4 rendering and the final candidate video limit
+  still require physical acceptance.
 - **Codec capability is asserted, never probed.** `profile_extra()` tells PMS "HEVC + 4K + 10-bit"
   unconditionally, and the transcode *fallback* target is also HEVC — so a lower-end panel has no
   working path at all.
