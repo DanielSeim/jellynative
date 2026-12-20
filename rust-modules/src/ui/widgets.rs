@@ -2344,9 +2344,9 @@ impl TvHomeControl {
         let (x, width) = match self {
             Self::Home => (786.0, 146.0),
             Self::Favorites => (965.0, 146.0),
-            Self::Menu => (1591.0, 75.0),
-            Self::Search => (1681.0, 75.0),
-            Self::Account => (1773.0, 75.0),
+            Self::Menu => (1492.0, 75.0),
+            Self::Search => (1582.0, 75.0),
+            Self::Account => (1673.0, 75.0),
         };
         Rect::new(x, 22.0, width, 75.0)
     }
@@ -2384,7 +2384,7 @@ fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>
 pub(crate) struct TvHomeHeader { logo: u32, prepared: bool }
 
 impl TvHomeHeader {
-    pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, _clock: &CStr,
+    pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
         favorites: bool, focus: Option<TvHomeControl>) {
         use crate::ui::icons::Icon;
         if !self.prepared {
@@ -2411,6 +2411,8 @@ impl TvHomeHeader {
         TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu));
         TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search));
         TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
+        Label::new(clock.as_ptr(), 27, theme::JELLYFIN_CARD_TITLE)
+            .h(HAlign::Right).draw(p, Rect::new(1758.0, 22.0, 119.0, 75.0));
     }
 }
 

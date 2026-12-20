@@ -318,6 +318,8 @@ a dead source is **absent** from Home and states itself in its own library secti
     than one, or the id is a numbered `movie.recentlyadded.<id>`/`show.recentlyadded.<id>`/
     `tv.recentlyadded.<id>`) → "Recently Added in {library}" using the hub's own
     `librarySectionTitle`.
+  - Jellyfin Home always uses the library-qualified title for each recent shelf, as its
+    native TV reference does, including when there is only one library of that type.
   - Section: the same `*.recentlyadded.<id>` family → plain "Recently Added", no library name —
     the section page already is that library, and PMS itself drops the qualifier at this scope
     (§3a). A per-section deck (`*.inprogress.<id>`) and every id this catalog has not specifically
