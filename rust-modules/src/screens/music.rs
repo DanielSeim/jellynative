@@ -1328,9 +1328,9 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 let Some(index) = self.form.index_of_key(RowKey(key.elem)) else { return Handled::No; };
                 let Some(Action::Item(index)) = self.form.id_at(index) else { return Handled::No; };
                 let Some(row) = self.rows.get(*index) else { return Handled::No; };
-                if self.page.collection_menu(row).is_none() { return Handled::No; }
+                let Some((group, source)) = self.page.collection_menu(row) else { return Handled::No; };
                 let Some(binding) = self.binding else { return Handled::No; };
-                fx.push(Fx::App(AppFx::Content(ContentReq::MusicCollectionMenu { row: Box::new(row.clone()), binding })));
+                fx.push(Fx::App(AppFx::Content(ContentReq::MusicCollectionMenu { row: Box::new(row.clone()), binding, group, source })));
             }
             ScreenEvent::PressCommit(_) => {
                 let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };
