@@ -18,6 +18,7 @@ const MENU: GroupId = GroupId(3);
 pub(super) const MENU_QUEUE: u32 = super::BAND - 13;
 pub(super) const MENU_NEXT: u32 = super::BAND - 14;
 pub(super) const MENU_ARTIST: u32 = super::BAND - 15;
+pub(super) const MENU_EDIT: u32 = super::BAND - 18;
 const TRACK_TOP: f32 = 573.0;
 const TRACK_HEIGHT: f32 = 68.75;
 const TRACK_X: f32 = 623.0;
@@ -76,7 +77,8 @@ impl DetailView<'_> {
 
     pub(super) fn commands(&self) -> impl Iterator<Item = u32> {
         [self.player_available.then_some(MENU_QUEUE), self.player_available.then_some(MENU_NEXT),
-            self.detail.filter(|_| self.kind == Kind::Album).and_then(|detail| detail.artist.as_ref()).map(|_| MENU_ARTIST)]
+            self.detail.filter(|_| self.kind == Kind::Album).and_then(|detail| detail.artist.as_ref()).map(|_| MENU_ARTIST),
+            self.detail.filter(|detail| self.kind == Kind::Playlist && detail.can_edit).map(|_| MENU_EDIT)]
             .into_iter().flatten()
     }
 
@@ -107,8 +109,8 @@ impl DetailView<'_> {
     fn tool_keys(&self) -> impl Iterator<Item = u32> {
         let playable = !self.rows.is_empty() || self.kind == Kind::Artist && self.detail.is_some();
         [playable.then_some(TRANSPORT), (playable && self.kind != Kind::Playlist).then_some(ALBUM_MIX),
-            playable.then_some(ALBUM_SHUFFLE), (playable && self.detail.is_some()).then_some(ALBUM_FAVORITE),
-            (playable && self.detail.is_some() && self.commands().next().is_some()).then_some(ALBUM_MORE)]
+            playable.then_some(ALBUM_SHUFFLE), self.detail.is_some().then_some(ALBUM_FAVORITE),
+            (self.detail.is_some() && self.commands().next().is_some()).then_some(ALBUM_MORE)]
             .into_iter().flatten()
     }
 
@@ -149,6 +151,7 @@ impl DetailView<'_> {
                 let (label, icon) = match elem {
                     MENU_QUEUE => (msg::music_add_to_queue(), Icon::PlaylistAdd),
                     MENU_NEXT => (msg::music_play_next(), Icon::PlaylistAdd),
+                    MENU_EDIT => (msg::jellyfin_playlist_edit(), Icon::Edit),
                     _ => (msg::music_view_album_artist(), Icon::User),
                 };
                 icons::draw(p, icon, Rect::new(rect.x + 20.0, rect.cy() - 15.0, 30.0, 30.0), theme::JELLYFIN_CARD_TITLE);
@@ -350,7 +353,7 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         self.key(match group {
             MENU => self.commands().next().unwrap_or(ALBUM_MORE),
-            TOOLS => TRANSPORT,
+            TOOLS => self.tool_keys().next().unwrap_or(BACK),
             TRACKS => if self.rows.is_empty() { self.footer.map_or(BACK, |(elem, _)| elem) } else { ROW_BASE },
             _ => BACK,
         })

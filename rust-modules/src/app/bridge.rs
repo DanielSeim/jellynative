@@ -1612,6 +1612,14 @@ impl Bridge {
                 Delivery::Machine(AppMsg::Session(crate::auth::owner::SessionEvent::Command(command))))),
             AppFx::SessionEffect(effect) => self.session_effect(effect, out),
             AppFx::Preferences(command) => super::preferences::execute(command),
+            AppFx::AudioPlaylist { sid, binding, request, reply } => {
+                let session = crate::jf::playlists::Session::capture_audio(sid, binding);
+                nj_base::task::spawn_small("audio-playlist", move || {
+                    let result = session.and_then(|session| session.execute_audio(request));
+                    let _ = reply.send(result);
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::Playlist { sid, request, reply } => {
                 let session = crate::jf::playlists::Session::capture(sid);
                 nj_base::task::spawn_small("playlist", move || {
@@ -3289,7 +3297,7 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }
-                | AppArg::Music { page: crate::screens::music::Page::Search { .. }, .. })))
+                | AppArg::Music { page: crate::screens::music::Page::Search { .. } | crate::screens::music::Page::PlaylistEditor(_), .. })))
         || matches!(d.top_surface_name(), Some(crate::screens::root_back::NAME | crate::screens::playlists::ADD_NAME))
 }
 

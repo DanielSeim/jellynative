@@ -383,6 +383,7 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(detail.row.id, playlists.rows[0].id);
     assert_eq!(detail.row.name, "Fixture Playlist");
     assert!(detail.favorite);
+    assert!(detail.can_edit, "the disposable viewer owns the playlist");
     let (queue, cursor) = session.complete_listing(playlist_listing, || false).expect("complete audio playlist");
     assert_eq!(queue, entries.rows);
     assert_eq!(cursor, 0);

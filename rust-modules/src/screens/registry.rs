@@ -48,6 +48,12 @@ pub(crate) enum AppFx {
         request: crate::jf::playlists::Request,
         reply: std::sync::mpsc::Sender<Result<crate::jf::playlists::Reply, crate::jf::playlists::Error>>,
     },
+    AudioPlaylist {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        request: crate::jf::playlists::Request,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::playlists::Reply, crate::jf::playlists::Error>>,
+    },
     Music {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -2039,6 +2045,8 @@ where
         };
         match arg {
             AppArg::LibraryMenu(arg) => Box::new(crate::screens::library::menu::LibraryMenu::new(entry, arg.clone())),
+            AppArg::Music { sid, page: crate::screens::music::Page::PlaylistEditor(intent), binding: Some(binding) } =>
+                Box::new(crate::screens::playlists::PlaylistsScreen::new_audio(entry, id, *sid, *binding, intent.clone())),
             AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
             AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
@@ -2516,7 +2524,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Album context menu and album artist navigation are recorded.
 // Audio playlists share parent metadata in the recorded track-list state.
 // Artist detail and scoped artist song queues participate in the recording census.
-const SCREEN_SHAPES_PIN: u64 = 0x03ed_1727_5ebc_fd6d;
+// Account-bound audio playlist editor and refresh state now participate in recordings.
+const SCREEN_SHAPES_PIN: u64 = 0xda6e_02b4_9565_51e5;
 
 #[cfg(test)]
 mod arg_tests {
