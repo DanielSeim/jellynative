@@ -54,14 +54,15 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
     }
 }
 
-pub(super) const HEADER_KEYS: [u32; 4] = [16, 17, 18, 19];
-const HEADER_RECTS: [Rect; 4] = [
+pub(super) const HEADER_KEYS: [u32; 5] = [16, 17, 18, 19, 25];
+const HEADER_RECTS: [Rect; 5] = [
     Rect::new(29.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
     Rect::new(1582.0, 22.0, 75.0, 75.0), Rect::new(1673.0, 22.0, 75.0, 75.0),
+    Rect::new(1492.0, 22.0, 75.0, 75.0),
 ];
 pub(super) fn header_rect(index: usize) -> Rect { HEADER_RECTS[index] }
 
-pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widgets::TvLibraryChrome<'_>>) {
+pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widgets::TvLibraryChrome<'_>>, group: (bool, bool)) {
     for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
         let rect = header_rect(index);
         let focused = selected == Some(HEADER_KEYS[index]);
@@ -71,6 +72,12 @@ pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widg
     }
     for index in 2..4 {
         if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index), 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    }
+    if group.0 {
+        let rect = header_rect(4);
+        let focused = selected == Some(HEADER_KEYS[4]);
+        icons::draw(p, Icon::SyncPlayGroup, Rect::new(rect.cx()-23.0,rect.cy()-23.0,46.0,46.0),
+            if focused || group.1 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
     }
     widgets::TvLibraryChrome::draw(chrome, p,
         [header_rect(2), header_rect(3), Rect::new(1758.0, 22.0, 119.0, 75.0)],
