@@ -608,7 +608,7 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
 ) {
     let mut playback = LiveItemPlayback(resources);
     use crate::screens::item_menu::Action;
-    let crate::screens::registry::ItemMenuReq { act, sid, item, home_queue, loaded_episode, from_home } = req;
+    let crate::screens::registry::ItemMenuReq { act, sid, item, home_queue, music, loaded_episode, from_home } = req;
     // `sid` is WHICH SERVER this menu's rows are about, captured when the panel was presented.
     // Every arm below turns an rk into a fetch, a scrobble or a play, and resolving one against
     // `plex::current_server()` is the reported bug itself: on a merged Continue Watching shelf,
@@ -736,10 +736,30 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
             use crate::player::music::QueueSource;
             use crate::screens::item_menu::AudioAction;
             if crate::jf::music::binding(sid) != Some(binding) { return; }
+            if let Some(menu) = music {
+                if menu.binding != binding || menu.row.id.to_string() != rk { return; }
+                match action {
+                    AudioAction::Queue | AudioAction::Next => {
+                        if !menu.can_queue { return; }
+                        let next = action == AudioAction::Next;
+                        if bridge.syncplay.owns_audio() {
+                            bridge.syncplay.enqueue_audio_listing(sid, binding, menu.source, next);
+                        } else { bridge.music.queue_track_list(sid, binding, menu.source, next); }
+                    }
+                    AudioAction::Artist => {},
+                    AudioAction::Play | AudioAction::Shuffle | AudioAction::InstantMix => {
+                        let source = if action == AudioAction::InstantMix {
+                            QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
+                        } else { QueueSource::WholeListing { listing: menu.source, shuffle: action == AudioAction::Shuffle } };
+                        super::content::start_music_on_route(ps, pa, pages, bridge, sid, binding, *menu.row, source, None);
+                    }
+                }
+                return;
+            }
             let Some(item) = item.filter(|item| item.rk == rk) else { return; };
             let Some(audio) = item.home_audio else { return; };
             let row = audio.row;
-            if action == AudioAction::Artist { return; }
+            if matches!(action, AudioAction::Artist | AudioAction::Queue | AudioAction::Next) { return; }
             let source = if action == AudioAction::InstantMix {
                 QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
             } else {

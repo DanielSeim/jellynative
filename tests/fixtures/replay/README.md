@@ -491,3 +491,7 @@ check in isolated Linux run 50640774687.
 Native stock library ordering and folder grouping controls change the combined fingerprint
 from 2516038138140077804 to 11641462333085609407. All three anchors passed the recording vocabulary
 check in isolated Linux run 50642612838.
+
+Native music collection context menus change the combined fingerprint from 11641462333085609407
+to 182215818693570207. All three anchors passed the recording vocabulary check in isolated
+Linux run 50644996974.

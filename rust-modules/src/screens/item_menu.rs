@@ -27,7 +27,7 @@ use crate::ui::widgets::PosterMark;
 use crate::ui::{theme, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AudioAction { Play, Shuffle, InstantMix, Artist = 4 }
+pub(crate) enum AudioAction { Play, Shuffle, InstantMix, Artist = 4, Queue, Next }
 
 /// What the highlighted row does on OK. Every variant carries the identity it needs, captured when
 /// the menu opened — a hub refetch can re-order the catalog underneath an open panel, so nothing
@@ -192,6 +192,8 @@ pub(crate) enum ItemRow {
     MediaInfo,
     AudioArtist,
     PlayAll,
+    AudioQueue,
+    AudioNext,
 }
 
 impl ItemRow {
@@ -220,6 +222,8 @@ impl FormId for ItemRow {
             ItemRow::MediaInfo => 13,
             ItemRow::AudioArtist => 14,
             ItemRow::PlayAll => 15,
+            ItemRow::AudioQueue => 16,
+            ItemRow::AudioNext => 17,
         })
     }
 }
@@ -238,33 +242,39 @@ fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
     build_with(m, from_deck, None, false, None)
 }
 
-fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
-    binding: crate::jf::music::Binding, play_all: bool) -> ItemForm {
+fn build_audio(rk: &str, group: crate::jf::favorites::MusicGroup,
+    binding: crate::jf::music::Binding, play_all: bool, can_queue: bool) -> ItemForm {
     use crate::jf::favorites::MusicGroup;
     use nj_platform::i18n::msg;
-    let action = |action| Action::Audio { rk: row.rk.clone(), action, binding };
+    let action = |action| Action::Audio { rk: rk.to_owned(), action, binding };
     let mut section = FormSection::new("")
         .item(ItemRow::AudioPlay, RowKind::Button, action(AudioAction::Play), Row::new(msg::music_play()).licon(Icon::Play));
-    if audio.group == MusicGroup::Songs && play_all {
-        section = section.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: row.rk.clone(), binding },
+    if group == MusicGroup::Songs && play_all {
+        section = section.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: rk.to_owned(), binding },
             Row::new(msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
     }
-    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
+    if can_queue {
+        section = section.item(ItemRow::AudioQueue, RowKind::Button, action(AudioAction::Queue),
+            Row::new(msg::music_add_to_queue()).licon(Icon::PlaylistAdd))
+            .item(ItemRow::AudioNext, RowKind::Button, action(AudioAction::Next),
+                Row::new(msg::music_play_next()).licon(Icon::PlaylistAdd));
+    }
+    if matches!(group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
         section = section.item(ItemRow::AudioShuffle, RowKind::Button, action(AudioAction::Shuffle),
             Row::new(msg::music_album_shuffle()).licon(Icon::Shuffle));
     }
-    if audio.group != MusicGroup::Playlists {
+    if group != MusicGroup::Playlists {
         section = section.item(ItemRow::AudioMix, RowKind::Button, action(AudioAction::InstantMix),
             Row::new(msg::music_instant_mix()).licon(Icon::InstantMix));
     }
-    if audio.group == MusicGroup::Songs {
-        section = section.separator().item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: row.rk.clone(), binding },
+    if group == MusicGroup::Songs {
+        section = section.separator().item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: rk.to_owned(), binding },
             Row::new(msg::jellyfin_detail_media_info()).licon(Icon::Info));
     }
-    if matches!(audio.group, MusicGroup::Albums | MusicGroup::Songs) {
-        if audio.group == MusicGroup::Albums { section = section.separator(); }
+    if matches!(group, MusicGroup::Albums | MusicGroup::Songs) {
+        if group == MusicGroup::Albums { section = section.separator(); }
         section = section.item(ItemRow::AudioArtist, RowKind::Button, action(AudioAction::Artist),
-            Row::new(msg::music_view_album_artist()).licon(Icon::LibraryMusic));
+            Row::new(msg::music_view_album_artist()).licon(Icon::User));
     }
     Form::new().section(section)
 }
@@ -579,7 +589,7 @@ impl ItemMenuScreen {
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
                 if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
-                    build_audio(row, audio, binding, !self.arg.home_queue.is_empty())
+                    build_audio(&row.rk, audio.group, binding, !self.arg.home_queue.is_empty(), false)
                 } else if let Some(binding) = crate::jf::music::binding(self.arg.sid).filter(|_| row.kind == 0) {
                     build_stock_movie(row, binding, !self.arg.home_queue.is_empty(), *from_deck)
                 } else {
@@ -589,6 +599,7 @@ impl ItemMenuScreen {
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
             ItemMenuKind::Season { mark } => build_season(&self.arg.rk, *mark),
+            ItemMenuKind::MusicCollection(menu) => build_audio(&self.arg.rk, menu.group, menu.binding, false, menu.can_queue),
         };
         // a short list of one-line actions — BODY labels, not menu-size HEADLINE
         self.form.table.compact = true;
@@ -605,7 +616,11 @@ impl ItemMenuScreen {
 
     fn frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
         if self.stock {
-            let w = self.form.table.measured_width(measure).clamp(386.5, 1176.0);
+            let widest = self.form.table.sections.iter().flat_map(|section| &section.rows)
+                .filter(|row| !row.sep).map(|row| measure.width_str(&row.label, theme::size::LABEL, false))
+                .fold(0.0_f32, f32::max);
+            // Stock TV action buttons reserve about 149px for their icon and horizontal padding.
+            let w = (widest + 172.8).clamp(265.0, 1176.0);
             let h = self.form.table.measured_height().min(718.0);
             return Rect::new((SCR_W - w) * 0.5, (SCR_H - h) * 0.5, w, h);
         }
@@ -637,13 +652,19 @@ impl ItemMenuScreen {
             });
         if let Some(Action::Audio { action: AudioAction::Artist, binding, .. }) = &act {
             if self.artist.is_some() { return; }
-            let ItemMenuKind::Card { row, .. } = &self.arg.kind else { return; };
-            let Some(audio) = row.home_audio.as_ref() else { return; };
+            let (item, group) = match &self.arg.kind {
+                ItemMenuKind::Card { row, .. } => {
+                    let Some(audio) = row.home_audio.as_ref() else { return; };
+                    (audio.row.id, audio.group)
+                }
+                ItemMenuKind::MusicCollection(menu) => (menu.row.id, menu.group),
+                _ => return,
+            };
             let (reply, receipt) = std::sync::mpsc::channel();
             self.artist = Some((*binding, receipt));
             self.artist_failed = false;
             fx.push(Fx::App(AppFx::MusicAlbumArtistRead { sid: self.arg.sid, binding: *binding,
-                item: audio.row.id, album: audio.group == crate::jf::favorites::MusicGroup::Albums, reply }));
+                item, album: group == crate::jf::favorites::MusicGroup::Albums, reply }));
             fx.invalidate(nj_machine::present::Provenance::Input);
             return;
         }
@@ -667,6 +688,10 @@ impl ItemMenuScreen {
                 loaded_episode: self.arg.loaded_episode,
                 from_home: self.arg.from_home,
                 home_queue: self.arg.home_queue.clone(),
+                music: match &self.arg.kind {
+                    ItemMenuKind::MusicCollection(menu) => Some(menu.clone()),
+                    _ => None,
+                },
             })));
         }
         fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
@@ -860,7 +885,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
         if self.stock {
-            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_ACTION_BACKGROUND);
             crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::JELLYFIN_CARD_TITLE);
             let selected = f.focus.current.filter(|key| key.entry == self.entry)
                 .and_then(|key| self.form.index_of_key(RowKey(key.elem)));
@@ -1778,6 +1803,24 @@ mod tests {
         s.form.table.compact = true;
         s.form.set(form, None);
         s
+    }
+
+    #[test]
+    fn collection_menu_actions_follow_the_stock_viewer_order() {
+        use crate::jf::favorites::MusicGroup;
+        use AudioAction::*;
+        let actions = |group, can_queue| {
+            let screen = screen_with(build_audio("42", group, (1, 2), false, can_queue));
+            (0..screen.form.table.n_rows() as usize)
+                .filter_map(|index| screen.form.binding_at(index))
+                .map(|binding| match &binding.action {
+                    Action::Audio { action, .. } => *action,
+                    other => panic!("unexpected collection action: {other:?}"),
+                }).collect::<Vec<_>>()
+        };
+        assert_eq!(actions(MusicGroup::Albums, false), vec![Play, Shuffle, InstantMix, Artist]);
+        assert_eq!(actions(MusicGroup::Artists, false), vec![Play, Shuffle, InstantMix]);
+        assert_eq!(actions(MusicGroup::Albums, true), vec![Play, Queue, Next, Shuffle, InstantMix, Artist]);
     }
 
     /// The focus key of the first row whose action satisfies `want`.

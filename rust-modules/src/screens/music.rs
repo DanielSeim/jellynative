@@ -112,6 +112,14 @@ impl Page {
         Some(Listing::ArtistTracks { artist, library, album_artist })
     }
 
+    pub(crate) fn collection_menu(&self, row: &music::Row) -> Option<(MusicGroup, Listing)> {
+        let destination = self.open(row)?;
+        if let Some(album) = destination.album_root() {
+            return Some((MusicGroup::Albums, Listing::AlbumTracks(album)));
+        }
+        destination.artist_source().map(|listing| (MusicGroup::Artists, listing))
+    }
+
     pub(crate) fn playlist_root(&self) -> Option<i64> {
         let Listing::PlaylistTracks(playlist) = self.listing()? else { return None; };
         Some(playlist)
@@ -171,7 +179,7 @@ impl Page {
     }
 }
 
-fn write_row(c: &mut Canon, row: &music::Row) {
+pub(super) fn write_row(c: &mut Canon, row: &music::Row) {
     c.u64(row.id as u64).u64(row.position as u64).str(&row.name).str(&row.artwork)
         .str(&row.artist).str(&row.album).u64(row.duration_ms as u64);
     for value in [row.disc, row.track] {
@@ -180,7 +188,7 @@ fn write_row(c: &mut Canon, row: &music::Row) {
     }
 }
 
-fn write_listing(c: &mut Canon, listing: Listing) {
+pub(super) fn write_listing(c: &mut Canon, listing: Listing) {
     match listing {
         Listing::Libraries => { c.u8(0); }
         Listing::Category { library, category } => { c.u8(1).u64(library as u64).u8(category as u8); }
@@ -1312,6 +1320,22 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     self.form.table.update(t.dt(), height);
                 }
             }
+            ScreenEvent::PressHold(_) => {
+                let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };
+                if self.album_menu.is_some() || self.album_more_open || self.category_grid().is_none() {
+                    return Handled::No;
+                }
+                let Some(index) = self.form.index_of_key(RowKey(key.elem)) else { return Handled::No; };
+                let Some(Action::Item(index)) = self.form.id_at(index) else { return Handled::No; };
+                let Some(row) = self.rows.get(*index) else { return Handled::No; };
+                let Some((group, source)) = self.page.collection_menu(row) else { return Handled::No; };
+                let Some(binding) = self.binding else { return Handled::No; };
+                fx.push(Fx::App(AppFx::Content(ContentReq::MusicCollectionMenu { row: Box::new(row.clone()), binding, group, source })));
+            }
+            ScreenEvent::PressCommit(_) => {
+                let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) else { return Handled::No; };
+                self.activate(key.elem, fx);
+            }
             ScreenEvent::Activate(key) => self.activate(*key, fx),
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Click { x, y, .. }
                 if *x >= PLAYER_METER.x && *x <= PLAYER_METER.x + PLAYER_METER.w && (*y - PLAYER_METER.cy()).abs() <= 20.0)
@@ -1576,8 +1600,8 @@ impl LogicalState for MusicScreen {
         use std::fmt::Write as _;
         out.push_str("page=");
         self.page.probe(out);
-        let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
-            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
+        let _ = write!(out, " rows={} selected={} busy={} queue_size={}", self.rows.len(),
+            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some(), self.queue_len);
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options() || tabs.active == Category::Albums) {
             let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
