@@ -7,7 +7,7 @@ use std::convert::Infallible;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use crate::catalog::ServerId;
-use crate::jf::playlists::{Entry, Error, Playlist, Reply, Request};
+use crate::jf::playlists::{Entry, Error, Playlist, QueueVerification, Reply, Request};
 use crate::screens::registry::{AppFx, AppLike, ContentArg, ContentReq, HomeTab, BAND};
 use crate::ui::form::{Form, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::frame::Budget;
@@ -49,7 +49,7 @@ fn command(rows: Rows, action: Action, key: u32, label: &str) -> Rows {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Notice { None, Failed, Forbidden, AlreadyPresent }
+enum Notice { None, Failed, Forbidden, AlreadyPresent, QueueDuplicatesOmitted, QueueDifferent, QueueUnverified }
 
 struct Pending {
     request: Request,
@@ -202,12 +202,17 @@ impl PlaylistsScreen {
                 Notice::Forbidden => msg::jellyfin_playlist_denied(),
                 Notice::Failed => msg::jellyfin_playlist_failed(),
                 Notice::AlreadyPresent => msg::jellyfin_playlist_already_present(),
+                Notice::QueueDuplicatesOmitted => msg::jellyfin_playlist_queue_duplicates(),
+                Notice::QueueDifferent => msg::jellyfin_playlist_queue_different(),
+                Notice::QueueUnverified => msg::jellyfin_playlist_queue_unverified(),
                 Notice::None => match self.page {
                     Page::Lists if self.lists.is_empty() => msg::jellyfin_playlist_none(),
                     Page::Lists if self.item.is_some() => msg::jellyfin_playlist_pick(),
                     Page::Entries | Page::Edit if self.entries.is_empty() => msg::jellyfin_playlist_empty(),
                     Page::ConfirmRemove | Page::QuickRemove => msg::jellyfin_playlist_confirm(),
                     Page::ConfirmDelete => msg::jellyfin_playlist_delete_confirm(),
+                    Page::Added if self.audio_queue.is_some() => msg::jellyfin_playlist_queue_saved(),
+                    Page::Added if self.audio_binding.is_some() => msg::jellyfin_playlist_audio_saved(),
                     Page::Added => msg::jellyfin_playlist_saved(),
                     _ => "",
                 },
@@ -302,7 +307,20 @@ impl PlaylistsScreen {
                     seat = self.entries.first().map(|e| Action::Entry(e.id.clone()));
                 }
             }
-            (Request::Create { .. } | Request::CreateAudioQueue { .. }, Ok(Reply::Created(list))) => {
+            (Request::CreateAudioQueue { .. }, Ok(Reply::CreatedQueue { playlist, verification })) => {
+                self.lists.push(playlist.clone());
+                self.list = Some(playlist);
+                self.entries.clear();
+                self.page = Page::Added;
+                self.notice = match verification {
+                    QueueVerification::Exact => Notice::None,
+                    QueueVerification::DuplicatesOmitted => Notice::QueueDuplicatesOmitted,
+                    QueueVerification::Different => Notice::QueueDifferent,
+                    QueueVerification::Unavailable => Notice::QueueUnverified,
+                };
+                seat = Some(Action::Done);
+            }
+            (Request::Create { .. }, Ok(Reply::Created(list))) => {
                 self.lists.push(list.clone());
                 self.list = Some(list);
                 self.page = if self.item.is_some() || self.audio_queue.is_some() { Page::Added } else { Page::Entries };
@@ -705,7 +723,7 @@ impl LogicalState for PlaylistsScreen {
         }
         c.u32(self.form.selected_key().map_or(0, |k| k.0)).f32(self.scroll.pos).f32(self.scroll.vel);
     }
-    fn probe(&self, out: &mut String) { out.push_str(&format!("playlists {:?} entries={}", self.page, self.entries.len())); }
+    fn probe(&self, out: &mut String) { out.push_str(&format!("playlists {:?} entries={} notice={:?}", self.page, self.entries.len(), self.notice)); }
 }
 
 #[cfg(test)]

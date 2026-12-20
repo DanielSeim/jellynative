@@ -1036,6 +1036,26 @@
     "value": "Loading playlist…",
     "description": "Playlist manager: Loading playlist…"
   },
+  "jellyfin.playlist.queue_saved": {
+    "value": "Queue saved to playlist.",
+    "description": "Verified audio playlist save result"
+  },
+  "jellyfin.playlist.audio_saved": {
+    "value": "Song added to playlist.",
+    "description": "Verified audio playlist save result"
+  },
+  "jellyfin.playlist.queue_duplicates": {
+    "value": "Playlist saved. Jellyfin omitted repeated tracks.",
+    "description": "Verified audio playlist save result"
+  },
+  "jellyfin.playlist.queue_different": {
+    "value": "Playlist created, but its saved tracks differ from the queue.",
+    "description": "Verified audio playlist save result"
+  },
+  "jellyfin.playlist.queue_unverified": {
+    "value": "Playlist created. Could not verify its saved tracks.",
+    "description": "Verified audio playlist save result"
+  },
   "jellyfin.playlist.saved": {
     "value": "Video added to playlist.",
     "description": "Playlist manager: Video added to playlist."

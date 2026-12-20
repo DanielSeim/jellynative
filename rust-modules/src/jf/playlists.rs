@@ -62,11 +62,15 @@ pub(crate) enum Request {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum QueueVerification { Exact, DuplicatesOmitted, Different, Unavailable }
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Reply {
     Lists(Vec<Playlist>),
     Entries(Vec<Entry>),
     Created(Playlist),
+    CreatedQueue { playlist: Playlist, verification: QueueVerification },
     AlreadyPresent,
     Saved,
 }
@@ -453,6 +457,34 @@ fn create_playlist(user: &str, audio: bool, name: &str, ids: &[String], send: &m
         count: Some(ids.len() as u32), ..Default::default() }))
 }
 
+fn create_audio_queue(user: &str, name: &str, requested: &[String], send: &mut SendRequest<'_>) -> Result<Reply, Error> {
+    let Reply::Created(mut playlist) = create_playlist(user, true, name, requested, send)? else {
+        return Err(Error::Failed);
+    };
+    // Creation has committed. Even if verification fails we must return the actual playlist,
+    // so the UI can report uncertainty without offering a retry that creates a second list.
+    let actual = playlist_path(&playlist.id).and_then(|path| membership(&path, send));
+    let verification = match actual {
+        Ok(actual) => {
+            playlist.count = u32::try_from(actual.len()).ok();
+            let requested = requested.iter().map(|id| ids::normalize(id)).collect::<Vec<_>>();
+            let actual = actual.iter().map(|id| ids::normalize(id)).collect::<Vec<_>>();
+            if actual == requested {
+                QueueVerification::Exact
+            } else {
+                let mut seen = HashSet::new();
+                let unique = requested.iter().filter(|id| seen.insert(id.as_str())).cloned().collect::<Vec<_>>();
+                if actual == unique { QueueVerification::DuplicatesOmitted } else { QueueVerification::Different }
+            }
+        }
+        Err(_) => {
+            playlist.count = None;
+            QueueVerification::Unavailable
+        }
+    };
+    Ok(Reply::CreatedQueue { playlist, verification })
+}
+
 impl Request {
     fn run(self, user: &str, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
         self.run_kind(user, false, send)
@@ -504,7 +536,7 @@ impl Request {
                 if !audio || songs.is_empty() { return Err(Error::Failed); }
                 let ids = songs.into_iter().map(|song| ids::guid_of(song).ok_or(Error::Failed))
                     .collect::<Result<Vec<_>, _>>()?;
-                create_playlist(user, true, &name, &ids, send)
+                create_audio_queue(user, &name, &ids, send)
             }
             Self::Delete { playlist } => {
                 if !audio || !playlist_access(&playlist, user, send)?.can_delete { return Err(Error::Forbidden); }
@@ -648,22 +680,34 @@ mod tests {
     }
 
     #[test]
-    fn audio_queue_creation_keeps_the_order_and_repeated_occurrences() {
+    fn audio_queue_creation_verifies_actual_order_and_repeated_occurrences() {
         let first = "e311100000000000000000000000001";
         let second = "e311100000000000000000000000002";
         let songs = vec![ids::intern(first), ids::intern(second), ids::intern(first)];
-        let reply = Request::CreateAudioQueue { name: "Queue".into(), songs }.run_kind("viewer", true,
-            &mut |method, path, body| {
-                assert_eq!(method, Method::Post);
-                assert_eq!(path, "/Playlists");
-                let body = body.unwrap();
-                assert_eq!(body["MediaType"], "Audio");
-                assert_eq!(body["Ids"], json!([first, second, first]));
-                assert_eq!(body["IsPublic"], false);
-                Ok(br#"{"Id":"fixture"}"#.to_vec())
-            }).unwrap();
-        let Reply::Created(playlist) = reply else { panic!("created playlist"); };
-        assert_eq!(playlist.count, Some(3));
+        for (actual, expected, count) in [
+            (Some(vec![first, second, first]), QueueVerification::Exact, Some(3)),
+            (Some(vec![first, second]), QueueVerification::DuplicatesOmitted, Some(2)),
+            (Some(vec![second, first]), QueueVerification::Different, Some(2)),
+            (None, QueueVerification::Unavailable, None),
+        ] {
+            let reply = Request::CreateAudioQueue { name: "Queue".into(), songs: songs.clone() }.run_kind("viewer", true,
+                &mut |method, path, body| {
+                    if method == Method::Get {
+                        assert_eq!(path, "/Playlists/fixture");
+                        return actual.as_ref().map(|ids| json!({"ItemIds":ids}).to_string().into_bytes()).ok_or(Error::Failed);
+                    }
+                    assert_eq!(method, Method::Post);
+                    assert_eq!(path, "/Playlists");
+                    let body = body.unwrap();
+                    assert_eq!(body["MediaType"], "Audio");
+                    assert_eq!(body["Ids"], json!([first, second, first]));
+                    assert_eq!(body["IsPublic"], false);
+                    Ok(br#"{"Id":"fixture"}"#.to_vec())
+                }).unwrap();
+            let Reply::CreatedQueue { playlist, verification } = reply else { panic!("created playlist"); };
+            assert_eq!(verification, expected);
+            assert_eq!(playlist.count, count);
+        }
     }
 
     #[test]
