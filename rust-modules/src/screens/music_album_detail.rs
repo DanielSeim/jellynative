@@ -6,7 +6,7 @@ use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Link, Placed, Seat, Step, Stop};
 use crate::ui::text_view::TextView;
-use crate::ui::{icons, theme, widgets, Env, Painter};
+use crate::ui::{icons, theme, widgets, Env, Painter, View};
 use nj_machine::machine::Cx;
 use nj_platform::i18n::msg;
 
