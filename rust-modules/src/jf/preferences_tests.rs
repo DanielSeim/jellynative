@@ -158,7 +158,7 @@ fn a_home_library_update_preserves_every_other_exclusion_and_rejects_unknown_vie
     original["LatestItemsExcludes"] = json!([movies]);
     let mut server = Server::new(original.clone());
     let mut base = load(&mut server).unwrap();
-    base.home_libraries = Arc::new(vec![HomeLibrary { id: music.into(), name: "Music".into() }]);
+    base.home_libraries = Arc::new(vec![HomeLibrary { id: music.into(), name: "Music".into(), supports_latest: true, supports_media: false }]);
     assert!(base.preferences.library_in_home(music));
     let unknown = PreferenceUpdate { latest_library: Some((movies.into(), true)), ..Default::default() };
     assert!(matches!(save(&mut server, &base, unknown), Err(PreferenceError::InvalidPreference)));
@@ -169,6 +169,28 @@ fn a_home_library_update_preserves_every_other_exclusion_and_rejects_unknown_vie
     expected["SubtitleLanguagePreference"] = Value::Null;
     assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
     assert_eq!(saved.home_libraries, base.home_libraries);
+}
+
+#[test]
+fn my_media_visibility_uses_its_own_array_and_rejects_the_wrong_view_type() {
+    let playlists = "cccccccccccccccccccccccccccccccc";
+    let movies = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let mut original = config();
+    original["LatestItemsExcludes"] = json!([movies]);
+    let mut server = Server::new(original.clone());
+    let mut base = load(&mut server).unwrap();
+    base.home_libraries = Arc::new(vec![HomeLibrary {
+        id: playlists.into(), name: "Playlists".into(), supports_latest: false, supports_media: true,
+    }]);
+    let wrong = PreferenceUpdate { latest_library: Some((playlists.into(), false)), ..Default::default() };
+    assert!(matches!(save(&mut server, &base, wrong), Err(PreferenceError::InvalidPreference)));
+    let saved = save(&mut server, &base, PreferenceUpdate { media_library: Some((playlists.into(), false)), ..Default::default() }).unwrap();
+    assert!(!saved.preferences.library_in_my_media(playlists));
+    assert!(!saved.preferences.library_in_home(movies));
+    let mut expected = original;
+    expected["MyMediaExcludes"] = json!([playlists]);
+    expected["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
 }
 
 #[test]

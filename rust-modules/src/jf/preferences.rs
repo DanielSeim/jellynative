@@ -80,6 +80,7 @@ pub(crate) struct AudioPreferences {
     pub subtitle_mode: SubtitleMode,
     pub hide_played_in_latest: bool,
     pub latest_items_excludes: Vec<String>,
+    pub my_media_excludes: Vec<String>,
     /// The server's languages, in its order. Shared by every snapshot of one load.
     pub cultures: Arc<Vec<Culture>>,
 }
@@ -87,7 +88,7 @@ pub(crate) struct AudioPreferences {
 impl Default for AudioPreferences {
     fn default() -> Self {
         Self { audio_language: None, play_default_audio_track: false, subtitle_language: None,
-            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), cultures: Arc::default() }
+            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, latest_items_excludes: Vec::new(), my_media_excludes: Vec::new(), cultures: Arc::default() }
     }
 }
 
@@ -104,6 +105,8 @@ impl AudioPreferences {
             hide_played_in_latest: config.get("HidePlayedInLatest").and_then(Value::as_bool).unwrap_or(true),
             latest_items_excludes: config.get("LatestItemsExcludes").and_then(Value::as_array)
                 .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
+            my_media_excludes: config.get("MyMediaExcludes").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect(),
             cultures,
         }
     }
@@ -116,6 +119,7 @@ impl AudioPreferences {
             && self.subtitle_mode == other.subtitle_mode
             && self.hide_played_in_latest == other.hide_played_in_latest
             && self.latest_items_excludes == other.latest_items_excludes
+            && self.my_media_excludes == other.my_media_excludes
     }
 
     /// Write the edited fields into `config`, leaving every other field as it is.
@@ -143,11 +147,16 @@ pub(crate) struct PreferenceRequest {
 pub(crate) struct HomeLibrary {
     pub id: String,
     pub name: String,
+    pub supports_latest: bool,
+    pub supports_media: bool,
 }
 
 impl AudioPreferences {
     pub(crate) fn library_in_home(&self, id: &str) -> bool {
         !self.latest_items_excludes.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
+    }
+    pub(crate) fn library_in_my_media(&self, id: &str) -> bool {
+        !self.my_media_excludes.iter().any(|key| super::ids::normalize(key) == super::ids::normalize(id))
     }
 }
 
@@ -168,6 +177,7 @@ pub(crate) struct PreferenceUpdate {
     pub subtitle_mode: Option<SubtitleMode>,
     pub hide_played_in_latest: Option<bool>,
     pub latest_library: Option<(String, bool)>,
+    pub media_library: Option<(String, bool)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,7 +244,13 @@ impl PreferenceRequest {
                 serde_json::from_slice(&bytes).map_err(|_| PreferenceError::InvalidResponse)?;
             snapshot.home_libraries = Arc::new(result.items.into_iter()
                 .filter(|item| !item.id.is_empty() && !item.name.is_empty())
-                .map(|item| HomeLibrary { id: item.id, name: item.name }).collect());
+                .map(|item| {
+                    let collection = item.collection_type.as_deref().unwrap_or_default();
+                    HomeLibrary { id: item.id, name: item.name,
+                        supports_latest: !matches!(collection, "playlists" | "livetv" | "boxsets" | "channels"),
+                        supports_media: item.kind == "Channel" || matches!(collection, "boxsets" | "playlists"),
+                    }
+                }).filter(|library| library.supports_latest || library.supports_media).collect());
             Ok(snapshot)
         })
     }
@@ -280,9 +296,13 @@ impl PreferenceRequest {
         -> Result<PreferenceSnapshot, PreferenceError>
     {
         if base.owner != *self { return Err(PreferenceError::Stale); }
-        if let Some((id, _)) = &update.latest_library {
-            if !base.home_libraries.iter().any(|library| super::ids::normalize(&library.id) == super::ids::normalize(id)) {
-                return Err(PreferenceError::InvalidPreference);
+        for (request, latest) in [(&update.latest_library, true), (&update.media_library, false)] {
+            if let Some((id, _)) = request {
+                if !base.home_libraries.iter().any(|library|
+                    super::ids::normalize(&library.id) == super::ids::normalize(id)
+                    && if latest { library.supports_latest } else { library.supports_media }) {
+                    return Err(PreferenceError::InvalidPreference);
+                }
             }
         }
         let next = update.apply(&base.preferences)?;
@@ -294,6 +314,9 @@ impl PreferenceRequest {
         next.write(&mut config);
         if next.latest_items_excludes != now.latest_items_excludes {
             config.insert("LatestItemsExcludes".into(), serde_json::json!(next.latest_items_excludes));
+        }
+        if next.my_media_excludes != now.my_media_excludes {
+            config.insert("MyMediaExcludes".into(), serde_json::json!(next.my_media_excludes));
         }
         let body = serde_json::to_vec(&Value::Object(config)).map_err(|_| PreferenceError::InvalidPreference)?;
         let path = format!("/Users/Configuration?userId={}", self.user_id);
@@ -374,13 +397,16 @@ impl PreferenceUpdate {
         if let Some(v) = self.play_default_audio_track { next.play_default_audio_track = v; }
         if let Some(v) = self.subtitle_mode { next.subtitle_mode = v; }
         if let Some(v) = self.hide_played_in_latest { next.hide_played_in_latest = v; }
-        if let Some((id, visible)) = self.latest_library {
-            let key = super::ids::normalize(&id);
-            if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
-                return Err(PreferenceError::InvalidPreference);
+        for (request, exclusions) in [(self.latest_library, &mut next.latest_items_excludes),
+            (self.media_library, &mut next.my_media_excludes)] {
+            if let Some((id, visible)) = request {
+                let key = super::ids::normalize(&id);
+                if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return Err(PreferenceError::InvalidPreference);
+                }
+                exclusions.retain(|entry| super::ids::normalize(entry) != key);
+                if !visible { exclusions.push(id); }
             }
-            next.latest_items_excludes.retain(|entry| super::ids::normalize(entry) != key);
-            if !visible { next.latest_items_excludes.push(id); }
         }
         Ok(next)
     }

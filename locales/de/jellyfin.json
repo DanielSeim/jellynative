@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.home_library_my_media": "Auf der Startseite anzeigen",
   "jellyfin.user.home_library_visible": "In Startseitenbereichen wie „Kürzlich hinzugefügte Medien“ und „Weiterschauen“ anzeigen",
   "jellyfin.media_info.container": "Container",
   "jellyfin.media_info.size": "Größe",
