@@ -263,7 +263,7 @@ impl MusicTile<'_> {
         sid: ServerId, show_artwork: bool, focused: bool) {
         if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
         let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
-        widgets::card(painter, card, self.art(card, sid, show_artwork), 0.0, false, 1.0, 0.0);
+        widgets::card(painter, card, self.art(card, sid, show_artwork), 2.0, false, 1.0, 0.0);
         let label = Rect::new(card.x + card.w + 20.25, rect.y + 24.375, rect.w - 310.0, 36.375);
         let text = f.measure.fit_line(&self.row.name, label.w, theme::size::LABEL, false);
         Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
