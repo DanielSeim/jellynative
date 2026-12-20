@@ -1,4 +1,8 @@
 {
+  "jellyfin.menu.play_all_from_here": {
+    "value": "Play all from here",
+    "description": "Play a captured Home shelf queue in display order"
+  },
   "jellyfin.settings.mode_default_help": {
     "value": "Uses the default and forced subtitle flags. If several tracks qualify, the preferred subtitle language is considered.",
     "description": "Native subtitle mode explanation"

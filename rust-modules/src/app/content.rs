@@ -1140,9 +1140,13 @@ fn home_requests(app: &mut App, now: u32) {
                 activate_home_item(app, source, entry, sid, &rk, Some(resume_ns), ret, now),
             HomeReq::Detail { sid, rk } =>
                 activate_home_item(app, source, entry, sid, &rk, None, ret, now),
-            HomeReq::ItemMenu { sid, rk } => {
+            HomeReq::ItemMenu { sid, rk, hub } => {
                 let snapshot = app.bridge.home_hubs_snapshot();
-                let Some(mut item) = home_item(snapshot.view(), sid, &rk)
+                let view = snapshot.view();
+                let shelf = hub.as_ref().and_then(|identity| identity.borrowed()).and_then(|identity|
+                    (0..view.hub_count()).find_map(|index| view.hub(index).filter(|shelf| shelf.identity == Some(identity))));
+                let Some(mut item) = shelf.as_ref().and_then(|shelf| shelf.items.iter().find(|item| item.sid == sid && item.rk == rk))
+                    .or_else(|| home_item(view, sid, &rk))
                     .filter(|item| crate::screens::item_menu::has_actions(item)).cloned() else { continue };
                 if let Some((binding, group, row)) = snapshot.view().favorite_music(&rk) {
                     if crate::jf::music::binding(sid) != Some(binding) { continue; }
@@ -1153,7 +1157,24 @@ fn home_requests(app: &mut App, now: u32) {
                 // `from_home: true` is the ONE thing `MenuHost::Home` still decided by phase 10;
                 // since D1 it carries no navigation of its own — the container is the only history
                 // there is, and a menu opened on the root leaves onto the root's own stack.
-                let arg = bridge::card_menu_arg(&item, from_deck, true, entry, ret.focus, opener.rect);
+                let mut arg = bridge::card_menu_arg(&item, from_deck, true, entry, ret.focus, opener.rect);
+                if let Some(shelf) = shelf {
+                    let audio = item.home_audio.as_ref().is_some_and(|audio| audio.group == crate::jf::favorites::MusicGroup::Songs);
+                    if audio || (item.home_audio.is_none() && matches!(item.kind, 0 | 3)) {
+                        arg.home_queue = shelf.items.iter().skip_while(|row| row.sid != sid || row.rk != rk)
+                            .filter(|row| row.sid == sid).filter_map(|row| {
+                                let mut row = row.clone();
+                                if audio {
+                                    if let Some((binding, group, music_row)) = view.favorite_music(&row.rk) {
+                                        if crate::jf::music::binding(sid) != Some(binding) { return None; }
+                                        row.home_audio = Some(crate::catalog_fetch::HomeAudio { group, row: music_row.clone() });
+                                    }
+                                    if !row.home_audio.as_ref().is_some_and(|audio| audio.group == crate::jf::favorites::MusicGroup::Songs) { return None; }
+                                } else if !matches!(row.kind, 0 | 3) { return None; }
+                                Some(row)
+                            }).collect();
+                    }
+                }
                 bridge::open_item_menu(&mut app.pages, arg);
                 app.input.press.cancel();
                 app.ok_armed = false;

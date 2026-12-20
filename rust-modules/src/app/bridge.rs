@@ -2622,6 +2622,7 @@ pub(crate) fn card_menu_arg(
         anchor: anchor_bits(rect),
         loaded_episode: false,
         from_home,
+        home_queue: Vec::new(),
     }
 }
 
@@ -2645,6 +2646,7 @@ fn strip_menu_arg(
         focus,
         anchor: anchor_bits(rect),
         from_home: false,
+        home_queue: Vec::new(),
     }
 }
 

@@ -99,6 +99,7 @@ pub(crate) enum Action {
     Play(String),
     Audio { rk: String, action: AudioAction, binding: crate::jf::music::Binding },
     AudioArtist { rk: String, artist: i64, name: String, binding: crate::jf::music::Binding },
+    PlayAll { rk: String, binding: crate::jf::music::Binding },
 }
 
 impl Action {
@@ -130,7 +131,7 @@ impl Action {
             | Action::RemoveFromDeck(rk)
             | Action::AddToPlaylist(rk)
             | Action::Play(rk) => rk,
-            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } => rk,
+            Action::PlayTrailer { rk, .. } | Action::Audio { rk, .. } | Action::AudioArtist { rk, .. } | Action::PlayAll { rk, .. } => rk,
         }
     }
 
@@ -148,6 +149,7 @@ impl Action {
             Action::Play(_) => 9,
             Action::Audio { .. } => 10,
             Action::AudioArtist { .. } => 11,
+            Action::PlayAll { .. } => 12,
         };
         c.u32(tag).str(self.rk());
         if let Action::GoToShow(_, season) = self {
@@ -156,6 +158,7 @@ impl Action {
         if let Action::Audio { action, binding, .. } = self {
             c.u8(*action as u8).u32(binding.0).u32(binding.1);
         }
+        if let Action::PlayAll { binding, .. } = self { c.u32(binding.0).u32(binding.1); }
         if let Action::AudioArtist { artist, name, binding, .. } = self {
             c.u64(*artist as u64).str(name).u32(binding.0).u32(binding.1);
         }
@@ -192,7 +195,7 @@ const EDGE: f32 = theme::space::XL;
 const EDGE_X: f32 = crate::ui::consts::MARGIN_X;
 
 pub(crate) const SHAPE: &str =
-    "ItemMenu{stock:bool,artist_pending:bool,artist_failed:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,binding:(u32,u32)}>],sel:i32,\
+    "ItemMenu{stock:bool,artist_pending:bool,artist_failed:bool,arg:ItemMenuArg,acts:[Option<Action{tag:u32,rk:str,season:u32,part:str,vcodec:str,acodec:str,title:str,audio_action:u8,artist:u64,name:str,binding:(u32,u32)}>],sel:i32,\
      table:TableViewMotion}";
 
 /// Is `m` an item the menu has anything to offer? A leaf or a show/season — i.e. everything the
@@ -222,6 +225,7 @@ pub(crate) enum ItemRow {
     AudioMix,
     AudioInfo,
     AudioArtist,
+    PlayAll,
 }
 
 impl ItemRow {
@@ -249,6 +253,7 @@ impl FormId for ItemRow {
             ItemRow::AudioMix => 12,
             ItemRow::AudioInfo => 13,
             ItemRow::AudioArtist => 14,
+            ItemRow::PlayAll => 15,
         })
     }
 }
@@ -264,16 +269,20 @@ type ItemForm = Form<ItemRow, Action, Infallible>;
 /// state group is one row or two off [`state_rows`], so this list has no fixed length.
 #[cfg(test)]
 fn build(m: &PmsMovie, from_deck: bool) -> ItemForm {
-    build_with(m, from_deck, None, false)
+    build_with(m, from_deck, None, false, None)
 }
 
 fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
-    binding: crate::jf::music::Binding) -> ItemForm {
+    binding: crate::jf::music::Binding, play_all: bool) -> ItemForm {
     use crate::jf::favorites::MusicGroup;
     use nj_platform::i18n::msg;
     let action = |action| Action::Audio { rk: row.rk.clone(), action, binding };
     let mut section = FormSection::new("")
         .item(ItemRow::AudioPlay, RowKind::Button, action(AudioAction::Play), Row::new(msg::music_play()).licon(Icon::Play));
+    if audio.group == MusicGroup::Songs && play_all {
+        section = section.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: row.rk.clone(), binding },
+            Row::new(msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
+    }
     if matches!(audio.group, MusicGroup::Albums | MusicGroup::Artists | MusicGroup::Playlists) {
         section = section.item(ItemRow::AudioShuffle, RowKind::Button, action(AudioAction::Shuffle),
             Row::new(msg::music_shuffle()).licon(Icon::Shuffle));
@@ -294,12 +303,17 @@ fn build_audio(row: &PmsMovie, audio: &crate::catalog_fetch::HomeAudio,
     Form::new().section(section)
 }
 
-fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool) -> ItemForm {
+fn build_with(m: &PmsMovie, from_deck: bool, trailer: Option<&crate::metadata::Extra>, jellyfin: bool, play_all: Option<crate::jf::music::Binding>) -> ItemForm {
     let leaf = m.kind == 0 || m.kind == 3;
     let mut sec = FormSection::new("");
     if jellyfin && leaf {
         sec = sec.item(ItemRow::Play, RowKind::Button, Action::Play(m.rk.clone()),
             Row::new(nj_platform::i18n::msg::music_play()).licon(Icon::Play));
+        if let Some(binding) = play_all {
+            sec = sec.item(ItemRow::PlayAll, RowKind::Button, Action::PlayAll { rk: m.rk.clone(), binding },
+                Row::new(nj_platform::i18n::msg::jellyfin_menu_play_all_from_here()).licon(Icon::Play));
+        }
+        sec = sec.separator();
     }
 
     // ---- navigation: this tile's own page, then the show it belongs to ----
@@ -580,10 +594,10 @@ impl ItemMenuScreen {
         let form = match &self.arg.kind {
             ItemMenuKind::Card { row, from_deck } => {
                 if let Some((audio, binding)) = row.home_audio.as_ref().zip(crate::jf::music::binding(self.arg.sid)) {
-                    build_audio(row, audio, binding)
+                    build_audio(row, audio, binding, !self.arg.home_queue.is_empty())
                 } else {
                     let trailer = cached_trailer(self.arg.sid, row, meta);
-                    build_with(row, *from_deck, trailer.as_ref(), jellyfin)
+                    build_with(row, *from_deck, trailer.as_ref(), jellyfin, (!self.arg.home_queue.is_empty()).then(|| crate::jf::music::binding(self.arg.sid)).flatten())
                 }
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
@@ -665,6 +679,7 @@ impl ItemMenuScreen {
                 },
                 loaded_episode: self.arg.loaded_episode,
                 from_home: self.arg.from_home,
+                home_queue: self.arg.home_queue.clone(),
             })));
         }
         fx.push(Fx::Nav(NavOp::Dismiss(self.entry)));
@@ -992,7 +1007,7 @@ mod tests {
     fn only_jellyfin_movies_and_episodes_offer_the_playlist_picker() {
         for kind in 0..=3 {
             for jellyfin in [false, true] {
-                let menu = built(super::build_with(&item(kind, PosterMark::None), false, None, jellyfin));
+                let menu = built(super::build_with(&item(kind, PosterMark::None), false, None, jellyfin, None));
                 assert_eq!(menu.offers(ItemRow::AddToPlaylist), jellyfin && matches!(kind, 0 | 3));
             }
         }
@@ -1524,6 +1539,7 @@ mod tests {
                 anchor: [0; 4],
                 loaded_episode: true,
                 from_home: false,
+                home_queue: Vec::new(),
             },
         );
         strip.build_rows(test_store().view());
@@ -1755,6 +1771,7 @@ mod tests {
             anchor: [0; 4],
             loaded_episode: false,
             from_home: true,
+            home_queue: Vec::new(),
         }
     }
 

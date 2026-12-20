@@ -280,6 +280,7 @@ pub(crate) struct ItemMenuReq {
     pub(crate) act: crate::screens::item_menu::Action,
     pub(crate) sid: crate::catalog::ServerId,
     pub(crate) item: Option<crate::catalog_fetch::PmsMovie>,
+    pub(crate) home_queue: Vec<crate::catalog_fetch::PmsMovie>,
     pub(crate) loaded_episode: bool,
     pub(crate) from_home: bool,
 }
@@ -368,7 +369,7 @@ pub(crate) enum SearchReq {
     Back,
     Detail { sid: crate::catalog::ServerId, rk: String },
     Person { sid: crate::catalog::ServerId, key: String, guid: String, name: String, thumb: String },
-    ItemMenu { sid: crate::catalog::ServerId, rk: String },
+    ItemMenu { sid: crate::catalog::ServerId, rk: String, hub: Option<HomeHubIdentity> },
     /// OK on a Collections-shelf hit. `rk` is the collection's ratingKey (empty for a tag-shaped
     /// hit from a server that ignored `includeCollections`), `tag` its tag id; both are checked
     /// against the retained selection before the route is built from it.
@@ -538,6 +539,7 @@ pub(crate) struct ItemMenuArg {
     pub(crate) anchor: [u32; 4],
     pub(crate) loaded_episode: bool,
     pub(crate) from_home: bool,
+    pub(crate) home_queue: Vec<crate::catalog_fetch::PmsMovie>,
 }
 
 /// Which of the three menus this is, and the data its row set is built from.
@@ -605,6 +607,8 @@ impl nj_machine::machine::LogicalState for ItemMenuArg {
         c.option(self.focus, |c, key| { c.u32(key.entry.0).u32(key.elem); });
         for value in self.anchor { c.u32(value); }
         c.bool(self.loaded_episode).bool(self.from_home);
+        c.seq(self.home_queue.len());
+        for row in &self.home_queue { c.u32(row.sid.raw().into()).str(&row.rk).u32(row.kind as u32); }
     }
     fn probe(&self, out: &mut String) { out.push_str("item_menu_arg"); }
 }
@@ -1858,7 +1862,7 @@ pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,S
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32}},\
-     host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool},\
+     host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TrackChoice{host:u32,sid:u32,rk:str,anchor:[u32;4],playing_part:opt<str>}}";
 
@@ -2310,6 +2314,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             anchor: [0; 4],
             loaded_episode: false,
             from_home: false,
+            home_queue: Vec::new(),
         }),
         // The Detail page's own two panels. Presented over Home here like every other
         // non-player surface: `Screen::name` is a constant of the screen, so the word it

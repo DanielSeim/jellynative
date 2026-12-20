@@ -1437,12 +1437,13 @@ impl HomeScreen {
         let Some(item) = self.item_at(H::hubs(cx), row, col) else {
             return Handled::No;
         };
-        if item.rk.is_empty() || item.is_library_tile() || H::hubs(cx).favorite_music(&item.rk).is_some() {
+        if item.rk.is_empty() || item.is_library_tile() {
             return Handled::No;
         }
         fx.push(Fx::App(AppFx::Home(HomeReq::ItemMenu {
             sid: item.sid,
             rk: item.rk.clone(),
+            hub: self.rows.get(row).map(|row| row.identity.clone()),
         })));
         fx.invalidate(Provenance::Input);
         Handled::Yes
