@@ -260,11 +260,11 @@ impl AlbumTools<'_> {
         }
         if self.albums() || self.artist() {
             let view = if self.albums() { VIEW } else { SORT };
-            toolbar.draw_element(f, painter, view, msg::music_artist_view(), false, Some(Icon::MusicGrid));
+            toolbar.draw_element(f, painter, view, msg::music_artist_view(), self.albums(), Some(Icon::MusicGrid));
             if let Some((loaded, total)) = self.count {
                 let frame = if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
                 let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
-                let size = theme::size::JELLYFIN_CARD_TITLE;
+                let size = if self.albums() { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
                 let label = f.measure.fit_line(&count, frame.w, size, false);
                 Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
                     .h(HAlign::Center).draw(painter, frame);
@@ -353,13 +353,14 @@ impl AlbumTools<'_> {
         let focused = f.focus.current == Some(key);
         let ink = if focused { theme::SURFACE_APP } else if selected {
             theme::JELLYFIN_HEADER_ACTIVE
-        } else { theme::JELLYFIN_CARD_TITLE };
-        let size = if group == RAIL { theme::size::JELLYFIN_CARD_CAPTION }
+        } else if group == RAIL && self.albums() { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE };
+        let size = if group == RAIL { if self.albums() { theme::size::CAPTION } else { theme::size::JELLYFIN_CARD_CAPTION } }
             else if group == POPUP && self.menu == Some(Menu::SongSort) { theme::size::LABEL }
             else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
             if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
-            let icon_size = if self.songs() || self.albums() { 40.0 } else { 30.0 };
+            let icon_size = if self.albums() && elem == VIEW { 48.0 }
+                else if self.songs() || self.albums() { 40.0 } else { 30.0 };
             icons::draw(p, icon, Rect::new(rect.cx() - icon_size / 2.0, rect.cy() - icon_size / 2.0, icon_size, icon_size), ink);
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
