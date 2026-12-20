@@ -854,6 +854,7 @@ pub(crate) fn activate_ctrl_row(
                     crate::metadata::MarkerKind::Credits => {
                         crate::diag::schema::Feature::SkipCredits
                     }
+                    _ => crate::diag::schema::Feature::SkipSegment,
                 },
             });
             match pr.action {

@@ -104,8 +104,16 @@ impl<'a> MetadataView<'a> {
         if !head.playing {
             return None;
         }
-        let m = marker_at(self.playing_markers(), head.pos_ns / 1_000_000)?;
-        (!self.state.skipped.contains(&(m.kind, m.start_ms))).then_some(m)
+        self.active_marker_matching(head, |_| true)
+    }
+    pub(crate) fn active_marker_matching(&self, head: Playhead, accept: impl Fn(Marker) -> bool) -> Option<Marker> {
+        if !head.playing { return None; }
+        let pos_ms = head.pos_ns / 1_000_000;
+        self.playing_markers().iter().copied().find(|marker| {
+            let end = if marker.final_seg { i64::MAX } else { marker.end_ms };
+            pos_ms >= marker.start_ms && pos_ms < end &&
+                !self.state.skipped.contains(&(marker.kind, marker.start_ms)) && accept(*marker)
+        })
     }
     pub(crate) fn synthesized_tail_marker(&self, head: Playhead, has_next: bool) -> Option<Marker> {
         if !has_next || !head.playing {
@@ -1201,14 +1209,28 @@ fn convert_chapters(chapters: &[crate::catalog::Chapter]) -> Vec<Chapter> {
         .collect()
 }
 
-/// Which timeline segment a [`Marker`] describes. Only the two the player acts on are modelled —
-/// PMS also emits `commercial` on recorded content, which [`convert_markers`] drops, so an
-/// unhandled kind can never be mistaken for one of these.
+/// The supported Jellyfin timeline segments. Legacy commercial identifiers remain separate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) enum MarkerKind {
     Intro,
     Credits,
+    Preview,
+    Recap,
+    Commercial,
+}
+
+impl MarkerKind {
+    pub(crate) fn segment_kind(self) -> crate::jf::video_preferences::SegmentKind {
+        use crate::jf::video_preferences::SegmentKind;
+        match self {
+            Self::Intro => SegmentKind::Intro,
+            Self::Credits => SegmentKind::Outro,
+            Self::Preview => SegmentKind::Preview,
+            Self::Recap => SegmentKind::Recap,
+            Self::Commercial => SegmentKind::Commercial,
+        }
+    }
 }
 
 /// A server-detected intro / credits segment of the playing item (`?includeMarkers=1`). Drives
@@ -1241,6 +1263,9 @@ fn convert_markers(markers: &[crate::catalog::Marker], duration_ms: i64) -> Vec<
             let kind = match m.kind.as_str() {
                 "intro" => MarkerKind::Intro,
                 "credits" => MarkerKind::Credits,
+                "jf-preview" => MarkerKind::Preview,
+                "jf-recap" => MarkerKind::Recap,
+                "jf-commercial" => MarkerKind::Commercial,
                 _ => return None,
             };
             (m.end_time_offset > m.start_time_offset && m.start_time_offset >= 0).then_some(
@@ -1248,10 +1273,8 @@ fn convert_markers(markers: &[crate::catalog::Marker], duration_ms: i64) -> Vec<
                     kind,
                     start_ms: m.start_time_offset,
                     end_ms: m.end_time_offset,
-                    final_seg: m.is_final != 0
-                        || (kind == MarkerKind::Credits
-                            && duration_ms > 0
-                            && m.end_time_offset >= duration_ms - FINAL_SLACK_MS),
+                    final_seg: kind == MarkerKind::Credits && (m.is_final != 0
+                        || (duration_ms > 0 && m.end_time_offset >= duration_ms - FINAL_SLACK_MS)),
                 },
             )
         })

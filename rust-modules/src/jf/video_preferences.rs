@@ -332,12 +332,15 @@ pub(crate) struct SegmentActions {
 
 impl Default for SegmentActions {
     fn default() -> Self {
-        Self { intro: SegmentAction::Ask, preview: SegmentAction::None, recap: SegmentAction::None,
-            commercial: SegmentAction::None, outro: SegmentAction::Ask }
+        Self::STOCK_DEFAULT
     }
 }
 
 impl SegmentActions {
+    pub(crate) const STOCK_DEFAULT: Self = Self {
+        intro: SegmentAction::Ask, preview: SegmentAction::None, recap: SegmentAction::None,
+        commercial: SegmentAction::None, outro: SegmentAction::Ask,
+    };
     pub(crate) fn get(self, kind: SegmentKind) -> SegmentAction {
         match kind {
             SegmentKind::Intro => self.intro,

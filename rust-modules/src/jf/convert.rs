@@ -551,13 +551,16 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
 }
 
 /// `MediaSegmentDto[]` → `Marker[]`. Intro → `intro`, Outro → `credits` (final when it reaches
-/// the last 2 % of the item); Recap/Preview/Commercial/Unknown have no Plex marker and are dropped.
+/// the last 2 % of the item). Additional Jellyfin segment kinds retain distinct wire labels.
 pub fn markers(segs: &[MediaSegmentDto], duration_ms: i64) -> Vec<Marker> {
     segs.iter()
         .filter_map(|s| {
             let kind = match s.kind.as_str() {
                 "Intro" => "intro",
                 "Outro" => "credits",
+                "Preview" => "jf-preview",
+                "Recap" => "jf-recap",
+                "Commercial" => "jf-commercial",
                 _ => return None,
             };
             let (start, end) = (ticks::to_ms(s.start_ticks), ticks::to_ms(s.end_ticks));
@@ -774,11 +777,16 @@ mod tests {
         let segs: Vec<MediaSegmentDto> = serde_json::from_str(r#"[
             {"Type":"Intro","StartTicks":10000000,"EndTicks":900000000},
             {"Type":"Recap","StartTicks":0,"EndTicks":10000000},
+            {"Type":"Preview","StartTicks":10000000,"EndTicks":20000000},
+            {"Type":"Commercial","StartTicks":20000000,"EndTicks":30000000},
+            {"Type":"Unknown","StartTicks":30000000,"EndTicks":40000000},
             {"Type":"Outro","StartTicks":30000000000,"EndTicks":31000000000}]"#).unwrap();
         let m = markers(&segs, 3_100_000);
-        assert_eq!(m.len(), 2);
+        assert_eq!(m.len(), 5);
         assert_eq!((m[0].kind.as_str(), m[0].start_time_offset, m[0].end_time_offset), ("intro", 1000, 90_000));
-        assert_eq!((m[1].kind.as_str(), m[1].is_final), ("credits", 1));
+        assert_eq!(m.iter().skip(1).take(3).map(|marker| marker.kind.as_str()).collect::<Vec<_>>(),
+            ["jf-recap", "jf-preview", "jf-commercial"]);
+        assert_eq!((m[4].kind.as_str(), m[4].is_final), ("credits", 1));
     }
 
     #[test]
