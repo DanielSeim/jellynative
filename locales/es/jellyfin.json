@@ -315,5 +315,9 @@
   "jellyfin.user.maximum_video_resolution": "Resolución máxima permitida para recodificar vídeo",
   "jellyfin.user.screen_resolution": "Resolución de pantalla",
   "jellyfin.user.limit_supported_resolution": "Limitar resolución de video máxima soportada",
-  "jellyfin.user.limit_supported_resolution_help": "Utilice \"Resolución de transcodificación de vídeo máxima permitida\" como resolución de vídeo máxima admitida."
+  "jellyfin.user.limit_supported_resolution_help": "Utilice \"Resolución de transcodificación de vídeo máxima permitida\" como resolución de vídeo máxima admitida.",
+  "jellyfin.user.preferred_video_codec": "Códec de vídeo de transcodificación preferido",
+  "jellyfin.user.preferred_audio_codec": "Transcodificador de codec de audio preferido en la reproducción de vídeo",
+  "jellyfin.user.preferred_video_codec_help": "Selecciona el codec de video preferido al cual transcodificar. Si el codec seleccionado no está soportado el servidor utilizará el siguiente mejor codec disponible.",
+  "jellyfin.user.preferred_audio_codec_help": "Selecciona el codec de audio preferido al cual transcodificar el contenido del video. Si el codec seleccionado no está soportado el servidor utilizará el siguiente mejor codec disponible."
 }

@@ -582,6 +582,8 @@ pub struct Session {
     pub(crate) video_resolution: VideoResolutionLimit,
     #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
     pub(crate) limit_supported_resolution: bool,
+    #[serde(default, deserialize_with = "de_soft_transcode_codecs", skip_serializing_if = "TranscodeCodecPreferences::is_auto")]
+    pub(crate) transcode_codecs: TranscodeCodecPreferences,
     /// Install-wide original-stream override; malformed/future values remain automatic.
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     pub(crate) direct_play_mode: DirectPlayMode,
@@ -747,6 +749,8 @@ struct CanonicalSessionPreferences {
     video_resolution: VideoResolutionLimit,
     #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
     limit_supported_resolution: bool,
+    #[serde(default, deserialize_with = "de_soft_transcode_codecs", skip_serializing_if = "TranscodeCodecPreferences::is_auto")]
+    transcode_codecs: TranscodeCodecPreferences,
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     direct_play_mode: DirectPlayMode,
     #[serde(default, deserialize_with = "de_soft_bool")]
@@ -810,6 +814,7 @@ impl Default for CanonicalSessionPreferences {
             playback_quality: None,
             video_resolution: VideoResolutionLimit::Auto,
             limit_supported_resolution: false,
+            transcode_codecs: TranscodeCodecPreferences::default(),
             direct_play_mode: DirectPlayMode::Auto,
             auto_sign_in: false,
             last_library: Vec::new(),
@@ -879,6 +884,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         playback_quality: session.playback_quality,
         video_resolution: session.video_resolution,
         limit_supported_resolution: session.limit_supported_resolution,
+        transcode_codecs: session.transcode_codecs,
         direct_play_mode: session.direct_play_mode,
         auto_sign_in: session.auto_sign_in,
         last_library: session.last_library.clone(),
@@ -960,6 +966,7 @@ pub(crate) fn join_canonical(
         playback_quality: preferences.playback_quality,
         video_resolution: preferences.video_resolution,
         limit_supported_resolution: preferences.limit_supported_resolution,
+        transcode_codecs: preferences.transcode_codecs,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -1000,6 +1007,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         playback_quality: preferences.playback_quality,
         video_resolution: preferences.video_resolution,
         limit_supported_resolution: preferences.limit_supported_resolution,
+        transcode_codecs: preferences.transcode_codecs,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -1274,6 +1282,84 @@ pub(crate) fn current_video_width_limit() -> Option<u32> {
 
 pub(crate) fn restore_video_resolution(resolution: VideoResolutionLimit) {
     VIDEO_RESOLUTION_LIMIT.store(resolution as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Preferred video encodes from the stock TV selector. Supported codec membership remains a
+/// property of the measured device and the delivery format.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PreferredVideoCodec {
+    #[default]
+    Auto,
+    H264,
+    Hevc,
+    Av1,
+}
+
+impl PreferredVideoCodec {
+    pub(crate) const OPTIONS: [Self; 4] = [Self::Auto, Self::H264, Self::Hevc, Self::Av1];
+
+    pub(crate) fn wire(self) -> Option<&'static str> {
+        match self { Self::Auto => None, Self::H264 => Some("h264"), Self::Hevc => Some("hevc"), Self::Av1 => Some("av1") }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self { Self::Auto => nj_platform::i18n::msg::settings_playback_auto(),
+            Self::H264 => "H264", Self::Hevc => "HEVC", Self::Av1 => "AV1" }
+    }
+}
+
+/// The preferred AUDIO codec specifically for video conversion. Music playback uses its
+/// independent lossless source path and never reads this preference.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PreferredVideoAudioCodec {
+    #[default]
+    Auto,
+    Aac,
+    Ac3,
+    Alac,
+    Dts,
+    Flac,
+    Opus,
+}
+
+impl PreferredVideoAudioCodec {
+    pub(crate) const OPTIONS: [Self; 7] = [Self::Auto, Self::Aac, Self::Ac3, Self::Alac, Self::Dts, Self::Flac, Self::Opus];
+
+    pub(crate) fn wire(self) -> Option<&'static str> {
+        match self { Self::Auto => None, Self::Aac => Some("aac"), Self::Ac3 => Some("ac3"),
+            Self::Alac => Some("alac"), Self::Dts => Some("dts"), Self::Flac => Some("flac"), Self::Opus => Some("opus") }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        match self { Self::Auto => nj_platform::i18n::msg::settings_playback_auto(),
+            Self::Aac => "AAC", Self::Ac3 => "AC3", Self::Alac => "ALAC", Self::Dts => "DTS",
+            Self::Flac => "FLAC", Self::Opus => "Opus" }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct TranscodeCodecPreferences {
+    pub video: PreferredVideoCodec,
+    pub audio: PreferredVideoAudioCodec,
+}
+
+impl TranscodeCodecPreferences {
+    fn is_auto(&self) -> bool { *self == Self::default() }
+}
+
+static CURRENT_TRANSCODE_CODECS: std::sync::Mutex<TranscodeCodecPreferences> = std::sync::Mutex::new(
+    TranscodeCodecPreferences { video: PreferredVideoCodec::Auto, audio: PreferredVideoAudioCodec::Auto }
+);
+
+pub(crate) fn current_transcode_codecs() -> TranscodeCodecPreferences {
+    *CURRENT_TRANSCODE_CODECS.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub(crate) fn restore_transcode_codecs(preferences: TranscodeCodecPreferences) {
+    *CURRENT_TRANSCODE_CODECS.lock().unwrap_or_else(|error| error.into_inner()) = preferences;
 }
 
 /// Persisted quality names are a file-format contract and must survive refactors.
@@ -2456,6 +2542,12 @@ where D: Deserializer<'de> {
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+fn de_soft_transcode_codecs<'de, D>(d: D) -> Result<TranscodeCodecPreferences, D::Error>
+where D: Deserializer<'de> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 fn de_soft_video_resolution<'de, D>(d: D) -> Result<VideoResolutionLimit, D::Error>
 where D: Deserializer<'de> {
     let value = serde_json::Value::deserialize(d)?;
@@ -2692,6 +2784,18 @@ impl Session {
     pub(crate) fn with_limit_supported_resolution(&self, limit: bool) -> Self {
         let mut next = self.clone();
         next.limit_supported_resolution = limit;
+        next
+    }
+
+    pub(crate) fn with_preferred_video_codec(&self, codec: PreferredVideoCodec) -> Self {
+        let mut next = self.clone();
+        next.transcode_codecs.video = codec;
+        next
+    }
+
+    pub(crate) fn with_preferred_video_audio_codec(&self, codec: PreferredVideoAudioCodec) -> Self {
+        let mut next = self.clone();
+        next.transcode_codecs.audio = codec;
         next
     }
 

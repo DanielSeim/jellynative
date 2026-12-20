@@ -1317,5 +1317,21 @@
   "jellyfin.user.limit_supported_resolution_help": {
     "value": "Use 'Maximum Allowed Video Transcoding Resolution' as maximum supported video resolution.",
     "description": "Jellyfin television supported video resolution preference"
+  },
+  "jellyfin.user.preferred_video_codec": {
+    "value": "Preferred transcode video codec",
+    "description": "Jellyfin television preferred transcoding codec setting"
+  },
+  "jellyfin.user.preferred_audio_codec": {
+    "value": "Preferred transcode audio codec in video playback",
+    "description": "Jellyfin television preferred transcoding codec setting"
+  },
+  "jellyfin.user.preferred_video_codec_help": {
+    "value": "Select the preferred video codec to transcode to. If the preferred codec is not supported, the server will use the next best available codec.",
+    "description": "Jellyfin television preferred transcoding codec setting"
+  },
+  "jellyfin.user.preferred_audio_codec_help": {
+    "value": "Select the preferred audio codec to transcode to for video content. If the preferred codec is not supported, the server will use the next best available codec.",
+    "description": "Jellyfin television preferred transcoding codec setting"
   }
 }
