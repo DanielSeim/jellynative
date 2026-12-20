@@ -556,7 +556,8 @@ impl MusicScreen {
     }
 
     fn search_view(&self) -> Option<library_search::SearchView<'_>> {
-        Some(library_search::SearchView { entry: self.entry, search: self.search.as_ref()? })
+        Some(library_search::SearchView { entry: self.entry, search: self.search.as_ref()?,
+            actions: library_tabs::HeaderActions { group_access: self.group_access, group_member: self.group_member, player_available: self.player_available }, })
     }
 
     fn now_playing(&self) -> Option<&music::Row> {
@@ -1120,7 +1121,9 @@ impl MusicScreen {
                 Some(Command::Back) => Some(ContentReq::Back),
                 Some(Command::Home) => Some(ContentReq::MainTab(HomeTab::Home)),
                 Some(Command::Profile) => Some(ContentReq::Account),
-                None => None,
+                Some(Command::Player) if self.player_available => Some(ContentReq::MusicShow),
+                Some(Command::SyncPlay) if self.group_access => Some(ContentReq::SyncPlayOpen),
+                Some(Command::Player | Command::SyncPlay) | None => None,
             };
             if let Some(request) = request {
                 self.search_keyboard(false, fx);

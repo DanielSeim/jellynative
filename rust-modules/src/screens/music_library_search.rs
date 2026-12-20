@@ -29,16 +29,15 @@ const HEADING_TO_COVER: f32 = 100.0;
 const CAPTION_BAND: f32 = 54.0;
 const SCROLLED_HEADING: f32 = 170.0;
 const FIELD_RECT: Rect = Rect::new(218.0, 225.0, 1552.0, 66.0);
-// The TV browser reduces the layout viewport's CSS scale. These frames are the
-// measured positions in a 1920 × 1080 screenshot with TV browser classification.
+// NativeShell shares the stock LG webOS library header geometry.
 const HEADER: library_tabs::MusicHeader = library_tabs::MusicHeader {
-    frame: Rect::new(0.0, 0.0, Rect::FULL.w, 118.0),
+    frame: Rect::new(0.0, 0.0, Rect::FULL.w, 117.0),
     controls: [
-        Rect::new(30.0, 24.0, 74.0, 70.0), Rect::new(122.0, 24.0, 72.0, 70.0),
-        Rect::new(1603.0, 24.0, 80.0, 70.0), Rect::new(1694.0, 24.0, 82.0, 70.0),
+        Rect::new(30.0, 22.0, 75.0, 75.0), Rect::new(120.0, 22.0, 75.0, 75.0),
+        widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME,
     ],
-    clock: Rect::new(1794.0, 24.0, 106.0, 70.0),
-    icon_size: 40.0,
+    clock: widgets::TvLibraryChrome::CLOCK_FRAME,
+    icon_size: 38.0,
     clock_size: theme::size::LABEL,
 };
 const BODY: Rect = Rect::new(0.0, HEADER.frame.h, Rect::FULL.w, Rect::FULL.h - HEADER.frame.h);
@@ -122,6 +121,8 @@ pub(super) enum Command {
     Back,
     Home,
     Profile,
+    Player,
+    SyncPlay,
 }
 
 pub(super) struct Search {
@@ -290,6 +291,8 @@ impl Search {
             library_tabs::HOME => Some(Command::Home),
             library_tabs::ACCOUNT => Some(Command::Profile),
             library_tabs::SEARCH => Some(Command::Field),
+            library_tabs::PLAYER => Some(Command::Player),
+            library_tabs::SYNCPLAY => Some(Command::SyncPlay),
             _ => self.identify(elem).map(|(kind, index)| {
                 if index == self.shelves[kind as usize].rows.len() { Command::More(kind) }
                 else { Command::Hit(kind, elem) }
@@ -325,6 +328,7 @@ impl Search {
 pub(super) struct SearchView<'a> {
     pub entry: EntryId,
     pub search: &'a Search,
+    pub actions: library_tabs::HeaderActions,
 }
 
 impl SearchView<'_> {
@@ -389,6 +393,7 @@ impl SearchView<'_> {
         widgets::draw_tv_page_header(p, f.measure, HEADER.frame, msg::browse_chrome_search(),
             Rect::new(218.0, 0.0, 720.0, HEADER.frame.h), theme::size::HEADLINE);
         HEADER.draw(f, p, self.entry, focus, H::music_chrome(f.cx));
+        self.actions.draw(f, p, self.entry, focus, HEADER.frame, HEADER.controls[2]);
         if !bound { return; }
         let _scope = f.clip(p, BODY);
         let p = p.clipped(BODY);
@@ -443,9 +448,11 @@ impl SearchView<'_> {
 
 impl<H: AppLike> Focusable<H> for SearchView<'_> {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        let profile_first = self.actions.keys().next().unwrap_or(library_tabs::SEARCH);
+        let profile_extent = self.actions.rect(profile_first, HEADER.controls[2], HEADER.controls[3]).unwrap_or(HEADER.controls[2]).union(HEADER.controls[3]);
         let fixed = [
             (library_tabs::NAV, HEADER.controls[0].union(HEADER.controls[1]), 2),
-            (library_tabs::PROFILE, HEADER.controls[2].union(HEADER.controls[3]), 2),
+            (library_tabs::PROFILE, profile_extent, self.actions.keys().count()),
             (FIELD_GROUP, FIELD_RECT, 1),
         ];
         let shelves = self.search.visible_kinds().map(|kind| {
@@ -462,17 +469,24 @@ impl<H: AppLike> Focusable<H> for SearchView<'_> {
         match *elem {
             FIELD => Some(FIELD_GROUP),
             library_tabs::BACK | library_tabs::HOME => Some(library_tabs::NAV),
-            library_tabs::SEARCH | library_tabs::ACCOUNT => Some(library_tabs::PROFILE),
+            elem if self.actions.keys().any(|key| key == elem) => Some(library_tabs::PROFILE),
             _ => self.search.identify(*elem).map(|(kind, _)| group(kind)),
         }
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
+        let profile: Vec<_> = self.actions.keys().collect();
+        if let Some(index) = profile.iter().position(|elem| *elem == key.elem) {
+            let next = match dir {
+                Dir::Left => index.checked_sub(1),
+                Dir::Right => (index + 1 < profile.len()).then_some(index + 1),
+                _ => None,
+            };
+            return next.map_or(Step::Edge, |index| Step::Move(self.key(profile[index])));
+        }
         let elem = match (key.elem, dir) {
             (library_tabs::BACK, Dir::Right) => library_tabs::HOME,
             (library_tabs::HOME, Dir::Left) => library_tabs::BACK,
-            (library_tabs::SEARCH, Dir::Right) => library_tabs::ACCOUNT,
-            (library_tabs::ACCOUNT, Dir::Left) => library_tabs::SEARCH,
             (elem, _) => {
                 let Some((kind, index)) = self.search.identify(elem) else { return Step::Edge; };
                 let index = match dir {
@@ -489,8 +503,10 @@ impl<H: AppLike> Focusable<H> for SearchView<'_> {
     fn place(&self, elem: &u32, _: &Cx<'_, H>, _: At) -> Option<Placed> {
         let (rect, clip, index) = if *elem == FIELD {
             (FIELD_RECT, BODY, None)
-        } else if let Some(index) = library_tabs::HEADER_KEYS.iter().position(|key| key == elem) {
-            (HEADER.controls[index], HEADER.frame, Some((index % 2) as u32))
+        } else if let Some(index) = self.actions.keys().position(|key| key == *elem) {
+            (self.actions.rect(*elem, HEADER.controls[2], HEADER.controls[3])?, HEADER.frame, Some(index as u32))
+        } else if let Some(index) = library_tabs::HEADER_KEYS[..2].iter().position(|key| key == elem) {
+            (HEADER.controls[index], HEADER.frame, Some(index as u32))
         } else {
             let (kind, index) = self.search.identify(*elem)?;
             (self.hit_rect(kind, index), BODY, Some(index as u32))
@@ -499,13 +515,15 @@ impl<H: AppLike> Focusable<H> for SearchView<'_> {
     }
 
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.group_of(&want.elem, cx).is_some() { want } else { self.key(FIELD) }
+        if self.group_of(&want.elem, cx).is_some() { want }
+        else if matches!(want.elem, library_tabs::PLAYER | library_tabs::SYNCPLAY) { self.key(library_tabs::SEARCH) }
+        else { self.key(FIELD) }
     }
 
     fn seat(&self, target: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         let elem = match target {
             library_tabs::NAV => library_tabs::BACK,
-            library_tabs::PROFILE => library_tabs::SEARCH,
+            library_tabs::PROFILE => self.actions.keys().next().unwrap_or(library_tabs::SEARCH),
             _ => self.search.visible_kinds().find(|kind| group(*kind) == target)
                 .map_or(FIELD, |kind| self.search.key(kind, self.search.shelves[kind as usize].left)),
         };
