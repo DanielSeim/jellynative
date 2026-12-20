@@ -1641,8 +1641,8 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::MusicSavePreferences { sid, binding, library, preferences } => {
-                if crate::jf::music::remember_browse_preferences(sid, binding, library, preferences) {
+            AppFx::MusicSavePreferences { sid, binding, library, category, query, view } => {
+                if crate::jf::music::remember_browse_preferences(sid, binding, library, category, query, view) {
                     let _ = nj_base::storage_worker::submit_retained(|| crate::jf::store::persist(&crate::jf::store::roster()));
                 }
             }

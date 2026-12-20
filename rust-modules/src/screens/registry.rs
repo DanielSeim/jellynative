@@ -76,7 +76,9 @@ pub(crate) enum AppFx {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
         library: i64,
-        preferences: crate::jf::music::BrowsePreferences,
+        category: crate::jf::music::Category,
+        query: crate::jf::music::AlbumQuery,
+        view: crate::jf::music::ArtistView,
     },
     MusicCategoryFacets {
         sid: crate::catalog::ServerId,

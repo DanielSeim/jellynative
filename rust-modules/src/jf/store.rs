@@ -300,6 +300,15 @@ impl Roster {
             .map(|entry| entry.preferences.clone()).unwrap_or_default()
     }
 
+    fn update_music_preferences(&mut self, server: &str, user_id: &str, library: &str,
+        category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
+        let Some(index) = category.browse_option_index() else { return false; };
+        let mut preferences = self.music_preferences(server, user_id, library);
+        preferences.queries[index] = query;
+        preferences.artist_views[index] = view;
+        self.remember_music_preferences(server, user_id, library, preferences)
+    }
+
     fn remember_music_preferences(&mut self, server: &str, user_id: &str, library: &str,
         mut preferences: super::music::BrowsePreferences) -> bool {
         let Some(user) = self.active.and_then(|index| self.users.get_mut(index)) else { return false; };
@@ -484,9 +493,9 @@ pub(crate) fn music_preferences(server: &str, user_id: &str, library: &str) -> s
     with_roster(|roster| roster.music_preferences(server, user_id, library))
 }
 
-pub(crate) fn remember_music_preferences(server: &str, user_id: &str, library: &str,
-    preferences: super::music::BrowsePreferences) -> bool {
-    with_roster(|roster| roster.remember_music_preferences(server, user_id, library, preferences))
+pub(crate) fn update_music_preferences(server: &str, user_id: &str, library: &str,
+    category: super::music::Category, query: super::music::AlbumQuery, view: super::music::ArtistView) -> bool {
+    with_roster(|roster| roster.update_music_preferences(server, user_id, library, category, query, view))
 }
 
 /// Stop keeping the user `user_id` on `server`. Memory only; [`persist`] writes the result.
@@ -748,6 +757,12 @@ mod tests {
         roster.remember(user("a", "fresh"));
         let value = roster.to_value().unwrap();
         let mut restored = Roster::from_value(&value).unwrap();
+        assert_eq!(restored.music_preferences(server, "a", &first), prefs);
+        // A second mounted category need only write its own choices, so a stale snapshot of
+        // another category cannot replace the options just stored by a different screen.
+        assert!(restored.update_music_preferences(server, "a", &first, super::super::music::Category::AlbumArtists,
+            super::super::music::AlbumQuery::default(), ArtistView::List));
+        prefs.artist_views[1] = ArtistView::List;
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());

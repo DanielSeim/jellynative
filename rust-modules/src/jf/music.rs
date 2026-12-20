@@ -26,6 +26,10 @@ impl Category {
     pub(crate) fn has_artist_options(self) -> bool {
         matches!(self, Self::Artists | Self::AlbumArtists)
     }
+
+    pub(crate) fn browse_option_index(self) -> Option<usize> {
+        match self { Self::Albums => Some(0), Self::AlbumArtists => Some(1), Self::Artists => Some(2), _ => None }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -431,11 +435,11 @@ pub(crate) fn browse_preferences(sid: ServerId, binding: Binding, library: i64) 
 /// Updates the retained roster on the application loop, before another screen can reopen the
 /// library. The caller schedules persistence through the existing storage worker.
 pub(crate) fn remember_browse_preferences(sid: ServerId, binding: Binding, library: i64,
-    preferences: BrowsePreferences) -> bool {
+    category: Category, query: AlbumQuery, view: ArtistView) -> bool {
     let (Some(session), Some(guid), Some(client)) =
         (Session::capture(sid, binding), ids::guid_of(library), catalog::client_for(sid)) else { return false; };
     if !session.0.is_current() { return false; }
-    super::store::remember_music_preferences(&client.origin().server_url(), &session.0.user, &guid, preferences)
+    super::store::update_music_preferences(&client.origin().server_url(), &session.0.user, &guid, category, query, view)
 }
 
 /// Lets a mounted screen discard all rows as soon as its sign-in changes.

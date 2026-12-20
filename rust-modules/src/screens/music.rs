@@ -303,18 +303,9 @@ impl MusicScreen {
         self.rebuild(None, false, fx);
     }
 
-    fn category_option_index(category: Category) -> Option<usize> {
-        match category {
-            Category::Albums => Some(0),
-            Category::AlbumArtists => Some(1),
-            Category::Artists => Some(2),
-            _ => None,
-        }
-    }
-
     fn album_tools(&self) -> Option<album_tools::AlbumTools<'_>> {
         let category = self.tabs()?.active;
-        let index = Self::category_option_index(category)?;
+        let index = category.browse_option_index()?;
         Some(album_tools::AlbumTools { entry: self.entry, category,
             query: &self.category_queries[index], filters: &self.category_filters[index],
             menu: self.album_menu, artist_view: self.artist_views[index], count: self.total.map(|total| (self.rows.len(), total)) })
@@ -333,14 +324,15 @@ impl MusicScreen {
     }
 
     fn retain_browse_preferences<H: AppLike>(&self, fx: &mut Effects<'_, H>) {
-        let (Some(Listing::Category { library, .. }), Some(binding)) = (self.page.listing(), self.binding) else { return; };
-        fx.push(Fx::App(AppFx::MusicSavePreferences { sid: self.sid, binding, library,
-            preferences: music::BrowsePreferences { queries: self.category_queries.clone(), artist_views: self.artist_views } }));
+        let (Some(Listing::Category { library, category }), Some(binding)) = (self.page.listing(), self.binding) else { return; };
+        let Some(index) = category.browse_option_index() else { return; };
+        fx.push(Fx::App(AppFx::MusicSavePreferences { sid: self.sid, binding, library, category,
+            query: self.category_queries[index].clone(), view: self.artist_views[index] }));
     }
 
     fn album_action<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) -> bool {
         let Some(tools) = self.album_tools() else { return false; };
-        let index = Self::category_option_index(tools.category).expect("category toolbar");
+        let index = tools.category.browse_option_index().expect("category toolbar");
         match tools.command(elem) {
             Some(album_tools::Command::Open(menu)) => {
                 self.album_menu = Some(menu);
@@ -386,7 +378,7 @@ impl MusicScreen {
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
         let category = self.tabs()?.active;
         let kind = if category.has_artist_options() {
-            album_grid::Kind::from_artist_view(self.artist_views[Self::category_option_index(category)?])
+            album_grid::Kind::from_artist_view(self.artist_views[category.browse_option_index()?])
         } else { album_grid::Kind::from_category(category)? };
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
             Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))
@@ -630,7 +622,7 @@ impl MusicScreen {
         let (reply, receipt) = mpsc::channel();
         self.receipt = Some(receipt);
         self.failed = false;
-        let album_query = self.tabs().and_then(|tabs| Self::category_option_index(tabs.active))
+        let album_query = self.tabs().and_then(|tabs| tabs.active.browse_option_index())
             .map_or_else(music::AlbumQuery::default, |index| self.category_queries[index].clone());
         fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, album_query, start, reply }));
         fx.invalidate(Provenance::Input);
@@ -1171,7 +1163,7 @@ impl LogicalState for MusicScreen {
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options()) {
-            let index = Self::category_option_index(tabs.active).expect("artist category");
+            let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
         }
         if let Some(search) = &self.search { search.probe(out); }
