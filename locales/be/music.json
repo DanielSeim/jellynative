@@ -85,5 +85,7 @@
   "music.album_more": "Яшчэ",
   "music.seek_back": "На 10 секунд назад",
   "music.seek_forward": "На 30 секунд наперад",
-  "music.save_queue": "Захаваць чаргу прайгравання"
+  "music.save_queue": "Захаваць чаргу прайгравання",
+  "music.lyrics": "Тэкст песні",
+  "music.no_lyrics": "Тэкст песні недаступны"
 }

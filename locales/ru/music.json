@@ -85,5 +85,7 @@
   "music.album_more": "Ещё",
   "music.seek_back": "Назад на 10 секунд",
   "music.seek_forward": "Вперёд на 30 секунд",
-  "music.save_queue": "Сохранить очередь воспроизведения"
+  "music.save_queue": "Сохранить очередь воспроизведения",
+  "music.lyrics": "Текст песни",
+  "music.no_lyrics": "Текст песни недоступен"
 }

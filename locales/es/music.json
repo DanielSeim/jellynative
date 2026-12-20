@@ -85,5 +85,7 @@
   "music.album_more": "Más",
   "music.seek_back": "Retroceder 10 segundos",
   "music.seek_forward": "Avanzar 30 segundos",
-  "music.save_queue": "Guardar cola de reproducción"
+  "music.save_queue": "Guardar cola de reproducción",
+  "music.lyrics": "Letra",
+  "music.no_lyrics": "Letra no disponible"
 }

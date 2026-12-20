@@ -1657,6 +1657,13 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
+            AppFx::MusicLyrics { sid, binding, song, reply } => {
+                let session = crate::jf::music::Session::capture(sid, binding);
+                nj_base::task::spawn_small("music-lyrics", move || {
+                    let _ = reply.send(session.and_then(|session| session.lyrics(song)));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MusicSongFavoriteRead { sid, binding, song, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music-song-favorite", move || {

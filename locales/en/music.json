@@ -342,5 +342,13 @@
   "music.save_queue": {
     "value": "Save play queue",
     "description": "Save the complete current music queue as an audio playlist"
+  },
+  "music.lyrics": {
+    "value": "Lyrics",
+    "description": "Music lyrics page"
+  },
+  "music.no_lyrics": {
+    "value": "No lyrics available",
+    "description": "Music lyrics page"
   }
 }

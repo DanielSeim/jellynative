@@ -613,6 +613,8 @@ pub const JELLYFIN_CARD_TITLE: [f32; 4] = rgb8(0xcc, 0xcc, 0xcc);
 pub const JELLYFIN_SHELF_HEADING_SIZE: i32 = 30;
 /// Solid header and selected text in Jellyfin's Dark TV theme.
 pub const JELLYFIN_HEADER: [f32; 4] = rgb8(0x20, 0x20, 0x20);
+/// Focused lyric line on the television lyrics page.
+pub const JELLYFIN_LYRICS_FOCUS: [f32; 4] = rgb8(0x33, 0x33, 0x33);
 /// Fill of the text field on the Jellyfin TV search page.
 pub const JELLYFIN_SEARCH_FIELD: [f32; 4] = rgb8(0x27, 0x27, 0x27);
 pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;

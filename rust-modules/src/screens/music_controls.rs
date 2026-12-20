@@ -1,7 +1,7 @@
 //! The fullscreen music player's native remote controls.
 
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
-    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE};
+    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE, LYRICS};
 use super::queue_panel::QueuePanel;
 use super::library_tabs::{ACCOUNT, SEARCH};
 use crate::ui::form::FormTable;
@@ -16,9 +16,9 @@ const GROUP_QUEUE: GroupId = GroupId(2);
 const GROUP_QUEUE_TOOLS: GroupId = GroupId(3);
 const BUTTON: f32 = 56.0;
 const TRANSPORT_Y: f32 = 414.0;
-const ROW: [(u32, f32); 9] = [
+const ROW: [(u32, f32); 10] = [
     (SEEK_BACK, 370.0), (PREVIOUS, 438.0), (TRANSPORT, 516.0), (STOP, 595.0), (NEXT, 662.0), (SEEK_FORWARD, 730.0),
-    (SONG_FAVORITE, 1346.0), (SHUFFLE, 1481.0), (REPEAT, 1548.0),
+    (SONG_FAVORITE, 1346.0), (LYRICS, 1413.0), (SHUFFLE, 1481.0), (REPEAT, 1548.0),
 ];
 const BACK_BUTTON: Rect = Rect::new(23.0, 15.0, BUTTON, BUTTON);
 const HOME_BUTTON: Rect = Rect::new(88.0, 15.0, BUTTON, BUTTON);
@@ -75,6 +75,7 @@ impl<'a> MusicControls<'a> {
             NEXT => (Icon::Next, false),
             SONG_FAVORITE => (Icon::FavoriteHeart, self.favorite == Some(true)),
             SAVE_QUEUE => (Icon::Save, false),
+            LYRICS => (Icon::Lyrics, false),
             SHUFFLE => (Icon::Shuffle, queue.shuffle),
             REPEAT => (Icon::Repeat, queue.repeat != Repeat::Off),
             HOME => (Icon::Home, false),

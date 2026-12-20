@@ -88,6 +88,12 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
+    MusicLyrics {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        song: i64,
+        reply: std::sync::mpsc::Sender<Option<Vec<crate::jf::music::LyricLine>>>,
+    },
     MusicSongFavoriteRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1059,6 +1065,7 @@ pub(crate) enum ContentReq {
     MusicPause(Option<bool>),
     MusicSeekRelative(i64),
     MusicSeekTo(u64),
+    MusicSeekLyric { song: i64, position_ms: u64 },
     MusicStop,
     MusicSaveQueue,
     MusicAppend(Box<crate::jf::music::Row>),
@@ -2054,6 +2061,8 @@ where
         };
         match arg {
             AppArg::LibraryMenu(arg) => Box::new(crate::screens::library::menu::LibraryMenu::new(entry, arg.clone())),
+            AppArg::Music { sid, page: crate::screens::music::Page::Lyrics, binding: Some(binding) } =>
+                Box::new(crate::screens::music::lyrics::LyricsScreen::new(entry, id, *sid, *binding)),
             AppArg::Music { sid, page: crate::screens::music::Page::PlaylistEditor(intent), binding: Some(binding) } =>
                 Box::new(crate::screens::playlists::PlaylistsScreen::new_audio(entry, id, *sid, *binding, intent.clone())),
             AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
@@ -2377,6 +2386,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::music::SHAPE,
     crate::screens::livetv::SHAPE,
     crate::screens::navigation_sidebar::SHAPE,
+    crate::screens::music::lyrics::SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2537,7 +2547,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Player song favorite requests and state are recorded.
 // Original music seek availability is part of the player snapshot.
 // Saved queue editor retains the ordered song identities in the recording census.
-const SCREEN_SHAPES_PIN: u64 = 0x702e_92b8_243a_1281;
+// Synchronized lyrics page participates in the recording census.
+const SCREEN_SHAPES_PIN: u64 = 0x1569_c5f0_dcc1_0b74;
 
 #[cfg(test)]
 mod arg_tests {
