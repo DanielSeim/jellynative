@@ -329,5 +329,8 @@
   "jellyfin.user.remember_audio_help": "Versuchen, die zum letzten Video ähnlichste Tonspur auszuwählen.",
   "jellyfin.user.remember_subtitle": "Untertitel auf Basis des letzten Objekts auswählen",
   "jellyfin.user.remember_subtitle_help": "Versuchen, den zum letzten Video ähnlichsten Untertitel auszuwählen.",
-  "jellyfin.user.playback_advanced": "Erweitert"
+  "jellyfin.user.playback_advanced": "Erweitert",
+  "jellyfin.user.auto_next_episode": "Nächste Episode automatisch abspielen",
+  "jellyfin.user.next_video_overlay": "Zeige Informationen zum nächsten Video während der Wiedergabe",
+  "jellyfin.user.next_video_overlay_help": "Blendet am Ende eines Videos Informationen über das nächste abzuspielende Video der aktuellen Wiedergabeliste ein."
 }

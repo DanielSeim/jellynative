@@ -109,6 +109,8 @@ pub(crate) struct PlaybackSession {
     direct_play_mode: DirectPlayMode,
     /// Captured account choices and the last progressing position for automatic segment skips.
     segment_actions: crate::jf::video_preferences::SegmentActions,
+    /// Effective Jellyfin account selection for this video, with legacy installation mode fallback.
+    account_next_episode_mode: Option<NextEpisodeMode>,
     segment_previous_ms: Option<i64>,
     /// This playback was refused by the cached device sandbox preflight. No Engine exists.
     /// Cleared with the playback verdict on exit/reset, never a process-global error latch.
@@ -471,6 +473,7 @@ impl PlaybackSession {
     pub(crate) const IDLE: PlaybackSession = PlaybackSession {
         direct_play_mode: DirectPlayMode::Auto,
         segment_actions: crate::jf::video_preferences::SegmentActions::STOCK_DEFAULT,
+        account_next_episode_mode: None,
         segment_previous_ms: None,
         jail_load_blocked: false,
         native_start_refused: None,
@@ -552,6 +555,7 @@ impl PlaybackSession {
         let PlaybackSession {
             direct_play_mode,
             segment_actions,
+            account_next_episode_mode,
             segment_previous_ms,
             jail_load_blocked,
             native_start_refused,
@@ -614,6 +618,7 @@ impl PlaybackSession {
         PlaybackSession {
             direct_play_mode: *direct_play_mode,
             segment_actions: *segment_actions,
+            account_next_episode_mode: *account_next_episode_mode,
             segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
             native_start_refused: *native_start_refused,
@@ -5658,6 +5663,10 @@ pub(crate) fn next_episode_mode() -> NextEpisodeMode {
     NextEpisodeMode::from_index(NEXT_EPISODE_MODE.load(Ordering::Relaxed))
 }
 
+pub(crate) fn playing_next_episode_mode(ps: &PlaybackSession) -> NextEpisodeMode {
+    ps.account_next_episode_mode.unwrap_or_else(next_episode_mode)
+}
+
 pub(crate) fn restore_next_episode_mode(mode: NextEpisodeMode) {
     #[cfg(test)]
     nj_base::testlock::assert_held("next episode preference");
@@ -6313,6 +6322,9 @@ impl ResolveEnv {
             quality: quality(),
             jellyfin_bitrates: crate::jf::video_preferences::capture_video_bitrates(sid),
             video_width_limit: crate::catalog::session::current_supported_video_width_limit(),
+            next_video_overlay: crate::jf::video_preferences::capture_next_video_overlay(sid)
+                .unwrap_or(next_episode_mode() == NextEpisodeMode::Countdown),
+            next_episode_mode_override: None,
             direct_play_mode: direct_play_mode(),
             src_kbps: resolve_src_kbps(meta.current(), sid, rk),
             omit_queue_continuous: false,
@@ -6760,6 +6772,7 @@ fn request_play_inner(
         // retry is the SAME item: override the fresh defaults with the selection captured before
         // that reset so a rescue does not silently turn subtitles/audio back to server default.
         env.direct_play_mode = retry.direct_play_mode;
+        env.next_episode_mode_override = ps.account_next_episode_mode;
         env.audio_sid = retry.audio_sid;
         env.sub_sid = retry.sub_sid;
         env.subtitle_override = Some(retry.sub_sid);
@@ -7384,6 +7397,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         *s = PlaybackSession {
             direct_play_mode: plan.direct_play_mode,
             segment_actions: s.segment_actions,
+            account_next_episode_mode: plan.account_next_episode_mode,
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,

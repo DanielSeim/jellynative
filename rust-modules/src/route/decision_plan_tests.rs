@@ -292,6 +292,25 @@ fn a_chosen_audio_track_that_cannot_direct_play_is_converted_not_swapped() {
     assert_eq!(plan.acodec, "ac3");
 }
 
+#[test]
+#[cfg(feature = "devtriggers")]
+fn the_jellyfin_account_autoplay_and_overlay_resolve_independently() {
+    let mut user: serde_json::Value = serde_json::from_str(&default_user()).unwrap();
+    for (enabled, overlay, expected) in [(false, true, NextEpisodeMode::Off),
+        (true, false, NextEpisodeMode::AfterCredits), (true, true, NextEpisodeMode::Countdown)] {
+        user["Configuration"]["EnableNextEpisodeAutoPlay"] = serde_json::json!(enabled);
+        let (plan, _) = resolve_jf(playback_info(true, "mkv", HEVC_EAC3, None), user.to_string(), eac3_only(), Vec::new(), |env| {
+            env.next_video_overlay = overlay;
+        });
+        assert_eq!(plan.account_next_episode_mode, Some(expected));
+    }
+    let (plan, _) = resolve_jf(playback_info(true, "mkv", HEVC_EAC3, None), user.to_string(), eac3_only(), Vec::new(), |env| {
+        env.next_episode_mode_override = Some(NextEpisodeMode::Off);
+        env.next_video_overlay = true;
+    });
+    assert_eq!(plan.account_next_episode_mode, Some(NextEpisodeMode::Off), "a retry retains the logical choice");
+}
+
 /// Remembered selections belong to the requested media version. Explicit viewer choices still
 /// win even when the server sends different defaults.
 #[test]

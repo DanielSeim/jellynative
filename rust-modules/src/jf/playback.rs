@@ -1383,6 +1383,7 @@ impl Jf<'_> {
             play_default_audio_track: c.play_default_audio_track,
             remember_audio: c.remember_audio_selections,
             remember_subtitle: c.remember_subtitle_selections,
+            auto_next_episode: c.enable_next_episode_auto_play,
         })
     }
 
@@ -1478,6 +1479,7 @@ pub struct LanguagePrefs {
     pub play_default_audio_track: bool,
     pub remember_audio: bool,
     pub remember_subtitle: bool,
+    pub auto_next_episode: Option<bool>,
 }
 
 #[cfg(test)]

@@ -802,7 +802,7 @@ pub(crate) fn slot_for(marker: Option<crate::metadata::Marker>, has_next: bool, 
 /// the same frame then declined to draw.
 pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> ControlSlot {
     let has_next = crate::route::up_next(ps).is_some();
-    let mode = crate::route::next_episode_mode();
+    let mode = crate::route::playing_next_episode_mode(ps);
     // The data layer does not read the player: the playhead is sampled here, once, and handed in.
     let head = crate::metadata::Playhead {
         playing: crate::player::is_playing(ps),

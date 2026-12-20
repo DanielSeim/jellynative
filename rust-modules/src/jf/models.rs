@@ -64,7 +64,7 @@ pub struct UserConfiguration {
     pub play_default_audio_track: bool,
     pub remember_audio_selections: bool,
     pub remember_subtitle_selections: bool,
-    pub enable_next_episode_auto_play: bool,
+    pub enable_next_episode_auto_play: Option<bool>,
     pub ordered_views: Vec<String>,
     pub my_media_excludes: Vec<String>,
     pub latest_items_excludes: Vec<String>,

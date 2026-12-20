@@ -157,6 +157,22 @@ fn remembered_track_preferences_are_independent_signed_account_fields() {
 }
 
 #[test]
+fn next_episode_autoplay_is_a_signed_server_account_field() {
+    let mut supplied = config();
+    supplied["EnableNextEpisodeAutoPlay"] = json!(true);
+    let mut server = Server::new(supplied.clone());
+    let base = load(&mut server).unwrap();
+    assert!(base.preferences.auto_next_episode);
+    let saved = save(&mut server, &base, PreferenceUpdate {
+        auto_next_episode: Some(false), ..Default::default()
+    }).unwrap();
+    assert!(!saved.preferences.auto_next_episode);
+    supplied["EnableNextEpisodeAutoPlay"] = json!(false);
+    supplied["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.clone().unwrap(), supplied);
+}
+
+#[test]
 fn a_home_played_preference_updates_only_its_account_field() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();

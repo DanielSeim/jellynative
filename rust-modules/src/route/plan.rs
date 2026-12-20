@@ -831,6 +831,8 @@ pub(crate) struct ResolveEnv {
     pub quality: Quality,
     pub jellyfin_bitrates: crate::jf::video_preferences::VideoBitrates,
     pub video_width_limit: Option<u32>,
+    pub next_video_overlay: bool,
+    pub next_episode_mode_override: Option<crate::catalog::session::NextEpisodeMode>,
     /// Captured with the quality preference; never re-read by a worker.
     pub direct_play_mode: DirectPlayMode,
     /// The SOURCE's whole-stream bitrate in **kbps**, or `0` when nobody has measured it — the
@@ -951,6 +953,7 @@ pub(super) fn resolve_src_kbps(
 #[derive(Default)]
 pub(crate) struct Plan {
     pub direct_play_mode: DirectPlayMode,
+    pub account_next_episode_mode: Option<crate::catalog::session::NextEpisodeMode>,
     /// The capability snapshot this plan was resolved under ([`ResolveEnv::caps`]); `apply_plan`
     /// installs it as the attempt's (`PlaybackSession::attempt_caps`). `None` only on the default
     /// `Plan` a panicking resolve lands.
@@ -1216,6 +1219,15 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
     // The signed-in user's own language preferences (Jellyfin keeps them per user, not per show),
     // ranked the way the server's MediaStreamSelector ranks them.
     let user_prefs = if rk.is_empty() { None } else { client.language_prefs() };
+    if !env.preview {
+        use crate::catalog::session::NextEpisodeMode;
+        plan.account_next_episode_mode = env.next_episode_mode_override.or_else(|| {
+            let autoplay = user_prefs.as_ref()?.auto_next_episode? || env.explicit_queue.is_some();
+            Some(if !autoplay { NextEpisodeMode::Off } else if env.next_video_overlay {
+                NextEpisodeMode::Countdown
+            } else { NextEpisodeMode::AfterCredits })
+        });
+    }
     let recall_audio = env.audio_sid <= 0 && user_prefs.as_ref().is_some_and(|p| p.remember_audio);
     // Embedded language/default picks already run locally. Ask the server for remembered
     // choices or when sidecars are present, since its selected sidecar is otherwise unknown.

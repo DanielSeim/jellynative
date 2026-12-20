@@ -1373,5 +1373,17 @@
   "jellyfin.user.playback_advanced": {
     "value": "Advanced",
     "description": "Stock playback track memory preference"
+  },
+  "jellyfin.user.auto_next_episode": {
+    "value": "Play next episode automatically",
+    "description": "Stock next video playback preference"
+  },
+  "jellyfin.user.next_video_overlay": {
+    "value": "Show next video info during playback",
+    "description": "Stock next video playback preference"
+  },
+  "jellyfin.user.next_video_overlay_help": {
+    "value": "At the end of a video, display info about the next video coming up in the current playlist.",
+    "description": "Stock next video playback preference"
   }
 }

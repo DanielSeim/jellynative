@@ -329,5 +329,8 @@
   "jellyfin.user.remember_audio_help": "Попытка задать аудиодорожку по ближайшему совпадению с предыдущим видео.",
   "jellyfin.user.remember_subtitle": "Задать дорожку субтитров на основе предыдущего элемента",
   "jellyfin.user.remember_subtitle_help": "Попытка задать дорожку субтитров по ближайшему совпадению с предыдущим видео.",
-  "jellyfin.user.playback_advanced": "Расширенное"
+  "jellyfin.user.playback_advanced": "Расширенное",
+  "jellyfin.user.auto_next_episode": "Воспроизводить последующий эпизод автоматически",
+  "jellyfin.user.next_video_overlay": "Показывать сведения о следующем видео во время воспроизведения",
+  "jellyfin.user.next_video_overlay_help": "В конце видео отображать сведения о следующем видео в текущем плей-листе."
 }
