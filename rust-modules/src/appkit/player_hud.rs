@@ -441,7 +441,7 @@ pub(crate) const fn sb_w() -> f32 {
 const SB_Y: f32 = SCR_H - 198.0;
 const SB_H: f32 = 8.0;
 // Stock Jellyfin TV video OSD, measured at 1920×1080. The trailer keeps its existing bar.
-const TV_RAIL: Rect = Rect::new(88.0, 965.0, 1744.0, 4.0);
+pub(crate) const TV_RAIL: Rect = Rect::new(88.0, 965.0, 1744.0, 4.0);
 const TV_RAIL_HIT: Rect = Rect::new(70.0, 948.0, 1779.0, 38.0);
 const TV_ELAPSED: Rect = Rect::new(6.0, 948.0, 76.0, 38.0);
 const TV_REMAINING: Rect = Rect::new(1838.0, 948.0, 78.0, 38.0);
@@ -449,6 +449,7 @@ pub(crate) const TV_PLAY_BUTTON: Rect = Rect::new(86.0, 981.0, 72.0, 72.0);
 pub(crate) const TV_BACK_BUTTON: Rect = Rect::new(22.0, 23.0, 56.0, 56.0);
 pub(crate) const ELEM_TV_PLAY: u32 = 100;
 pub(crate) const ELEM_TV_BACK: u32 = ELEM_TV_PLAY + 1;
+const TV_TITLE_RIGHT: f32 = 1700.0;
 const TV_TAB_LEFT: f32 = 270.0;
 const TV_TAB_Y: f32 = 989.0;
 const BTN_S: f32 = 64.0; // right-side control button size (mockup ≈ 68)
@@ -1619,21 +1620,6 @@ fn draw_player_title(
         .h(HAlign::Left).v(VAlign::Middle).draw(p, frame);
 }
 
-/// The control/focus geometry is also the title's boundary. Reserve at least the settled
-/// focus scale, so walking the ring does not make the available reading width breathe.
-fn title_right(slot: ControlSlot, row: &TransportRow, measure: &dyn nj_machine::machine::Measure) -> f32 {
-    let mut left = CTRL_RIGHT;
-    for i in 0..slot.items() {
-        if let Some(rect) = slot.item_rect(row, i, measure) {
-            left = left.min(rect.scaled(row.scale(i).max(crate::ui::widgets::CTRL_FOCUS_SCALE)).x);
-        }
-    }
-    if matches!(slot, ControlSlot::UpNext(_)) {
-        let layout = crate::appkit::up_next::layout_peek(row, measure);
-        left = left.min(layout.still.x).min(layout.caption.x);
-    }
-    (left - theme::space::MD).max(SB_X)
-}
 
 /// How the playhead is drawn — see [`draw_playbar`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1988,7 +1974,7 @@ pub(crate) fn draw_hud(
             crate::ui::label::Label::new(clock.as_ptr(), theme::size::MICRO, theme::TEXT_PRIMARY)
                 .h(crate::ui::label::HAlign::Right).draw(p, Rect::new(1760.0, 23.0, 128.0, 56.0));
         }
-        let right = title_right(slot, row, measure);
+        let right = TV_TITLE_RIGHT;
         // The television header combines a real episode's series title and episode address.
         // Trailers and other extras have no episode address and use their ordinary route title.
         if let Some(n) = meta.now_playing().filter(|n| n.is_real_episode) {

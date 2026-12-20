@@ -2387,7 +2387,7 @@ mod scrub_ownership_tests {
 
     /// A point on the scrubber's registered band, `frac` of the way along it.
     fn on_the_bar(frac: f32) -> (f32, f32) {
-        let r = player_hud::scrub_hit_rect();
+        let r = player_hud::TV_RAIL;
         (r.x + r.w * frac, r.y + r.h * 0.5)
     }
 
