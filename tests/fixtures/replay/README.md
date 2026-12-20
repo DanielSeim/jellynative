@@ -432,3 +432,7 @@ from 8542363366579195862 to 5580801077360325925. All three anchors were rerecord
 The native current-song queue action sheet updates the controlled playback shape fingerprint
 from 5580801077360325925 to 9721581174999781586. All three anchors were rerecorded in
 [run 50594463686](https://github.com/DanielSeim/jellynative/actions/runs/50594463686).
+
+Native television movie details and separate audio and subtitle selection update the controlled
+playback shape fingerprint from 9721581174999781586 to 61650820324954022. All three anchors were
+rerecorded in [run 50602770480](https://github.com/DanielSeim/jellynative/actions/runs/50602770480).
