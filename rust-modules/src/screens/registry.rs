@@ -2572,7 +2572,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Saved queue editor retains the ordered song identities in the recording census.
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
-const SCREEN_SHAPES_PIN: u64 = 0xd262_eecd_16a4_1a1d;
+// Stock movie details and separate audio and subtitle selectors join the census.
+const SCREEN_SHAPES_PIN: u64 = 0xbb9f_57b3_a896_1349;
 
 #[cfg(test)]
 mod arg_tests {
