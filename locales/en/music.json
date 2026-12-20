@@ -318,5 +318,13 @@
   "music.album_order.sort_by": {
     "value": "Sort By",
     "description": "Heading of the music library sort dialog"
+  },
+  "music.play_next": {
+    "value": "Play next",
+    "description": "Insert an album after the current song"
+  },
+  "music.view_album_artist": {
+    "value": "View album artist",
+    "description": "Open the album artist from the album context menu"
   }
 }

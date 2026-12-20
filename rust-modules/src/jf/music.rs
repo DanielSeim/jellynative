@@ -452,6 +452,7 @@ pub(crate) struct AlbumDetail {
     pub(crate) aspect: Option<f64>,
     pub(crate) genres: Vec<String>,
     pub(crate) favorite: bool,
+    pub(crate) artist: Option<(i64, String)>,
 }
 
 impl AlbumDetail {
@@ -461,7 +462,11 @@ impl AlbumDetail {
         let aspect = item.primary_image_aspect_ratio.filter(|ratio| ratio.is_finite() && *ratio > 0.0);
         let genres = item.genres.clone();
         let favorite = item.user_data.as_ref().is_some_and(|data| data.is_favorite);
-        Some(Self { row: Row::from_item(item, 0)?, aspect, genres, favorite })
+        let artist = item.album_artists.first().and_then(|artist| {
+            let id = ids::intern(&artist.id);
+            (id != 0 && !artist.name.is_empty()).then(|| (id, artist.name.clone()))
+        });
+        Some(Self { row: Row::from_item(item, 0)?, aspect, genres, favorite, artist })
     }
 }
 
@@ -835,6 +840,22 @@ mod tests {
                 assert_eq!(labels, [(false, "Track")]);
             }
         }
+    }
+
+    #[test]
+    fn album_detail_links_the_first_album_artist_and_ignores_absent_identity() {
+        let album = "f1a11222333344445555666677778888";
+        let artist = "f1b11222333344445555666677778888";
+        let id = ids::intern(album);
+        let mut item = serde_json::json!({
+            "Id": album, "Name": "Album", "Type": "MusicAlbum",
+            "AlbumArtists": [{"Id": artist, "Name": "Artist"}, {"Id": "f1c11222333344445555666677778888", "Name": "Second"}]
+        });
+        let detail = AlbumDetail::decode(id, &serde_json::to_vec(&item).unwrap()).unwrap();
+        assert_eq!(detail.artist, Some((ids::intern(artist), "Artist".into())));
+        item["AlbumArtists"] = serde_json::json!([{"Id": "", "Name": "Unknown"}]);
+        let detail = AlbumDetail::decode(id, &serde_json::to_vec(&item).unwrap()).unwrap();
+        assert!(detail.artist.is_none());
     }
 
     #[test]

@@ -2508,7 +2508,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Music query state retains the seed of the random song ordering.
 // Music album detail records the bound parent metadata and artwork aspect.
 // Album favourite requests record their pending and failed states.
-const SCREEN_SHAPES_PIN: u64 = 0x01b3_7659_f501_b659;
+// Album context menu and album artist navigation are recorded.
+const SCREEN_SHAPES_PIN: u64 = 0x3a42_2a41_16aa_ee3a;
 
 #[cfg(test)]
 mod arg_tests {

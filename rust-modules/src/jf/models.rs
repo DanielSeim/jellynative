@@ -238,6 +238,7 @@ pub struct BaseItemDto {
     pub sort_name: Option<String>,
     pub artists: Option<Vec<String>>,
     pub album_artist: Option<String>,
+    pub album_artists: Vec<NameIdPair>,
     pub album: Option<String>,
     pub album_id: Option<String>,
     pub album_primary_image_tag: Option<String>,
