@@ -137,6 +137,7 @@ impl PickerPage {
         let width=match self.state.field {
             PickerKind::SubtitleMode=>294.0,
             PickerKind::PlaybackSkip(_)=>286.0,
+            PickerKind::DisplayLanguage=>310.0,
             PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
             _=>480.0,
         };
@@ -237,7 +238,7 @@ impl PickerPage {
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
         match value {
-            Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
+            Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
             value => {
                 let mut update = PreferenceUpdate::default();
                 match (self.state.field, value) {

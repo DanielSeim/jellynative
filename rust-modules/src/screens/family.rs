@@ -120,6 +120,7 @@ pub(crate) enum PickerKind {
     HomeOrientation,
     LibraryLanding(crate::jf::home_preferences::LandingTarget),
     PlaybackSkip(crate::jf::video_preferences::SkipTarget),
+    DisplayLanguage,
 }
 
 impl SettingsPage {
@@ -147,6 +148,7 @@ impl PickerKind {
             Self::HomeOrientation=>26,
             Self::LibraryLanding(_)=>27,
             Self::PlaybackSkip(_)=>28,
+            Self::DisplayLanguage=>29,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
@@ -155,6 +157,7 @@ impl PickerKind {
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
+            PickerKind::DisplayLanguage => SettingsPage::Language,
         }
     }
 }

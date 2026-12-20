@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -198,7 +198,7 @@ impl PreferencesScreen {
             Page::Display => vec![row(
                 msg::jellyfin_user_display_language(),
                 Icon::SettingsGear,
-                Action::Settings(SettingsPage::Language),
+                Action::Settings(SettingsPage::NativePicker(PickerKind::DisplayLanguage)),
             )],
             Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))))
@@ -599,10 +599,6 @@ impl PreferencesScreen {
             DirectPlayMode, EpisodeNavigation, InstantDpadSeeking, NextEpisodeMode,
         };
         match action {
-            Action::Settings(SettingsPage::Language) => nj_platform::i18n::current()
-                .preference()
-                .native_name()
-                .into(),
             Action::Settings(SettingsPage::RootBack) => match crate::route::root_back() {
                 crate::catalog::session::RootBack::PlatformHome => {
                     msg::settings_root_back_home().into()
@@ -612,6 +608,7 @@ impl PreferencesScreen {
             },
             Action::HomeLanding(_, target) => target.current().label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
+                PickerKind::DisplayLanguage => super::preferences::display_language_label(nj_platform::i18n::saved_preference()).into(),
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
@@ -866,6 +863,9 @@ impl LogicalState for PreferencesScreen {
         });
         c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_skip_lengths), |c, lengths| {
             c.u8(lengths.forward as u8).u8(lengths.back as u8);
+        });
+        c.option((self.preferences.page == Page::Display).then(nj_platform::i18n::saved_preference), |c, language| {
+            c.str(language.tag());
         });
     }
     fn probe(&self, out: &mut String) {
@@ -1433,6 +1433,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         theme::JELLYFIN_CARD_TITLE,
                         false,
                     );
+                    if page == Page::Display && nj_platform::i18n::saved_preference() != nj_platform::i18n::current().preference() {
+                        text(p, f.measure, Rect::new(235.0, 480.0 - scroll, 1454.0, 44.0),
+                            msg::settings_language_pending(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, false);
+                    }
                     if page == Page::Playback {
                         text(
                             p,
