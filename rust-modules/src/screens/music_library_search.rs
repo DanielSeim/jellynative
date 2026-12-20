@@ -475,14 +475,13 @@ impl<H: AppLike> Focusable<H> for SearchView<'_> {
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
-        let profile: Vec<_> = self.actions.keys().collect();
-        if let Some(index) = profile.iter().position(|elem| *elem == key.elem) {
+        if let Some(index) = self.actions.keys().position(|elem| elem == key.elem) {
             let next = match dir {
-                Dir::Left => index.checked_sub(1),
-                Dir::Right => (index + 1 < profile.len()).then_some(index + 1),
+                Dir::Left => index.checked_sub(1).and_then(|i| self.actions.keys().nth(i)),
+                Dir::Right => self.actions.keys().nth(index + 1),
                 _ => None,
             };
-            return next.map_or(Step::Edge, |index| Step::Move(self.key(profile[index])));
+            return next.map_or(Step::Edge, |elem| Step::Move(self.key(elem)));
         }
         let elem = match (key.elem, dir) {
             (library_tabs::BACK, Dir::Right) => library_tabs::HOME,
