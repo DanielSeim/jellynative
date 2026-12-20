@@ -93,11 +93,11 @@ artist and playlist shelves are 422 px apart. Album and song shelves reserve ano
 the second caption. Artists open their albums across the viewer's libraries. Albums and
 playlists open their native track lists.
 Selecting a favorite song opens the fullscreen player with Jellyfin's Instant Mix in server order.
-The player requests each original audio stream. If the mix is unavailable, the player starts the
-selected original and shows that the queue could not be loaded.
+The player requests each original audio stream after the mix resolves. If the mix is unavailable,
+the player shows a retryable queue error and waits for a successful request.
 Favorite music lists reuse the same account binding and the paginated music reader.
 The fullscreen player's Dark presentation puts artwork, song information and elapsed time in
-the measured TV layout. Previous, play or pause, stop, next, shuffle and repeat are grouped
+the measured TV layout. Ten-second back, previous, play or pause, stop, next, thirty-second forward, favorite, shuffle and repeat are grouped
 on a horizontal row for remote or pointer input. The Home button returns to the start screen
 with the current song playing. Its audio format remains visible below the controls.
 The ordered queue sits beneath the player with covers, track names and durations. Down from the
