@@ -1047,6 +1047,7 @@ fn hero_focus_follows_its_control_when_the_set_grows_under_it() {
 fn hero_focus_survives_a_control_appearing_in_the_middle_of_the_row() {
     let before = hero::HeroSet {
         stock_movie: false,
+        subtitles: false,
         restart: true,
         trailer: false,
         version: false,
@@ -1213,6 +1214,7 @@ fn a_pointer_lands_on_the_capsule_the_unfurl_drew() {
     let y = 812.0;
     let set = hero::HeroSet {
         stock_movie: false,
+        subtitles: false,
         restart: true,
         trailer: false,
         version: false,

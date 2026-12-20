@@ -46,9 +46,24 @@ use crate::ui::{theme, Rect};
 
 /// The fields [`TrackChoiceScreen::write`] canonicalises, for the recorder's shape pin (§5.4).
 pub(crate) const SHAPE: [&str; 2] = [
-    "TrackChoiceScreen{arg:TrackChoiceArg{host:u32,sid:u32,rk:str,anchor:[u32;4],playing_part:opt<str>},part:str,rows:[{pick:Pick,label:str,detail:opt<str>,value:opt<str>,badges:[str],checked:bool}],downloads:opt<{selected:u32,preferred:opt<u32>,language_menu:tag8{closed,quick,index(u32,u32)},pending:bool,receipt:bool,available:opt<u64>,usable:bool,changed:bool,status:str,languages:[{code:str,name:str}],results:[{id:str,name:str,provider:str,format:str,language:str,forced:opt<bool>,match:bool,sdh:bool}]}>,sel:i32,table:TableViewMotion}",
+    "TrackChoiceScreen{arg:TrackChoiceArg{host:u32,sid:u32,rk:str,anchor:[u32;4],playing_part:opt<str>,filter:tag8{both,audio,subtitles}},part:str,rows:[{pick:Pick,label:str,detail:opt<str>,value:opt<str>,badges:[str],checked:bool}],downloads:opt<{selected:u32,preferred:opt<u32>,language_menu:tag8{closed,quick,index(u32,u32)},pending:bool,receipt:bool,available:opt<u64>,usable:bool,changed:bool,status:str,languages:[{code:str,name:str}],results:[{id:str,name:str,provider:str,format:str,language:str,forced:opt<bool>,match:bool,sdh:bool}]}>,sel:i32,table:TableViewMotion}",
     crate::ui::table::TableView::MOTION_SHAPE,
 ];
+
+/// Which media track section a Jellyfin TV dropdown opens.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Filter {
+    #[default]
+    Both,
+    Audio,
+    Subtitles,
+}
+
+impl Filter {
+    fn includes(self, pick: Pick) -> bool {
+        match self { Self::Both => true, Self::Audio => pick.is_audio(), Self::Subtitles => !pick.is_audio() }
+    }
+}
 
 /// What the container is asked to present: the Detail instance the choice is reported to, the item
 /// whose tracks are listed, and the bit-preserving rest rect of the pill that opened it.
@@ -60,6 +75,7 @@ pub(crate) struct TrackChoiceArg {
     pub(crate) anchor: [u32; 4],
     /// Set when opened from the player's subtitle menu, which already owns track selection.
     pub(crate) playing_part: Option<String>,
+    pub(crate) filter: Filter,
 }
 
 impl LogicalState for TrackChoiceArg {
@@ -69,6 +85,7 @@ impl LogicalState for TrackChoiceArg {
             c.u32(value);
         }
         c.option(self.playing_part.as_deref(), |c, p| { c.str(p); });
+        c.u8(match self.filter { Filter::Both => 0, Filter::Audio => 1, Filter::Subtitles => 2 });
     }
     fn probe(&self, out: &mut String) {
         out.push_str("track_choice_arg");
@@ -316,7 +333,10 @@ pub(crate) fn form_for(rows: &[ChoiceRow]) -> Form<Pick, Pick, Infallible> {
             subs = subs.item_keyed(r.pick, RowKey(r.key), RowKind::Choice, r.pick, row_for(r));
         }
     }
-    Form::new().section(audio).section(subs)
+    let mut form = Form::new();
+    if rows.is_empty() || rows.iter().any(|row| row.pick.is_audio()) { form = form.section(audio); }
+    if rows.is_empty() || rows.iter().any(|row| !row.pick.is_audio()) { form = form.section(subs); }
+    form
 }
 
 // ---- the surface -----------------------------------------------------------------------------
@@ -365,10 +385,11 @@ impl TrackChoiceScreen {
             self.part = p.clone();
             return false;
         }
-        let (part, choice, next) = match self.live(meta) {
+        let (part, choice, mut next) = match self.live(meta) {
             Some(d) => (d.part.clone(), d.tracks, rows(d)),
             None => (String::new(), TrackChoice::default(), Vec::new()),
         };
+        next.retain(|row| self.arg.filter.includes(row.pick));
         let version_changed = self.part != part;
         if version_changed { self.downloads = None; }
         self.part = part;
@@ -886,7 +907,7 @@ mod tests {
             *test_store() = Default::default();
             let mut p = TrackChoiceScreen::new(
                 EntryId(7),
-                TrackChoiceArg { host: InstanceId(3), sid, rk: "film".into(), anchor: [0.0f32, 0.0, 100.0, 40.0].map(f32::to_bits), playing_part: None },
+                TrackChoiceArg { host: InstanceId(3), sid, rk: "film".into(), anchor: [0.0f32, 0.0, 100.0, 40.0].map(f32::to_bits), playing_part: None, filter: Filter::Both },
                 test_store().view(),
             );
             let d = film();
@@ -1116,4 +1137,18 @@ mod tests {
             assert_eq!(chosen(&buf), None, "Automatic is already the audio choice");
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn individual_track_dropdowns_offer_only_the_selected_track_kind() {
+    assert!(Filter::Audio.includes(Pick::AudioAuto));
+    assert!(Filter::Audio.includes(Pick::Audio(3)));
+    assert!(!Filter::Audio.includes(Pick::SubtitleOff));
+    assert!(Filter::Subtitles.includes(Pick::SubtitleOff));
+    assert!(Filter::Subtitles.includes(Pick::Subtitle(4)));
+    assert!(!Filter::Subtitles.includes(Pick::AudioAuto));
+    let original = TrackChoice { audio: Some(3), subtitle: Some(4) };
+    assert_eq!(Pick::SubtitleOff.apply(original).audio, Some(3));
+    assert_eq!(Pick::AudioAuto.apply(original).subtitle, Some(4));
 }

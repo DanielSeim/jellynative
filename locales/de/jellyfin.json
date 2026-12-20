@@ -1,4 +1,8 @@
 {
+  "jellyfin.detail.video": {
+    "value": "Video",
+    "description": "Video track label in the Jellyfin TV movie details"
+  },
   "jellyfin.subtitles.indexing": "Warte, bis Jellyfin den neuen Untertitel anzeigt …",
   "jellyfin.subtitles.all_languages": "Alle Sprachen",
   "jellyfin.subtitles.use": "Untertitel verwenden",

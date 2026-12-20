@@ -5,6 +5,7 @@ use crate::metadata::{Detail, Stream};
 use crate::ui::detail_layout::HeroChain;
 use crate::ui::icons::{self, Icon};
 use crate::ui::text_view::TextView;
+use crate::ui::screen::Dir;
 use crate::ui::{theme, widgets, Painter, Rect};
 use nj_machine::machine::{GroupId, Measure};
 use nj_platform::i18n::msg;
@@ -58,8 +59,53 @@ fn line(p: Painter, measure: &dyn Measure, text: &str, frame: Rect, size: i32,
 
 fn stream_name(stream: &Stream) -> String {
     let lang = if stream.lang.is_empty() { msg::widgets_tracks_unknown() } else { &stream.lang };
-    if stream.codec.is_empty() { lang.to_owned() }
-    else { format!("{} – {}", lang, stream.codec.to_ascii_uppercase()) }
+    let channels = match stream.channels {
+        1 => msg::widgets_tracks_mono().to_owned(),
+        2 => msg::widgets_tracks_stereo().to_owned(),
+        n if n > 2 => if stream.layout.is_empty() { n.to_string() } else { stream.layout.clone() },
+        _ => String::new(),
+    };
+    [lang.to_owned(), stream.codec.to_ascii_uppercase(), channels,
+        if stream.external { msg::widgets_tracks_external().to_owned() } else { String::new() }]
+        .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" - ")
+}
+
+fn audio_value(detail: &Detail) -> String {
+    detail.tracks.audio.and_then(|id| detail.audio.iter().find(|stream| stream.id == id))
+        .map(stream_name).unwrap_or_else(|| msg::browse_detail_tracks_automatic().to_owned())
+}
+
+fn subtitle_value(detail: &Detail) -> String {
+    match detail.tracks.subtitle {
+        Some(0) => msg::widgets_tracks_off().to_owned(),
+        Some(id) => detail.subs.iter().find(|stream| stream.id == id).map(stream_name)
+            .unwrap_or_else(|| msg::browse_detail_tracks_automatic().to_owned()),
+        None if detail.subs.is_empty() => msg::widgets_tracks_off().to_owned(),
+        None => msg::browse_detail_tracks_automatic().to_owned(),
+    }
+}
+
+fn is_selector(control: HeroCtl) -> bool {
+    matches!(control, HeroCtl::Version | HeroCtl::Tracks | HeroCtl::Subtitles)
+}
+
+pub(super) fn neighbour(controls: &[HeroCtl], index: usize, dir: Dir) -> Option<u32> {
+    let first_selector = controls.iter().position(|&control| is_selector(control)).unwrap_or(controls.len());
+    if index < first_selector {
+        return match dir {
+            Dir::Left if index > 0 => Some(controls[index - 1].elem()),
+            Dir::Right if index + 1 < first_selector => Some(controls[index + 1].elem()),
+            Dir::Up => Some(HEADER_KEYS[1]),
+            Dir::Down => controls.get(first_selector).map(|control| control.elem()),
+            _ => None,
+        };
+    }
+    match dir {
+        Dir::Up if index > first_selector => Some(controls[index - 1].elem()),
+        Dir::Up => Some(hero::ELEM_PLAY),
+        Dir::Down => controls.get(index + 1).map(|control| control.elem()),
+        _ => None,
+    }
 }
 
 pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
@@ -79,15 +125,13 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
     let video = if detail.height > 0 && !detail.vcodec.is_empty() {
         format!("{}p {} {}", detail.height, detail.vcodec.to_ascii_uppercase(), if detail.hdr { "HDR" } else { "SDR" })
     } else { detail.vcodec.to_ascii_uppercase() };
-    let audio = detail.tracks.audio.and_then(|id| detail.audio.iter().find(|stream| stream.id == id))
-        .or_else(|| detail.audio.iter().find(|stream| stream.default))
-        .or_else(|| detail.audio.first()).map(stream_name).unwrap_or_default();
-    let subtitle = detail.tracks.subtitle.filter(|&id| id > 0)
-        .and_then(|id| detail.subs.iter().find(|stream| stream.id == id))
-        .or_else(|| if detail.tracks.subtitle.is_none() { detail.subs.iter().find(|stream| stream.default || stream.forced) } else { None })
-        .map(stream_name).unwrap_or_default();
+    let audio = if detail.audio.is_empty() { String::new() } else { audio_value(detail) };
+    let subtitle = subtitle_value(detail);
+    if detail.versions.len() > 1 {
+        line(p, measure, msg::browse_detail_version(), Rect::new(X, 351.0, 174.0, 47.0), 27, false, primary);
+    }
     for (index, (heading, value)) in [
-        (msg::widgets_tracks_video_heading(), video),
+        (msg::jellyfin_detail_video(), video),
         (msg::widgets_tracks_audio(), audio),
         (msg::widgets_tracks_subtitles(), subtitle),
     ].into_iter().enumerate() {
@@ -102,11 +146,26 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure) {
     overview(detail, measure).draw(p, Rect::new(X, OVERVIEW_Y, W, 0.0));
 }
 
-pub(super) fn draw_actions(p: Painter, set: HeroSet, selected: Option<u32>, y: f32, widths: HeroWidths) {
+pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, set: HeroSet, selected: Option<u32>, y: f32, widths: HeroWidths) {
     let (controls, count) = hero::hero_ctls(set);
     for (index, control) in controls[..count].iter().copied().enumerate() {
         let rect = hero::hero_btn_rect_at(set, index, y, widths);
         let focused = selected == Some(control.elem());
+        if is_selector(control) {
+            let value = match control {
+                HeroCtl::Tracks => audio_value(detail),
+                HeroCtl::Subtitles => subtitle_value(detail),
+                HeroCtl::Version => detail.versions.iter().find(|version| version.facts.part == detail.part)
+                    .map(|version| version.title.clone()).filter(|title| !title.is_empty())
+                    .unwrap_or_else(|| msg::browse_detail_version().to_owned()),
+                _ => unreachable!(),
+            };
+            p.rrect(rect, 5.0, 5.0, if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_SEARCH_FIELD });
+            let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+            line(p, measure, &value, Rect::new(rect.x + 2.0, rect.y, rect.w - 48.0, rect.h), 27, false, ink);
+            icons::draw(p, Icon::ChevronDown, Rect::new(rect.x + rect.w - 40.0, rect.cy() - 13.0, 26.0, 26.0), ink);
+            continue;
+        }
         if focused {
             p.rrect(Rect::new(rect.x - 9.6, rect.y - 8.0, rect.w + 19.2, rect.h + 16.0),
                 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
@@ -118,7 +177,7 @@ pub(super) fn draw_actions(p: Painter, set: HeroSet, selected: Option<u32>, y: f
             HeroCtl::MarkWatched => (Icon::Check, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::MarkUnwatched => (Icon::Check, theme::JELLYFIN_HEADER_ACTIVE),
             HeroCtl::AddToPlaylist => (Icon::PlaylistAdd, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Tracks => (Icon::Audio, theme::JELLYFIN_CARD_TITLE),
+            HeroCtl::Tracks | HeroCtl::Subtitles => (Icon::Audio, theme::JELLYFIN_CARD_TITLE),
             HeroCtl::Version | HeroCtl::Alt => (Icon::ChevronDown, theme::JELLYFIN_CARD_TITLE),
         };
         let ink = if focused { theme::TINT_WHITE } else { ink };
@@ -140,12 +199,20 @@ mod tests {
         assert!(applies(&detail));
         assert_eq!(chain().btn_y, 245.0);
         assert!(content_top(&detail, &FixtureMeasure) > POSTER.y + POSTER.h);
-        let set = HeroSet { stock_movie: true, tracks: true, playlist: true, ..Default::default() };
+        let set = HeroSet { stock_movie: true, tracks: true, subtitles: true, playlist: true, ..Default::default() };
         let widths = hero::hero_widths(&FixtureMeasure, set, false, [0.0; 3], false);
         let play = hero::hero_btn_rect_at(set, 0, chain().btn_y, widths);
         let watch = hero::hero_btn_rect_at(set, 1, chain().btn_y, widths);
         assert!((play.cx() - 671.1).abs() < 0.1);
         assert!((watch.cx() - 767.3).abs() < 0.1);
         assert_eq!(hero::ctl_at(set, 1), Some(HeroCtl::MarkWatched));
+        let audio_index = hero::index_of(set, HeroCtl::Tracks).unwrap();
+        let subs_index = hero::index_of(set, HeroCtl::Subtitles).unwrap();
+        let (controls, count) = hero::hero_ctls(set);
+        assert_eq!(neighbour(&controls[..count], 0, Dir::Down), Some(hero::ELEM_TRACKS));
+        assert_eq!(neighbour(&controls[..count], audio_index, Dir::Down), Some(hero::ELEM_SUBTITLES));
+        assert_eq!(neighbour(&controls[..count], subs_index, Dir::Up), Some(hero::ELEM_TRACKS));
+        assert_eq!(hero::hero_btn_rect_at(set, audio_index, chain().btn_y, widths).y, 458.0);
+        assert_eq!(hero::hero_btn_rect_at(set, subs_index, chain().btn_y, widths).y, 513.0);
     }
 }

@@ -1,4 +1,8 @@
 {
+  "jellyfin.detail.video": {
+    "value": "Відэа",
+    "description": "Video track label in the Jellyfin TV movie details"
+  },
   "jellyfin.subtitles.indexing": "Чакаем, пакуль новыя субцітры з’явяцца ў Jellyfin…",
   "jellyfin.subtitles.all_languages": "Усе мовы",
   "jellyfin.subtitles.use": "Уключыць субцітры",

@@ -1153,7 +1153,7 @@ pub(crate) enum ContentPanel {
     Versions { anchor: [u32; 4] },
     /// *Audio & Subtitles* (`screens::track_choice`), the pre-play track chooser, anchored to the
     /// drawn rect of the pill that opened it, as `Versions` is.
-    TrackChoice { anchor: [u32; 4] },
+    TrackChoice { anchor: [u32; 4], filter: crate::screens::track_choice::Filter },
     /// Add the movie on this details page to a custom video playlist.
     AddToPlaylist,
     /// *Track information* (`screens::tracks_panel`), opened at 1-based `page`. Every interactive
@@ -1214,11 +1214,11 @@ impl ContentPanel {
                     AppArg::Versions(crate::screens::versions::VersionsArg { host, sid, rk: rk.to_string(), anchor }),
                 )
             }
-            Self::TrackChoice { anchor } => {
+            Self::TrackChoice { anchor, filter } => {
                 let (sid, rk) = subject?;
                 (
                     Style::Compact,
-                    AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg { host, sid, rk: rk.to_string(), anchor, playing_part: None }),
+                    AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg { host, sid, rk: rk.to_string(), anchor, playing_part: None, filter }),
                 )
             }
             Self::AddToPlaylist => {
@@ -2287,6 +2287,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         }),
         AppArg::TrackChoice(crate::screens::track_choice::TrackChoiceArg {
             playing_part: None,
+            filter: crate::screens::track_choice::Filter::Both,
             host: nj_machine::machine::InstanceId(1),
             sid: crate::catalog::ServerId::UNSET,
             rk: "1".into(),

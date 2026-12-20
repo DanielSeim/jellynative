@@ -1176,7 +1176,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 hero_first.x,
                 hero_y - self.scroll_target,
                 hero_last.x + hero_last.w - hero_first.x,
-                hero_first.h,
+                if set.stock_movie { (hero_last.y + hero_last.h - hero_y).max(hero_first.h) } else { hero_first.h },
             ),
             len: hero_n,
             elem: ElemKind::Control,
@@ -1343,10 +1343,14 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     return Step::Edge;
                 };
                 let (controls, n) = hero::hero_ctls(set);
+                if set.stock_movie {
+                    return stock_movie::neighbour(&controls[..n], i, dir).map_or(Step::Edge, |elem| {
+                        Step::Move(FocusKey { entry: key.entry, elem })
+                    });
+                }
                 match dir {
                     Dir::Left if i > 0 => Some(controls[i - 1].elem()),
                     Dir::Right if i + 1 < n => Some(controls[i + 1].elem()),
-                    Dir::Up if set.stock_movie => Some(stock_movie::HEADER_KEYS[1]),
                     _ => None,
                 }
             }
@@ -2708,7 +2712,7 @@ impl DetailScreen {
         );
         let current = cx.focus.current.map(|k| k.elem);
         if set.stock_movie {
-            stock_movie::draw_actions(p, set, current, y, widths);
+            if let Some(detail) = self.detail(meta) { stock_movie::draw_actions(p, detail, cx.measure, set, current, y, widths); }
             return;
         }
         // Deliberately `hero_ctls`, not `hero::visible_ctls`: the row's FOCUSABLE extent narrows
@@ -2767,7 +2771,7 @@ impl DetailScreen {
                         .scale(scale)
                         .draw(&Env::inert(), p)
                 }
-                hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
+                hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks | hero::HeroCtl::Subtitles => {
                     let label = match ctl {
                         hero::HeroCtl::Alt => hero::alt_label(),
                         hero::HeroCtl::Version => hero::version_label(),
@@ -3846,10 +3850,11 @@ impl DetailScreen {
         // handling stays correct even though the disc itself is never shown.)
         hero::HeroSet {
             stock_movie: self.detail(meta).is_some_and(stock_movie::applies),
+            subtitles: self.detail(meta).is_some_and(|d| stock_movie::applies(d) && !d.subs.is_empty()),
             restart,
             trailer: false,
             version,
-            tracks,
+            tracks: if self.detail(meta).is_some_and(stock_movie::applies) { self.detail(meta).is_some_and(|d| !d.audio.is_empty()) } else { tracks },
             playlist,
             alt: self.alt_available(meta),
             mark,
@@ -4029,7 +4034,7 @@ impl DetailScreen {
                 };
                 self.content(fx, ContentReq::Play { play, resume_ns: 0, tracks: None });
             }
-            hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks => {
+            hero::HeroCtl::Alt | hero::HeroCtl::Version | hero::HeroCtl::Tracks | hero::HeroCtl::Subtitles => {
                 let set = self.hero_set(meta);
                 if let Some(i) = hero::index_of(set, ctl) {
                     let widths = hero::hero_widths(
@@ -4047,7 +4052,11 @@ impl DetailScreen {
                     let panel = match ctl {
                         hero::HeroCtl::Alt => ContentPanel::AltSources { anchor },
                         hero::HeroCtl::Version => ContentPanel::Versions { anchor },
-                        _ => ContentPanel::TrackChoice { anchor },
+                        _ => ContentPanel::TrackChoice { anchor, filter: match ctl {
+                            hero::HeroCtl::Subtitles => crate::screens::track_choice::Filter::Subtitles,
+                            _ if set.stock_movie => crate::screens::track_choice::Filter::Audio,
+                            _ => crate::screens::track_choice::Filter::Both,
+                        } },
                     };
                     self.content(fx, ContentReq::Panel(panel));
                 }
