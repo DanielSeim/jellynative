@@ -559,10 +559,10 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
-            ContentReq::MusicShuffleLibrary { library, row } => {
+            ContentReq::MusicPlayWholeLibrary { library, row, shuffle } => {
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) && page.library_root() == Some(library) {
-                        start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::ShuffleLibrary(library), ret);
+                        start_music_with_options(app, sid, binding, *row, crate::player::music::QueueSource::WholeLibrary { library, shuffle }, ret);
                     }
                 }
             }

@@ -418,8 +418,8 @@ fn live_stock_fixture_music_and_series() {
         .expect("stock random queue");
     assert_eq!(random_queue, random.rows);
     assert_eq!(selected, 7);
-    let (shuffle, index) = session.shuffled_library(library, || false).expect("stock whole library shuffle input");
-    assert_eq!(shuffle.len(), 63);
+    let (whole_library, index) = session.complete_library(library, || false).expect("stock whole library queue input");
+    assert_eq!(whole_library.len(), 63);
     assert_eq!(index, 0);
     let listing = Listing::AlbumTracks(album.id);
     let first = session.read(listing, 0).expect("first album page");

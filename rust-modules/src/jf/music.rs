@@ -614,7 +614,7 @@ impl Session {
         AlbumFacets::decode(&self.0.send(Method::Get, &query.build(), None).ok()?)
     }
 
-    pub(crate) fn shuffled_library(&self, library: i64, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
+    pub(crate) fn complete_library(&self, library: i64, cancelled: impl Fn() -> bool) -> Option<(Vec<Row>, usize)> {
         let listing = Listing::Category { library, category: Category::Tracks };
         let rows = complete_song_rows(listing, AlbumQuery::default(), &self.0.user, &cancelled,
             |path| self.0.send(Method::Get, path, None).ok())?;

@@ -297,9 +297,13 @@
     "value": "Random",
     "description": "Songs library toolbar option"
   },
+  "music.play_all": {
+    "value": "Play All",
+    "description": "Play the whole music library in its default order"
+  },
   "music.shuffle_library": {
     "value": "Shuffle library",
-    "description": "Songs library toolbar option"
+    "description": "Music library toolbar option"
   },
   "music.album_order.sort_by": {
     "value": "Sort By",
