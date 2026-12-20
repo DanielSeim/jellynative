@@ -324,5 +324,10 @@
   "jellyfin.user.enable_dts": "Habilitar DTS (DCA)",
   "jellyfin.user.enable_dts_help": "Solo habilitar si su dispositivo soporta DTS o esta conectado a un receptor de audio compatible, de otra forma puede causar fallos de reproduccion.",
   "jellyfin.user.enable_truehd": "Habilitar TrueHD",
-  "jellyfin.user.enable_truehd_help": "Solo habilitar si su dispositivo soporta TrueHD o esta conectado a receptor de audio compatible, de otra manera puede causar fallos de reproduccion."
+  "jellyfin.user.enable_truehd_help": "Solo habilitar si su dispositivo soporta TrueHD o esta conectado a receptor de audio compatible, de otra manera puede causar fallos de reproduccion.",
+  "jellyfin.user.remember_audio": "Establecer pista de audio basándose en el elemento anterior",
+  "jellyfin.user.remember_audio_help": "Intentar seleccionar la pista de audio con la más parecida al anterior vídeo.",
+  "jellyfin.user.remember_subtitle": "Seleccionar la pista de subtítulos basado en el anterior ítem",
+  "jellyfin.user.remember_subtitle_help": "Intentar establecer los subtítulos con coincidencia más cercana al último video.",
+  "jellyfin.user.playback_advanced": "Avanzado"
 }

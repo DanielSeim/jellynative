@@ -1351,6 +1351,25 @@ impl Jf<'_> {
         self.post_ok(path, Some(&body))
     }
 
+    /// Read the server's effective per-item track defaults without opening a stream or tuner.
+    /// A source must match the requested version; indices are meaningful only in that source.
+    pub(crate) fn default_video_tracks(&self, rk: &str, source_id: Option<&str>) -> Option<(Option<i64>, i64)> {
+        let guid = self.guid(rk)?;
+        let uid = self.user_id()?;
+        let path = super::api::Q::new(format!("/Items/{guid}/PlaybackInfo")).s("userId", &uid).build();
+        let info: PlaybackInfoResponse = self.get(&path)?;
+        let source = match source_id {
+            Some(id) => {
+                let requested = ids::normalize(id);
+                info.media_sources.iter().find(|source| !requested.is_empty() && ids::normalize(&source.id) == requested)
+            },
+            None if info.media_sources.len() == 1 => info.media_sources.first(),
+            None => None,
+        }?;
+        Some((source.default_audio_stream_index.map(ids::track_id).filter(|id| *id > 0),
+              source.default_subtitle_stream_index.map_or(0, ids::track_id)))
+    }
+
     /// The signed-in user's language preferences (`UserConfiguration`), which every track pick
     /// ranks against.
     pub fn language_prefs(&self) -> Option<LanguagePrefs> {
@@ -1362,6 +1381,8 @@ impl Jf<'_> {
             subtitle: lang(c.subtitle_language_preference),
             subtitle_mode: c.subtitle_mode,
             play_default_audio_track: c.play_default_audio_track,
+            remember_audio: c.remember_audio_selections,
+            remember_subtitle: c.remember_subtitle_selections,
         })
     }
 
@@ -1455,6 +1476,8 @@ pub struct LanguagePrefs {
     pub subtitle_mode: String,
     /// `PlayDefaultAudioTrack` — the file's default track wins over the language preference.
     pub play_default_audio_track: bool,
+    pub remember_audio: bool,
+    pub remember_subtitle: bool,
 }
 
 #[cfg(test)]

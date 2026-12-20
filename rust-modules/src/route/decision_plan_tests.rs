@@ -292,6 +292,43 @@ fn a_chosen_audio_track_that_cannot_direct_play_is_converted_not_swapped() {
     assert_eq!(plan.acodec, "ac3");
 }
 
+/// Remembered selections belong to the requested media version. Explicit viewer choices still
+/// win even when the server sends different defaults.
+#[test]
+#[cfg(feature = "devtriggers")]
+fn remembered_tracks_use_read_only_defaults_and_explicit_choices_win() {
+    let streams = r#"{"Type":"Video","Codec":"hevc","Index":0},{"Type":"Audio","Codec":"ac3","Index":1},{"Type":"Audio","Codec":"ac3","Index":2},{"Type":"Subtitle","Codec":"subrip","Index":3},{"Type":"Subtitle","Codec":"subrip","Index":4}"#;
+    let mut info: serde_json::Value = serde_json::from_str(&playback_info(true, "mkv", streams, None)).unwrap();
+    info["MediaSources"][0]["DefaultAudioStreamIndex"] = serde_json::json!(2);
+    info["MediaSources"][0]["DefaultSubtitleStreamIndex"] = serde_json::json!(4);
+    info["MediaSources"][0]["Id"] = serde_json::json!("01234567-89AB-CDEF-0123-456789ABCDEF");
+    let mut alternate = info["MediaSources"][0].clone();
+    alternate["Id"] = serde_json::json!("abcdefabcdefabcdefabcdefabcdefab");
+    alternate["DefaultAudioStreamIndex"] = serde_json::json!(1);
+    alternate["DefaultSubtitleStreamIndex"] = serde_json::json!(-1);
+    info["MediaSources"].as_array_mut().unwrap().insert(0, alternate);
+    let mut me: serde_json::Value = serde_json::from_str(&user_config(Some("eng"), false, Some("eng"), "Always")).unwrap();
+    me["Configuration"]["RememberAudioSelections"] = serde_json::json!(true);
+    me["Configuration"]["RememberSubtitleSelections"] = serde_json::json!(true);
+    let audio = || vec![jf_track(1, "ac3", 6, "eng", true), jf_track(2, "ac3", 6, "deu", false)];
+    let subtitles = || vec![jf_track(3, "srt", 0, "eng", false), jf_track(4, "srt", 0, "deu", false)];
+    let (plan, requests) = resolve_jf(info.to_string(), me.to_string(), audio(), subtitles(), |_| {});
+    assert!(requests.iter().any(|r| r.line.starts_with("GET ") && r.line.contains("/PlaybackInfo")));
+    let ask = playback_info_body(&requests);
+    assert_eq!(ask["AudioStreamIndex"], 2);
+    assert_eq!(ask["SubtitleStreamIndex"], 4);
+    assert_eq!(plan.audio.as_ref().map(|a| a.sid), Some(3));
+    assert_eq!(plan.sub_sid, 5);
+    let (plan, requests) = resolve_jf(info.to_string(), me.to_string(), audio(), subtitles(), |env| {
+        env.audio_sid = 2;
+        env.audio_explicit = true;
+        env.subtitle_override = Some(0);
+    });
+    assert!(!requests.iter().any(|r| r.line.starts_with("GET ") && r.line.contains("/PlaybackInfo")));
+    assert_eq!(plan.audio.as_ref().map(|a| a.sid), Some(2));
+    assert_eq!(plan.sub_sid, 0);
+}
+
 /// **A chosen Off beats a subtitle the user's preferences would turn on** (`SubtitleMode::Always`
 /// with a matching track).
 #[test]
