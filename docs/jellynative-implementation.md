@@ -500,3 +500,13 @@ ends, exact ordered membership, nearest surviving row focus and original audio p
 The idle button measured x760.5–1159.5 and y217–293, compared with stock x760–1160 and y217–293.9.
 The long active menu measured x760.5–1159.5 and y202–278, compared with stock x760–1160
 and y201.3–278.2. The device input and on-device rendering check remains open.
+
+### Native television display language
+
+The signed-in Display form uses the native TV option selector with Auto and the five shipped
+message languages, in the same relative order as the official webOS selector. The existing
+durable installation-wide setting applies on the next launch. A saved change shows a localized
+restart notice. The native proof [50655275241](https://github.com/DanielSeim/jellynative/actions/runs/50655275241)
+selected German and English, verified the applied language after two independent process
+restarts, and restored Auto. The official selector contains additional translations that are
+not shipped in the native client. Physical television localization remains pending.

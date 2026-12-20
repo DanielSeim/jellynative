@@ -48,6 +48,7 @@ impl PickerKind {
         Self::LibraryLanding(_) => nj_platform::i18n::msg::jellyfin_user_library_landing(),
         Self::VideoAudioChannels => nj_platform::i18n::msg::jellyfin_user_channels_title(),
         Self::PlaybackSkip(target) => target.direction.label(),
+        Self::DisplayLanguage => nj_platform::i18n::msg::jellyfin_user_display_language(),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality(), Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode(),
@@ -64,6 +65,7 @@ impl PickerKind {
     /// account note (it is about where those values are saved); each local one has its own.
     fn copy(self) -> &'static str { match self {
         Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => "",
+        Self::DisplayLanguage => nj_platform::i18n::msg::settings_language_copy(),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
@@ -80,7 +82,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -95,8 +97,12 @@ impl Kind {
         match self { Kind::Playback => word::PLAYBACK, Kind::AudioSubtitles => word::AUDIO }
     }
 }
+pub(crate) fn display_language_label(language: nj_platform::i18n::Preference) -> &'static str {
+    if language.is_system() { nj_platform::i18n::msg::settings_playback_auto() } else { language.native_name() }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+enum Value { DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -220,6 +226,7 @@ impl Txn {
     fn save_local(&mut self, io: &mut Io, value: Value, fx: &mut Effects<'_, InnerHost>) {
         let (reply, rx) = mpsc::channel();
         let command = match value {
+            Value::DisplayLanguage(language) => PreferenceCmd::Language { language, reply },
             Value::Quality(quality) => PreferenceCmd::Quality { quality, reply },
             Value::DirectPlay(mode) => PreferenceCmd::DirectPlay { mode, reply },
             Value::SubtitleSize(size) => PreferenceCmd::SubtitleSize { size, reply },
@@ -331,6 +338,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::HomeOrientation) => 23,
             Self::Field(PickerKind::LibraryLanding(_)) => 24,
             Self::Field(PickerKind::PlaybackSkip(target)) => 25 + target.direction as u32,
+            Self::Field(PickerKind::DisplayLanguage) => 27,
             Self::Retry => 6,
         })
     }
@@ -456,6 +464,7 @@ fn fields_of(inputs: &FieldListInputs<'_>) -> &'static [PickerKind] {
 /// loaded. Free rather than a page method so [`field_section`] needs no page and no globals.
 fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Value {
     match field {
+        PickerKind::DisplayLanguage => Value::DisplayLanguage(nj_platform::i18n::saved_preference()),
         PickerKind::VideoAudioChannels => Value::VideoAudioChannels(crate::jf::store::current_video_audio_channels()),
         PickerKind::PlaybackSkip(target) => Value::PlaybackSkip(target, target.current()),
         PickerKind::HomeOrientation => Value::HomeOrientation(crate::jf::store::current_home_orientation()),
@@ -485,6 +494,12 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
 /// `PickerKind`'s picker options.
 fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Vec<(String, Value)> {
     match field {
+        PickerKind::DisplayLanguage => {
+            use nj_platform::i18n::Preference::*;
+            [System, Be, De, En, Es, Ru].into_iter()
+                .map(|language| (display_language_label(language).into(), Value::DisplayLanguage(language))).collect()
+        }
+
         PickerKind::PlaybackSkip(target) => crate::jf::video_preferences::SkipLength::OPTIONS.into_iter()
             .map(|length| (length.label(), Value::PlaybackSkip(target, length))).collect(),
         PickerKind::VideoAudioChannels => crate::jf::video_preferences::AudioChannels::OPTIONS.into_iter()

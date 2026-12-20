@@ -511,3 +511,8 @@ check in isolated Linux run 50653768175.
 Native playlist track occurrence menus change the combined fingerprint from
 13151798172463104637 to 1384473762275326234. All three anchors passed the recording vocabulary
 check in isolated Linux run 50655138043.
+
+The native display-language selector changes the combined fingerprint from
+1384473762275326234 to 7464892119806180459. All three isolated Linux recordings completed in run
+50656454519. The vocabulary check passed after admitting the exact static JellyNative language
+help string in the fixture alphabet.
