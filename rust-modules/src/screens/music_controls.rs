@@ -1,6 +1,6 @@
 //! The fullscreen music player's native remote controls.
 
-use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, Rect,
+use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
     Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE};
 use super::queue_panel::QueuePanel;
 use super::library_tabs::{ACCOUNT, SEARCH};
@@ -83,7 +83,7 @@ impl<'a> MusicControls<'a> {
         out.push(Link { from: GROUP_QUEUE, dir: Dir::Up, to: GROUP_TRANSPORT });
     }
 
-    pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
+    pub(super) fn draw<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
         for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME]) {
             let Some(frame) = Self::rect(elem) else { continue; };
