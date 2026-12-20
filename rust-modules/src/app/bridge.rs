@@ -851,7 +851,7 @@ impl Bridge {
                 refresh_chrome(&mut self.chrome, &self.measure, self.directory.view(), None);
             }
         }
-        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library);
+        self.chrome.refresh_tv_header(*route == AppArg::Home, music_library || matches!(route, AppArg::Player));
         if draws_strip {
             let tab = match route {
                 AppArg::Home if self.favorites.active() => HomeTab::Favorites,

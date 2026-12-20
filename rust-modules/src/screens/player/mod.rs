@@ -805,7 +805,7 @@ impl PlayerScreen {
     ) -> Handled {
         use player_hud::{ELEM_FAILURE_BASE, ELEM_FAILURE_END, ELEM_ROW_BASE, ELEM_SCRUB, ELEM_TAB_BASE};
         self.drop_transport_tap();
-        self.seek_burst.reset();
+        if !matches!(hit, Some(player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD)) { self.seek_burst.reset(); }
         let failed = crate::appkit::player_hud::transport_hidden(ps);
         let Some(elem) = hit else {
             // **A click that lands on no control at all toggles play/pause** — the `else` arm of
@@ -835,6 +835,10 @@ impl PlayerScreen {
             }
             player_hud::ELEM_TV_BACK => {
                 Self::ask(fx, PlayerReq::Exit);
+                Handled::Yes
+            }
+            player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD => {
+                self.click_jump(ps, elem == player_hud::ELEM_TV_FORWARD, now, fx);
                 Handled::Yes
             }
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => {
@@ -1316,8 +1320,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         out.push(GroupSpec {
             id: GROUP_TV_ACTIONS, kind: GroupKind::Free, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Screen; 4],
-            extent: player_hud::TV_PLAY_BUTTON.union(player_hud::TV_BACK_BUTTON),
-            len: 2, elem: crate::ui::screen::ElemKind::Control,
+            extent: player_hud::TV_PLAY_BUTTON.union(player_hud::TV_BACK_BUTTON).union(player_hud::TV_FORWARD_BUTTON),
+            len: if crate::player::duration_ns() > 0 { 4 } else { 2 }, elem: crate::ui::screen::ElemKind::Control,
         });
         // Every item of whatever occupies the row — the Up Next PAIR included, which is two
         // controls the D-pad walks and so two stops (`ControlSlot::item_rect`).
@@ -1368,7 +1372,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         match *key {
             e if e == ELEM_SCRUB => Some(GROUP_SCRUB),
-            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK => Some(GROUP_TV_ACTIONS),
+            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK | player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD => Some(GROUP_TV_ACTIONS),
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => Some(GROUP_ROW),
             e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) => Some(GROUP_TABS),
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => Some(GROUP_FAILURE),
@@ -1398,6 +1402,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
             player_hud::ELEM_TV_PLAY => player_hud::TV_PLAY_BUTTON,
             player_hud::ELEM_TV_BACK => player_hud::TV_BACK_BUTTON,
+            player_hud::ELEM_TV_REWIND if crate::player::duration_ns() > 0 => player_hud::TV_REWIND_BUTTON,
+            player_hud::ELEM_TV_FORWARD if crate::player::duration_ns() > 0 => player_hud::TV_FORWARD_BUTTON,
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => {
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect(&self.row, (e - ELEM_ROW_BASE) as i32, cx.measure)?
@@ -2392,6 +2398,23 @@ mod scrub_ownership_tests {
     }
 
     #[test]
+    fn stock_pointer_jumps_preserve_pause_and_keep_the_osd_available() {
+        let _g = nj_base::testlock::serial();
+        let _f = Fixture::new(true);
+        let mut page = PlayerScreen::new(ENTRY);
+        for (elem, rect, now, target) in [
+            (player_hud::ELEM_TV_FORWARD, player_hud::TV_FORWARD_BUTTON, 1_000, 30_000_000_000),
+            (player_hud::ELEM_TV_FORWARD, player_hud::TV_FORWARD_BUTTON, 1_300, 60_000_000_000),
+            (player_hud::ELEM_TV_REWIND, player_hud::TV_REWIND_BUTTON, 1_600, 50_000_000_000),
+        ] {
+            let (_, reqs) = pointer(&mut page, InputKind::Click {x:rect.cx(),y:rect.cy(),hit:Some(elem)},now);
+            assert_eq!(seeks(reqs), vec![PlayerReq::CommitSeek(target)]);
+            assert!(!page.hud.dismissed);
+            assert!(page.hud.until >= now + input::HUD_LINGER_MS);
+        }
+    }
+
+    #[test]
     fn transport_taps_commit_once_on_release_and_accumulate_requested_targets() {
         let _g = nj_base::testlock::serial();
         let _f = Fixture::new(true);
@@ -2835,7 +2858,7 @@ mod scrub_ownership_tests {
         let _g = nj_base::testlock::serial();
         let _f = Fixture::new(false);
         let was = crate::player::swap_state_for_test(crate::player::PlaybackState::Playing);
-        for y in [955.0, 975.0] {
+        for y in [910.0, 942.0] {
             let mut page = page_on_the_bar();
             page.hud.dismissed = true;
             let mut map = HitMap::new();

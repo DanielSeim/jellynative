@@ -107,7 +107,7 @@ impl ClockWarm {
             self.strings.extend(clocks.into_iter().filter_map(|(s, bold)| Some((CString::new(s).ok()?, bold))));
         }
         for (s, bold) in &self.strings {
-            nj_gfx::text::queue_prewarm(s.as_ptr(), theme::size::MICRO, *bold);
+            nj_gfx::text::queue_prewarm(s.as_ptr(), theme::size::LABEL, *bold);
         }
     }
 }
@@ -441,20 +441,25 @@ pub(crate) const fn sb_w() -> f32 {
 const SB_Y: f32 = SCR_H - 198.0;
 const SB_H: f32 = 8.0;
 // Stock Jellyfin TV video OSD, measured at 1920×1080. The trailer keeps its existing bar.
-pub(crate) const TV_RAIL: Rect = Rect::new(88.0, 965.0, 1744.0, 4.0);
-const TV_RAIL_HIT: Rect = Rect::new(70.0, 948.0, 1779.0, 38.0);
-const TV_ELAPSED: Rect = Rect::new(6.0, 948.0, 76.0, 38.0);
-const TV_REMAINING: Rect = Rect::new(1838.0, 948.0, 78.0, 38.0);
-pub(crate) const TV_PLAY_BUTTON: Rect = Rect::new(86.0, 981.0, 72.0, 72.0);
-pub(crate) const TV_BACK_BUTTON: Rect = Rect::new(22.0, 23.0, 56.0, 56.0);
+pub(crate) const TV_RAIL: Rect = Rect::new(116.0, 925.0, 1690.0, 5.0);
+const TV_RAIL_HIT: Rect = Rect::new(94.4, 902.0, 1722.2, 50.6);
+const TV_ELAPSED: Rect = Rect::new(6.0, 902.0, 82.0, 50.6);
+const TV_REMAINING: Rect = Rect::new(1828.0, 902.0, 88.0, 50.6);
+pub(crate) const TV_PLAY_BUTTON: Rect = Rect::new(116.4, 946.4, 97.6, 97.6);
+pub(crate) const TV_BACK_BUTTON: Rect = Rect::new(29.4, 31.3, 75.1, 75.1);
 pub(crate) const ELEM_TV_PLAY: u32 = 100;
 pub(crate) const ELEM_TV_BACK: u32 = ELEM_TV_PLAY + 1;
-const TV_TITLE_RIGHT: f32 = 1700.0;
-const TV_TAB_LEFT: f32 = 270.0;
-const TV_TAB_Y: f32 = 989.0;
-const BTN_S: f32 = 64.0; // right-side control button size (mockup ≈ 68)
-const BTN_GAP: f32 = 22.0;
-const BTN_Y: f32 = SCR_H - 288.0;
+pub(crate) const ELEM_TV_REWIND: u32 = ELEM_TV_PLAY + 2;
+pub(crate) const ELEM_TV_FORWARD: u32 = ELEM_TV_PLAY + 3;
+pub(crate) const TV_REWIND_BUTTON: Rect = Rect::new(29.4, 957.7, 75.1, 75.1);
+pub(crate) const TV_FORWARD_BUTTON: Rect = Rect::new(225.9, 957.7, 75.1, 75.1);
+const TV_TITLE_LEFT: f32 = 128.0;
+const TV_TITLE_RIGHT: f32 = 1640.0;
+const TV_TAB_LEFT: f32 = 366.0;
+const TV_TAB_Y: f32 = 957.7;
+const BTN_S: f32 = 75.1; // right-side control button size (mockup ≈ 68)
+
+const BTN_Y: f32 = 957.7;
 
 // The control row, exported for `skip_pill` — while a marker is under the playhead the Skip button
 // STANDS IN for the two discs, and it has to land on exactly their row and right edge or the
@@ -463,12 +468,8 @@ const BTN_Y: f32 = SCR_H - 288.0;
 pub(crate) const CTRL_H: f32 = BTN_S;
 /// control-row top
 pub(crate) const CTRL_Y: f32 = BTN_Y;
-/// control-row right edge — the app's side margin, matching the track-menu panel.
-///
-/// The mock's `right: 80` put the Subtitles/Audio/`…` discs 16px past the 5% overscan frame, and the
-/// track and `…` panels were aligned to the same 80 (`track_menu`/`more_menu`). All three moved onto
-/// `MARGIN_X` together on 2026-08-23 — they are one right edge by design, so they take one number.
-pub(crate) const CTRL_RIGHT: f32 = SCR_W - crate::ui::consts::MARGIN_X;
+/// Right edge of the stock webOS settings button. Stand-ins share this edge with the transport row.
+pub(crate) const CTRL_RIGHT: f32 = 1724.8 + BTN_S;
 /// how many control discs the row holds: Subtitles, Audio, More
 const BTN_N: i32 = 3;
 
@@ -614,7 +615,7 @@ impl TransportRow {
 /// was introduced to stop.
 pub(crate) const BTN_MORE: i32 = BTN_N - 1;
 /// width the disc row occupies, the floor for anything replacing it
-pub(crate) const CTRL_ROW_W: f32 = 3.0 * BTN_S + 2.0 * BTN_GAP;
+pub(crate) const CTRL_ROW_W: f32 = CTRL_RIGHT - 1508.5;
 
 /// The shared control-row slot for anything that STANDS IN for the disc pair: right-aligned to the
 /// discs' own edge, and never narrower than the pair it replaces so the row does not visibly shrink
@@ -1372,9 +1373,11 @@ fn draw_failed_readout(
 /// and every stand-in (`ctrl_slot`) sharing one edge.
 fn btn_x(idx: i32) -> f32 {
     match idx {
-        BTN_PREVIOUS => btn_x(0) - 2.0 * BTN_S - 3.0 * BTN_GAP,
-        BTN_NEXT => btn_x(0) - BTN_S - 2.0 * BTN_GAP,
-        _ => CTRL_RIGHT - BTN_S - (BTN_N - 1 - idx) as f32 * (BTN_S + BTN_GAP),
+        BTN_PREVIOUS => 1140.0,
+        BTN_NEXT => 1230.7,
+        0 => 1508.5,
+        1 => 1599.2,
+        _ => 1724.8,
     }
 }
 
@@ -1583,7 +1586,7 @@ fn draw_player_title(
     clock: &crate::ui::marquee::Clock,
 ) {
     use crate::ui::label::{HAlign, Label, VAlign};
-    let frame = Rect::new(96.0, 23.0, (right - 96.0).max(0.0), 56.0);
+    let frame = Rect::new(TV_TITLE_LEFT, 31.3, (right - TV_TITLE_LEFT).max(0.0), 75.1);
     if title.is_null() || frame.w <= 0.0 {
         clock.release();
         return;
@@ -1598,7 +1601,7 @@ fn draw_player_title(
     let label = if is_episode && !context.is_empty() {
         format!("{full} — {context}")
     } else { full.to_string() };
-    let size = theme::size::CAPTION;
+    let size = theme::size::HEADLINE;
     let full_width = measure.width_str(&label, size, false);
     if paused && full_width > frame.w {
         let elapsed = clock.read(&label, &context);
@@ -1889,20 +1892,20 @@ fn draw_tv_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::machine::
     if filled > 0.0 {
         p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, accent);
     }
-    let knob = Rect::new(rail.x + filled - 11.0, rail.cy() - 11.0, 22.0, 22.0);
+    let knob = Rect::new(rail.x + filled - 14.5, rail.cy() - 14.5, 29.0, 29.0);
     if bar.knob == Knob::Focused {
         let glow = knob.inset(-5.0);
-        p.rrect(glow, 16.0, 16.0, theme::CONTROL_IDLE_FILL);
+        p.rrect(glow, 19.5, 19.5, theme::CONTROL_IDLE_FILL);
     }
-    p.rrect(knob, 11.0, 11.0, accent);
+    p.rrect(knob, 14.5, 14.5, accent);
     let elapsed = if bar.live_edge { nj_platform::i18n::msg::widgets_player_live().to_owned() }
         else { fmt_time(bar.pos_ns, false) };
     let remaining = fmt_time(bar.dur_ns - bar.pos_ns, true);
     for (text, frame, align) in [(elapsed.as_str(), TV_ELAPSED, HAlign::Right),
         (remaining.as_str(), TV_REMAINING, HAlign::Left)] {
         if bar.live_edge && align == HAlign::Left { continue; }
-        let fitted = measure.fit_line(text, frame.w, theme::size::MICRO, false);
-        Label::new(fitted.as_ptr(), theme::size::MICRO, theme::TEXT_PRIMARY)
+        let fitted = measure.fit_line(text, frame.w, theme::size::LABEL, false);
+        Label::new(fitted.as_ptr(), theme::size::LABEL, theme::TEXT_PRIMARY)
             .h(align).v(VAlign::Middle).draw(p, frame);
     }
 }
@@ -1964,15 +1967,20 @@ pub(crate) fn draw_hud(
             theme::scrim_black(0.7), theme::scrim_black(0.0), 0.0);
         let back = TV_BACK_BUTTON;
         crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow,
-            Rect::new(back.cx()-14.0, back.cy()-14.0, 28.0, 28.0), theme::TEXT_PRIMARY);
+            Rect::new(back.cx()-19.0, back.cy()-19.0, 38.0, 38.0), theme::TEXT_PRIMARY);
         let play = TV_PLAY_BUTTON;
         let paused = crate::player::TX.paused.load(Relaxed);
         let icon = if paused { crate::ui::icons::Icon::Play } else { crate::ui::icons::Icon::Pause };
         let ink = if focus == 0 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
-        crate::ui::icons::draw(p, icon, Rect::new(play.cx()-18.0, play.cy()-18.0, 36.0, 36.0), ink);
+        crate::ui::icons::draw(p, icon, Rect::new(play.cx()-24.0, play.cy()-24.0, 48.0, 48.0), ink);
+        if crate::player::duration_ns() > 0 {
+            for (frame, icon) in [(TV_REWIND_BUTTON, crate::ui::icons::Icon::Rewind), (TV_FORWARD_BUTTON, crate::ui::icons::Icon::FastForward)] {
+                crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-22.0, frame.cy()-22.0, 44.0, 44.0), theme::TEXT_PRIMARY);
+            }
+        }
         if let Some(clock) = local_clock {
-            crate::ui::label::Label::new(clock.as_ptr(), theme::size::MICRO, theme::TEXT_PRIMARY)
-                .h(crate::ui::label::HAlign::Right).draw(p, Rect::new(1760.0, 23.0, 128.0, 56.0));
+            crate::ui::label::Label::new(clock.as_ptr(), theme::size::LABEL, theme::TEXT_PRIMARY)
+                .h(crate::ui::label::HAlign::Right).draw(p, Rect::new(1760.0, 31.3, 140.0, 75.1));
         }
         let right = TV_TITLE_RIGHT;
         // The television header combines a real episode's series title and episode address.
@@ -1993,6 +2001,11 @@ pub(crate) fn draw_hud(
             // EMPTY title line instead of skipping it, which is a real (if rare) behavior change.
             if let Ok(title) = CString::new(n.title.clone()) {
                 draw_player_title(p, Kicker::Episode(kicker.as_ptr()), title.as_ptr(),
+                    right, measure, paused, &row.title_clock);
+            }
+        } else if let Some(n) = meta.now_playing().filter(|n| !n.is_episode && n.year > 0) {
+            if let Ok(title) = CString::new(format!("{} ({})", n.title, n.year)) {
+                draw_player_title(p, Kicker::Context(crate::route::ctxline_cptr(ps)), title.as_ptr(),
                     right, measure, paused, &row.title_clock);
             }
         } else {
@@ -2017,6 +2030,7 @@ pub(crate) fn draw_hud(
                 for i in 0..slot.items() {
                     let pop = row.scale(i);
                     TransportButton::new(i, Rect::new(btn_x(i), BTN_Y, BTN_S, BTN_S))
+                        .jellyfin_tv()
                         .focused(slot.enabled(i) && focus == 1 && btn == i)
                         .enabled(slot.enabled(i))
                         // The whole control row stands on the VIDEO PLANE — see `ControlGround`. It is
@@ -2078,10 +2092,7 @@ pub(crate) fn draw_hud(
 pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     // The full-panel Jellyfin TV rail is audited by the dedicated measured geometry test.
     out.push(("trailer scrubber", Rect::new(SB_X, SB_Y, sb_w(), SB_H)));
-    out.push((
-        "player control row",
-        Rect::new(CTRL_RIGHT - CTRL_ROW_W, CTRL_Y, CTRL_ROW_W, CTRL_H),
-    ));
+
 
     out.push((
         "trailer title / elapsed clock",
@@ -2105,11 +2116,11 @@ mod tests {
 
     #[test]
     fn television_video_rail_and_clocks_match_the_reference_canvas() {
-        assert_eq!(TV_RAIL, Rect::new(88.0, 965.0, 1744.0, 4.0));
+        assert_eq!(TV_RAIL, Rect::new(116.0, 925.0, 1690.0, 5.0));
         assert_eq!(scrub_frac_x(TV_RAIL.x), 0.0);
         assert_eq!(scrub_frac_x(TV_RAIL.cx()), 0.5);
         assert_eq!(scrub_frac_x(TV_RAIL.x + TV_RAIL.w), 1.0);
-        for frame in [TV_RAIL, TV_RAIL_HIT, TV_ELAPSED, TV_REMAINING, TV_BACK_BUTTON, TV_PLAY_BUTTON, Rect::new(TV_TAB_LEFT,TV_TAB_Y,0.0,BTN_S)] {
+        for frame in [TV_RAIL, TV_RAIL_HIT, TV_ELAPSED, TV_REMAINING, TV_BACK_BUTTON, TV_PLAY_BUTTON, TV_REWIND_BUTTON, TV_FORWARD_BUTTON, ctrl_row_hit_rect(), Rect::new(TV_TAB_LEFT,TV_TAB_Y,0.0,BTN_S)] {
             assert!(frame.x >= 0.0 && frame.y >= 0.0);
             assert!(frame.x + frame.w <= SCR_W && frame.y + frame.h <= SCR_H);
         }
@@ -2124,7 +2135,7 @@ mod tests {
     fn the_transport_clocks_are_rasterised_before_the_draw_and_one_second_ahead() {
         let _g = nj_base::testlock::serial();
         nj_gfx::text::reset_prewarm_for_test();
-        let sz = theme::size::MICRO;
+        let sz = theme::size::LABEL;
         let mut warm = ClockWarm::default();
         // 1:23.4 into a 2:00 item: the draw shows both clocks in regular text.
         let (pos, dur) = (83_400_000_000, 120_000_000_000);
@@ -2223,8 +2234,8 @@ mod tests {
         }
     }
 
-    /// The row is right-anchored and does not overlap itself: the LAST disc ends exactly at
-    /// `CTRL_RIGHT`, each disc sits a full `BTN_GAP` clear of its neighbour, and the whole span is
+    /// The row is right-anchored and does not overlap itself: the last control ends exactly at
+    /// `CTRL_RIGHT`, each control sits clear of its neighbour, and the whole span is
     /// `CTRL_ROW_W` — which is the floor `ctrl_slot` gives a stand-in, so a drifting span would
     /// silently let the Skip pill shrink the row.
     #[test]
@@ -2235,11 +2246,7 @@ mod tests {
             "last disc must end at the row's edge"
         );
         for i in 1..BTN_N {
-            assert_eq!(
-                btn_x(i) - (btn_x(i - 1) + BTN_S),
-                BTN_GAP,
-                "gap before disc {i}"
-            );
+            assert!(btn_x(i) > btn_x(i-1) + BTN_S, "gap before disc {i}");
         }
         assert_eq!(
             CTRL_RIGHT - btn_x(0),
@@ -2265,7 +2272,7 @@ mod tests {
             "right of the row"
         );
         for i in 1..BTN_N {
-            let mid = btn_x(i) - BTN_GAP * 0.5;
+            let mid = (btn_x(i) + btn_x(i-1) + BTN_S) * 0.5;
             assert_eq!(
                 icon_hit(ControlSlot::Discs(crate::appkit::player_hud::Controls::NONE), mid, cy),
                 None,

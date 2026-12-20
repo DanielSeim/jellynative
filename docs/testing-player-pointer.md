@@ -56,16 +56,16 @@ sequence. At session handback, release the lease promptly when device work pause
 ```sh
 tools/tv-session.sh key pause
 sleep 2
-tools/tv-session.sh key pm:1400,955
+tools/tv-session.sh key pm:1400,910
 sleep 1
 tools/tv-session.sh shot /tmp/player-pointer-hud.png
-tools/tv-session.sh key ck:1400,955
+tools/tv-session.sh key ck:1400,910
 sleep 5
-tools/tv-session.sh key pm:1400,975
+tools/tv-session.sh key pm:1400,942
 sleep 1
-tools/tv-session.sh key ck:1400,975
+tools/tv-session.sh key ck:1400,942
 sleep 5
-tools/tv-session.sh key pd:900,955
+tools/tv-session.sh key pd:900,910
 sleep 1
 tools/tv-session.sh key pm:1200,700
 sleep 1
@@ -96,7 +96,7 @@ state callback. If five seconds does not collect the receipt and two samples, wa
 sending the next phase's token. A missing witness is a failure, not an assumed pause.
 
 For a HUD-reveal capture, first let the HUD expire while playing, capture the hidden state, then
-send `pm:1400,955` and capture it again after one second. Do this in a separate run so it cannot
+send `pm:1400,910` and capture it again after one second. Do this in a separate run so it cannot
 confuse the ordered markers above. Capture inspection proves presentation, while panel-off
 testing cannot establish the physical pointer's subjective feel.
 
@@ -104,7 +104,7 @@ Run the baseline synthetic playback/FPS measurement on the base and candidate un
 conditions. The event encoder does no per-frame work, and the new commit log runs once per
 released scrub, but those facts do not replace a real-device FPS comparison.
 
-The measured Jellyfin TV video OSD moves the seek rail to y=965 at 1920×1080. The current protocol uses y=955 and y=975 to test both halves of the same bar.
+The measured Jellyfin TV video OSD moves the seek rail to y=925 at 1920×1080 with the official LG webOS shell scale. The current protocol uses y=910 and y=942 to test both halves of the same bar.
 
 ## Host evidence
 

@@ -234,3 +234,5 @@ downstream audio processing, remote transport controls, and return from backgrou
 ### Video television OSD
 
 The full video player's title, local clock, Back and Play/Pause actions and seek rail use the measured 1080p Jellyfin television layout. The seek bar uses the same native transport position and pointer mapping, including paused seek restoration. The existing detail trailer transport retains its geometry. Further video toolbar actions and panel styling remain in progress. [Official TV reference](https://github.com/DanielSeim/jellynative/actions/runs/50589991977).
+
+The stock LG webOS NativeShell 1.2.2 reports physical volume control, uses the larger TV typography, and removes the browser volume control and fullscreen affordance. Native video aligns its title, clock, seek rail and rewind/play/forward, subtitle, audio and settings controls with that reference. Rewind and forward request original native playback seeks by 10 and 30 seconds, preserving paused playback. [Official webOS video reference](https://github.com/DanielSeim/jellynative/actions/runs/50592491602).

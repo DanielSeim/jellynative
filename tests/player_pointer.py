@@ -12,11 +12,11 @@ import unittest
 
 
 MARKERS = (
-    "remote: pointer move 1400,955",
-    "remote: click 1400,955",
-    "remote: pointer move 1400,975",
-    "remote: click 1400,975",
-    "remote: pointer down 900,955",
+    "remote: pointer move 1400,910",
+    "remote: click 1400,910",
+    "remote: pointer move 1400,942",
+    "remote: click 1400,942",
+    "remote: pointer down 900,910",
     "remote: pointer move 1200,700",
     "remote: pointer move 700,700",
     "remote: pointer up 700,700",
@@ -42,9 +42,9 @@ def grade(lines):
     failures = []
     phases = (
         ("HUD reveal", 0, 1, 0),
-        ("click at 955", 1, 2, 1),
+        ("click at 910", 1, 2, 1),
         ("second HUD reveal", 2, 3, 0),
-        ("click at 975", 3, 4, 1),
+        ("click at 942", 3, 4, 1),
         ("held drag", 4, 7, 0),
         ("release outside band", 7, 8, 1),
         ("duplicate release", 8, 9, 0),
@@ -100,7 +100,7 @@ class GraderTests(unittest.TestCase):
         self.assertEqual(grade(self.good()), [])
 
     def test_missing_primitive_does_not_pass_as_no_premature_seek(self):
-        self.assertTrue(grade(["remote: unknown token 'pd:900,955'"]))
+        self.assertTrue(grade(["remote: unknown token 'pd:900,910'"]))
 
     def test_seek_while_held_is_rejected(self):
         lines = self.good()

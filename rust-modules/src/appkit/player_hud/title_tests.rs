@@ -22,8 +22,8 @@ fn long_hud_titles_fit_before_the_header_clock() {
             assert_eq!(drawn.len(), 1);
             let run = &drawn[0];
             assert!(run.text.ends_with('…'), "{}: {run:?}", language.tag());
-            assert_eq!(run.at.x, SB_X);
-            assert!(measure.width_str(&run.text, run.size, run.bold) <= TV_TITLE_RIGHT - SB_X + 1.0,
+            assert_eq!(run.at.x, TV_TITLE_LEFT);
+            assert!(measure.width_str(&run.text, run.size, run.bold) <= TV_TITLE_RIGHT - TV_TITLE_LEFT + 1.0,
                 "{}: HUD title overlaps the clock: {run:?}", language.tag());
         }
     }
@@ -41,9 +41,9 @@ fn short_video_titles_use_the_measured_header_and_trailers_keep_their_own_title(
             assert_eq!(bounded.len(), 1);
             let run = &bounded[0];
             assert_eq!(run.text, expected);
-            assert_eq!(run.at.x, 96.0);
-            assert!(run.at.y >= 23.0 && run.at.y < 79.0);
-            assert_eq!(run.size, theme::size::CAPTION);
+            assert_eq!(run.at.x, TV_TITLE_LEFT);
+            assert!(run.at.y >= 31.3 && run.at.y < 106.4);
+            assert_eq!(run.size, theme::size::HEADLINE);
             assert!(!run.bold);
             assert_eq!(run.ink, theme::TEXT_PRIMARY);
         }
@@ -60,10 +60,10 @@ fn paused_title_reveals_once_and_resume_restores_ellipsis() {
     assert!(paint(true)[0].text.ends_with('…'));
     nj_machine::idle::frame_begin(2.0);
     let moving = paint(true);
-    assert!(moving[0].at.x < SB_X);
+    assert!(moving[0].at.x < TV_TITLE_LEFT);
     nj_machine::idle::frame_begin(60.0);
     let end = paint(true);
-    assert_eq!(end[0].at.x, SB_X - (FM.width(long, theme::size::CAPTION, false) - (right - SB_X)));
+    assert_eq!(end[0].at.x, TV_TITLE_LEFT - (FM.width(long, theme::size::HEADLINE, false) - (right - TV_TITLE_LEFT)));
     assert_eq!(paint(true), end, "the full ending stays visible");
     assert!(paint(false)[0].text.ends_with('…'));
     assert!(paint(true)[0].text.ends_with('…'), "a later pause restarts the reveal");
@@ -78,7 +78,7 @@ fn hidden_titles_restart_and_null_titles_release_the_clock() {
     let paint = || runs(Kicker::Context(c"Movie".as_ptr()), long, right, &FM, true, &row.title_clock);
     paint();
     nj_machine::idle::frame_begin(2.0);
-    assert!(paint()[0].at.x < SB_X);
+    assert!(paint()[0].at.x < TV_TITLE_LEFT);
     row.reset_title();
     assert!(paint()[0].text.ends_with('…'));
     nj_machine::idle::frame_begin(2.0);

@@ -121,14 +121,14 @@ def exercise(binary, out):
             wait_for(f"HUD capture {count}", lambda: len(list(runtime.glob("shot-*.png"))) == count)
 
         send("pause")
-        edge("pm:1400,955", MARKERS[0])
+        edge("pm:1400,910", MARKERS[0])
         capture(1)
-        first = edge("ck:1400,955", MARKERS[1])
+        first = edge("ck:1400,910", MARKERS[1])
         wait_for("the first paused seek and playhead samples", lambda: paused_after(first))
-        edge("pm:1400,975", MARKERS[2])
-        second = edge("ck:1400,975", MARKERS[3])
+        edge("pm:1400,942", MARKERS[2])
+        second = edge("ck:1400,942", MARKERS[3])
         wait_for("the second paused seek and playhead samples", lambda: paused_after(second))
-        for token, marker in zip(("pd:900,955", "pm:1200,700", "pm:700,700"), MARKERS[4:7]):
+        for token, marker in zip(("pd:900,910", "pm:1200,700", "pm:700,700"), MARKERS[4:7]):
             edge(token, marker)
         capture(2)
         release = edge("pu:700,700", MARKERS[7])
