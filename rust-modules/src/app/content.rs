@@ -1155,7 +1155,7 @@ fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::Pm
         section.sid == Some(item.sid) && section.key == item.sec
     })?;
     let kind = section.kind;
-    if matches!(kind, crate::browse::SecKind::Movie | crate::browse::SecKind::Show) {
+    if !section.row.assorted && matches!(kind, crate::browse::SecKind::Movie | crate::browse::SecKind::Show) {
         if let Some(binding) = crate::jf::favorites::binding(item.sid) {
             return Some(AppArg::Content(ContentArg::VideoLibrary(crate::jf::video_library::Library {
                 sid: item.sid, section: item.sec, binding, name: item.title.clone(), series: kind == crate::browse::SecKind::Show,

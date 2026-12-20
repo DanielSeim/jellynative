@@ -381,7 +381,7 @@ fn text(p: Painter, measure: &dyn nj_machine::machine::Measure, frame: Rect, val
 }
 
 impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
-    fn name(&self) -> &'static str { "video-library" }
+    fn name(&self) -> &'static str { "video_library" }
     fn state(&self) -> &dyn LogicalState { self }
     fn crumb(&self, _: &Cx<'_, H>) -> Option<std::borrow::Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut crate::ui::frame::Budget, _: &Cx<'_, H>) {}
