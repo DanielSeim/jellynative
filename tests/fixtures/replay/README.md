@@ -483,3 +483,7 @@ Linux run 50638390337.
 The stock Home orientation selector changes the combined fingerprint from 13349102053197979252
 to 14374979188382548788. All three anchors passed the recording vocabulary check in isolated
 Linux run 50639938374.
+
+Native movie, music and series library default screen settings change the combined fingerprint
+from 14374979188382548788 to 2516038138140077804. All three anchors passed the recording vocabulary
+check in isolated Linux run 50640774687.
