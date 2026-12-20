@@ -36,6 +36,7 @@ use std::sync::{Mutex, OnceLock};
 /// `Origin`, `Scheme`, `ResolvePin`, `url_host`: the address types the transport reads, which the
 /// Plex layer re-exports (`plex::origin`). They live here so this layer names nothing above it.
 pub mod origin;
+pub mod websocket;
 
 type CURL = c_void;
 pub type curl_slist = c_void;
@@ -84,6 +85,9 @@ nj_base::dynlib! {
     fn curl_easy_init() -> *mut CURL;
     fn curl_easy_perform(handle: *mut CURL) -> c_int;
     fn curl_easy_cleanup(handle: *mut CURL);
+    // Both raw I/O functions are exported across the offline LG firmware inventory (50599279735).
+    fn curl_easy_send(handle: *mut CURL, buffer: *const c_void, len: usize, sent: *mut usize) -> c_int;
+    fn curl_easy_recv(handle: *mut CURL, buffer: *mut c_void, len: usize, received: *mut usize) -> c_int;
     fn curl_slist_append(list: *mut curl_slist, s: *const c_char) -> *mut curl_slist;
     fn curl_slist_free_all(list: *mut curl_slist);
     // The four VARIADIC ones, and the `...` marks exactly what `curl.h` marks: the handle and the
