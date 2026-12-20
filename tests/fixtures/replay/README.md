@@ -396,3 +396,8 @@ Album context menu state and artist identity change the combined fingerprint fro
 9435174558238733198 to 14404778054474651139. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50582573526](https://github.com/DanielSeim/jellynative/actions/runs/50582573526)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Shared audio playlist detail metadata changes the combined fingerprint from
+14404778054474651139 to 12612165622054445319. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50583379076](https://github.com/DanielSeim/jellynative/actions/runs/50583379076)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
