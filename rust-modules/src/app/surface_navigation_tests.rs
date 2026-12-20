@@ -398,6 +398,31 @@ fn player_diagnostics_hide_behind_any_open_player_overlay() {
     }
 }
 
+#[test]
+fn display_preferences_own_numeric_input_without_relaxing_private_fields() {
+    use crate::jf::user_preferences::{Page, Preferences};
+    let _g = nj_base::testlock::serial();
+    for (page, owned, private) in [
+        (Page::Display, true, false),
+        (Page::Profile, true, true),
+        (Page::QuickConnect, true, true),
+        (Page::Root, false, false),
+    ] {
+        let mut d = Dispatcher::<AppHost>::new();
+        let mut rig = Bridge::for_test(|| 0);
+        let arg = AppArg::Content(ContentArg::UserPreferences(Preferences {
+            sid: crate::catalog::ServerId::UNSET,
+            binding: (0, 0),
+            name: "Fixture".into(),
+            server: "Fixture".into(),
+            page,
+        }));
+        frame(&mut d, &mut rig, arg, tick(0), vec![]);
+        assert_eq!(text_field_owns_input(&d), owned, "{page:?}");
+        assert_eq!(private_text_field(&d), private, "{page:?}");
+    }
+}
+
 /// **The app id page is a text field (issue #29).** Found in the simulator: the keyboard came up and
 /// the row showed its caret, but the loop only hands committed text to the owned pages this names,
 /// so what was typed went to the legacy queue and the row stayed empty.
