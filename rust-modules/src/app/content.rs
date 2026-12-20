@@ -871,7 +871,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)))
                     || matches!(app.route(), AppArg::Content(ContentArg::Detail { sid, .. })
                         if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())) {
-                    bridge::open_account_menu(&mut app.pages);
+                    bridge::open_account_menu_with_return(&mut app.pages, Some(ret));
                 } else {
                     chip_activate(&mut app.pages);
                 }
@@ -1093,7 +1093,7 @@ fn home_requests(app: &mut App, now: u32) {
             }
             HomeReq::RetryFavorites if app.bridge.favorites.active() => app.bridge.refresh_favorites(),
             HomeReq::RetryFavorites => {},
-            HomeReq::Account => chip_activate(&mut app.pages),
+            HomeReq::Account => bridge::open_account_menu_with_return(&mut app.pages, Some(ret)),
             HomeReq::Tab(HomeTab::Sidebar) if app.bridge.syncplay.enabled() => open_syncplay(app, ret),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The
@@ -1213,7 +1213,7 @@ fn search_requests(app: &mut App) {
             SearchReq::Account => {
                 // The owned screen releases its keyboard before emitting this request. Do not
                 // call chip_activate's legacy Search editing-state teardown a second time.
-                bridge::open_account_menu(&mut app.pages);
+                bridge::open_account_menu_with_return(&mut app.pages, Some(ret));
             }
             SearchReq::Detail { .. } | SearchReq::Person { .. } | SearchReq::Collection { .. } => {
                 let Some((item, _)) = app.bridge.search_selection(&app.pages, entry, ret.focus) else { continue };

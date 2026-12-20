@@ -2692,6 +2692,10 @@ pub(super) fn open_syncplay_menu(d: &mut Dispatcher<AppHost>, ret: ReturnState<u
 }
 
 pub(crate) fn open_account_menu(d: &mut Dispatcher<AppHost>) {
+    open_account_menu_with_return(d, None);
+}
+
+pub(crate) fn open_account_menu_with_return(d: &mut Dispatcher<AppHost>, ret: Option<ReturnState<u32, PageMemory>>) {
     if let Some(viewer)=crate::jf::store::current() {
         use crate::jf::user_preferences::{Page,Preferences};
         let sid=crate::catalog::current_server();
@@ -2700,7 +2704,13 @@ pub(crate) fn open_account_menu(d: &mut Dispatcher<AppHost>) {
                 if current.page!=Page::Root { nav_pop(d); }
                 return;
             }
-            nav_push(d,AppArg::Content(ContentArg::UserPreferences(Preferences {sid,binding,name:viewer.user_name,server:viewer.server_name,page:Page::Root})));
+            let target = AppArg::Content(ContentArg::UserPreferences(Preferences {
+                sid,binding,name:viewer.user_name,server:viewer.server_name,page:Page::Root
+            }));
+            match ret {
+                Some(ret) => nav_push_with_return(d,target,ret),
+                None => nav_push(d,target),
+            }
             return;
         }
     }
