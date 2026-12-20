@@ -1,4 +1,24 @@
 {
+  "jellyfin.settings.mode_default": {
+    "value": "Default",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_smart": {
+    "value": "Smart",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_forced": {
+    "value": "Only Forced",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_always": {
+    "value": "Always Play",
+    "description": "Stock television subtitle mode option"
+  },
+  "jellyfin.settings.mode_none": {
+    "value": "None",
+    "description": "Stock television subtitle mode option"
+  },
   "jellyfin.settings.audio_heading": {
     "value": "Audio Settings",
     "description": "Native Jellyfin playback preferences"

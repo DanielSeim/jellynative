@@ -1,4 +1,9 @@
 {
+  "jellyfin.settings.mode_default": "Default",
+  "jellyfin.settings.mode_smart": "Smart",
+  "jellyfin.settings.mode_forced": "Only Forced",
+  "jellyfin.settings.mode_always": "Always Play",
+  "jellyfin.settings.mode_none": "None",
   "jellyfin.settings.audio_heading": "Audio Settings",
   "jellyfin.settings.audio_language": "Preferred audio language",
   "jellyfin.settings.default_track": "Play default audio track regardless of language",

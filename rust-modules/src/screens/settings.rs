@@ -462,7 +462,8 @@ fn mount_page(
             Box::new(super::consent::ConsentPage::first_run(entry, i, cx, fx))
         }
         SettingsPage::Favourites => Box::new(super::onboard::OnboardScreen::settings(entry, cx.views)),
-        SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
+        SettingsPage::Picker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
+        SettingsPage::NativePicker(kind) => Box::new(super::preferences::PickerPage::native(entry, kind)),
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
     }
 }

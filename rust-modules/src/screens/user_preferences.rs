@@ -459,11 +459,11 @@ impl PreferencesScreen {
                 PickerKind::SubtitleMode => {
                     self.account_prefs().map_or_else(String::new, |prefs| {
                         match prefs.subtitle_mode {
-                            SubtitleMode::Default => msg::settings_audio_mode_default_short(),
-                            SubtitleMode::Smart => msg::settings_audio_foreign_short(),
-                            SubtitleMode::Always => msg::settings_audio_always(),
-                            SubtitleMode::OnlyForced => msg::settings_audio_only_forced_short(),
-                            SubtitleMode::None => msg::settings_audio_manual(),
+                            SubtitleMode::Default => msg::jellyfin_settings_mode_default(),
+                            SubtitleMode::Smart => msg::jellyfin_settings_mode_smart(),
+                            SubtitleMode::Always => msg::jellyfin_settings_mode_always(),
+                            SubtitleMode::OnlyForced => msg::jellyfin_settings_mode_forced(),
+                            SubtitleMode::None => msg::jellyfin_settings_mode_none(),
                         }
                         .into()
                     })
