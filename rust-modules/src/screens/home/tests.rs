@@ -126,7 +126,7 @@ fn my_media_uses_landscape_cards_and_activates_their_exact_identity() {
     page.sync_catalog(&cx(view, None));
     assert_eq!(page.snap.pos, 1.0);
     assert_eq!(page.grid.shelf(0).base_y, 254.0);
-    assert_eq!(hero_group_len(view), 0);
+    assert_eq!(hero_group_len(view, false), 0);
     assert!(HomeScreen::first_hero(view).is_none());
     let first = page.rows[0].elems[0];
     let second = page.rows[0].elems[1];

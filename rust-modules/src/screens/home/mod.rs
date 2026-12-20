@@ -794,8 +794,8 @@ impl HomeScreen {
         let mut identities = HashSet::new();
         let duplicate = (0..view.hub_count()).filter_map(|row| view.hub(row)?.identity)
             .any(|identity| !identities.insert(identity));
-        let library_home = view.hub(0).is_some_and(|hub|
-            ShelfLayout::for_hub(hub.identity, false) == ShelfLayout::Library);
+        let library_home = !view.favorites && (H::tv_home_header(cx) || view.hub(0).is_some_and(|hub|
+            ShelfLayout::for_hub(hub.identity, false) == ShelfLayout::Library));
         for row in 0..view.hub_count() {
             let Some(hub) = view.hub(row) else { continue };
             let layout = ShelfLayout::for_hub(hub.identity, library_home);
@@ -891,7 +891,7 @@ impl HomeScreen {
     }
 
     fn flat_shelves(&self) -> bool {
-        self.rows.first().is_some_and(|row| row.layout == ShelfLayout::Library || row.layout.is_favorite())
+        self.rows.first().is_some_and(|row| row.layout.is_webos_home() || row.layout.is_favorite())
     }
 
     fn initial_group(&self) -> GroupId {
@@ -899,7 +899,7 @@ impl HomeScreen {
     }
 
     fn has_initial_group(&self, view: HubsView<'_>) -> bool {
-        self.flat_shelves() || hero_group_len(view) > 0
+        self.flat_shelves() || hero_group_len(view, false) > 0
     }
 
     fn volatile(key: &HomeItemKey) -> bool {
@@ -2194,7 +2194,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             return;
         }
         let view = H::hubs(cx);
-        let hero_len = hero_group_len(view);
+        let hero_len = hero_group_len(view, H::tv_home_header(cx));
         let hero_end = self
             .hero_button_rect(view, hero_len.saturating_sub(1), cx.measure)
             .unwrap_or(Rect::new(MARGIN_X, HERO_ROW_Y, 0.0, HERO_CTRL_D));
@@ -2271,7 +2271,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             return answer;
         }
         match self.locate(*key)? {
-            Located::Hero(index) => (index < hero_group_len(H::hubs(cx))).then_some(HERO_GROUP),
+            Located::Hero(index) => (index < hero_group_len(H::hubs(cx), H::tv_home_header(cx))).then_some(HERO_GROUP),
             Located::Item(row, _) => self.rows.get(row).map(|r| r.group),
             Located::Heading(row) => self.rows.get(row).map(|r| heading_group(r.group)),
         }
@@ -2281,7 +2281,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         if let Some(step) = self.plaintext_alert.neighbour(key, dir) {
             return step;
         }
-        let hero_len = hero_group_len(H::hubs(cx));
+        let hero_len = hero_group_len(H::hubs(cx), H::tv_home_header(cx));
         let next = match self.locate(key.elem) {
             Some(Located::Hero(i)) => match dir {
                 Dir::Left if i > 0 => Some(HERO_PLAY_ELEM),
@@ -2408,7 +2408,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         }
         if let Some(located) = self.locate(want.elem) {
             let valid = match located {
-                Located::Hero(index) => index < hero_group_len(H::hubs(cx)),
+                Located::Hero(index) => index < hero_group_len(H::hubs(cx), H::tv_home_header(cx)),
                 Located::Item(_, _) | Located::Heading(_) => true,
             };
             if valid {
@@ -2998,11 +2998,11 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
 }
 
 
-fn hero_group_len(view: HubsView<'_>) -> usize {
+fn hero_group_len(view: HubsView<'_>, tv_home: bool) -> usize {
     if view.favorites {
         return usize::from(status_read(view).is_some_and(|(_, _, action)| action.is_some()));
     }
-    if view.hub(0).is_some_and(|hub| matches!(hub.identity,
+    if (tv_home && view.hub_count() > 0) || view.hub(0).is_some_and(|hub| matches!(hub.identity,
         Some(HubIdentity::Identifier { id: MY_MEDIA_SHELF, .. }))) {
         return 0;
     }
