@@ -611,3 +611,21 @@ series status changes. The focused heading measured x698.5–1221, y152.5–264 
 x699–1220, y153–263. The focused unchecked box measured x776–824.5, y382–430.5 versus stock
 x776–824, y382–431. The checked box measured x779–821.5, y385–427.5 versus stock x779–821,
 y385–428. Physical television input remains pending.
+
+### Native television video library display preferences
+
+The native movie and series tabs expose the six stock view choices in their original order.
+The layouts use server-provided Banner or landscape artwork when available, poster or thumbnail
+card captions, and compact list metadata including available subtitles. Selection and Back
+navigation retain the item identity in every view. The complete display query (view, sort,
+direction, random seed and filter selection) is stored under the signed-in account, normalized
+library ID and tab. A retained serial storage worker commits updates outside the UI thread;
+a failed persistence receipt is surfaced while the selected display remains usable.
+
+Official NativeShell reference [50667565844](https://github.com/DanielSeim/jellynative/actions/runs/50667565844)
+captured all six movie and series layouts. Native proof [50671653348](https://github.com/DanielSeim/jellynative/actions/runs/50671653348)
+exercised every layout, returned from actual item details, combined movie sorting and filtering,
+and confirmed independent movie and series state after a full simulator process restart.
+Stock server contract [50672122666](https://github.com/DanielSeim/jellynative/actions/runs/50672122666)
+verified the signed-in metadata, query ordering and subtitle facts. Physical display, rendering and
+navigation remain pending on the television.
