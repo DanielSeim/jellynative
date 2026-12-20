@@ -145,7 +145,13 @@ impl PickerPage {
             PickerKind::DisplayLanguage=>310.0,
             PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::NetworkBitrate(_)=>310.0,
-            PickerKind::SegmentAction(_)=>480.0,
+            PickerKind::SegmentAction(_) => match nj_platform::i18n::current().language() {
+                nj_platform::i18n::Language::En => 288.5,
+                nj_platform::i18n::Language::De => 560.6,
+                nj_platform::i18n::Language::Es => 360.0,
+                nj_platform::i18n::Language::Be => 460.0,
+                nj_platform::i18n::Language::Ru | nj_platform::i18n::Language::Pseudo => 610.0,
+            },
             PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
             _=>480.0,
         };
