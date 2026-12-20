@@ -273,6 +273,18 @@ mod tests {
     use crate::ui::fixture::FixtureMeasure;
 
     #[test]
+    fn active_player_retains_header_order_with_and_without_syncplay() {
+        assert_eq!(header_order(false, false).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        assert_eq!(header_order(false, true).collect::<Vec<_>>(), [0, 1, 5, 2, 3]);
+        assert_eq!(header_order(true, true).collect::<Vec<_>>(), [0, 1, 4, 5, 2, 3]);
+        let group = header_rect(4, true);
+        let player = header_rect(5, true);
+        let search = header_rect(2, true);
+        assert!(group.x + group.w < player.x && player.x + player.w < search.x);
+        assert!((search.x - player.x - 90.7).abs() < 0.1);
+    }
+
+    #[test]
     fn original_jellyfin_episode_uses_still_and_lower_transport() {
         let detail = Detail {
             kind: "episode".into(), part: "/Videos/fixture/stream.mp4?MediaSourceId=fixture".into(),
