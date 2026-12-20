@@ -1,4 +1,24 @@
 {
+  "jellyfin.search.loading": {
+    "value": "Searching…",
+    "description": "Native Jellyfin television search in progress"
+  },
+  "jellyfin.search.partial": {
+    "value": "Some search results are unavailable",
+    "description": "Partial native Jellyfin television search failure"
+  },
+  "jellyfin.search.people": {
+    "value": "People",
+    "description": "Native Jellyfin television search"
+  },
+  "jellyfin.search.videos": {
+    "value": "Videos",
+    "description": "Native Jellyfin television search"
+  },
+  "jellyfin.search.failed": {
+    "value": "Search unavailable",
+    "description": "Native Jellyfin television search"
+  },
   "jellyfin.user.about": {
     "value": "About",
     "description": "Native Jellyfin user preferences"

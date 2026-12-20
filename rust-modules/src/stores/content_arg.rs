@@ -29,6 +29,7 @@ pub(crate) enum ContentArg {
     Favorites(crate::jf::favorites::FavoriteGroupRef),
     VideoLibrary(crate::jf::video_library::Library),
     UserPreferences(crate::jf::user_preferences::Preferences),
+    GlobalSearch(crate::jf::global_search::Scope),
 }
 
 impl nj_machine::machine::LogicalState for ContentArg {
@@ -46,6 +47,7 @@ impl nj_machine::machine::LogicalState for ContentArg {
             Self::Favorites(id) => { c.u32(5); id.write(c); }
             Self::VideoLibrary(id) => { c.u32(6); id.write(c); }
             Self::UserPreferences(id) => { c.u32(7); id.write(c); }
+            Self::GlobalSearch(id) => { c.u32(8); id.write(c); }
         }
     }
     fn probe(&self, out: &mut String) { out.push_str("content_arg"); }
@@ -64,6 +66,7 @@ impl ContentArg {
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
             (Self::RecentlyAdded(a), Self::RecentlyAdded(b)) => a.same_library(b),
             (Self::Favorites(a), Self::Favorites(b)) => a.same_group(b),
+            (Self::GlobalSearch(a), Self::GlobalSearch(b)) => a == b,
             (Self::UserPreferences(a), Self::UserPreferences(b)) => a.sid==b.sid && a.binding==b.binding && a.page==b.page,
             (Self::VideoLibrary(a), Self::VideoLibrary(b)) => a.sid == b.sid && a.section == b.section && a.binding == b.binding,
             _ => false,

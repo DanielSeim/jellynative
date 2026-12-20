@@ -49,3 +49,4 @@ pub(crate) mod root_back;
 pub(crate) mod video_library;
 
 pub(crate) mod user_preferences;
+pub(crate) mod global_search;

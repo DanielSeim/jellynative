@@ -451,3 +451,7 @@ favorite and genre shelves, detail return focus and the two-movie Play All queue
 The native account preferences route changes the combined fingerprint from 11060579178370460282
 to 9287417221233885986. The three synthetic anchors passed the recording vocabulary check in
 isolated Linux run 50616060994.
+
+The signed-in global television search route changes the combined fingerprint from
+9287417221233885986 to 15403182982808973387. The synthetic anchor recordings passed the
+recording vocabulary check in isolated Linux run 50618209044.

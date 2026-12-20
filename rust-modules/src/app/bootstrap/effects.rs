@@ -14,6 +14,7 @@ fn content(arg: &crate::screens::registry::ContentArg) -> Value {
         ContentArg::Filmography { sid, key } => json!({"filmography":[sid.raw(),key]}),
         ContentArg::Collection(id) => json!({"collection":[id.sid.raw(),id.rk,id.sec,id.tag,id.name]}),
         ContentArg::RecentlyAdded(id) => json!({"recently_added":[id.sid.raw(),id.section,id.episodes,id.name]}),
+        ContentArg::GlobalSearch(id) => json!({"global_search":[id.sid.raw()]}),
         ContentArg::UserPreferences(id) => json!({"user_preferences":[id.sid.raw(),id.page as u32]}),
         ContentArg::VideoLibrary(id) => json!({"video_library":[id.sid.raw(),id.section,id.name,id.series]}),
         ContentArg::Favorites(id) => json!({"favorites":[id.sid.raw(),id.group.shelf(),id.binding,id.name]}),
@@ -173,6 +174,7 @@ fn wire(value: &impl serde::Serialize) -> Result<Value, &'static str> {
 fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Value, &'static str> {
     use crate::screens::registry::{ContentPanel, ContentReq};
     Ok(match request {
+        ContentReq::GlobalSearchOpen { .. } => return Err("unsupported controlled native global search navigation"),
         ContentReq::NativeSettings(_) => return Err("unsupported controlled native settings navigation"),
         ContentReq::VideoShuffle | ContentReq::VideoLibraryCancel | ContentReq::VideoLibraryQueue { .. } => return Err("unsupported controlled video shuffle"),
         ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),

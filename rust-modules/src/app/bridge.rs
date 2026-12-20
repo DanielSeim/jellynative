@@ -867,14 +867,14 @@ impl Bridge {
         // The restored page resolves its saved header key in the navigation commit, before
         // the next capture. Prepare the returning strip during the outgoing transition as
         // well, so the shared chrome is already available when the focus engine enters it.
-        let route = if matches!(visible, AppArg::Content(ContentArg::UserPreferences(_))) {
+        let route = if matches!(visible, AppArg::Content(ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_))) {
             d.nav.tabs.stack.pending_dest().filter(|arg| Self::draws_chrome_for(arg))
                 .cloned().unwrap_or(visible)
         } else { visible };
         let route = &route;
         let draws_strip = Self::draws_chrome_for(route);
         let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_tv_header());
-        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
+        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)));
         if draws_strip || music_library || detail {
             self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
             if let Some(io) = &self.home_io {
@@ -1667,6 +1667,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::GlobalSearch { scope,query,reply } => {
+                nj_base::task::spawn_small("jf-global-search",move || {
+                    let _=reply.send(crate::jf::global_search::fetch(&scope,&query));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::UserPreferenceAction { preferences,request,reply } => {
                 nj_base::task::spawn_small("jf-user-preference-action",move || {
                     let _=reply.send(crate::jf::user_preferences::perform(&preferences,request));
@@ -2300,7 +2306,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
     }
-    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_))) {
+    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_))) {
         let Some(instance) = &page.inst else { return String::new() };
         let mut out = String::from(" ");
         instance.screen.state().probe(&mut out);
@@ -3043,7 +3049,19 @@ pub(crate) fn nav_tab(
         HomeTab::Movies => { rig.enter_library(crate::browse::SecKind::Movie); AppArg::Library }
         HomeTab::Shows => { rig.enter_library(crate::browse::SecKind::Show); AppArg::Library }
         HomeTab::Others => { rig.enter_library(crate::browse::SecKind::Other); AppArg::Library }
-        HomeTab::Search => AppArg::Search,
+        HomeTab::Search => {
+            let sid = crate::catalog::current_server();
+            if let Some(binding) = crate::jf::store::current().and_then(|_| crate::jf::favorites::binding(sid)) {
+                let arg = AppArg::Content(ContentArg::GlobalSearch(crate::jf::global_search::Scope { sid, binding }));
+                if matches!(d.top_arg(), Some(AppArg::Content(ContentArg::GlobalSearch(_)))) { return; }
+                match ret {
+                    Some(ret) => nav_push_with_return(d,arg,ret),
+                    None => nav_push(d,arg),
+                }
+                return;
+            }
+            AppArg::Search
+        },
         HomeTab::Music => {
             let Some(sid) = rig.chrome.playlist_server() else { return };
             AppArg::Music { sid, page: crate::screens::music::Page::Libraries, binding: crate::jf::music::binding(sid) }
@@ -3410,6 +3428,7 @@ pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
 pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
     search_owns_input(d)
         || private_text_field(d)
+        || (!d.surface_up() && matches!(d.top_arg(), Some(AppArg::Content(ContentArg::GlobalSearch(_)))))
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }
