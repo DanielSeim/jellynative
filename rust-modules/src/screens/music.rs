@@ -46,7 +46,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:bool,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}}};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -116,8 +116,10 @@ impl Page {
         Some(library)
     }
 
-    pub(crate) fn uses_library_header(&self) -> bool {
-        matches!(self, Self::Search { .. }) || matches!(self.listing(), Some(Listing::Category { .. }))
+    pub(crate) fn uses_tv_header(&self) -> bool {
+        matches!(self, Self::Search { .. } | Self::Playing(_)) ||
+            matches!(self.listing(), Some(Listing::Category { .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)))
+            || self.artist_source().is_some()
     }
 
     fn title(&self) -> &str {
@@ -254,7 +256,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, Shuffle, Repeat, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, Shuffle, Repeat, SongFavorite, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -277,6 +279,7 @@ const ALBUM_SHUFFLE: u32 = BAND - 11;
 const ALBUM_FAVORITE: u32 = BAND - 12;
 const ALBUM_MORE: u32 = BAND - 16;
 const ADD_PLAYLIST: u32 = BAND - 17;
+const SONG_FAVORITE: u32 = BAND - 19;
 
 const PLAYER_COVER: Rect = Rect::new(63.0, 160.0, 287.0, 430.0);
 const PLAYER_TEXT: Rect = Rect::new(365.0, 281.0, 1492.0, 27.0);
@@ -302,6 +305,10 @@ pub(crate) struct MusicScreen {
     changed: bool,
     playing: Option<Snapshot>,
     current_song: Option<music::Row>,
+    song_favorite: Option<bool>,
+    song_favorite_read: Option<Receiver<Option<bool>>>,
+    song_favorite_write: Option<(i64, Receiver<Option<bool>>)>,
+
     player_available: bool,
     queue_len: usize,
     player_status: String,
@@ -330,7 +337,7 @@ impl MusicScreen {
         let [albums, album_artists, artists] = preferences.queries;
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, parent_detail: None, refreshing_playlist: false, album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
+            playing: None, current_song: None, song_favorite: None, song_favorite_read: None, song_favorite_write: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
             form: FormTable::new(BAND),
@@ -585,7 +592,7 @@ impl MusicScreen {
     }
 
     fn controls(&self) -> controls::MusicControls<'_> {
-        controls::MusicControls::new(&self.form, self.entry, self.playing, &self.queue_panel)
+        controls::MusicControls::new(&self.form, self.entry, self.playing, &self.queue_panel, self.song_favorite, self.song_favorite_read.is_some() || self.song_favorite_write.is_some())
     }
 
     fn rows(&self) -> MusicForm {
@@ -632,6 +639,8 @@ impl MusicScreen {
                             let shuffle = if state.queue.shuffle { msg::music_shuffle_on() } else { msg::music_shuffle_off() };
                             section = button(section, Action::Shuffle, SHUFFLE, Row::new(shuffle));
                         }
+                        let favorite = if self.song_favorite == Some(true) { msg::music_remove_album_favorite() } else { msg::music_add_album_favorite() };
+                        section = button(section, Action::SongFavorite, SONG_FAVORITE, Row::new(favorite));
                         let repeat = match state.queue.repeat {
                             Repeat::Off => msg::music_repeat_off(),
                             Repeat::All => msg::music_repeat_all(),
@@ -681,6 +690,8 @@ impl MusicScreen {
         } else {
             if self.now_playing().is_some() {
                 section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
+                section = button(section, Action::HeaderSearch, library_tabs::SEARCH, Row::new(msg::browse_chrome_search()));
+                section = button(section, Action::HeaderAccount, library_tabs::ACCOUNT, Row::new(msg::settings_account_title()));
             }
             if self.changed || matches!(self.page, Page::Track { .. } | Page::Playing(_))
                 || (self.page.listing().is_some() && self.rows.is_empty() && self.next.is_none())
@@ -704,6 +715,14 @@ impl MusicScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    fn read_song_favorite<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let (Some(row), Some(binding)) = (&self.current_song, self.binding) else { return; };
+        let (reply, receipt) = mpsc::channel();
+        self.song_favorite_read = Some(receipt);
+        fx.push(Fx::App(AppFx::MusicSongFavoriteRead { sid: self.sid, binding, song: row.id, reply }));
+        fx.invalidate(Provenance::Input);
+    }
+
     fn sync_player<H: PlayerLike>(&mut self, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let view = H::music(cx);
         let queue_focus = cx.focus.current.filter(|focus| focus.entry == self.entry)
@@ -721,7 +740,15 @@ impl MusicScreen {
             && self.queue_len == queue_len { return; }
         let refresh_rows = self.player_available != available || song_changed || self.queue_len != queue_len
             || self.playing.map(player_rows) != playing.map(player_rows);
-        if song_changed { self.current_song = song.cloned(); }
+        if song_changed {
+            let id_changed = self.current_song.as_ref().map(|row| row.id) != song.map(|row| row.id);
+            self.current_song = song.cloned();
+            if id_changed {
+                self.song_favorite = None;
+                self.song_favorite_read = None;
+                self.read_song_favorite(fx);
+            }
+        }
         self.player_available = available;
         if self.album_more_open && self.detail_view().is_none_or(|view| view.commands().next().is_none()) {
             self.album_more_open = false;
@@ -790,6 +817,9 @@ impl MusicScreen {
             self.search = None;
             self.rows.clear();
             self.parent_detail = None;
+            self.song_favorite = None;
+            self.song_favorite_read = None;
+            self.song_favorite_write = None;
             self.refreshing_playlist = false;
             self.album_more_open = false;
             self.favorite_receipt = None;
@@ -809,6 +839,28 @@ impl MusicScreen {
         }
         for (filters, query) in self.category_filters.iter_mut().zip(&self.category_queries) {
             if filters.poll(query) { fx.invalidate(Provenance::Input); }
+        }
+        if let Some(receipt) = &self.song_favorite_read {
+            match receipt.try_recv() {
+                Ok(value) => { self.song_favorite = value; self.song_favorite_read = None; fx.invalidate(Provenance::Input); }
+                Err(TryRecvError::Disconnected) => { self.song_favorite_read = None; fx.invalidate(Provenance::Input); }
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+        if let Some((id, receipt)) = &self.song_favorite_write {
+            let result = match receipt.try_recv() {
+                Ok(value) => Some(value),
+                Err(TryRecvError::Disconnected) => Some(None),
+                Err(TryRecvError::Empty) => None,
+            };
+            if let Some(result) = result {
+                if let Some(favorite) = result {
+                    if self.current_song.as_ref().is_some_and(|row| row.id == *id) { self.song_favorite = Some(favorite); }
+                    fx.push(Fx::App(AppFx::MusicFavoritesChanged));
+                }
+                self.song_favorite_write = None;
+                fx.invalidate(Provenance::Input);
+            }
         }
         if let Some(receipt) = &self.favorite_receipt {
             let result = match receipt.try_recv() {
@@ -1111,13 +1163,23 @@ impl MusicScreen {
                     let (Page::Track { row, .. } | Page::Playing(row)) = &self.page else { return; };
                     ContentReq::MusicPlay(row.clone())
                 }
+                Some(Action::SongFavorite) => {
+                    if self.song_favorite_write.is_some() || self.song_favorite_read.is_some() { return; }
+                    let (Some(row), Some(binding)) = (&self.current_song, self.binding) else { return; };
+                    let Some(favorite) = self.song_favorite else { self.read_song_favorite(fx); return; };
+                    let (reply, receipt) = mpsc::channel();
+                    self.song_favorite_write = Some((row.id, receipt));
+                    fx.push(Fx::App(AppFx::MusicItemFavorite { sid: self.sid, binding, item: row.id, favorite: !favorite, reply }));
+                    fx.invalidate(Provenance::Input);
+                    return;
+                }
                 Some(Action::TrackListFavorite) => {
                     let (Some(detail), Some(binding)) = (&self.parent_detail, self.binding) else { return; };
                     if self.favorite_receipt.is_some() { return; }
                     let (reply, receipt) = mpsc::channel();
                     self.favorite_receipt = Some(receipt);
                     self.favorite_failed = false;
-                    fx.push(Fx::App(AppFx::MusicTrackListFavorite {
+                    fx.push(Fx::App(AppFx::MusicItemFavorite {
                         sid: self.sid, binding, item: detail.row.id, favorite: !detail.favorite, reply,
                     }));
                     fx.invalidate(Provenance::Input);
@@ -1465,6 +1527,10 @@ impl LogicalState for MusicScreen {
         }
         if let Some(search) = &self.search { search.probe(out); }
         if let Some(state) = self.playing {
+            if let Some(favorite) = self.song_favorite {
+                let _ = write!(out, " song_favorite={} song_favorite_pending={}", favorite,
+                    self.song_favorite_read.is_some() || self.song_favorite_write.is_some());
+            }
             let mode = match state.phase {
                 AudioPhase::Opening => "opening",
                 AudioPhase::Active(_) if state.paused => "paused",
@@ -1487,6 +1553,9 @@ impl LogicalState for MusicScreen {
         for row in &self.rows { write_row(c, row); }
         c.bool(self.player_available).u64(self.queue_len as u64).bool(self.current_song.is_some());
         if let Some(row) = &self.current_song { write_row(c, row); }
+        c.option(self.song_favorite, |c, favorite| { c.bool(favorite); })
+            .bool(self.song_favorite_read.is_some()).option(self.song_favorite_write.as_ref(),
+                |c, (id, _)| { c.u64(*id as u64); });
         c.bool(self.playing.is_some());
         if let Some(snapshot) = self.playing {
             c.u8(phase_number(snapshot.phase)).bool(snapshot.paused).u64(snapshot.position_ms);

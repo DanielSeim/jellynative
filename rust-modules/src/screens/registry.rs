@@ -88,7 +88,13 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
-    MusicTrackListFavorite {
+    MusicSongFavoriteRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        song: i64,
+        reply: std::sync::mpsc::Sender<Option<bool>>,
+    },
+    MusicItemFavorite {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
         item: i64,
@@ -2525,7 +2531,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Audio playlists share parent metadata in the recorded track-list state.
 // Artist detail and scoped artist song queues participate in the recording census.
 // Account-bound audio playlist editor and refresh state now participate in recordings.
-const SCREEN_SHAPES_PIN: u64 = 0xda6e_02b4_9565_51e5;
+// Player song favorite requests and state are recorded.
+const SCREEN_SHAPES_PIN: u64 = 0x5802_5584_6175_2e96;
 
 #[cfg(test)]
 mod arg_tests {

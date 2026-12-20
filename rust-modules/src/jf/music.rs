@@ -680,7 +680,16 @@ impl Session {
         Some(BrowseReply { page, detail })
     }
 
-    pub(crate) fn set_track_list_favorite(&self, item: i64, favorite: bool) -> Option<bool> {
+    pub(crate) fn song_favorite(&self, song: i64) -> Option<bool> {
+        let id = ids::guid_of(song)?;
+        let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user).build();
+        let data = self.0.send(Method::Get, &path, None).ok()?;
+        let item: BaseItemDto = serde_json::from_slice(&data).ok()?;
+        if item.kind != "Audio" || item.id != id { return None; }
+        Some(item.user_data.is_some_and(|data| data.is_favorite))
+    }
+
+    pub(crate) fn set_item_favorite(&self, item: i64, favorite: bool) -> Option<bool> {
         let id = ids::guid_of(item)?;
         let path = Q::new(format!("/UserFavoriteItems/{id}")).s("userId", &self.0.user).build();
         self.0.send(if favorite { Method::Post } else { Method::Delete }, &path, None).ok()?;

@@ -72,6 +72,7 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
     ]
     audio_playlist = mock_jf.item("8" * 32, "Playlist", "Fixture Playlist", MediaType="Audio")
     track_ids = {track["Id"] for track in tracks}
+    song_favorites = set()
     resume = dict(mock_jf.CATALOG[1], UserData={"PlaybackPositionTicks": 1_800_000_000},
                   BackdropImageTags=["resume-backdrop"])
     next_up = [
@@ -95,6 +96,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(503, b"{}")
                 favorite_changes.append(True)
                 return self._send(200, mock_jf.json_bytes({"IsFavorite": True}))
+            if path.startswith("/UserFavoriteItems/") and path.rsplit("/", 1)[-1] in track_ids:
+                assert parse_qs(url.query)["userId"] == [mock_jf.USER_ID]
+                song_favorites.add(path.rsplit("/", 1)[-1])
+                return self._send(200, mock_jf.json_bytes({"IsFavorite": True}))
             if not path.startswith("/Sessions/Playing"):
                 return super().do_POST()
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
@@ -116,6 +121,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 if fail_whole_library.is_set():
                     return self._send(503, b"{}")
                 favorite_changes.append(False)
+                return self._send(200, mock_jf.json_bytes({"IsFavorite": False}))
+            if url.path.startswith("/UserFavoriteItems/") and url.path.rsplit("/", 1)[-1] in track_ids:
+                assert parse_qs(url.query)["userId"] == [mock_jf.USER_ID]
+                song_favorites.discard(url.path.rsplit("/", 1)[-1])
                 return self._send(200, mock_jf.json_bytes({"IsFavorite": False}))
             return self._send(404, b"{}")
 
@@ -143,6 +152,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
             if url.path == f"/Items/{audio_playlist['Id']}":
                 assert q["userId"] == [mock_jf.USER_ID], q
                 return self._send(200, mock_jf.json_bytes({**audio_playlist, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}))
+            if url.path.startswith("/Items/") and url.path.rsplit("/", 1)[-1] in track_ids:
+                assert q["userId"] == [mock_jf.USER_ID], q
+                item = next(row for row in tracks if row["Id"] == url.path.rsplit("/", 1)[-1])
+                return self._send(200, mock_jf.json_bytes({**item, "UserData": {"IsFavorite": item["Id"] in song_favorites}}))
             if url.path == f"/Items/{album['Id']}":
                 assert q["userId"] == [mock_jf.USER_ID], q
                 detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": favorite_changes[-1] if favorite_changes else True}}
@@ -910,6 +923,12 @@ def exercise(binary, out):
         for _ in range(9):
             send("up")
         expect(selected=NEXT)
+        send("right")
+        expect(selected=0x40000000 - 19, song_favorite="false")
+        send("ok")
+        expect(song_favorite="true", song_favorite_pending="false")
+        send("ok")
+        expect(song_favorite="false", song_favorite_pending="false")
         send("right")
         expect(selected=SHUFFLE)
         send("ok")

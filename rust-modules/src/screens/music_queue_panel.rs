@@ -96,8 +96,8 @@ impl QueuePanel {
             if f.focus.current == Some(key) { p.rrect(rect, 0.0, 0.0, theme::JELLYFIN_HEADER); }
             let image = Rect::new(rect.x + 10.0, rect.y + 5.0, 80.0, 80.0);
             if index == self.current {
-                icons::draw(p, Icon::Audio, Rect::new(image.cx() - 20.0, image.cy() - 20.0, 40.0, 40.0),
-                    theme::JELLYFIN_HEADER_ACTIVE);
+                icons::draw(p, Icon::PlayingBars, Rect::new(image.cx() - 17.0, image.cy() - 17.0, 34.0, 34.0),
+                    theme::JELLYFIN_CARD_TITLE);
             } else {
                 let art = widgets::Art::Jellyfin { sid: sid.raw(), key: &row.artwork, res: (80, 80), title: &row.name,
                     fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false } };
