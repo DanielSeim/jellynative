@@ -691,12 +691,20 @@ impl ItemMenuScreen {
                 .fold(0.0_f32, f32::max);
             // Stock TV action buttons reserve about 149px for their icon and horizontal padding.
             let w = (widest + 172.8).clamp(265.0, 1176.0);
-            // The TV actionsheet scroller is capped at 64% of the padded viewport.
-            let h = self.form.table.measured_height().min((SCR_H - 21.6) * 0.64);
+            // Stock caps the *content* scroller at 64% of its padded viewport.
+            // TableView owns an additional top and bottom padding outside its content.
+            let max_h = (SCR_H - 21.6) * 0.64 + crate::ui::table::PAD_V;
+            let h = self.form.table.measured_height().min(max_h);
             return Rect::new((SCR_W - w) * 0.5, (SCR_H - h) * 0.5, w, h);
         }
         let [x, y, w, h] = self.arg.anchor.map(f32::from_bits);
         panel_at(Rect::new(x, y, w, h), self.form.table.measured_width(measure), self.form.table.measured_height())
+    }
+
+    fn content_clip(&self, frame: Rect) -> Rect {
+        if self.stock {
+            Rect::new(frame.x, frame.y + crate::ui::table::TOP_PAD, frame.w, frame.h - crate::ui::table::PAD_V)
+        } else { frame }
     }
 
     /// The rows a focus stop exists for — every bound row. The separator is unfocusable, exactly
@@ -997,7 +1005,7 @@ impl<H: AppLike> Focusable<H> for ItemMenuScreen {
         Some(Placed {
             rect,
             rest_rect: rect,
-            clip: self.frame(cx.measure),
+            clip: self.content_clip(self.frame(cx.measure)),
             index: Some(index as u32),
         })
     }
@@ -1059,7 +1067,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
             let selected = f.focus.current.filter(|key| key.entry == self.entry)
                 .and_then(|key| self.form.index_of_key(RowKey(key.elem)));
             {
-                let _clip = f.clip(p, r);
+                let _clip = f.clip(p, self.content_clip(r));
                 self.form.table.draw_webos_actions(p, r, selected, f.measure);
             }
             if self.parent.is_some() || self.parent_failed.is_some() || self.occurrence_write.is_some() || self.occurrence_failed {
