@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_orientation": "Галоўны экран у рэжыме ТБ",
+  "jellyfin.user.home_horizontal": "Гарызантальны",
+  "jellyfin.user.home_vertical": "Вертыкальны",
+  "jellyfin.user.home_orientation_help": "Змены набудуць моц пасля перазагрузкі кліента.",
   "jellyfin.user.home_library_my_media": "Паказваць на галоўным экране",
   "jellyfin.user.home_library_visible": "Паказваць на галоўным экране ў раздзелах «Нядаўна дададзеныя» і «Працягнуць прагляд»",
   "jellyfin.media_info.container": "Кантэйнер",

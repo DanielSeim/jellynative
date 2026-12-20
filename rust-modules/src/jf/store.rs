@@ -85,6 +85,11 @@ fn read_home_layout<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result
     Ok(serde_json::from_value(value).ok())
 }
 
+fn read_home_orientation<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<super::home_preferences::Orientation>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stored {
     #[serde(default)]
@@ -118,6 +123,8 @@ pub struct Stored {
     pub(crate) music_browse: Vec<MusicBrowse>,
     #[serde(default, deserialize_with = "read_home_layout", skip_serializing_if = "Option::is_none")]
     pub(crate) home_layout: Option<super::home_preferences::Layout>,
+    #[serde(default, deserialize_with = "read_home_orientation", skip_serializing_if = "Option::is_none")]
+    pub(crate) home_orientation: Option<super::home_preferences::Orientation>,
     #[serde(default, deserialize_with = "read_video_channels", skip_serializing_if = "Option::is_none")]
     pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
 }
@@ -143,6 +150,7 @@ impl Stored {
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
             home_layout: None,
+            home_orientation: None,
             video_audio_channels: None,
         }
     }
@@ -248,6 +256,7 @@ impl Roster {
             }
             if s.music_browse.is_empty() { s.music_browse = old.music_browse.clone(); }
             if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
+            if s.home_orientation.is_none() { s.home_orientation = old.home_orientation; }
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
         }
         self.users.retain(|u| !u.same_user(&s));
@@ -541,6 +550,26 @@ pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: su
         roster.users[index].video_audio_channels = Some(channels);
         if persist(roster) { true } else {
             roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
+}
+
+pub(crate) fn current_home_orientation() -> Option<super::home_preferences::Orientation> {
+    with_roster(|roster| roster.current().and_then(|user| user.home_orientation))
+}
+
+pub(crate) fn set_home_orientation(server: &str, user_id: &str, orientation: super::home_preferences::Orientation) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.users.iter().position(|user| user.server == server
+            && super::ids::normalize(&user.user_id) == super::ids::normalize(user_id)) else { return false; };
+        let Some(user) = roster.current() else { return false; };
+        if !user.same_user(&roster.users[index]) { return false; }
+        let old = roster.users[index].home_orientation;
+        if old == Some(orientation) { return true; }
+        roster.users[index].home_orientation = Some(orientation);
+        if persist(roster) { true } else {
+            roster.users[index].home_orientation = old;
             false
         }
     })
@@ -845,6 +874,25 @@ mod tests {
         assert_eq!(restored.music_preferences(server, "a", &first), prefs);
         assert!(restored.remember_music_preferences(server, "a", &first, BrowsePreferences::default()));
         assert_eq!(restored.music_preferences(server, "a", &first), BrowsePreferences::default());
+    }
+
+    #[test]
+    fn home_orientation_is_private_to_the_account_and_survives_reauthentication() {
+        use super::super::home_preferences::Orientation;
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.home_orientation = Some(Orientation::Vertical);
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert_eq!(roster.current().unwrap().home_orientation, None);
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().home_orientation, Some(Orientation::Vertical));
+        let value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        let restored: Stored = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(restored.home_orientation, Some(Orientation::Vertical));
+        let mut malformed = value;
+        malformed["home_orientation"] = serde_json::json!("Unknown");
+        assert_eq!(serde_json::from_value::<Stored>(malformed).unwrap().home_orientation, None);
     }
 
     #[test]

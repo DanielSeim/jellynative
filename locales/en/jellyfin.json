@@ -1,4 +1,20 @@
 {
+  "jellyfin.user.home_orientation": {
+    "value": "TV mode home screen",
+    "description": "Television Home orientation setting"
+  },
+  "jellyfin.user.home_horizontal": {
+    "value": "Horizontal",
+    "description": "Television Home orientation setting"
+  },
+  "jellyfin.user.home_vertical": {
+    "value": "Vertical",
+    "description": "Television Home orientation setting"
+  },
+  "jellyfin.user.home_orientation_help": {
+    "value": "Changes take effect when the client is reloaded.",
+    "description": "Television Home orientation setting"
+  },
   "jellyfin.user.home_library_my_media": {
     "value": "Display on home screen",
     "description": "Account My Media visibility for a channel, collection or playlist view"
@@ -300,7 +316,7 @@
     "description": "Compact library button Home section selector option"
   },
   "jellyfin.user.home_hide_played": {
-    "value": "Hide played media from recently added",
+    "value": "Hide watched content from 'Recently Added Media'",
     "description": "Account preference to omit played items from the Home recent shelves"
   },
   "jellyfin.user.home_section": {

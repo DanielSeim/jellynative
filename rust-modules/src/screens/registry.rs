@@ -247,6 +247,7 @@ pub(crate) enum PreferenceCmd {
     EpisodeNavigation { value: crate::catalog::session::EpisodeNavigation, reply: std::sync::mpsc::Sender<bool> },
     SkipInterval { interval: crate::catalog::session::SkipInterval, reply: std::sync::mpsc::Sender<bool> },
     HomeSection { slot: u8, section: crate::jf::home_preferences::Section, reply: std::sync::mpsc::Sender<bool> },
+    HomeOrientation { orientation: crate::jf::home_preferences::Orientation, reply: std::sync::mpsc::Sender<bool> },
     VideoAudioChannels { channels: crate::jf::video_preferences::AudioChannels, reply: std::sync::mpsc::Sender<bool> },
     RootBack { choice: crate::catalog::session::RootBack, reply: std::sync::mpsc::Sender<bool> },
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },
@@ -2625,7 +2626,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xda75_b2ff_4760_d2aa;
+const SCREEN_SHAPES_PIN: u64 = 0x506c_e37a_e45b_656e;
 
 #[cfg(test)]
 mod arg_tests {

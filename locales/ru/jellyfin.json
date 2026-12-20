@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_orientation": "Главный экран в ТВ-режиме",
+  "jellyfin.user.home_horizontal": "Горизонтальный",
+  "jellyfin.user.home_vertical": "Вертикальный",
+  "jellyfin.user.home_orientation_help": "Изменения вступят в силу после перезагрузки клиента.",
   "jellyfin.user.home_library_my_media": "Показывать на главном экране",
   "jellyfin.user.home_library_visible": "Показывать на главном экране в разделах «Недавно добавленные» и «Продолжить просмотр»",
   "jellyfin.media_info.container": "Контейнер",

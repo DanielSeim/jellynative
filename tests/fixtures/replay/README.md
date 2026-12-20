@@ -479,3 +479,7 @@ check in isolated Linux run 50635320514.
 Native account library visibility changes the combined fingerprint from 160805441695250565
 to 13349102053197979252. All three anchors passed the recording vocabulary check in isolated
 Linux run 50638390337.
+
+The stock Home orientation selector changes the combined fingerprint from 13349102053197979252
+to 14374979188382548788. All three anchors passed the recording vocabulary check in isolated
+Linux run 50639938374.

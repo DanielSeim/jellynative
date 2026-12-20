@@ -367,6 +367,13 @@ including the library read-modify-write. Physical television input remains to be
 
 ### Native Home preferences and compact libraries
 
+The stock TV orientation selector has Horizontal and Vertical options. The isolated official LG
+NativeShell reference [50637919168](https://github.com/DanielSeim/jellynative/actions/runs/50637919168)
+verified both persisted values and measured identical Home layout bounds in Jellyfin 10.11.11.
+The native form stores the choice per account and preserves the measured Home layout for either
+value. Native proof [50639910938](https://github.com/DanielSeim/jellynative/actions/runs/50639910938)
+confirmed selection and persistence across a process restart.
+
 The television Home preference page uses the shared native fullscreen selector for each of ten
 shelf slots. The selected order belongs to the viewer in JellyNative's existing private roster.
 The Home merge excludes unselected shelf families before allocating the card budget and keeps

@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool)]}>,account_pending:bool,account_failed:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -187,7 +187,9 @@ impl PreferencesScreen {
                 Icon::SettingsGear,
                 Action::Settings(SettingsPage::Language),
             )],
-            Page::Home => std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed))
+            Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))))
+                .chain(std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed)))
                 .chain((0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))))))
                 .chain(self.home_libraries().iter().enumerate().flat_map(|(index, library)| {
@@ -367,12 +369,13 @@ impl PreferencesScreen {
             }
         } else if self.preferences.page == Page::Home {
             match index {
-                0 => 530.5,
-                1..=10 => 716.0 + (index - 1) as f32 * 158.0,
+                0 => 377.0,
+                1 => 530.5,
+                2..=11 => 716.0 + (index - 2) as f32 * 158.0,
                 _ => {
                     let mut y = 2510.0;
                     let mut previous = None;
-                    for row in self.rows().iter().skip(11).take(index - 10) {
+                    for row in self.rows().iter().skip(12).take(index - 11) {
                         let library = row.action.home_library_index();
                         if previous.is_some() {
                             y += if previous == library { 76.0 } else { 218.0 };
@@ -523,6 +526,8 @@ impl PreferencesScreen {
             },
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
+                PickerKind::HomeOrientation =>
+                    crate::jf::store::current_home_orientation().map_or_else(String::new, |value| value.label().into()),
                 PickerKind::HomeSection(slot) => crate::jf::store::current_home_layout().unwrap_or_default()
                     .0.get(slot as usize).copied().unwrap_or_default().label().into(),
                 PickerKind::AudioLanguage => self.language_value(true),
@@ -749,6 +754,8 @@ impl LogicalState for PreferencesScreen {
                 c.bool(prefs.library_in_home(&library.id)).bool(prefs.library_in_my_media(&library.id));
             }
         }
+        let orientation = if self.preferences.page == Page::Home { crate::jf::store::current_home_orientation() } else { None };
+        c.option(orientation, |c, value| { c.u8(value as u8); });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -782,6 +789,7 @@ impl LogicalState for PreferencesScreen {
                     let visible = libraries.iter().filter(|library| library.supports_latest && prefs.library_in_home(&library.id)).count();
                     let media_visible = libraries.iter().filter(|library| library.supports_media && prefs.library_in_my_media(&library.id)).count();
                     let _ = write!(out, " home_libraries={} home_visible={visible} my_media_visible={media_visible}", libraries.len());
+                    let _ = write!(out, " home_orientation={:?}", crate::jf::store::current_home_orientation());
                 }
             }
         }
@@ -1406,6 +1414,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
                         if selected {
                             p.rring(rect, 5.0, 2.0, theme::JELLYFIN_HEADER_ACTIVE);
+                        }
+                        if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))) {
+                            text(p, f.measure, Rect::new(rect.x + 4.0, rect.y + rect.h + 4.0, rect.w, 44.0),
+                                msg::jellyfin_user_home_orientation_help(), theme::size::LABEL,
+                                theme::JELLYFIN_CARD_CAPTION, false);
                         }
                         let value = self.form_value(row.action);
                         text(

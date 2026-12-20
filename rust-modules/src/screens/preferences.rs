@@ -44,6 +44,7 @@ pub(crate) enum Kind { Playback, AudioSubtitles }
 impl PickerKind {
     fn title(self) -> &'static str { match self {
         Self::HomeSection(_) => nj_platform::i18n::msg::jellyfin_user_home_section(),
+        Self::HomeOrientation => nj_platform::i18n::msg::jellyfin_user_home_orientation(),
         Self::VideoAudioChannels => nj_platform::i18n::msg::jellyfin_user_channels_title(),
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality(), Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
@@ -60,7 +61,7 @@ impl PickerKind {
     /// What this field's picker says about it under its title. The four account fields share the
     /// account note (it is about where those values are saved); each local one has its own.
     fn copy(self) -> &'static str { match self {
-        Self::HomeSection(_) | Self::VideoAudioChannels => "",
+        Self::HomeSection(_) | Self::HomeOrientation | Self::VideoAudioChannels => "",
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
@@ -77,7 +78,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::VideoAudioChannels => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::VideoAudioChannels => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -93,7 +94,7 @@ impl Kind {
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+enum Value { HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -228,6 +229,7 @@ impl Txn {
             Value::EpisodeNavigation(value) => PreferenceCmd::EpisodeNavigation { value, reply },
             Value::SkipInterval(interval) => PreferenceCmd::SkipInterval { interval, reply },
             Value::HomeSection(slot, section) => PreferenceCmd::HomeSection { slot, section, reply },
+            Value::HomeOrientation(Some(orientation)) => PreferenceCmd::HomeOrientation { orientation, reply },
             Value::VideoAudioChannels(channels) => PreferenceCmd::VideoAudioChannels { channels, reply },
             Value::HbrSupport(install) => {
                 let (reply, rx) = mpsc::channel();
@@ -322,6 +324,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::TruehdPassthrough) => 11,
             Self::Field(PickerKind::HomeSection(slot)) => 12 + u32::from(*slot),
             Self::Field(PickerKind::VideoAudioChannels) => 22,
+            Self::Field(PickerKind::HomeOrientation) => 23,
             Self::Retry => 6,
         })
     }
@@ -448,6 +451,7 @@ fn fields_of(inputs: &FieldListInputs<'_>) -> &'static [PickerKind] {
 fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Value {
     match field {
         PickerKind::VideoAudioChannels => Value::VideoAudioChannels(crate::jf::store::current_video_audio_channels()),
+        PickerKind::HomeOrientation => Value::HomeOrientation(crate::jf::store::current_home_orientation()),
         PickerKind::HomeSection(slot) => {
             let layout = crate::jf::store::current_home_layout().unwrap_or_default();
             Value::HomeSection(slot, layout.0.get(slot as usize).copied().unwrap_or_default())
@@ -475,6 +479,8 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
     match field {
         PickerKind::VideoAudioChannels => crate::jf::video_preferences::AudioChannels::OPTIONS.into_iter()
             .map(|channels| (channels.label().into(), Value::VideoAudioChannels(channels))).collect(),
+        PickerKind::HomeOrientation => crate::jf::home_preferences::Orientation::OPTIONS.into_iter()
+            .map(|orientation| (orientation.label().into(), Value::HomeOrientation(Some(orientation)))).collect(),
         PickerKind::HomeSection(slot) => crate::jf::home_preferences::Section::OPTIONS.into_iter()
             .map(|section| (section.label().into(), Value::HomeSection(slot, section))).collect(),
         PickerKind::Quality => crate::route::available_quality_ladder().iter()

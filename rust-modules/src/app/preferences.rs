@@ -104,6 +104,15 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::HomeOrientation { orientation, reply } => {
+            let sid = crate::catalog::current_server();
+            let binding = crate::jf::music::binding(sid);
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let ok = binding.is_some_and(|binding| crate::jf::home_preferences::change_orientation(sid, binding, orientation));
+                let _ = reply.send(ok);
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::HomeSection { slot, section, reply } => {
             let sid = crate::catalog::current_server();
             let binding = crate::jf::music::binding(sid);
