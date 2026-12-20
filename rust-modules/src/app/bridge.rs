@@ -2665,6 +2665,14 @@ fn strip_menu_arg(
     }
 }
 
+pub(crate) fn music_collection_menu_arg(sid: crate::catalog::ServerId, menu: crate::screens::registry::MusicCollectionMenu,
+    host: EntryId, focus: Option<FocusKey<u32>>) -> crate::screens::registry::ItemMenuArg {
+    crate::screens::registry::ItemMenuArg {
+        sid, rk: menu.row.id.to_string(), kind: ItemMenuKind::MusicCollection(menu), host, focus,
+        anchor: anchor_bits(None), loaded_episode: false, from_home: false, home_queue: Vec::new(),
+    }
+}
+
 /// **Present the item context menu** over the page the hold happened on (idempotent while one is
 /// up, for `open_settings`'s reason: a second hold must not stack a second panel).
 ///

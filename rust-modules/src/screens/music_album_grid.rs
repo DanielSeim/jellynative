@@ -52,6 +52,10 @@ impl Kind {
         }
     }
 
+    fn collection_menu(self) -> bool {
+        matches!(self, Self::Album | Self::AlbumCard | Self::AlbumList | Self::Artist | Self::ArtistCard | Self::ArtistList)
+    }
+
     fn geometry(self) -> GridGeometry {
         // Measured on Jellyfin 10.11.11 with the TV browser layout at 1920 × 1080.
         match self {
@@ -193,7 +197,7 @@ impl MusicGrid<'_> {
                 _ => tile.draw(f, painter, card, sid, show_artwork, focused),
             }
             f.stop(painter, Stop { key, rect, rest_rect: rect, clip: self.clip(),
-                hover: Hover::Focus, activate: Activate::Direct });
+                hover: Hover::Focus, activate: if self.kind.collection_menu() { Activate::Press } else { Activate::Direct } });
         }
         if let Some((loaded, total)) = self.result_count.filter(|_| self.footer.is_none() && last == self.rows.len()) {
             let rows = (last.saturating_sub(first)).div_ceil(geometry.cols);
@@ -327,7 +331,7 @@ impl<H: AppLike> Focusable<H> for MusicGrid<'_> {
             seat: Seat::First, reachable: AxisMask::VERTICAL,
             edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop,
                 if self.kind == Kind::SongList { EdgeRule::Screen } else { EdgeRule::Stop }],
-            extent: self.clip(), len, elem: ElemKind::Bare });
+            extent: self.clip(), len, elem: if self.kind.collection_menu() { ElemKind::Card } else { ElemKind::Bare } });
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
