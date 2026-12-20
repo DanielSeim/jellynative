@@ -1,7 +1,7 @@
 //! Jellyfin TV album detail: parent metadata, artwork and a single scrollable track column.
 
 use super::{AppLike, EntryId, FocusKey, GroupId, Icon, Rect, ServerId, ALBUM_FAVORITE, ALBUM_MIX, ALBUM_SHUFFLE, ROW_BASE, TRANSPORT};
-use super::library_tabs::{MusicHeader, ACCOUNT, BACK, HEADER_KEYS, HOME, SEARCH};
+use super::library_tabs::{MusicHeader, BACK, HEADER_KEYS};
 use crate::jf::music::{AlbumDetail, Row};
 use crate::ui::label::{HAlign, Label};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
