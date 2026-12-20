@@ -626,6 +626,13 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                 );
             }
         }
+        let search = self.rect(SEARCH, f.cx).unwrap();
+        p.rrect(
+            search,
+            search.w / 2.0,
+            search.h / 2.0,
+            theme::JELLYFIN_DIALOG_FOCUS,
+        );
         widgets::TvLibraryChrome::draw(
             H::detail_chrome(f.cx),
             p,
