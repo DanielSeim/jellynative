@@ -248,13 +248,15 @@ fn a_movie_details_playlist_button_presents_the_picker_for_that_movie() {
             sid, rk: rk.into(), kind: kind.into(), ..Default::default()
         }));
         let set = screen.hero_set(test_store().view());
-        assert_eq!(hero::index_of(set, hero::HeroCtl::More), offered.then_some(2));
+        let menu_offered = rk == "movie";
+        assert_eq!(hero::index_of(set, hero::HeroCtl::More), menu_offered.then_some(2));
         assert_eq!(hero::index_of(set, hero::HeroCtl::AddToPlaylist), None);
         if offered { assert_eq!(hero::index_of(set, hero::HeroCtl::MarkWatched), Some(1)); }
         let _ = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_MORE), None);
-        assert_eq!(screen.movie_more, offered);
+        assert_eq!(screen.movie_more, menu_offered);
         let (_, effects) = step(&mut screen, &ScreenEvent::Activate(stock_leaf::MENU_PLAYLIST), None);
-        assert!(!screen.movie_more);
+        assert_eq!(screen.movie_more, menu_offered && !offered);
+        if screen.movie_more { let _ = step(&mut screen, &ScreenEvent::Activate(stock_leaf::MENU_BACK_KEY), None); }
         let panel = effects.iter().find_map(|e| match &e.fx {
             Fx::App(AppFx::Content(ContentReq::Panel(panel))) => Some(*panel),
             _ => None,
