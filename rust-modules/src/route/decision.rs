@@ -107,6 +107,9 @@ pub(crate) enum StartRefusal {
 pub(crate) struct PlaybackSession {
     /// Frozen for one logical playback, including its retries and track changes.
     direct_play_mode: DirectPlayMode,
+    /// Captured account choices and the last progressing position for automatic segment skips.
+    segment_actions: crate::jf::video_preferences::SegmentActions,
+    segment_previous_ms: Option<i64>,
     /// This playback was refused by the cached device sandbox preflight. No Engine exists.
     /// Cleared with the playback verdict on exit/reset, never a process-global error latch.
     pub(crate) jail_load_blocked: bool,
@@ -445,10 +448,30 @@ pub(super) enum EnhancementOutcome {
 }
 
 impl PlaybackSession {
+    pub(crate) fn segment_action(&self, kind: crate::metadata::MarkerKind) -> crate::jf::video_preferences::SegmentAction {
+        self.segment_actions.get(kind.segment_kind())
+    }
+
+    /// The stock viewer ignores an automatic skip after a viewer seeks back into a segment.
+    /// The metadata store also retires a completed skip before seeking, preventing a decoder
+    /// landing on a preceding keyframe from repeatedly seeking to the same position.
+    pub(crate) fn automatic_segment(&mut self, head: crate::metadata::Playhead,
+        metadata: crate::metadata::MetadataView<'_>) -> Option<crate::metadata::Marker> {
+        if !head.playing { return None; }
+        let previous = self.segment_previous_ms.replace(head.pos_ns / 1_000_000);
+        metadata.active_marker_matching(head, |marker| {
+            self.segment_action(marker.kind) == crate::jf::video_preferences::SegmentAction::Skip
+                && previous.is_none_or(|position| position <= marker.start_ms)
+                && (marker.start_ms == 0 || marker.end_ms - marker.start_ms >= 1_000)
+        })
+    }
+
     /// Nothing playing: what the module holds before the first play, and the value the static is
     /// born as. Every String empty, every id 0 or `UNSET`, both HUD buffers NUL.
     pub(crate) const IDLE: PlaybackSession = PlaybackSession {
         direct_play_mode: DirectPlayMode::Auto,
+        segment_actions: crate::jf::video_preferences::SegmentActions::STOCK_DEFAULT,
+        segment_previous_ms: None,
         jail_load_blocked: false,
         native_start_refused: None,
         finished: false,
@@ -528,6 +551,8 @@ impl PlaybackSession {
     pub(crate) fn publication(&self) -> PlaybackSession {
         let PlaybackSession {
             direct_play_mode,
+            segment_actions,
+            segment_previous_ms,
             jail_load_blocked,
             native_start_refused,
             finished,
@@ -588,6 +613,8 @@ impl PlaybackSession {
         } = self;
         PlaybackSession {
             direct_play_mode: *direct_play_mode,
+            segment_actions: *segment_actions,
+            segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
             native_start_refused: *native_start_refused,
             finished: *finished,
@@ -6629,6 +6656,10 @@ fn request_play_inner(
     // for itself while the next one resolves.
     { let s = &mut *ps; {
         s.request = Some(request.clone());
+        if retry.is_none() {
+            s.segment_actions = crate::jf::video_preferences::capture_segment_actions(sid);
+            s.segment_previous_ms = None;
+        }
         s.requested_resume_ns = resume_ns;
         // SAFETY: `s.title`/`s.ctxline` are exactly the fixed C buffers `set_c` is given the length
         // of, taken from the arrays themselves so the two can never disagree.
@@ -7305,6 +7336,8 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         let preview = request.as_ref().is_some_and(|r| r.preview);
         *s = PlaybackSession {
             direct_play_mode: plan.direct_play_mode,
+            segment_actions: s.segment_actions,
+            segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,
             finished: false,

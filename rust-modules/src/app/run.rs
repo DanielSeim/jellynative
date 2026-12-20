@@ -1506,6 +1506,19 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // so the steady-state cost is one atomic load.
         crate::player::report::tick(&mut app.player.session);
         super::syncplay::tick(app);
+        if playback_may_run(app) && super::bridge::player(&app.pages).is_some() {
+            let ps = &mut app.player.session;
+            let head = crate::metadata::Playhead {
+                playing: crate::player::is_playing(ps),
+                pos_ns: crate::player::playpos_ns(),
+                dur_ns: crate::player::duration_ns(),
+            };
+            if let Some(marker) = ps.automatic_segment(head, app.bridge.metadata_view()) {
+                let slot = crate::appkit::player_hud::ControlSlot::Skip(crate::appkit::skip_pill::prompt_for(marker));
+                activate_ctrl_row(ps, &mut app.adapters.player, slot, &mut app.refresh_hubs_at,
+                    0, &mut app.pages, &mut app.bridge);
+            }
+        }
         // end-of-stream: the pipeline drained at the credits → hand off to Up Next when the
         // show has another episode queued and the Next episode preference is not Off, else leave
         // the player (back to the detail page or home, whichever is behind), instead of freezing

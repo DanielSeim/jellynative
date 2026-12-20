@@ -100,19 +100,11 @@ impl<'a> MetadataView<'a> {
     pub(crate) fn cached_playing(&self, sid: crate::catalog::ServerId, rk: &str, part: &str) -> Option<PlayingItem> {
         cached_playing(self.state, sid, rk, part)
     }
-    pub(crate) fn active_marker(&self, head: Playhead) -> Option<Marker> {
-        if !head.playing {
-            return None;
-        }
-        self.active_marker_matching(head, |_| true)
-    }
     pub(crate) fn active_marker_matching(&self, head: Playhead, accept: impl Fn(Marker) -> bool) -> Option<Marker> {
         if !head.playing { return None; }
         let pos_ms = head.pos_ns / 1_000_000;
-        self.playing_markers().iter().copied().find(|marker| {
-            let end = if marker.final_seg { i64::MAX } else { marker.end_ms };
-            pos_ms >= marker.start_ms && pos_ms < end &&
-                !self.state.skipped.contains(&(marker.kind, marker.start_ms)) && accept(*marker)
+        marker_at_matching(self.playing_markers(), pos_ms, |marker| {
+            !self.state.skipped.contains(&(marker.kind, marker.start_ms)) && accept(marker)
         })
     }
     pub(crate) fn synthesized_tail_marker(&self, head: Playhead, has_next: bool) -> Option<Marker> {
@@ -1335,14 +1327,16 @@ pub(crate) fn tail_marker(pos_ms: i64, dur_ms: i64) -> Option<Marker> {
 /// A `final` credits marker is treated as running to `i64::MAX` rather than its stated `end_ms`:
 /// PMS sets that end to the container duration, but our playhead is the DECODER's, which routinely
 /// stops a few hundred ms short of it — so the prompt would blink out over the last frames.
+#[cfg(test)]
 pub(crate) fn marker_at(markers: &[Marker], pos_ms: i64) -> Option<Marker> {
-    markers
-        .iter()
-        .find(|m| {
-            let end = if m.final_seg { i64::MAX } else { m.end_ms };
-            pos_ms >= m.start_ms && pos_ms < end
-        })
-        .copied()
+    marker_at_matching(markers, pos_ms, |_| true)
+}
+
+fn marker_at_matching(markers: &[Marker], pos_ms: i64, accept: impl Fn(Marker) -> bool) -> Option<Marker> {
+    markers.iter().copied().find(|marker| {
+        let end = if marker.final_seg { i64::MAX } else { marker.end_ms };
+        pos_ms >= marker.start_ms && pos_ms < end && accept(*marker)
+    })
 }
 
 /// Which badge artwork a `Rating.image` string names — the provider AND its icon state, both of
