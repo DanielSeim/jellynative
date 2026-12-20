@@ -683,7 +683,12 @@ pub(crate) fn pin_headless_hud(app: &mut App, now: u32, tab: Option<i32>) {
 fn ingest_text(app: &mut App, text: &str, panel: bool, source: nj_machine::machine::Source) {
     if text.is_empty() { return; }
     let at = nj_machine::machine::Tick { ms: clock::now(), dt_us: 0 };
-    app.rec.input(super::recorder::enc_text(text, panel, at, source));
+    if super::bridge::private_text_field(&app.pages) {
+        app.rec.refuse("private account text cannot be recorded");
+        if app.rec.failure().is_some() { return; }
+    } else {
+        app.rec.input(super::recorder::enc_text(text, panel, at, source));
+    }
     app.inputs.extend(text_inputs(text, panel, at, source));
     app.last_input = at.ms;
     nj_machine::idle::invalidate();
@@ -729,10 +734,8 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
     // kind — rather than in each of the ~30 arms below, where the next one added would
     // silently draw nothing.
     nj_machine::idle::invalidate();
-    if et == SDL_KEYDOWN
-        || et == SDL_KEYUP
-        || et == SDL_TEXTINPUT
-        || et == SDL_TEXTEDITING
+    if !super::bridge::private_text_field(&app.pages)
+        && matches!(et, SDL_KEYDOWN | SDL_KEYUP | SDL_TEXTINPUT | SDL_TEXTEDITING)
     {
         // 48 bytes, not 32: a TEXTINPUT event's `text[32]` starts at +16 on the
         // television (LG's `inputSource` shifts it), so it ENDS at exactly +48. At the

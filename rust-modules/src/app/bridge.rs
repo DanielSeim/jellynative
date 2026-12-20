@@ -3381,11 +3381,18 @@ pub(crate) fn search_owns_input(d: &Dispatcher<AppHost>) -> bool {
 
 /// The top page edits text of its own: committed text goes to it as owned input rather than into
 /// the legacy queue.
+/// Credentials and one-time codes are never part of a diagnostic input recording.
+pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
+    !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
+        .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>())
+        || matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))
+            if matches!(preferences.page, crate::jf::user_preferences::Page::Profile
+                | crate::jf::user_preferences::Page::QuickConnect)))
+}
+
 pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
     search_owns_input(d)
-        || (!d.surface_up()
-            && d.top_screen().and_then(|screen| screen.as_any())
-                .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>()))
+        || private_text_field(d)
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }
