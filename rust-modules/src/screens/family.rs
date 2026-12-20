@@ -88,6 +88,8 @@ pub(crate) enum SettingsPage {
     ConsentStage(u8),
     /// One playback / account preference's choice list, pushed from Playback or Audio & Subtitles.
     Picker(PickerKind),
+    /// A picker opened directly over the native television preferences page.
+    NativePicker(PickerKind),
     /// What BACK does at a root (`screens::root_back`).
     RootBack,
 }
@@ -157,6 +159,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::ConsentStage(_) => 107,
             SettingsPage::Picker(_) => 112,
             SettingsPage::RootBack => 113,
+            SettingsPage::NativePicker(_) => 114,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -195,7 +198,7 @@ impl LogicalState for SettingsPage {
             | SettingsPage::About
             | SettingsPage::RootBack => 0,
             SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) => *i,
-            SettingsPage::Picker(kind) => *kind as u8,
+            SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => *kind as u8,
         });
     }
     fn probe(&self, out: &mut String) {
@@ -213,12 +216,13 @@ impl LogicalState for SettingsPage {
             SettingsPage::Preview(_) => "preview",
             SettingsPage::ConsentStage(_) => "stage",
             SettingsPage::Picker(_) => "picker",
+            SettingsPage::NativePicker(_) => "native-picker",
             SettingsPage::RootBack => "root-back",
         });
         if let SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) = self {
             out.push_str(&format!("[{i}]"));
         }
-        if let SettingsPage::Picker(kind) = self {
+        if let SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) = self {
             out.push_str(&format!("[{}]", *kind as u8));
         }
     }
@@ -372,6 +376,7 @@ mod tests {
             SettingsPage::Preview(0),
             SettingsPage::ConsentStage(0),
             SettingsPage::Picker(PickerKind::Quality),
+            SettingsPage::NativePicker(PickerKind::Quality),
             SettingsPage::RootBack,
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();

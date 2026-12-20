@@ -1,4 +1,36 @@
 {
+  "jellyfin.settings.audio_heading": {
+    "value": "Audio Settings",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.audio_language": {
+    "value": "Preferred audio language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.default_track": {
+    "value": "Play default audio track regardless of language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.home_quality": {
+    "value": "Home network quality",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.video_quality": {
+    "value": "Video Quality",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.subtitle_language": {
+    "value": "Preferred subtitle language",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.subtitle_mode": {
+    "value": "Subtitle mode",
+    "description": "Native Jellyfin playback preferences"
+  },
+  "jellyfin.settings.any_language": {
+    "value": "Any Language",
+    "description": "Native Jellyfin playback preferences"
+  },
   "jellyfin.search.loading": {
     "value": "Searching…",
     "description": "Native Jellyfin television search in progress"

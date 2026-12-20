@@ -1,4 +1,12 @@
 {
+  "jellyfin.settings.audio_heading": "Audioeinstellungen",
+  "jellyfin.settings.audio_language": "Bevorzugte Audiosprache",
+  "jellyfin.settings.default_track": "Standard-Audiospur unabhängig von der Sprache abspielen",
+  "jellyfin.settings.home_quality": "Qualität im Heimnetzwerk",
+  "jellyfin.settings.video_quality": "Videoqualität",
+  "jellyfin.settings.subtitle_language": "Bevorzugte Untertitelsprache",
+  "jellyfin.settings.subtitle_mode": "Untertitelmodus",
+  "jellyfin.settings.any_language": "Beliebige Sprache",
   "jellyfin.search.loading": "Suche läuft…",
   "jellyfin.search.partial": "Einige Suchergebnisse sind nicht verfügbar",
   "jellyfin.search.people": "Personen",
