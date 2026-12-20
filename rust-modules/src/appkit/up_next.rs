@@ -299,7 +299,7 @@ pub(crate) fn draw_stock(ps: &crate::route::PlaybackSession, p: Painter, focused
     p.rrect(Rect::new(1002.0, 651.0 - extra, 864.0, 375.0 + extra), 0.0, 0.0, theme::scrim_black(0.7));
     TextView::new(&title, 49, theme::TINT_WHITE).with_measure(measure).max_lines(2)
         .draw(p, Rect::new(1029.0, 690.0 - extra, 810.0, 66.0 + extra));
-    let name = if episode { format!("{} - S{}:E{} - {}", next.show_title, next.season, next.index, next.ep_title) }
+    let name = if episode { msg::jellyfin_player_next_episode_title(&next.show_title, next.season, next.index, &next.ep_title) }
         else { next.ep_title.clone() };
     let name = measure.fit_line(&name, 806.0, 32, true);
     Label::new(name.as_ptr(), 32, theme::TINT_WHITE).bold().draw(p, Rect::new(1029.0, 776.0, 806.0, 43.0));

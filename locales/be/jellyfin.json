@@ -338,5 +338,6 @@
   "jellyfin.player.next_start_now": "Пачаць зараз",
   "jellyfin.player.next_hide": "Схаваць",
   "jellyfin.player.next_episode_countdown": "Наступны эпізод пачнецца праз {seconds} секунд",
-  "jellyfin.player.next_video_countdown": "Наступнае відэа будзе прайгравацца праз {seconds} секунд"
+  "jellyfin.player.next_video_countdown": "Наступнае відэа будзе прайгравацца праз {seconds} секунд",
+  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}"
 }
