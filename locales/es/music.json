@@ -71,6 +71,7 @@
   "music.song_order.play_count": "Número de reproducciones",
   "music.song_order.runtime": "Duración",
   "music.song_order.random": "Aleatorio",
+  "music.album_track_count": "{count} pistas",
   "music.play_all": "Reproducir todo",
   "music.shuffle_library": "Reproducir biblioteca aleatoriamente",
   "music.album_order.sort_by": "Ordenar por"

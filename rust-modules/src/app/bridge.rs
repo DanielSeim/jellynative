@@ -1620,10 +1620,10 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::Music { sid, binding, listing, album_query, start, reply } => {
+            AppFx::Music { sid, binding, listing, album_query, start, want_album, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {
-                    let _ = reply.send(session.and_then(|session| session.browse(listing, start, album_query)));
+                    let _ = reply.send(session.and_then(|session| session.browse_with_album(listing, start, album_query, want_album)));
                     nj_machine::idle::invalidate();
                 });
             }

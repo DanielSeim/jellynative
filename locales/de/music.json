@@ -71,6 +71,7 @@
   "music.song_order.play_count": "Wiedergabeanzahl",
   "music.song_order.runtime": "Laufzeit",
   "music.song_order.random": "Zufällig",
+  "music.album_track_count": "{count} Titel",
   "music.play_all": "Alle abspielen",
   "music.shuffle_library": "Bibliothek zufällig abspielen",
   "music.album_order.sort_by": "Sortieren nach"

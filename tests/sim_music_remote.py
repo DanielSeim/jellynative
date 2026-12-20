@@ -121,6 +121,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == f"/Items/{album['Id']}":
+                assert q["userId"] == [mock_jf.USER_ID], q
+                detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}
+                return self._send(200, mock_jf.json_bytes(detail))
             if url.path == f"/Items/{track_id(0)}/InstantMix":
                 assert q.get("userId") == [mock_jf.USER_ID]
                 assert q.get("Limit") == ["200"]
@@ -411,7 +415,7 @@ def exercise(binary, out):
         send("down")
         send("down")
         send("ok")
-        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0, album_detail=1)
         send("back")
         expect(page="music-search", results="1/1/1/60", searching="false")
         send("back")
@@ -984,7 +988,21 @@ def exercise(binary, out):
         send("stop")
         expect(page="albums", busy="false")
         assert not invalid_streams
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting and whole-library Play All and Shuffle with retry")
+        # The album detail has the ordered native track list. Right opens the
+        # existing metadata page, while OK or a pointer click starts that album queue.
+        send("ck:195,527")
+        expect(page="album-songs", rows=60, busy="false", album_detail=1, selected=TRANSPORT)
+        send("down")
+        expect(page="album-songs", selected=3)
+        send("right")
+        expect(page="song-info", selected=TRANSPORT)
+        send("back")
+        expect(page="album-songs", selected=3)
+        send("ck:800,675")
+        expect(page="now-playing", audio="playing", queue=f"2/{TRACK_COUNT}")
+        send("stop")
+        expect(page="album-songs", selected=4)
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting, whole-library Play All and Shuffle with retry, and native album detail")
 
 
 if __name__ == "__main__":

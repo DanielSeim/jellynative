@@ -539,7 +539,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     use crate::screens::music::Page;
                     match page {
                         Page::Track { source, .. } => start_music(app, sid, binding, *row, Some(source), ret),
-                        Page::List { listing: source @ Listing::Favorites(MusicGroup::Songs), .. } =>
+                        Page::List { listing: source @ (Listing::Favorites(MusicGroup::Songs) | Listing::AlbumTracks(_)), .. } =>
                             start_music(app, sid, binding, *row, Some(source), ret),
                         Page::Playing(_) => {
                             let mounted = bridge::player(&app.pages).is_some();

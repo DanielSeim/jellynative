@@ -54,7 +54,8 @@ pub(crate) enum AppFx {
         listing: crate::jf::music::Listing,
         album_query: crate::jf::music::AlbumQuery,
         start: usize,
-        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
+        want_album: bool,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
     },
     MusicSearch {
         sid: crate::catalog::ServerId,
@@ -2495,7 +2496,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Artist view style is recorded independently per category.
 // Songs has its own retained query and dynamic facet state.
 // Music query state retains the seed of the random song ordering.
-const SCREEN_SHAPES_PIN: u64 = 0xe980_7950_937c_e73c;
+// Music album detail records the bound parent metadata and artwork aspect.
+const SCREEN_SHAPES_PIN: u64 = 0x52e9_14fc_9a2d_0544;
 
 #[cfg(test)]
 mod arg_tests {

@@ -422,7 +422,15 @@ fn live_stock_fixture_music_and_series() {
     assert_eq!(whole_library.len(), 63);
     assert_eq!(index, 0);
     let listing = Listing::AlbumTracks(album.id);
-    let first = session.read(listing, 0).expect("first album page");
+    let response = session.browse_with_album(listing, 0, AlbumQuery::default(), true)
+        .expect("first album page and parent metadata");
+    let detail = response.album.expect("stock parent album metadata");
+    assert_eq!(detail.row.id, album.id);
+    assert_eq!(detail.row.name, "Fixture Album");
+    assert_eq!(detail.row.artist, "Fixture Artist");
+    assert!(detail.genres.iter().any(|genre| genre == "Instrumental"));
+    assert!(detail.aspect.is_some());
+    let first = response.page;
     assert_eq!(first.rows.len(), 60);
     assert_eq!(first.next, Some(60));
     let remaining = session.read(listing, 60).expect("second album page");

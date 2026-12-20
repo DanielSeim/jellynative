@@ -71,6 +71,7 @@
   "music.song_order.play_count": "Колькасць прайграванняў",
   "music.song_order.runtime": "Працягласць",
   "music.song_order.random": "Выпадкова",
+  "music.album_track_count": "{count} трэкаў",
   "music.play_all": "Прайграць усё",
   "music.shuffle_library": "Перамешаць бібліятэку",
   "music.album_order.sort_by": "Сартаваць па"
