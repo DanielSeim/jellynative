@@ -1710,7 +1710,10 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 }
                 // when the HUD auto-hides, park focus back on the scrubber so the next reveal
                 // is clean
-                if !player.hud.visible(&mut app.player.session, fr.now, paused_now) {
+                // The stock next-video dialog owns its controls independently of the transport
+                // linger timer. Keep their focus until the dialog itself leaves.
+                if !matches!(fr.ctrl, crate::appkit::player_hud::ControlSlot::StockUpNext(_))
+                    && !player.hud.visible(&mut app.player.session, fr.now, paused_now) {
                     player.hud.nav = HudNav::HOME;
                 }
                 player.publish();

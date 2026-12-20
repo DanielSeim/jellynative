@@ -1005,7 +1005,15 @@ impl PlayerScreen {
                     }
                     return Handled::Yes;
                 }
-                Key::Ok => { self.hud.nav.focus = 1; }
+                Key::Ok => {
+                    self.hud.nav.focus = 1;
+                    match edge {
+                        Edge::Down => Self::ask(fx, PlayerReq::ArmControlRow),
+                        Edge::Up => self.handle_release(now, fx),
+                        Edge::Repeat => {},
+                    }
+                    return Handled::Yes;
+                }
                 _ => {}
             }
         }
