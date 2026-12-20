@@ -84,5 +84,6 @@
   "music.view_album_artist": "Паказаць выканаўцу альбома",
   "music.album_more": "Яшчэ",
   "music.seek_back": "На 10 секунд назад",
-  "music.seek_forward": "На 30 секунд наперад"
+  "music.seek_forward": "На 30 секунд наперад",
+  "music.save_queue": "Захаваць чаргу прайгравання"
 }

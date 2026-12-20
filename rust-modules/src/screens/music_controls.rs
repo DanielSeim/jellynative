@@ -1,7 +1,7 @@
 //! The fullscreen music player's native remote controls.
 
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
-    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD};
+    Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE};
 use super::queue_panel::QueuePanel;
 use super::library_tabs::{ACCOUNT, SEARCH};
 use crate::ui::form::FormTable;
@@ -13,6 +13,7 @@ use nj_machine::machine::Cx;
 const GROUP_TRANSPORT: GroupId = GroupId(0);
 const GROUP_HEADER: GroupId = GroupId(1);
 const GROUP_QUEUE: GroupId = GroupId(2);
+const GROUP_QUEUE_TOOLS: GroupId = GroupId(3);
 const BUTTON: f32 = 56.0;
 const TRANSPORT_Y: f32 = 414.0;
 const ROW: [(u32, f32); 9] = [
@@ -24,6 +25,7 @@ const HOME_BUTTON: Rect = Rect::new(88.0, 15.0, BUTTON, BUTTON);
 const SEARCH_BUTTON: Rect = Rect::new(1667.0, 15.0, BUTTON, BUTTON);
 const ACCOUNT_BUTTON: Rect = Rect::new(1735.0, 15.0, BUTTON, BUTTON);
 const CLOCK: Rect = Rect::new(1790.0, 15.0, 100.0, BUTTON);
+const SAVE_BUTTON: Rect = Rect::new(1728.0, 589.0, BUTTON, BUTTON);
 const HEADER: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
 
 pub(super) struct MusicControls<'a> {
@@ -53,6 +55,7 @@ impl<'a> MusicControls<'a> {
             HOME => return Some(HOME_BUTTON),
             SEARCH => return Some(SEARCH_BUTTON),
             ACCOUNT => return Some(ACCOUNT_BUTTON),
+            SAVE_QUEUE => return Some(SAVE_BUTTON),
             _ => {}
         }
         ROW.iter().find(|&&(key, _)| key == elem)
@@ -71,6 +74,7 @@ impl<'a> MusicControls<'a> {
             STOP => (Icon::Stop, false),
             NEXT => (Icon::Next, false),
             SONG_FAVORITE => (Icon::FavoriteHeart, self.favorite == Some(true)),
+            SAVE_QUEUE => (Icon::Save, false),
             SHUFFLE => (Icon::Shuffle, queue.shuffle),
             REPEAT => (Icon::Repeat, queue.repeat != Repeat::Off),
             HOME => (Icon::Home, false),
@@ -83,14 +87,24 @@ impl<'a> MusicControls<'a> {
         out.push(Link { from: GROUP_HEADER, dir: Dir::Down, to: GROUP_TRANSPORT });
         out.push(Link { from: GROUP_TRANSPORT, dir: Dir::Down, to: GROUP_QUEUE });
         out.push(Link { from: GROUP_QUEUE, dir: Dir::Up, to: GROUP_TRANSPORT });
+        if self.enabled(SAVE_QUEUE) {
+            out.extend([
+                Link { from: GROUP_TRANSPORT, dir: Dir::Right, to: GROUP_QUEUE_TOOLS },
+                Link { from: GROUP_QUEUE, dir: Dir::Right, to: GROUP_QUEUE_TOOLS },
+                Link { from: GROUP_QUEUE_TOOLS, dir: Dir::Up, to: GROUP_TRANSPORT },
+                Link { from: GROUP_QUEUE_TOOLS, dir: Dir::Left, to: GROUP_QUEUE },
+                Link { from: GROUP_QUEUE_TOOLS, dir: Dir::Down, to: GROUP_QUEUE },
+            ]);
+        }
     }
 
     pub(super) fn draw<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
-        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME]) {
+        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME, SAVE_QUEUE]) {
             let Some(frame) = Self::rect(elem) else { continue; };
             let (icon, active) = self.presentation(elem);
             let enabled = self.enabled(elem);
+            if elem == SAVE_QUEUE && !enabled { continue; }
             let focused = enabled && focus == Some(elem);
             let ink = if elem == SONG_FAVORITE && active { theme::DANGER } else if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
             if focused && !HEADER.contains(&elem) {
@@ -133,15 +147,21 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
                 seat: Seat::Remembered, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
                 extent: BACK_BUTTON.union(ACCOUNT_BUTTON), len: HEADER.iter().filter(|&&key| self.enabled(key)).count(), elem: ElemKind::Bare });
         }
+        if self.enabled(SAVE_QUEUE) {
+            out.push(GroupSpec { id: GROUP_QUEUE_TOOLS, kind: GroupKind::Row { wrap: false },
+                seat: Seat::First, reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
+                extent: SAVE_BUTTON, len: 1, elem: ElemKind::Bare });
+        }
         if self.queue.len() > 0 {
             out.push(GroupSpec { id: GROUP_QUEUE, kind: GroupKind::Column, seat: Seat::Remembered,
-                reachable: AxisMask::VERTICAL, edge: [EdgeRule::Stop; 4], extent: QueuePanel::FRAME,
+                reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: QueuePanel::FRAME,
                 len: self.queue.len(), elem: ElemKind::Bare });
         }
     }
 
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
         if self.queue.contains(*elem) { return Some(GROUP_QUEUE); }
+        if *elem == SAVE_QUEUE && self.enabled(*elem) { return Some(GROUP_QUEUE_TOOLS); }
         (self.enabled(*elem) && Self::rect(*elem).is_some())
             .then_some(if HEADER.contains(elem) { GROUP_HEADER } else { GROUP_TRANSPORT })
     }
@@ -186,6 +206,7 @@ impl<H: AppLike> Focusable<H> for MusicControls<'_> {
         self.key(match group {
             GROUP_HEADER => BACK,
             GROUP_QUEUE => self.queue.seat(),
+            GROUP_QUEUE_TOOLS => SAVE_QUEUE,
             _ => TRANSPORT,
         })
     }

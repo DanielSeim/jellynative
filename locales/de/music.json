@@ -84,5 +84,6 @@
   "music.view_album_artist": "Albuminterpret anzeigen",
   "music.album_more": "Mehr",
   "music.seek_back": "10 Sekunden zurück",
-  "music.seek_forward": "30 Sekunden vor"
+  "music.seek_forward": "30 Sekunden vor",
+  "music.save_queue": "Warteschlange speichern"
 }

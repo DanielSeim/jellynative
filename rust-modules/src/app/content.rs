@@ -654,6 +654,19 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::MusicPrevious => app.bridge.music.previous(),
             ContentReq::MusicShuffle => app.bridge.music.shuffle(),
             ContentReq::MusicRepeat => app.bridge.music.repeat(),
+            ContentReq::MusicSaveQueue => {
+                if let AppArg::Music { sid, binding: Some(binding), page: crate::screens::music::Page::Playing(_) } = app.route() {
+                    if Some(binding) != crate::jf::music::binding(sid) { continue; }
+                    if let Some(view) = app.bridge.music.view().filter(|view| !view.snapshot.queue.loading) {
+                        let songs = (0..view.snapshot.queue.len).map(|index| view.row_at(index).map(|row| row.id))
+                            .collect::<Option<Vec<_>>>();
+                        if let Some(songs) = songs.filter(|songs| !songs.is_empty()) {
+                            let page = crate::screens::music::Page::PlaylistEditor(crate::jf::playlists::AudioIntent::SaveQueue { songs });
+                            bridge::nav_push_with_return(&mut app.pages, AppArg::Music { sid, page, binding: Some(binding) }, ret);
+                        }
+                    }
+                }
+            }
             ContentReq::MusicStop => {
                 app.bridge.music.stop();
                 bridge::nav_pop_with_return(&mut app.pages, ret);

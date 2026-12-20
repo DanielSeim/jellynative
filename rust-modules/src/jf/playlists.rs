@@ -41,6 +41,7 @@ pub(crate) enum Request {
         name: String,
         item: Option<String>,
     },
+    CreateAudioQueue { name: String, songs: Vec<i64> },
     Rename {
         playlist: String,
         name: String,
@@ -90,6 +91,7 @@ pub(crate) struct Session(SignedIn);
 pub(crate) enum AudioIntent {
     Edit { playlist: i64, name: String },
     Add { song: i64 },
+    SaveQueue { songs: Vec<i64> },
 }
 
 impl Session {
@@ -318,6 +320,21 @@ pub(super) fn can_edit(playlist: &str, user: &str, send: &mut SendRequest<'_>) -
     serde_json::from_slice::<Permission>(&bytes).is_ok_and(|permission| permission.can_edit)
 }
 
+fn create_playlist(user: &str, audio: bool, name: &str, ids: &[String], send: &mut SendRequest<'_>)
+    -> Result<Reply, Error> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Created { id: String }
+    let name = playlist_name(name)?;
+    let data = json!({"Name": name, "Ids": ids, "MediaType": if audio { "Audio" } else { "Video" },
+        "UserId": user, "IsPublic": false});
+    let bytes = send(Method::Post, "/Playlists", Some(data))?;
+    let created: Created = serde_json::from_slice(&bytes).map_err(|_| Error::Failed)?;
+    if created.id.is_empty() { return Err(Error::Failed); }
+    Ok(Reply::Created(Playlist { id: created.id, name: name.into(),
+        count: Some(ids.len() as u32), ..Default::default() }))
+}
+
 impl Request {
     fn run(self, user: &str, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
         self.run_kind(user, false, send)
@@ -328,7 +345,7 @@ impl Request {
             let playlist = match &self {
                 Self::Entries { playlist } | Self::Rename { playlist, .. } | Self::Add { playlist, .. }
                 | Self::Remove { playlist, .. } | Self::Move { playlist, .. } => Some(playlist.as_str()),
-                Self::List | Self::Create { .. } => None,
+                Self::List | Self::Create { .. } | Self::CreateAudioQueue { .. } => None,
             };
             if playlist.is_some_and(|id| !can_edit(id, user, send)) { return Err(Error::Forbidden); }
         }
@@ -361,29 +378,15 @@ impl Request {
                 Ok(Reply::Entries(entries(rows)))
             }
             Self::Create { name, item } => {
-                #[derive(Deserialize)]
-                #[serde(rename_all = "PascalCase")]
-                struct Created {
-                    id: String,
-                }
-                let name = playlist_name(&name)?;
-                let ids: Vec<_> = item
-                    .map(|key| ids::guid_of_key(&key).ok_or(Error::Failed))
-                    .transpose()?
-                    .into_iter()
-                    .collect();
-                let data = json!({"Name": name, "Ids": ids, "MediaType": if audio { "Audio" } else { "Video" }, "UserId": user, "IsPublic": false});
-                let bytes = send(Method::Post, "/Playlists", Some(data))?;
-                let created: Created = serde_json::from_slice(&bytes).map_err(|_| Error::Failed)?;
-                if created.id.is_empty() {
-                    return Err(Error::Failed);
-                }
-                Ok(Reply::Created(Playlist {
-                    id: created.id,
-                    name: name.into(),
-                    count: Some(ids.len() as u32),
-                    ..Default::default()
-                }))
+                let ids: Vec<_> = item.map(|key| ids::guid_of_key(&key).ok_or(Error::Failed))
+                    .transpose()?.into_iter().collect();
+                create_playlist(user, audio, &name, &ids, send)
+            }
+            Self::CreateAudioQueue { name, songs } => {
+                if !audio || songs.is_empty() { return Err(Error::Failed); }
+                let ids = songs.into_iter().map(|song| ids::guid_of(song).ok_or(Error::Failed))
+                    .collect::<Result<Vec<_>, _>>()?;
+                create_playlist(user, true, &name, &ids, send)
             }
             Self::Rename { playlist, name } => {
                 // Omitted fields preserve membership, existing shares and public visibility.
@@ -475,6 +478,25 @@ mod tests {
                 Ok(br#"{"CanEdit":false}"#.to_vec())
             });
         assert_eq!(denied, Err(Error::Forbidden));
+    }
+
+    #[test]
+    fn audio_queue_creation_keeps_the_order_and_repeated_occurrences() {
+        let first = "e311100000000000000000000000001";
+        let second = "e311100000000000000000000000002";
+        let songs = vec![ids::intern(first), ids::intern(second), ids::intern(first)];
+        let reply = Request::CreateAudioQueue { name: "Queue".into(), songs }.run_kind("viewer", true,
+            &mut |method, path, body| {
+                assert_eq!(method, Method::Post);
+                assert_eq!(path, "/Playlists");
+                let body = body.unwrap();
+                assert_eq!(body["MediaType"], "Audio");
+                assert_eq!(body["Ids"], json!([first, second, first]));
+                assert_eq!(body["IsPublic"], false);
+                Ok(br#"{"Id":"fixture"}"#.to_vec())
+            }).unwrap();
+        let Reply::Created(playlist) = reply else { panic!("created playlist"); };
+        assert_eq!(playlist.count, Some(3));
     }
 
     #[test]
