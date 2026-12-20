@@ -503,3 +503,7 @@ recording vocabulary check in isolated Linux run 50646511302.
 Native directional playback skip preferences change the combined fingerprint from
 15526730758815666528 to 241883561353303030. All three anchors passed the recording vocabulary
 check in isolated Linux run 50649541481.
+
+Native private-playlist collection menus and playlist refresh state change the combined fingerprint
+from 241883561353303030 to 13151798172463104637. All three anchors passed the recording vocabulary
+check in isolated Linux run 50653768175.
