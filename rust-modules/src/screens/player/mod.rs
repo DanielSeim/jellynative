@@ -1474,7 +1474,10 @@ impl LogicalState for PlayerScreen {
         c.option(crate::jf::store::active_skip_lengths(), |c, lengths| { c.u8(lengths.forward as u8).u8(lengths.back as u8); });
     }
     fn probe(&self, out: &mut String) {
+        use std::fmt::Write;
         out.push_str(WORD);
+        let prompt = match self.slot { ControlSlot::Skip(prompt) => Some(prompt.kind), _ => None };
+        let _ = write!(out, " segment_prompt={:?}", prompt);
     }
 }
 

@@ -633,3 +633,30 @@ within approximately one logical pixel in the simulator capture.
 Stock server contract [50672122666](https://github.com/DanielSeim/jellynative/actions/runs/50672122666)
 verified the signed-in metadata, query ordering and subtitle facts. Physical display, rendering and
 navigation remain pending on the television.
+
+### Native television media segment actions
+
+The signed-in playback preferences expose the five Jellyfin segment classes in stock order
+(Intro, Preview, Recap, Commercial, Outro), each with None, Ask To Skip and Skip.
+Intro and Outro default to Ask, while the other classes default to None. Preferences are
+captured for the logical playback and stored by the retained account storage worker.
+The playback UI preserves the existing Next Episode policy for a final Outro with a queued successor.
+Automatic seeks ignore backward entry into a segment and retire a handled marker before
+requesting a seek so a preceding decoder keyframe cannot create a skip loop.
+
+Official NativeShell English [50671342975](https://github.com/DanielSeim/jellynative/actions/runs/50671342975)
+and German [50675347057](https://github.com/DanielSeim/jellynative/actions/runs/50675347057)
+references verified the selectors, defaults and persistence. Native proof
+[50678311175](https://github.com/DanielSeim/jellynative/actions/runs/50678311175)
+used the pinned, disposable Jellyfin server with an authenticated controlled segment response
+because the fixture has no installed segment detection provider. It verified restoration
+after process restart, a manual Preview seek and automatic Recap seek to their aligned
+video boundaries, and continuous playback through disabled Intro, Commercial and Outro segments.
+The selected English row measured x816–1103.5, y566.5–642 against stock x816–1103,
+y566–642. The German selector is sized from the measured 560.64-pixel reference.
+
+The long-GOP proof [50677195294](https://github.com/DanielSeim/jellynative/actions/runs/50677195294)
+requested the correct 17 s and 28 s destinations but the existing native seek fallback
+reopened at earlier decoder keyframes (10.4 s and 20.8 s). The aligned-GOP run verifies
+policy dispatch and advancing playback. Arbitrary-GOP landing accuracy and actual LG
+hardware behavior remain acceptance items.

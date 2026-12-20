@@ -544,3 +544,7 @@ check in isolated Linux run 50667499619.
 Six native video view modes and retained account preference replies change the combined
 fingerprint from 15206897064313507748 to 3886812222116614340. All three anchors passed
 the recording vocabulary check in isolated Linux run 50672121153.
+
+Native media segment settings and target choices change the combined fingerprint from
+3886812222116614340 to 9124984378831319735. All three anchors passed the recording vocabulary
+check in isolated Linux run 50675394663.

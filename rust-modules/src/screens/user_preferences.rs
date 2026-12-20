@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -284,6 +284,12 @@ impl PreferencesScreen {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                         direction: crate::jf::video_preferences::SkipDirection::Back,
                     })))),
+            ].into_iter().chain(crate::jf::video_preferences::SegmentKind::ALL.into_iter().map(|kind| row(
+                kind.label(), Icon::FastForward,
+                Action::Settings(SettingsPage::NativePicker(PickerKind::SegmentAction(crate::jf::video_preferences::SegmentTarget {
+                    sid: self.preferences.sid, binding: self.preferences.binding, kind,
+                }))))))
+            .chain([
                 row(
                     msg::settings_playback_direct_play(),
                     Icon::Play,
@@ -304,7 +310,7 @@ impl PreferencesScreen {
                     Icon::LibraryMusic,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::TruehdPassthrough)),
                 ),
-            ],
+            ]).collect(),
             Page::Subtitles => vec![
                 row(
                     msg::jellyfin_settings_subtitle_language(),
@@ -402,7 +408,7 @@ impl PreferencesScreen {
                 0 => 377.0,
                 1 => 537.0,
                 2 => 697.0,
-                _ => 1086.0 + (index - 3) as f32 * 158.0,
+                _ => 1086.0 + (index - 3) as f32 * 158.0 + if index >= 7 { 90.0 } else { 0.0 },
             }
         } else if self.preferences.page == Page::Home {
             match index {
@@ -609,6 +615,7 @@ impl PreferencesScreen {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(nj_platform::i18n::saved_preference()).into(),
                 PickerKind::DateTimeLocale(target) => target.current().label().into(),
                 PickerKind::NetworkBitrate(target) => target.current().label(),
+                PickerKind::SegmentAction(target) => target.current().label().into(),
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
@@ -877,6 +884,9 @@ impl LogicalState for PreferencesScreen {
                 c.option(choices.get(network), |c, choice| { c.u64(choice.max_kbps().unwrap_or(0) as u64); });
             }
         });
+        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_segment_actions), |c, actions| {
+            for kind in crate::jf::video_preferences::SegmentKind::ALL { c.u8(actions.get(kind) as u8); }
+        });
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -902,6 +912,10 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " home_bitrate={} internet_bitrate={}",
                 bitrates.get(VideoNetwork::Home).and_then(|choice| choice.max_kbps()).unwrap_or(0),
                 bitrates.get(VideoNetwork::Internet).and_then(|choice| choice.max_kbps()).unwrap_or(0));
+            let actions = crate::jf::store::current_segment_actions();
+            for kind in crate::jf::video_preferences::SegmentKind::ALL {
+                let _ = write!(out, " segment_{:?}={:?}", kind, actions.get(kind));
+            }
         }
         if self.account_page() {
             let _ = write!(
@@ -1511,6 +1525,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
+                        if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SegmentAction(target))) if target.kind == crate::jf::video_preferences::SegmentKind::Intro) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::jellyfin_user_segment_actions(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                        }
                         let selected = focus == Some(elem);
                         let heading_room = if matches!(row.action, Action::HomeGroup(_)) { 170.0 }
                             else if row.action.home_library_index().is_some() || matches!(row.action, Action::HomeOrder(_, _)) { 113.0 }

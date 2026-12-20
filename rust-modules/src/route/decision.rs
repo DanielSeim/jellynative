@@ -107,6 +107,9 @@ pub(crate) enum StartRefusal {
 pub(crate) struct PlaybackSession {
     /// Frozen for one logical playback, including its retries and track changes.
     direct_play_mode: DirectPlayMode,
+    /// Captured account choices and the last progressing position for automatic segment skips.
+    segment_actions: crate::jf::video_preferences::SegmentActions,
+    segment_previous_ms: Option<i64>,
     /// This playback was refused by the cached device sandbox preflight. No Engine exists.
     /// Cleared with the playback verdict on exit/reset, never a process-global error latch.
     pub(crate) jail_load_blocked: bool,
@@ -445,10 +448,30 @@ pub(super) enum EnhancementOutcome {
 }
 
 impl PlaybackSession {
+    pub(crate) fn segment_action(&self, kind: crate::metadata::MarkerKind) -> crate::jf::video_preferences::SegmentAction {
+        self.segment_actions.get(kind.segment_kind())
+    }
+
+    /// The stock viewer ignores an automatic skip after a viewer seeks back into a segment.
+    /// The metadata store also retires a completed skip before seeking, preventing a decoder
+    /// landing on a preceding keyframe from repeatedly seeking to the same position.
+    pub(crate) fn automatic_segment(&mut self, head: crate::metadata::Playhead,
+        metadata: crate::metadata::MetadataView<'_>) -> Option<crate::metadata::Marker> {
+        if !head.playing { return None; }
+        let previous = self.segment_previous_ms.replace(head.pos_ns / 1_000_000);
+        metadata.active_marker_matching(head, |marker| {
+            self.segment_action(marker.kind) == crate::jf::video_preferences::SegmentAction::Skip
+                && previous.is_none_or(|position| position <= marker.start_ms)
+                && (marker.start_ms == 0 || marker.end_ms - marker.start_ms >= 1_000)
+        })
+    }
+
     /// Nothing playing: what the module holds before the first play, and the value the static is
     /// born as. Every String empty, every id 0 or `UNSET`, both HUD buffers NUL.
     pub(crate) const IDLE: PlaybackSession = PlaybackSession {
         direct_play_mode: DirectPlayMode::Auto,
+        segment_actions: crate::jf::video_preferences::SegmentActions::STOCK_DEFAULT,
+        segment_previous_ms: None,
         jail_load_blocked: false,
         native_start_refused: None,
         finished: false,
@@ -528,6 +551,8 @@ impl PlaybackSession {
     pub(crate) fn publication(&self) -> PlaybackSession {
         let PlaybackSession {
             direct_play_mode,
+            segment_actions,
+            segment_previous_ms,
             jail_load_blocked,
             native_start_refused,
             finished,
@@ -588,6 +613,8 @@ impl PlaybackSession {
         } = self;
         PlaybackSession {
             direct_play_mode: *direct_play_mode,
+            segment_actions: *segment_actions,
+            segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
             native_start_refused: *native_start_refused,
             finished: *finished,
@@ -6629,6 +6656,10 @@ fn request_play_inner(
     // for itself while the next one resolves.
     { let s = &mut *ps; {
         s.request = Some(request.clone());
+        if retry.is_none() {
+            s.segment_actions = crate::jf::video_preferences::capture_segment_actions(sid);
+            s.segment_previous_ms = None;
+        }
         s.requested_resume_ns = resume_ns;
         // SAFETY: `s.title`/`s.ctxline` are exactly the fixed C buffers `set_c` is given the length
         // of, taken from the arrays themselves so the two can never disagree.
@@ -7305,6 +7336,8 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         let preview = request.as_ref().is_some_and(|r| r.preview);
         *s = PlaybackSession {
             direct_play_mode: plan.direct_play_mode,
+            segment_actions: s.segment_actions,
+            segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,
             finished: false,
@@ -9495,6 +9528,38 @@ pub(crate) fn adjacent_episode(ps: &PlaybackSession, forward: bool) -> Option<Up
     let at = crate::catalog::queue_index_of(&ps.queue, ps.pq_item_id.parse().unwrap_or(0),
         cur_sid(ps), &cur_rk(ps))?;
     up_next_of(ps.queue.get(if forward { at + 1 } else { at - 1 })?)
+}
+
+#[cfg(all(test, feature = "hostsim"))]
+mod media_segment_action_tests {
+    use super::*;
+    use crate::jf::video_preferences::{SegmentAction, SegmentKind};
+    use crate::metadata::{Marker, MarkerKind, Playhead};
+
+    #[test]
+    fn only_enabled_segments_auto_skip_at_the_forward_boundary() {
+        let _serial = nj_base::testlock::serial();
+        let mut metadata = crate::stores::metadata::MetadataStore::default();
+        let intro = Marker { kind: MarkerKind::Intro, start_ms: 1_000, end_ms: 8_000, final_seg: false };
+        let recap = Marker { kind: MarkerKind::Recap, start_ms: 1_000, end_ms: 9_000, final_seg: false };
+        let short = Marker { kind: MarkerKind::Commercial, start_ms: 10_000, end_ms: 10_500, final_seg: false };
+        crate::metadata::set_playing_markers_for_test(metadata.state_mut(), vec![intro, recap, short]);
+        let mut session = PlaybackSession::IDLE;
+        session.segment_actions = session.segment_actions.with(SegmentKind::Recap, SegmentAction::Skip)
+            .with(SegmentKind::Commercial, SegmentAction::Skip);
+        let head = |ms: i64| Playhead { playing: true, pos_ns: ms * 1_000_000, dur_ns: 20_000_000_000 };
+        assert_eq!(session.automatic_segment(head(900), metadata.view()), None);
+        // Intro overlaps the enabled recap and must not hide it.
+        assert_eq!(session.automatic_segment(head(1_100), metadata.view()), Some(recap));
+        metadata.run(crate::stores::metadata::MetadataCmd::MarkSkipped(recap));
+        assert_eq!(session.automatic_segment(head(3_200), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(10_100), metadata.view()), None);
+        session.segment_actions = session.segment_actions.with(SegmentKind::Intro, SegmentAction::Skip);
+        // A backward seek into the intro does not trigger a new automatic skip.
+        assert_eq!(session.automatic_segment(head(2_000), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(500), metadata.view()), None);
+        assert_eq!(session.automatic_segment(head(1_000), metadata.view()), Some(intro));
+    }
 }
 
 #[cfg(test)]

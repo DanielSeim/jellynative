@@ -42,10 +42,7 @@ pub(crate) struct Prompt {
 impl Prompt {
     /// The button's copy — presentation, derived from the kind at the point of drawing.
     pub(crate) fn label(&self) -> &'static str {
-        match self.kind {
-            MarkerKind::Intro => nj_platform::i18n::msg::widgets_skip_intro(),
-            MarkerKind::Credits => nj_platform::i18n::msg::widgets_skip_credits(),
-        }
+        self.kind.segment_kind().prompt()
     }
 }
 

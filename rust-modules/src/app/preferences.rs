@@ -56,6 +56,12 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::SegmentAction { target, action, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let _ = reply.send(target.change(action));
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::VideoBrowse { library, tab, preferences, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(preferences.save(&library, tab));

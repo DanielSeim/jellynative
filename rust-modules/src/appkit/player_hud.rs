@@ -812,7 +812,10 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
     // Server marker first; the synthesized tail only exists where credits DETECTION does not
     // (a Plex Pass server feature) — see `metadata::synthesized_tail_marker` — and only to feed
     // the Up Next countdown, so it is not even computed in the other modes.
-    let m = meta.active_marker(head).or_else(|| {
+    let m = meta.active_marker_matching(head, |marker| {
+        ps.segment_action(marker.kind) == crate::jf::video_preferences::SegmentAction::Ask
+            && (marker.start_ms == 0 || marker.end_ms - marker.start_ms >= 3_000)
+    }).or_else(|| {
         (mode == crate::route::NextEpisodeMode::Countdown)
             .then(|| meta.synthesized_tail_marker(head, has_next))
             .flatten()

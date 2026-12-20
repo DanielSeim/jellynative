@@ -100,12 +100,12 @@ impl<'a> MetadataView<'a> {
     pub(crate) fn cached_playing(&self, sid: crate::catalog::ServerId, rk: &str, part: &str) -> Option<PlayingItem> {
         cached_playing(self.state, sid, rk, part)
     }
-    pub(crate) fn active_marker(&self, head: Playhead) -> Option<Marker> {
-        if !head.playing {
-            return None;
-        }
-        let m = marker_at(self.playing_markers(), head.pos_ns / 1_000_000)?;
-        (!self.state.skipped.contains(&(m.kind, m.start_ms))).then_some(m)
+    pub(crate) fn active_marker_matching(&self, head: Playhead, accept: impl Fn(Marker) -> bool) -> Option<Marker> {
+        if !head.playing { return None; }
+        let pos_ms = head.pos_ns / 1_000_000;
+        marker_at_matching(self.playing_markers(), pos_ms, |marker| {
+            !self.state.skipped.contains(&(marker.kind, marker.start_ms)) && accept(marker)
+        })
     }
     pub(crate) fn synthesized_tail_marker(&self, head: Playhead, has_next: bool) -> Option<Marker> {
         if !has_next || !head.playing {
@@ -126,7 +126,7 @@ impl<'a> MetadataView<'a> {
     }
 }
 
-/// The playhead facts [`MetadataView::active_marker`] and [`MetadataView::synthesized_tail_marker`]
+/// The playhead facts [`MetadataView::active_marker_matching`] and [`MetadataView::synthesized_tail_marker`]
 /// window the skip-segment and Up Next offers against. The data layer does not read the player: the
 /// caller samples `player::is_playing(ps)`, `player::playpos_ns()` and `player::duration_ns()` once
 /// per frame (the HUD's `slot`) and passes them in.
@@ -1201,17 +1201,31 @@ fn convert_chapters(chapters: &[crate::catalog::Chapter]) -> Vec<Chapter> {
         .collect()
 }
 
-/// Which timeline segment a [`Marker`] describes. Only the two the player acts on are modelled —
-/// PMS also emits `commercial` on recorded content, which [`convert_markers`] drops, so an
-/// unhandled kind can never be mistaken for one of these.
+/// The supported Jellyfin timeline segments. Legacy commercial identifiers remain separate.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) enum MarkerKind {
     Intro,
     Credits,
+    Preview,
+    Recap,
+    Commercial,
 }
 
-/// A server-detected intro / credits segment of the playing item (`?includeMarkers=1`). Drives
+impl MarkerKind {
+    pub(crate) fn segment_kind(self) -> crate::jf::video_preferences::SegmentKind {
+        use crate::jf::video_preferences::SegmentKind;
+        match self {
+            Self::Intro => SegmentKind::Intro,
+            Self::Credits => SegmentKind::Outro,
+            Self::Preview => SegmentKind::Preview,
+            Self::Recap => SegmentKind::Recap,
+            Self::Commercial => SegmentKind::Commercial,
+        }
+    }
+}
+
+/// A server-detected media segment of the playing item (`?includeMarkers=1`). Drives
 /// the in-player Skip prompt and — for an episode with something queued after it — the moment the
 /// Up Next control takes over.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1241,6 +1255,9 @@ fn convert_markers(markers: &[crate::catalog::Marker], duration_ms: i64) -> Vec<
             let kind = match m.kind.as_str() {
                 "intro" => MarkerKind::Intro,
                 "credits" => MarkerKind::Credits,
+                "jf-preview" => MarkerKind::Preview,
+                "jf-recap" => MarkerKind::Recap,
+                "jf-commercial" => MarkerKind::Commercial,
                 _ => return None,
             };
             (m.end_time_offset > m.start_time_offset && m.start_time_offset >= 0).then_some(
@@ -1248,10 +1265,8 @@ fn convert_markers(markers: &[crate::catalog::Marker], duration_ms: i64) -> Vec<
                     kind,
                     start_ms: m.start_time_offset,
                     end_ms: m.end_time_offset,
-                    final_seg: m.is_final != 0
-                        || (kind == MarkerKind::Credits
-                            && duration_ms > 0
-                            && m.end_time_offset >= duration_ms - FINAL_SLACK_MS),
+                    final_seg: kind == MarkerKind::Credits && (m.is_final != 0
+                        || (duration_ms > 0 && m.end_time_offset >= duration_ms - FINAL_SLACK_MS)),
                 },
             )
         })
@@ -1312,14 +1327,16 @@ pub(crate) fn tail_marker(pos_ms: i64, dur_ms: i64) -> Option<Marker> {
 /// A `final` credits marker is treated as running to `i64::MAX` rather than its stated `end_ms`:
 /// PMS sets that end to the container duration, but our playhead is the DECODER's, which routinely
 /// stops a few hundred ms short of it — so the prompt would blink out over the last frames.
+#[cfg(test)]
 pub(crate) fn marker_at(markers: &[Marker], pos_ms: i64) -> Option<Marker> {
-    markers
-        .iter()
-        .find(|m| {
-            let end = if m.final_seg { i64::MAX } else { m.end_ms };
-            pos_ms >= m.start_ms && pos_ms < end
-        })
-        .copied()
+    marker_at_matching(markers, pos_ms, |_| true)
+}
+
+fn marker_at_matching(markers: &[Marker], pos_ms: i64, accept: impl Fn(Marker) -> bool) -> Option<Marker> {
+    markers.iter().copied().find(|marker| {
+        let end = if marker.final_seg { i64::MAX } else { marker.end_ms };
+        pos_ms >= marker.start_ms && pos_ms < end && accept(*marker)
+    })
 }
 
 /// Which badge artwork a `Rating.image` string names — the provider AND its icon state, both of

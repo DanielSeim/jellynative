@@ -2263,6 +2263,11 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         let is = |want: fn(&OverlayKind) -> bool| kind.as_ref().is_some_and(want);
         let sel = surface.map_or(0, |s| s.sel());
         let mut out = format!(" upnext={}", u8::from(player.is_some_and(|p| p.up_next.armed())));
+        let prompt = player.and_then(|screen| match screen.slot {
+            crate::appkit::player_hud::ControlSlot::Skip(prompt) => Some(prompt.kind),
+            _ => None,
+        });
+        let _ = write!(out, " segment_prompt={:?}", prompt);
         let (taudio, tsub) = match surface.map(|s| s.panel()) {
             Some(Panel::Tracks(t)) => (t.active_audio(), t.active_sub()),
             _ => (0, -1),

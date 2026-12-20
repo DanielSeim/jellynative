@@ -156,6 +156,7 @@ pub(crate) enum Feature {
     SubtitleTrack,
     SkipIntro,
     SkipCredits,
+    SkipSegment,
     /// **The viewer moved to another library of the tab they were on** — a pill in the Library's
     /// head row, or a row of the Sources panel behind it.
     ///
@@ -209,6 +210,7 @@ impl Feature {
             Self::SubtitleTrack => "subtitle_track",
             Self::SkipIntro => "skip_intro",
             Self::SkipCredits => "skip_credits",
+            Self::SkipSegment => "skip_segment",
             Self::LibrarySwitch => "library_switch",
             Self::AudioEnhancement => "audio_enhancement",
             Self::NextEpisode(mode) => match mode {
