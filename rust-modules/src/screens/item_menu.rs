@@ -1803,10 +1803,10 @@ mod tests {
 
     #[test]
     fn collection_menu_actions_follow_the_stock_viewer_order() {
-        use crate::jf::{favorites::MusicGroup, music::Binding};
+        use crate::jf::favorites::MusicGroup;
         use AudioAction::*;
         let actions = |group, can_queue| {
-            let screen = screen_with(build_audio("42", group, Binding(1, 2), false, can_queue));
+            let screen = screen_with(build_audio("42", group, (1, 2), false, can_queue));
             (0..screen.form.table.n_rows() as usize)
                 .filter_map(|index| screen.form.binding_at(index))
                 .map(|binding| match &binding.action {
