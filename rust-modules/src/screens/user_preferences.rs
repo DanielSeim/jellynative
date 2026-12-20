@@ -633,6 +633,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
     }
+    fn strip_reachable(&self) -> bool {
+        false
+    }
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let focus = f

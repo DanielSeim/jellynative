@@ -693,8 +693,7 @@ where
         let inst = e.inst.as_ref()?;
         let page: &dyn Screen<H> = &*inst.screen;
         let is_top_page = nav.top_page().map(|t| t.id) == Some(entry);
-        let strip = (is_top_page && e.arg.chrome() == nj_machine::machine::Chrome::TabBar
-            && page.strip_reachable() && !nav.tabs.strip.is_empty())
+        let strip = (is_top_page && page.strip_reachable() && !nav.tabs.strip.is_empty())
             .then(|| (nav.tabs.strip_group(), nav.tabs.strip.as_slice()));
         Some(PageWithStrip { page, strip, strip_fallback: nav.tabs.strip_fallback, entry })
     }
