@@ -55,6 +55,9 @@ impl Queue {
 
     pub(super) fn cycle_repeat(&mut self) { self.repeat = self.repeat.cycle(); }
 
+    /// The server has already shuffled the group playlist. Project its order verbatim.
+    pub(super) fn group_modes(&mut self, shuffle: bool, repeat: Repeat) { self.shuffle=shuffle; self.repeat=repeat; }
+
     pub(super) fn clear_except_current(&mut self) {
         let current = self.current().clone();
         self.replace(vec![current], 0);

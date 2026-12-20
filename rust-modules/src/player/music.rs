@@ -363,6 +363,17 @@ impl Owner {
         self.start_current(video_clear, true);
     }
 
+    pub(crate) fn project_group_queue(&mut self, rows: Vec<Row>, selected: usize, shuffle: bool, repeat: Repeat) -> bool {
+        if !self.group_owned { return false; }
+        let Some(mut queue) = Queue::new(rows,selected,0) else { return false };
+        if self.queue.as_ref().is_none_or(|current| current.current().id != queue.current().id) { return false; }
+        queue.group_modes(shuffle,repeat);
+        self.queue=Some(queue);
+        self.queue_revision=self.queue_revision.wrapping_add(1);
+        nj_machine::idle::invalidate();
+        true
+    }
+
     pub(crate) fn stop_group(&mut self) -> bool {
         if !self.group_owned { return false; }
         self.stop();

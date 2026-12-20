@@ -748,7 +748,6 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicQueueTrackList { listing, next } => {
-                if app.bridge.syncplay.owns_audio() { continue; }
                 if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
                     let same_list = match listing {
                         crate::jf::music::Listing::AlbumTracks(id) => page.album_root() == Some(id),
@@ -757,23 +756,28 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                         _ => false,
                     };
                     if Some(binding) == crate::jf::music::binding(sid) && same_list {
-                        app.bridge.music.queue_track_list(sid, binding, listing, next);
+                        if app.bridge.syncplay.owns_audio() { app.bridge.syncplay.enqueue_audio_listing(sid,binding,listing,next); }
+                        else { app.bridge.music.queue_track_list(sid, binding, listing, next); }
                     }
                 }
             }
             ContentReq::MusicAppend(row) => {
-                if app.bridge.syncplay.owns_audio() { continue; }
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {
-                        app.bridge.music.append(*row);
+                        if app.bridge.syncplay.owns_audio() { app.bridge.syncplay.enqueue_audio(&row); }
+                        else { app.bridge.music.append(*row); }
                     }
                 }
             }
             ContentReq::MusicNext => { if !app.bridge.syncplay.advance(false) { app.bridge.music.next(); } }
-            ContentReq::MusicSelect { revision, index } => { if !app.bridge.syncplay.owns_audio() { app.bridge.music.select(revision, index); } }
+            ContentReq::MusicSelect { revision, index } => {
+                if app.bridge.syncplay.owns_audio() {
+                    if app.bridge.music.view().is_some_and(|view| view.revision==revision && view.row_at(index).is_some()) { app.bridge.syncplay.select_audio(index); }
+                } else { app.bridge.music.select(revision, index); }
+            }
             ContentReq::MusicPrevious => { if !app.bridge.syncplay.advance(true) { app.bridge.music.previous(); } }
-            ContentReq::MusicShuffle => { if !app.bridge.syncplay.owns_audio() { app.bridge.music.shuffle(); } }
-            ContentReq::MusicRepeat => { if !app.bridge.syncplay.owns_audio() { app.bridge.music.repeat(); } }
+            ContentReq::MusicShuffle => { if app.bridge.syncplay.owns_audio() {app.bridge.syncplay.shuffle_audio();} else {app.bridge.music.shuffle();} }
+            ContentReq::MusicRepeat => { if app.bridge.syncplay.owns_audio() {app.bridge.syncplay.repeat_audio();} else {app.bridge.music.repeat();} }
             ContentReq::MusicSaveQueue => {
                 if let AppArg::Music { sid, binding: Some(binding), page: crate::screens::music::Page::Playing(_) } = app.route() {
                     if Some(binding) != crate::jf::music::binding(sid) { continue; }
@@ -788,11 +792,11 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicClearQueue { song } => {
-                if app.bridge.syncplay.owns_audio() { continue; }
                 if let AppArg::Music { sid, binding: Some(binding), page: crate::screens::music::Page::QueueMenu } = app.route() {
                     if crate::jf::music::binding(sid) == Some(binding)
                         && app.bridge.music.snapshot().is_some_and(|(row, _)| row.id == song) {
-                        app.bridge.music.clear_queue();
+                        if app.bridge.syncplay.owns_audio() { app.bridge.syncplay.clear_audio_queue(); }
+                        else { app.bridge.music.clear_queue(); }
                         bridge::nav_pop_with_return(&mut app.pages, ret);
                     }
                 }

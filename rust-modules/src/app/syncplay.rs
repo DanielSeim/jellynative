@@ -8,6 +8,7 @@ struct NativeLoad { sid: ServerId, item: MediaItem, occurrence: String, position
 
 struct AudioQueue {
     group: String,
+    enqueue: Option<bool>,
     response: std::sync::mpsc::Receiver<Option<(Vec<String>, usize)>>,
     cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
@@ -44,6 +45,7 @@ pub(super) struct Owner {
     audio: bool,
     initial_audio_seek: Option<u64>,
     audio_queue: Option<AudioQueue>,
+    audio_projection: Option<Vec<crate::jf::music::Row>>,
     deferred: Option<NativeLoad>,
     ready: bool,
     correcting: bool,
@@ -185,7 +187,7 @@ impl Owner {
             let _ = reply.send(result);
             nj_machine::idle::invalidate();
         });
-        self.audio_queue = task.then_some(AudioQueue { group, response, cancelled });
+        self.audio_queue = task.then_some(AudioQueue { group, enqueue: None, response, cancelled });
         if !task { self.status = Status::Failed; }
         true
     }
@@ -198,9 +200,63 @@ impl Owner {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
         };
+        let enqueue = queue.enqueue;
         self.audio_queue = None;
-        if let Some((items, index)) = result { self.send(Request::SetQueue { items, index, position_ticks: 0 }); }
+        if let Some((items, index)) = result {
+            if let Some(next)=enqueue { self.send(Request::Enqueue{items,next}); }
+            else { self.send(Request::SetQueue { items, index, position_ticks: 0 }); }
+        }
         else { self.status = Status::Failed; }
+    }
+
+    pub(super) fn select_audio(&mut self, index: usize) {
+        if !self.owns_audio() { return; }
+        if let Some(occurrence)=self.queue.as_ref().and_then(|queue| queue.playlist.get(index)).map(|item| item.playlist_item_id.clone()) {
+            self.send(Request::Select(occurrence));
+        }
+    }
+
+    pub(super) fn enqueue_audio(&mut self, row: &crate::jf::music::Row) {
+        if self.owns_audio() {
+            if let Some(id)=crate::jf::ids::guid_of(row.id) { self.send(Request::Enqueue {items:vec![id],next:false}); }
+        }
+    }
+
+    pub(super) fn enqueue_audio_listing(&mut self, sid: ServerId, binding: syncplay::Binding, listing: crate::jf::music::Listing, next: bool) {
+        if !self.owns_audio() || !self.worker.as_ref().is_some_and(|worker| worker.sid==sid && worker.binding==binding) { return; }
+        let Some(group)=self.member.as_ref().map(|group|group.group_id.clone()) else {return};
+        use std::sync::{Arc,atomic::{AtomicBool,Ordering}};
+        let (reply,response)=std::sync::mpsc::channel();
+        let cancelled=Arc::new(AtomicBool::new(false)); let flag=Arc::clone(&cancelled);
+        let task=nj_base::task::spawn_small("syncplay-audio-enqueue",move || {
+            let is_cancelled=||flag.load(Ordering::Acquire);
+            let result=crate::jf::music::Session::capture(sid,binding).and_then(|session| {
+                let (rows,_)=session.complete_listing(listing,is_cancelled)?;
+                if is_cancelled() || crate::jf::music::binding(sid)!=Some(binding) {return None;}
+                let items=rows.into_iter().map(|row|crate::jf::ids::guid_of(row.id)).collect::<Option<Vec<_>>>()?;
+                (!items.is_empty()).then_some((items,0))
+            });
+            let _=reply.send(result); nj_machine::idle::invalidate();
+        });
+        self.audio_queue=task.then_some(AudioQueue {group,enqueue:Some(next),response,cancelled});
+        if !task {self.status=Status::Failed;}
+    }
+
+    pub(super) fn clear_audio_queue(&mut self) { if self.owns_audio() { self.send(Request::ClearQueue); } }
+
+    pub(super) fn shuffle_audio(&mut self) {
+        if self.owns_audio() { if let Some(queue)=&self.queue { self.send(Request::Shuffle(queue.shuffle_mode!="Shuffle")); } }
+    }
+
+    pub(super) fn repeat_audio(&mut self) {
+        if self.owns_audio() { if let Some(queue)=&self.queue {
+            let mode=match queue.repeat_mode.as_str() {"RepeatAll"=>"RepeatOne","RepeatOne"=>"RepeatNone",_=>"RepeatAll"};
+            self.send(Request::Repeat(mode));
+        } }
+    }
+
+    fn describe_audio_queue(&mut self) {
+        if let Some(queue)=&self.queue { self.send(Request::DescribeAudioQueue(queue.playlist.clone())); }
     }
 
     pub(super) fn transport(&mut self, kind: CommandKind, position_ns: Option<i64>) -> bool {
@@ -250,6 +306,7 @@ impl Owner {
         self.expected_rk = None;
         self.audio = false;
         self.initial_audio_seek = None;
+        self.audio_projection = None;
         self.deferred = None;
         self.ready = false;
         self.correcting = false;
@@ -295,6 +352,7 @@ impl Owner {
                         self.anchor = Some((queue.start_position_ticks, when, queue.is_playing));
                     }
                     let changed = self.queue.as_ref().and_then(PlayQueue::current) != queue.current();
+                    let projection_changed = self.queue.as_ref().is_none_or(|old| old.playlist!=queue.playlist || old.repeat_mode!=queue.repeat_mode || old.shuffle_mode!=queue.shuffle_mode);
                     if changed {
                         if self.owns_playback() { effects.push(if queue.current().is_some() { PlaybackAction::Release } else { PlaybackAction::Stop }); }
                         self.clear_occurrence();
@@ -306,6 +364,7 @@ impl Owner {
                         }
                     }
                     self.queue = Some(queue);
+                    if !changed && projection_changed && self.audio { self.describe_audio_queue(); }
                 }
                 Event::Command(command) if self.in_group(&command.group_id) => {
                     let current = self.queue.as_ref().and_then(PlayQueue::current);
@@ -339,6 +398,10 @@ impl Owner {
                     _ => queue.start_position_ticks,
                 };
                 effects.push(PlaybackAction::Load(NativeLoad { sid: worker.sid, item, occurrence, position_ns: ticks.saturating_mul(100) }));
+                if self.audio { self.describe_audio_queue(); }
+            }
+            Update::AudioRows {playlist,rows} => {
+                if self.audio && self.queue.as_ref().is_some_and(|queue| queue.playlist==playlist) { self.audio_projection=Some(rows); }
             }
             Update::Item { .. } => {}, // A response for an occurrence the server has already replaced.
             Update::Refused(_) => {
@@ -468,7 +531,17 @@ pub(super) fn tick(app: &mut super::App) {
         }
     }
     if !app.bridge.syncplay.owns_playback() || app.bridge.syncplay.deferred.is_some() { return; }
-    if app.bridge.syncplay.audio { tick_audio(app); return; }
+    if app.bridge.syncplay.audio {
+        if let Some(rows)=app.bridge.syncplay.audio_projection.take() {
+            if let Some(queue)=&app.bridge.syncplay.queue {
+                let repeat=match queue.repeat_mode.as_str() {"RepeatOne"=>crate::player::music::Repeat::One,"RepeatAll"=>crate::player::music::Repeat::All,_=>crate::player::music::Repeat::Off};
+                if let Ok(index)=usize::try_from(queue.playing_item_index) {
+                    app.bridge.music.project_group_queue(rows,index,queue.shuffle_mode=="Shuffle",repeat);
+                }
+            }
+        }
+        tick_audio(app); return;
+    }
     let state = crate::player::state(&app.player.session);
     if state == PlaybackState::Error {
         app.bridge.syncplay.abort(); stop(app); return;
