@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.home_library_order": "Порядок библиотек",
+  "jellyfin.user.home_library_folders": "Папки библиотек",
+  "jellyfin.user.home_group_description": "Автоматически группировать содержимое следующих папок в представлениях фильмов, музыки и сериалов",
+  "jellyfin.user.home_group_help": "Папки без отметки будут отображаться в отдельных представлениях.",
   "jellyfin.user.library_landing": "Экран по умолчанию",
   "jellyfin.user.home_orientation": "Главный экран в ТВ-режиме",
   "jellyfin.user.home_horizontal": "Горизонтальный",
