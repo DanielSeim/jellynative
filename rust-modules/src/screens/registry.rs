@@ -39,6 +39,7 @@ pub(crate) mod tile_facts;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 pub(crate) enum AppFx {
+    UserPreferenceAction { preferences: crate::jf::user_preferences::Preferences, request: crate::jf::user_preferences::Request, reply: std::sync::mpsc::Sender<bool> },
     VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
@@ -1062,6 +1063,7 @@ pub(crate) enum MusicArtistPlay { All, Shuffle, Mix }
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
+    NativeSettings(SettingsPage),
     VideoShuffle,
     VideoLibraryCancel,
     VideoLibraryQueue { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, shuffle: bool },
@@ -1846,7 +1848,7 @@ pub(crate) enum AppArg {
     FirstRunConsent(u8),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
@@ -1993,6 +1995,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Content(ContentArg::RecentlyAdded(_)) => 39,
             AppArg::Content(ContentArg::Favorites(_)) => 41,
             AppArg::Content(ContentArg::VideoLibrary(_)) => 43,
+            AppArg::Content(ContentArg::UserPreferences(_)) => 44,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -2175,6 +2178,7 @@ where
                 if let PageMemory::Collection(memory) = &ret.memory { page.restore(memory); }
                 Box::new(page)
             }
+            AppArg::Content(ContentArg::UserPreferences(preferences)) => Box::new(crate::screens::user_preferences::PreferencesScreen::new(entry,id,preferences.clone())),
             AppArg::Content(ContentArg::VideoLibrary(library)) => Box::new(crate::screens::video_library::LibraryScreen::new(entry, id, library.clone())),
             AppArg::Content(ContentArg::Favorites(id)) => {
                 let mut page = crate::screens::collection::CollectionScreen::new(
@@ -2432,6 +2436,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::navigation_sidebar::SHAPE,
     crate::screens::syncplay_menu::SHAPE,
     crate::screens::video_library::SHAPE,
+    crate::screens::user_preferences::SHAPE,
     crate::screens::music::lyrics::SHAPE,
     crate::screens::music::queue_menu::SHAPE,
 ];
@@ -2597,7 +2602,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x4d2c_bd15_05e7_575d;
+const SCREEN_SHAPES_PIN: u64 = 0x373a_cdee_a94d_e28d;
 
 #[cfg(test)]
 mod arg_tests {

@@ -447,3 +447,7 @@ shape fingerprint from 1578686315741654484 to 11060579178370460282. All three an
 recorded in isolated Linux run 50615221754 and passed the recording vocabulary check.
 Stock-server native proof runs 50613456103 and 50614207769 verified the library navigation,
 favorite and genre shelves, detail return focus and the two-movie Play All queue.
+
+The native account preferences route changes the combined fingerprint from 11060579178370460282
+to 9287417221233885986. The three synthetic anchors passed the recording vocabulary check in
+isolated Linux run 50616060994.

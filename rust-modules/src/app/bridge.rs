@@ -863,11 +863,18 @@ impl Bridge {
     }
 
     fn capture_chrome(&mut self, d: &mut Dispatcher<AppHost>) {
-        let route = d.top_arg().cloned().unwrap_or(AppArg::Home);
+        let visible = d.top_arg().cloned().unwrap_or(AppArg::Home);
+        // The restored page resolves its saved header key in the navigation commit, before
+        // the next capture. Prepare the returning strip during the outgoing transition as
+        // well, so the shared chrome is already available when the focus engine enters it.
+        let route = if matches!(visible, AppArg::Content(ContentArg::UserPreferences(_))) {
+            d.nav.tabs.stack.pending_dest().filter(|arg| Self::draws_chrome_for(arg))
+                .cloned().unwrap_or(visible)
+        } else { visible };
         let route = &route;
         let draws_strip = Self::draws_chrome_for(route);
         let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_tv_header());
-        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. }));
+        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
         if draws_strip || music_library || detail {
             self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
             if let Some(io) = &self.home_io {
@@ -1660,6 +1667,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::UserPreferenceAction { preferences,request,reply } => {
+                nj_base::task::spawn_small("jf-user-preference-action",move || {
+                    let _=reply.send(crate::jf::user_preferences::perform(&preferences,request));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::VideoLibrary { library, query, start, reply } => {
                 nj_base::task::spawn_small("jf-video-library", move || {
                     let _ = reply.send(crate::jf::video_library::visual_page(&library, &query, start));
@@ -2287,7 +2300,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
         return format!(" zone={zone} editing={} row={row} col={col} recent={recent} pill={pill} card={} below={} clear={}",
             u8::from(search.is_editing()), u8::from(card), search.probe_below(), search.recents_shown());
     }
-    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_))) {
+    if matches!(page.arg, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_))) {
         let Some(instance) = &page.inst else { return String::new() };
         let mut out = String::from(" ");
         instance.screen.state().probe(&mut out);
@@ -2686,6 +2699,28 @@ pub(super) fn open_syncplay_menu(d: &mut Dispatcher<AppHost>, ret: ReturnState<u
 }
 
 pub(crate) fn open_account_menu(d: &mut Dispatcher<AppHost>) {
+    open_account_menu_with_return(d, None);
+}
+
+pub(crate) fn open_account_menu_with_return(d: &mut Dispatcher<AppHost>, ret: Option<ReturnState<u32, PageMemory>>) {
+    if let Some(viewer)=crate::jf::store::current() {
+        use crate::jf::user_preferences::{Page,Preferences};
+        let sid=crate::catalog::current_server();
+        if let Some(binding)=crate::jf::favorites::binding(sid) {
+            if let Some(AppArg::Content(ContentArg::UserPreferences(current)))=d.top_arg() {
+                if current.page!=Page::Root { nav_pop(d); }
+                return;
+            }
+            let target = AppArg::Content(ContentArg::UserPreferences(Preferences {
+                sid,binding,name:viewer.user_name,server:viewer.server_name,page:Page::Root
+            }));
+            match ret {
+                Some(ret) => nav_push_with_return(d,target,ret),
+                None => nav_push(d,target),
+            }
+            return;
+        }
+    }
     if surface_up(d, |a| matches!(a, AppArg::AccountMenu)) {
         return;
     }
@@ -3363,11 +3398,18 @@ pub(crate) fn search_owns_input(d: &Dispatcher<AppHost>) -> bool {
 
 /// The top page edits text of its own: committed text goes to it as owned input rather than into
 /// the legacy queue.
+/// Credentials and one-time codes are never part of a diagnostic input recording.
+pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
+    !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
+        .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>())
+        || matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))
+            if matches!(preferences.page, crate::jf::user_preferences::Page::Profile
+                | crate::jf::user_preferences::Page::QuickConnect)))
+}
+
 pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
     search_owns_input(d)
-        || (!d.surface_up()
-            && d.top_screen().and_then(|screen| screen.as_any())
-                .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>()))
+        || private_text_field(d)
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }

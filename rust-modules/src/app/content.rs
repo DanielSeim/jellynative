@@ -626,6 +626,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             if app.bridge.video_shuffle.take().is_some() { nj_machine::idle::invalidate(); }
         }
         match request {
+            ContentReq::NativeSettings(page) => bridge::open_settings_at(&mut app.pages,page),
             ContentReq::VideoLibraryCancel => {},
             ContentReq::VideoShuffle => begin_video_shuffle(app, entry, ret),
             ContentReq::VideoLibraryQueue { library, query, shuffle } => begin_video_library_queue(app, entry, ret, library, query, shuffle),
@@ -858,7 +859,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 let detail_header = matches!(route, AppArg::Content(ContentArg::Detail { sid, .. })
                     if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some()));
                 let library_header = matches!(tab, HomeTab::Home | HomeTab::Search)
-                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_)));
+                    && matches!(route, AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)));
                 if (music_header || detail_header || library_header || matches!(route, AppArg::Playlists { item: None, .. } | AppArg::LiveTv { .. }
                     | AppArg::Music { page: crate::screens::music::Page::Libraries, .. }))
                     && app.bridge.search_tab_available(tab) {
@@ -867,10 +868,10 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::Account => {
                 if matches!(app.route(), AppArg::Music { page, .. } if page.uses_tv_header())
-                    || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_)))
+                    || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_)))
                     || matches!(app.route(), AppArg::Content(ContentArg::Detail { sid, .. })
                         if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())) {
-                    bridge::open_account_menu(&mut app.pages);
+                    bridge::open_account_menu_with_return(&mut app.pages, Some(ret));
                 } else {
                     chip_activate(&mut app.pages);
                 }
@@ -1092,7 +1093,7 @@ fn home_requests(app: &mut App, now: u32) {
             }
             HomeReq::RetryFavorites if app.bridge.favorites.active() => app.bridge.refresh_favorites(),
             HomeReq::RetryFavorites => {},
-            HomeReq::Account => chip_activate(&mut app.pages),
+            HomeReq::Account => bridge::open_account_menu_with_return(&mut app.pages, Some(ret)),
             HomeReq::Tab(HomeTab::Sidebar) if app.bridge.syncplay.enabled() => open_syncplay(app, ret),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The
@@ -1212,7 +1213,7 @@ fn search_requests(app: &mut App) {
             SearchReq::Account => {
                 // The owned screen releases its keyboard before emitting this request. Do not
                 // call chip_activate's legacy Search editing-state teardown a second time.
-                bridge::open_account_menu(&mut app.pages);
+                bridge::open_account_menu_with_return(&mut app.pages, Some(ret));
             }
             SearchReq::Detail { .. } | SearchReq::Person { .. } | SearchReq::Collection { .. } => {
                 let Some((item, _)) = app.bridge.search_selection(&app.pages, entry, ret.focus) else { continue };
