@@ -752,6 +752,7 @@ mod tests {
         assert_eq!(roster.music_preferences(server, "b", &first), BrowsePreferences::default());
         let mut b = user("a", "other");
         b.server = other_server.into();
+        b.server_id = "c".repeat(32);
         roster.remember(b);
         assert_eq!(roster.music_preferences(other_server, "a", &first), BrowsePreferences::default());
         roster.remember(user("a", "fresh"));
