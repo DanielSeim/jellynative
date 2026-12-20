@@ -54,7 +54,8 @@ pub(crate) enum AppFx {
         listing: crate::jf::music::Listing,
         album_query: crate::jf::music::AlbumQuery,
         start: usize,
-        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page>>,
+        want_album: bool,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
     },
     MusicSearch {
         sid: crate::catalog::ServerId,

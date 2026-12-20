@@ -445,6 +445,33 @@ pub(crate) struct SearchRow {
     pub(crate) year: Option<i64>,
 }
 
+/// Account-bound metadata for the parent of an album's ordered track list.
+#[derive(Debug)]
+pub(crate) struct AlbumDetail {
+    pub(crate) row: Row,
+    pub(crate) aspect: Option<f64>,
+    pub(crate) genres: Vec<String>,
+    pub(crate) favorite: bool,
+}
+
+impl AlbumDetail {
+    fn decode(album: i64, data: &[u8]) -> Option<Self> {
+        let item: BaseItemDto = serde_json::from_slice(data).ok()?;
+        if item.kind != "MusicAlbum" || ids::guid_of(album)? != item.id { return None; }
+        let aspect = item.primary_image_aspect_ratio.filter(|ratio| ratio.is_finite() && *ratio > 0.0);
+        let genres = item.genres.clone();
+        let favorite = item.user_data.as_ref().is_some_and(|data| data.is_favorite);
+        Some(Self { row: Row::from_item(item, 0)?, aspect, genres, favorite })
+    }
+}
+
+/// A browse reply with optional parent metadata. A detail failure does not hide
+/// an otherwise usable song list, and a subsequent page can retry the metadata.
+pub(crate) struct BrowseReply {
+    pub(crate) page: Page,
+    pub(crate) album: Option<AlbumDetail>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Page<T = Row> {
     pub(crate) rows: Vec<T>,
@@ -623,6 +650,23 @@ impl Session {
     fn random_music(&self, listing: Listing, query: AlbumQuery, cancelled: &impl Fn() -> bool) -> Option<Page> {
         random_music_page(listing, query, &self.0.user, cancelled,
             |path| self.0.send(Method::Get, path, None).ok())
+    }
+
+    pub(crate) fn browse_with_album(&self, listing: Listing, start: usize, query: AlbumQuery, want_album: bool) -> Option<BrowseReply> {
+        let page = self.browse(listing, start, query)?;
+        let album = match listing {
+            Listing::AlbumTracks(album) if want_album => self.album_detail(album),
+            _ => None,
+        };
+        Some(BrowseReply { page, album })
+    }
+
+    fn album_detail(&self, album: i64) -> Option<AlbumDetail> {
+        let id = ids::guid_of(album)?;
+        let path = Q::new(format!("/Items/{id}")).s("userId", &self.0.user)
+            .s("Fields", "Genres,PrimaryImageAspectRatio").build();
+        let bytes = self.0.send(Method::Get, &path, None).ok()?;
+        AlbumDetail::decode(album, &bytes)
     }
 
     pub(crate) fn browse(&self, listing: Listing, start: usize, album_query: AlbumQuery) -> Option<Page> {

@@ -121,6 +121,10 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                     return self._send(404, b"{}")
                 requested.append(item)
                 return self._send(200, short if item == track_id(1) else regular, "audio/flac")
+            if url.path == f"/Items/{album['Id']}":
+                assert q["userId"] == [mock_jf.USER_ID], q
+                detail = {**album, "Genres": ["Instrumental"], "UserData": {"IsFavorite": True}}
+                return self._send(200, mock_jf.json_bytes(detail))
             if url.path == f"/Items/{track_id(0)}/InstantMix":
                 assert q.get("userId") == [mock_jf.USER_ID]
                 assert q.get("Limit") == ["200"]
@@ -411,7 +415,7 @@ def exercise(binary, out):
         send("down")
         send("down")
         send("ok")
-        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0, album_detail=1)
         send("back")
         expect(page="music-search", results="1/1/1/60", searching="false")
         send("back")
