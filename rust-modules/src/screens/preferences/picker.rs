@@ -111,6 +111,7 @@ impl PickerPage {
         match value {
             Value::NetworkBitrate(target, value) => target.configured() == Some(*value),
             Value::SegmentAction(target, value) => target.current() == *value,
+            Value::VideoResolution(value) => crate::catalog::session::current_video_resolution() == *value,
             Value::SubtitleSize(v) => crate::catalog::session::peek().subtitle_size() == *v,
             Value::SubtitlePosition(v) => crate::catalog::session::peek().subtitle_position() == *v,
             _ => true,
@@ -145,6 +146,7 @@ impl PickerPage {
             PickerKind::DisplayLanguage=>310.0,
             PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::NetworkBitrate(_)=>310.0,
+            PickerKind::VideoResolution=>360.0,
             PickerKind::SegmentAction(_) => match nj_platform::i18n::current().language() {
                 nj_platform::i18n::Language::En => 288.5,
                 nj_platform::i18n::Language::De => 560.6,
@@ -252,7 +254,7 @@ impl PickerPage {
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
         match value {
-            Value::SegmentAction(_, _) | Value::NetworkBitrate(_, _) | Value::DateTimeLocale(_, _) | Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
+            Value::VideoResolution(_) | Value::SegmentAction(_, _) | Value::NetworkBitrate(_, _) | Value::DateTimeLocale(_, _) | Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
             value => {
                 let mut update = PreferenceUpdate::default();
                 match (self.state.field, value) {
