@@ -25,6 +25,19 @@ impl Section {
         Self::LiveTv,
         Self::None,
     ];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Library => msg::browse_home_hub_my_media(),
+            Self::ContinueWatching => msg::browse_home_continue_watching(),
+            Self::ContinueListening => msg::jellyfin_user_home_listening(),
+            Self::RecentlyAdded => msg::jellyfin_user_home_recent(),
+            Self::NextUp => msg::browse_home_hub_next_up(),
+            Self::LiveTv => msg::widgets_player_live_tv(),
+            Self::None => msg::jellyfin_user_home_none(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +76,29 @@ impl Layout {
         };
         self.0.iter().position(|choice| *choice == section)
     }
+}
+
+pub(crate) fn change(
+    sid: crate::catalog::ServerId,
+    binding: super::music::Binding,
+    slot: u8,
+    section: Section,
+) -> bool {
+    let Ok(seat) = super::signed_in::SignedIn::capture(sid) else {
+        return false;
+    };
+    if seat.binding() != binding || !seat.is_current() {
+        return false;
+    }
+    let Some(client) = crate::catalog::client_for(sid) else {
+        return false;
+    };
+    super::store::set_home_section(
+        &client.origin().server_url(),
+        &seat.user,
+        slot as usize,
+        section,
+    )
 }
 
 #[cfg(test)]

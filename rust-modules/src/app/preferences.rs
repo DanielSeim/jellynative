@@ -92,6 +92,15 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::HomeSection { slot, section, reply } => {
+            let sid = crate::catalog::current_server();
+            let binding = crate::jf::music::binding(sid);
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let ok = binding.is_some_and(|binding| crate::jf::home_preferences::change(sid, binding, slot, section));
+                let _ = reply.send(ok);
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::RootBack { choice, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_root_back(choice));

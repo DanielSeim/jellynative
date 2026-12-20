@@ -12,6 +12,7 @@ pub(crate) enum Page {
     Controls,
     Playback,
     Subtitles,
+    Home,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -105,6 +105,7 @@ impl PreferencesScreen {
             Page::Controls => msg::jellyfin_user_controls(),
             Page::Playback => msg::jellyfin_user_playback(),
             Page::Subtitles => msg::jellyfin_user_subtitles(),
+            Page::Home => msg::browse_chrome_home(),
         }
     }
     fn rows(&self) -> Vec<MenuRow> {
@@ -129,7 +130,7 @@ impl PreferencesScreen {
                 row(
                     msg::browse_chrome_home(),
                     Icon::Home,
-                    Action::Settings(SettingsPage::Favourites),
+                    Action::Page(Page::Home),
                 ),
                 row(
                     msg::jellyfin_user_playback(),
@@ -174,6 +175,8 @@ impl PreferencesScreen {
                 Icon::SettingsGear,
                 Action::Settings(SettingsPage::Language),
             )],
+            Page::Home => (0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
+                Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))))).collect(),
             Page::Controls => vec![
                 row(
                     msg::settings_playback_skip_interval(),
@@ -338,6 +341,8 @@ impl PreferencesScreen {
                 2 => 850.0,
                 _ => 850.0 + (index - 2) as f32 * 158.0,
             }
+        } else if self.preferences.page == Page::Home {
+            377.0 + index as f32 * 158.0
         } else if self.preferences.page == Page::Subtitles && index >= 2 {
             775.0 + (index - 2) as f32 * 158.0
         } else {
@@ -456,6 +461,8 @@ impl PreferencesScreen {
                 crate::catalog::session::RootBack::LaunchApp(name) => name,
             },
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
+                PickerKind::HomeSection(slot) => crate::jf::store::current_home_layout().unwrap_or_default()
+                    .0.get(slot as usize).copied().unwrap_or_default().label().into(),
                 PickerKind::AudioLanguage => self.language_value(true),
                 PickerKind::SubtitleLanguage => self.language_value(false),
                 PickerKind::SubtitleMode => {
@@ -713,7 +720,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 let elem = match self.preferences.page {
                     Page::Root => ACCOUNT,
                     Page::Profile | Page::QuickConnect => FIELD,
-                    Page::Display | Page::Controls | Page::Playback | Page::Subtitles => ROW,
+                    Page::Display | Page::Controls | Page::Playback | Page::Subtitles | Page::Home => ROW,
                 };
                 self.load_account(fx);
                 fx.push(Fx::Deliver(
@@ -1192,11 +1199,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         );
                     }
                 }
-                Page::Display | Page::Controls | Page::Playback | Page::Subtitles => {
+                Page::Display | Page::Controls | Page::Playback | Page::Subtitles | Page::Home => {
                     let page = self.preferences.page;
                     let scroll = self.scroll as f32;
                     let title = match page {
                         Page::Display => msg::jellyfin_user_localization(),
+                        Page::Home => msg::browse_chrome_home(),
                         Page::Playback => msg::jellyfin_settings_audio_heading(),
                         Page::Subtitles => msg::jellyfin_user_subtitles(),
                         _ => msg::jellyfin_user_controls(),
@@ -1290,11 +1298,16 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             );
                             continue;
                         }
+                        let home_section;
+                        let label = if let Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))) = row.action {
+                            home_section = msg::jellyfin_user_home_section_number(i64::from(slot) + 1);
+                            &home_section
+                        } else { row.name };
                         text(
                             p,
                             f.measure,
                             Rect::new(rect.x, rect.y - 47.0, rect.w, 44.0),
-                            row.name,
+                            label,
                             theme::size::LABEL,
                             label_ink,
                             false,

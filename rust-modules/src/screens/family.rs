@@ -115,6 +115,7 @@ pub(crate) enum PickerKind {
     DtsPassthrough,
     TruehdPassthrough,
     HbrSupport,
+    HomeSection(u8),
 }
 
 impl SettingsPage {
@@ -130,11 +131,22 @@ impl SettingsPage {
 }
 
 impl PickerKind {
+    pub(crate) fn code(self) -> u8 {
+        match self {
+            Self::Quality=>0, Self::DirectPlay=>1, Self::SubtitleSize=>2,
+            Self::SubtitlePosition=>3, Self::NextEpisode=>4, Self::SkipInterval=>5,
+            Self::AudioLanguage=>6, Self::SubtitleMode=>7, Self::SubtitleLanguage=>8,
+            Self::DefaultAudioTrack=>9, Self::InstantDpadSeeking=>10, Self::EpisodeNavigation=>11,
+            Self::DtsPassthrough=>12, Self::TruehdPassthrough=>13, Self::HbrSupport=>14,
+            Self::HomeSection(slot)=>15u8.saturating_add(slot),
+        }
+    }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
+            PickerKind::HomeSection(_) => SettingsPage::Favourites,
         }
     }
 }
@@ -198,7 +210,7 @@ impl LogicalState for SettingsPage {
             | SettingsPage::About
             | SettingsPage::RootBack => 0,
             SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) => *i,
-            SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => *kind as u8,
+            SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => kind.code(),
         });
     }
     fn probe(&self, out: &mut String) {
@@ -223,7 +235,7 @@ impl LogicalState for SettingsPage {
             out.push_str(&format!("[{i}]"));
         }
         if let SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) = self {
-            out.push_str(&format!("[{}]", *kind as u8));
+            out.push_str(&format!("[{}]", kind.code()));
         }
     }
 }
