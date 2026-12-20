@@ -1,52 +1,16 @@
 {
-  "jellyfin.library.favorites": {
-    "value": "Абранае",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.upcoming": {
-    "value": "Хутка",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.networks": {
-    "value": "Тэлеканалы",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.date_added": {
-    "value": "Дата дадання",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.premiere": {
-    "value": "Дата выхаду",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.rating": {
-    "value": "Ацэнка супольнасці",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.runtime": {
-    "value": "Працягласць",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.reverse": {
-    "value": "Адваротны парадак",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.posters": {
-    "value": "Постары",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.list": {
-    "value": "Спіс",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.retry": {
-    "value": "Паўтарыць",
-    "description": "Native Jellyfin video library control"
-  },
-  "jellyfin.library.empty": {
-    "value": "Няма элементаў для паказу",
-    "description": "Native Jellyfin video library control"
-  },
+  "jellyfin.library.favorites": "Абранае",
+  "jellyfin.library.upcoming": "Хутка",
+  "jellyfin.library.networks": "Тэлеканалы",
+  "jellyfin.library.date_added": "Дата дадання",
+  "jellyfin.library.premiere": "Дата выхаду",
+  "jellyfin.library.rating": "Ацэнка супольнасці",
+  "jellyfin.library.runtime": "Працягласць",
+  "jellyfin.library.reverse": "Адваротны парадак",
+  "jellyfin.library.posters": "Постары",
+  "jellyfin.library.list": "Спіс",
+  "jellyfin.library.retry": "Паўтарыць",
+  "jellyfin.library.empty": "Няма элементаў для паказу",
   "jellyfin.syncplay.join": "Далучыцца да групы",
   "jellyfin.syncplay.new": "Новая група",
   "jellyfin.syncplay.new_desc": "Стварыць новую групу",
