@@ -318,7 +318,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::DtsPassthrough) => 9,
             Self::Field(PickerKind::HbrSupport) => 10,
             Self::Field(PickerKind::TruehdPassthrough) => 11,
-            Self::Field(PickerKind::HomeSection(slot)) => 12 + u32::from(slot),
+            Self::Field(PickerKind::HomeSection(slot)) => 12 + u32::from(*slot),
             Self::Retry => 6,
         })
     }
