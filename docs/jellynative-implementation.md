@@ -441,3 +441,20 @@ appended and inserted complete album lists while playback continued, and opened 
 artist. The refined native idle album button was measured at x782.5–1137.5 and y371–447.5 at the
 1080p scale, compared with stock x784–1136 and y371–448. The active button was within one pixel
 of stock. Physical television input remains pending.
+
+### Native television song context menus
+
+Held rows in the native song library and album track list retain the current tab, selected track
+occurrence, query and captured viewer. The fullscreen action list distinguishes a single original
+track from Play all from here. The latter resolves the selected occurrence in the complete ordered
+listing and starts its suffix. Active queues support one-track append and Play next using the same
+ordered addition owner as complete album lists. Album and album artist links resolve through the
+ordinary signed-in Jellyfin metadata API. The native proof
+[50647732404](https://github.com/DanielSeim/jellynative/actions/runs/50647732404) verified the
+selected original song, a 62-track album suffix, both active queue actions, original source metadata,
+song-list suffix playback and both parent destinations. The native active action button was
+measured at x776.5–1143.5 and y217–293.5 compared with stock x777–1143 and y217–294. The idle album
+track button was within one pixel horizontally and half a pixel vertically. The isolated stock
+contract [50645829820](https://github.com/DanielSeim/jellynative/actions/runs/50645829820) verified
+ordered album and descending-library suffixes and the parent album identity. Physical television
+and on-device output verification remain open.
