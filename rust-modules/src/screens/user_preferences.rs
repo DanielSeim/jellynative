@@ -338,6 +338,8 @@ impl PreferencesScreen {
                 2 => 850.0,
                 _ => 850.0 + (index - 2) as f32 * 158.0,
             }
+        } else if self.preferences.page == Page::Subtitles && index >= 2 {
+            775.0 + (index - 2) as f32 * 158.0
         } else {
             377.0 + index as f32 * 158.0
         }
@@ -1218,6 +1220,23 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             theme::JELLYFIN_CARD_TITLE,
                             false,
                         );
+                    }
+                    if page == Page::Subtitles {
+                        if let Some(prefs) = self.account_prefs() {
+                            let help = match prefs.subtitle_mode {
+                                SubtitleMode::Default => msg::jellyfin_settings_mode_default_help(),
+                                SubtitleMode::Smart => msg::jellyfin_settings_mode_smart_help(),
+                                SubtitleMode::OnlyForced => {
+                                    msg::jellyfin_settings_mode_forced_help()
+                                }
+                                SubtitleMode::Always => msg::jellyfin_settings_mode_always_help(),
+                                SubtitleMode::None => msg::jellyfin_settings_mode_none_help(),
+                            };
+                            TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                .with_measure(f.measure)
+                                .max_lines(2)
+                                .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
+                        }
                     }
                     if self.account_failed || self.account_receipt.is_some() {
                         let message = if self.account_failed {

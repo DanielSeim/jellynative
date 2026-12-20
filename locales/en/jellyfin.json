@@ -1,4 +1,24 @@
 {
+  "jellyfin.settings.mode_default_help": {
+    "value": "Uses the default and forced subtitle flags. If several tracks qualify, the preferred subtitle language is considered.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_smart_help": {
+    "value": "Shows subtitles when the audio is in a different language from the preferred subtitle language.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_forced_help": {
+    "value": "Shows only subtitles marked as forced.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_always_help": {
+    "value": "Shows subtitles in the preferred language whenever available.",
+    "description": "Native subtitle mode explanation"
+  },
+  "jellyfin.settings.mode_none_help": {
+    "value": "Subtitles are disabled until selected during playback.",
+    "description": "Native subtitle mode explanation"
+  },
   "jellyfin.settings.mode_default": {
     "value": "Default",
     "description": "Stock television subtitle mode option"
