@@ -1385,5 +1385,45 @@
   "jellyfin.user.next_video_overlay_help": {
     "value": "At the end of a video, display info about the next video coming up in the current playlist.",
     "description": "Stock next video playback preference"
+  },
+  "jellyfin.player.next_episode_static": {
+    "value": "Next Episode",
+    "description": "Official TV next video overlay"
+  },
+  "jellyfin.player.next_video_static": {
+    "value": "Next Video",
+    "description": "Official TV next video overlay"
+  },
+  "jellyfin.player.next_start_now": {
+    "value": "Start Now",
+    "description": "Official TV next video overlay"
+  },
+  "jellyfin.player.next_hide": {
+    "value": "Hide",
+    "description": "Official TV next video overlay"
+  },
+  "jellyfin.player.next_episode_countdown": {
+    "value": "Next Episode Playing in {seconds} Seconds",
+    "description": "Official TV next video overlay",
+    "args": {
+      "seconds": "i64"
+    }
+  },
+  "jellyfin.player.next_video_countdown": {
+    "value": "Next Video Playing in {seconds} Seconds",
+    "description": "Official TV next video overlay",
+    "args": {
+      "seconds": "i64"
+    }
+  },
+  "jellyfin.player.next_episode_title": {
+    "value": "{show} - S{season}:E{episode} - {title}",
+    "description": "Official TV next episode title with season and episode number",
+    "args": {
+      "show": "str",
+      "season": "i64",
+      "episode": "i64",
+      "title": "str"
+    }
   }
 }

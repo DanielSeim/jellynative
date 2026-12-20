@@ -652,6 +652,10 @@ pub(crate) fn player_requests(
             // for the transport's OWN control row rather than a panel's action column. The loop's
             // existing commit-frame dispatch (`Route::Player => activate_player_row(...)`, below
             // in this same call chain) is unchanged and performs whatever the row decides.
+            PlayerReq::HideStockNext => {
+                crate::route::hide_stock_next(ps);
+                if let Some(player) = super::bridge::player_mut(pages) { player.hide_stock_overlay(); }
+            }
             PlayerReq::ArmControlRow => {
                 press.begin_ctl(now);
                 *ok_armed = true;
@@ -837,6 +841,15 @@ pub(crate) fn activate_ctrl_row(
         // for it — the button exists so that "let it run" is a THING YOU CAN PRESS rather
         // than an absence, which on a countdown is the difference between choosing and
         // being caught out.
+        ControlSlot::StockUpNext(_) => {
+            if btn == crate::appkit::up_next::STOCK_START_NOW {
+                play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
+            } else {
+                crate::route::hide_stock_next(ps);
+                if let Some(player) = super::bridge::player_mut(pages) { player.hide_stock_overlay(); }
+                false
+            }
+        }
         ControlSlot::UpNext(_) => {
             if btn == crate::appkit::up_next::BTN_NEXT {
                 play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)

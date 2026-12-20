@@ -267,6 +267,56 @@ pub(crate) fn layout_peek(row: &crate::appkit::player_hud::TransportRow, measure
     )
 }
 
+/// The stock TV dialog uses a rectangular panel and Start Now / Hide controls. Its timer
+/// is the media playhead's remaining duration; it does not initiate a separate early handoff.
+pub(crate) const STOCK_START_NOW: c_int = 0;
+
+pub(crate) fn stock_button_rect(index: c_int, measure: &dyn nj_machine::machine::Measure) -> Rect {
+    use nj_platform::i18n::msg;
+    let hide_w = measure.width_str(msg::jellyfin_player_next_hide(), 27, false) + 56.0;
+    let hide = Rect::new(1824.0 - hide_w, 906.0, hide_w, 85.0);
+    if index == STOCK_START_NOW {
+        let start_w = measure.width_str(msg::jellyfin_player_next_start_now(), 27, false) + 56.5;
+        Rect::new(hide.x - 16.0 - start_w, hide.y, start_w, hide.h)
+    } else { hide }
+}
+
+pub(crate) fn draw_stock(ps: &crate::route::PlaybackSession, p: Painter, focused: bool, btn: c_int,
+    measure: &dyn nj_machine::machine::Measure, end_time: Option<&str>) {
+    use crate::ui::text_view::TextView;
+    use nj_platform::i18n::msg;
+    let Some(next) = crate::route::up_next(ps) else { return; };
+    let Some(stock) = ps.stock_next_overlay else { return; };
+    let remaining_ns = crate::player::duration_ns().saturating_sub(crate::player::playpos_ns());
+    let seconds = (remaining_ns.max(0).saturating_add(500_000_000) / 1_000_000_000).max(0);
+    let episode = !next.show_title.is_empty();
+    let title = if stock.auto_play {
+        if episode { msg::jellyfin_player_next_episode_countdown(seconds) }
+        else { msg::jellyfin_player_next_video_countdown(seconds) }
+    } else if episode { msg::jellyfin_player_next_episode_static().to_owned() }
+    else { msg::jellyfin_player_next_video_static().to_owned() };
+    let extra = if measure.width_str(&title, 49, false) > 810.0 { 62.0 } else { 0.0 };
+    p.rrect(Rect::new(1002.0, 651.0 - extra, 864.0, 375.0 + extra), 0.0, 0.0, theme::scrim_black(0.7));
+    TextView::new(&title, 49, theme::TINT_WHITE).with_measure(measure).max_lines(2)
+        .draw(p, Rect::new(1029.0, 690.0 - extra, 810.0, 66.0 + extra));
+    let name = if episode { msg::jellyfin_player_next_episode_title(next.index, next.season, &next.show_title, &next.ep_title) }
+        else { next.ep_title.clone() };
+    let name = measure.fit_line(&name, 806.0, 32, true);
+    Label::new(name.as_ptr(), 32, theme::TINT_WHITE).bold().draw(p, Rect::new(1029.0, 776.0, 806.0, 43.0));
+    let runtime = crate::ui::fmt::jellyfin_video_runtime(next.dur_ms);
+    let media = end_time.map_or(runtime.clone(), |end| format!("{runtime}    {}", msg::jellyfin_detail_ends_at(end)));
+    let media = measure.fit_line(&media, 810.0, 27, false);
+    Label::new(media.as_ptr(), 27, theme::TINT_WHITE).draw(p, Rect::new(1029.0, 834.0, 810.0, 37.0));
+    for (index, label) in [(STOCK_START_NOW, msg::jellyfin_player_next_start_now()), (1, msg::jellyfin_player_next_hide())] {
+        let selected = focused && btn == index;
+        let rect = stock_button_rect(index, measure).scaled(if selected { 1.2 } else { 1.0 });
+        let ground = if selected { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_LIBRARY_BUTTON };
+        p.rrect(rect, 4.0, 0.0, ground);
+        let label = measure.fit_line(label, rect.w, 27, false);
+        Label::new(label.as_ptr(), 27, theme::TINT_WHITE).h(HAlign::Center).draw(p, rect);
+    }
+}
+
 /// The caption — `"Up Next · S2, E4 · Laura"`. PRIMARY and bold, not secondary: it sits at y≈760
 /// where the HUD scrim is only ~0.28, so over a bright end card a secondary grey measures ~1.3:1 —
 /// invisible. It is also the only thing distinguishing this episode's ID from the now-playing one
@@ -361,6 +411,16 @@ pub(crate) fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stock_overlay_never_arms_the_legacy_early_handoff() {
+        let marker = crate::metadata::Marker { kind: crate::metadata::MarkerKind::Credits,
+            start_ms: 630_000, end_ms: 660_000, final_seg: true };
+        let mut countdown = Countdown::default();
+        countdown.tick(crate::appkit::player_hud::ControlSlot::StockUpNext(marker), 1);
+        assert!(!countdown.armed());
+        assert!(!countdown.expired(COUNTDOWN_MS + 2));
+    }
 
     /// The one cancel rule, exhaustively. It is a STEADY STATE, so it has to answer for every
     /// (row focused × which button) pair rather than for a transition: the countdown survives only

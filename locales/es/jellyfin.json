@@ -332,5 +332,12 @@
   "jellyfin.user.playback_advanced": "Avanzado",
   "jellyfin.user.auto_next_episode": "Reproducir siguiente episodio automáticamente",
   "jellyfin.user.next_video_overlay": "Muestra la información del siguiente video durante la reproducción",
-  "jellyfin.user.next_video_overlay_help": "Al finalizar un vídeo, mostrar información sobre el siguiente de la lista de reproducción actual."
+  "jellyfin.user.next_video_overlay_help": "Al finalizar un vídeo, mostrar información sobre el siguiente de la lista de reproducción actual.",
+  "jellyfin.player.next_episode_static": "Próximo episodio",
+  "jellyfin.player.next_video_static": "Próximo video",
+  "jellyfin.player.next_start_now": "Empezar ahora",
+  "jellyfin.player.next_hide": "Ocultar",
+  "jellyfin.player.next_episode_countdown": "Próximo episodio empezará en {seconds} segundos",
+  "jellyfin.player.next_video_countdown": "Próximo vídeo empezará en {seconds} segundos",
+  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}"
 }

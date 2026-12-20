@@ -332,5 +332,12 @@
   "jellyfin.user.playback_advanced": "Пашыраныя",
   "jellyfin.user.auto_next_episode": "Прайграць наступны эпізод аўтаматычна",
   "jellyfin.user.next_video_overlay": "Паказаць інфармацыю пра наступнае відэа падчас прайгравання",
-  "jellyfin.user.next_video_overlay_help": "У канцы відэа паказаць інфармацыю аб наступным відэа ў бягучым спісе прайгравання."
+  "jellyfin.user.next_video_overlay_help": "У канцы відэа паказаць інфармацыю аб наступным відэа ў бягучым спісе прайгравання.",
+  "jellyfin.player.next_episode_static": "Наступны эпізод",
+  "jellyfin.player.next_video_static": "Наступнае відэа",
+  "jellyfin.player.next_start_now": "Пачаць зараз",
+  "jellyfin.player.next_hide": "Схаваць",
+  "jellyfin.player.next_episode_countdown": "Наступны эпізод пачнецца праз {seconds} секунд",
+  "jellyfin.player.next_video_countdown": "Наступнае відэа будзе прайгравацца праз {seconds} секунд",
+  "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}"
 }

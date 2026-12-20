@@ -661,7 +661,7 @@ impl Controls {
         Self { visible, previous: visible && (previous || restart), next: visible && next,
             restart: visible && restart }
     }
-    fn live(ps: &crate::route::PlaybackSession) -> Self {
+    pub(crate) fn live(ps: &crate::route::PlaybackSession) -> Self {
         let (previous, next) = crate::route::episode_neighbours(ps);
         Self::for_item(crate::route::episode_navigation() == crate::route::EpisodeNavigation::On,
             previous, next, crate::player::intended_pos_ns(ps) >= 5_000_000_000)
@@ -691,6 +691,7 @@ pub(crate) enum ControlSlot {
     /// …and the show has another episode queued, which outranks skipping the credits. Carries the
     /// segment for the same reason `Skip` does — so the row has a stable IDENTITY.
     UpNext(crate::metadata::Marker),
+    StockUpNext(crate::metadata::Marker),
 }
 
 impl ControlSlot {
@@ -700,7 +701,7 @@ impl ControlSlot {
         match self {
             ControlSlot::Discs(c) => if c.visible { 5 } else { BTN_N },
             // Watch Credits + Next Episode — the one stand-in with a pair
-            ControlSlot::UpNext(_) => 2,
+            ControlSlot::UpNext(_) | ControlSlot::StockUpNext(_) => 2,
             ControlSlot::Skip(_) => 1,
         }
     }
@@ -740,7 +741,7 @@ impl ControlSlot {
         match self {
             ControlSlot::Discs(_) => None,
             ControlSlot::Skip(pr) => Some((pr.marker.kind, pr.marker.start_ms)),
-            ControlSlot::UpNext(m) => Some((m.kind, m.start_ms)),
+            ControlSlot::UpNext(m) | ControlSlot::StockUpNext(m) => Some((m.kind, m.start_ms)),
         }
     }
     /// **Item `idx` of whatever occupies the row, at the rect it is DRAWN at** — the one
@@ -760,6 +761,7 @@ impl ControlSlot {
                 let w = ctrl_slot_w(row, pr.label(), measure);
                 Rect::new(CTRL_RIGHT - w, CTRL_Y, w, CTRL_H)
             }
+            ControlSlot::StockUpNext(_) => crate::appkit::up_next::stock_button_rect(idx, measure),
             ControlSlot::UpNext(_) => {
                 let l = crate::appkit::up_next::layout_peek(row, measure);
                 if idx == crate::appkit::up_next::BTN_NEXT { l.next } else { l.credits }
@@ -796,6 +798,17 @@ pub(crate) fn slot_for(marker: Option<crate::metadata::Marker>, has_next: bool, 
     }
 }
 
+/// The stock TV dialog opens only within this remaining-time window, once per episode.
+fn stock_tail_offer(pos_ms: i64, duration_ms: i64) -> Option<crate::metadata::Marker> {
+    if duration_ms < 600_000 { return None; }
+    let window = if duration_ms >= 3_000_000 { 40_000 } else if duration_ms >= 2_400_000 { 35_000 } else { 30_000 };
+    let remaining = duration_ms - pos_ms;
+    (20_000..=window).contains(&remaining).then_some(crate::metadata::Marker {
+        kind: crate::metadata::MarkerKind::Credits, start_ms: duration_ms - window,
+        end_ms: duration_ms, final_seg: true,
+    })
+}
+
 /// Sample the live globals ONCE and resolve the row. Call this once per frame and pass the result
 /// around: `playpos_ns` is written by LG's media thread and `player::pump` runs between the input
 /// handlers and the draw, so re-deriving per call site let a keypress dispatch to a control that
@@ -812,10 +825,25 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
     // Server marker first; the synthesized tail only exists where credits DETECTION does not
     // (a Plex Pass server feature) — see `metadata::synthesized_tail_marker` — and only to feed
     // the Up Next countdown, so it is not even computed in the other modes.
-    let m = meta.active_marker_matching(head, |marker| {
+    let active = meta.active_marker_matching(head, |marker| {
         ps.segment_action(marker.kind) == crate::jf::video_preferences::SegmentAction::Ask
             && (marker.start_ms == 0 || marker.end_ms - marker.start_ms >= 3_000)
-    }).or_else(|| {
+    });
+    if let Some(stock) = ps.stock_next_overlay {
+        if has_next && !stock.hidden {
+            let credits = active.filter(|marker| marker.kind == crate::metadata::MarkerKind::Credits && marker.final_seg);
+            let tail = if active.is_none() && head.playing && meta.now_playing().is_some_and(|item| item.is_real_episode) {
+                stock_tail_offer(head.pos_ns / 1_000_000, head.dur_ns / 1_000_000)
+            } else { None };
+            if let Some(marker) = stock.offered.or(credits).or(tail) { return ControlSlot::StockUpNext(marker); }
+        }
+        // Hide dismisses the stock prompt without disabling the EOS handoff.
+        return match slot_for(active, has_next, crate::route::NextEpisodeMode::AfterCredits) {
+            ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps)),
+            slot => slot,
+        };
+    }
+    let m = active.or_else(|| {
         (mode == crate::route::NextEpisodeMode::Countdown)
             .then(|| meta.synthesized_tail_marker(head, has_next))
             .flatten()
@@ -1936,6 +1964,7 @@ pub(crate) fn draw_hud(
     measure: &dyn nj_machine::machine::Measure,
     meta: crate::metadata::MetadataView<'_>,
     local_clock: Option<&std::ffi::CStr>,
+    stock_end_time: Option<&str>,
 ) {
     // A FAILURE owns the frame, and it outranks every branch below — including the Up Next card,
     // which cannot coexist with one but must not be the arm that decides so. `Player Screen.dc.html`
@@ -1955,6 +1984,11 @@ pub(crate) fn draw_hud(
     // pass false and would otherwise put the bottom scrim + tabs back under a failure.
     if readout_owns_frame(busy) {
         row.reset_title();
+        return;
+    }
+    if let ControlSlot::StockUpNext(_) = slot {
+        row.reset_title();
+        if transport { crate::appkit::up_next::draw_stock(ps, Painter::root(), focus == 1, btn, measure, stock_end_time); }
         return;
     }
     if !transport {
@@ -2026,6 +2060,7 @@ pub(crate) fn draw_hud(
             ControlSlot::UpNext(_) => {
                 crate::appkit::up_next::draw(ps, row, up, p, focus == 1, btn, now, measure);
             }
+            ControlSlot::StockUpNext(_) => {}
             ControlSlot::Skip(pr) => {
                 crate::appkit::skip_pill::draw(row, p, pr, focus == 1, measure);
             }
@@ -2309,6 +2344,17 @@ mod tests {
                 "disc {i} under a stand-in"
             );
         }
+    }
+
+    #[test]
+    fn stock_next_video_uses_the_episode_duration_and_remaining_window() {
+        assert!(stock_tail_offer(75_000, 96_000).is_none());
+        assert!(stock_tail_offer(629_999, 660_000).is_none());
+        assert_eq!(stock_tail_offer(630_000, 660_000).unwrap().start_ms, 630_000);
+        assert!(stock_tail_offer(640_000, 660_000).is_some());
+        assert!(stock_tail_offer(640_001, 660_000).is_none());
+        assert_eq!(stock_tail_offer(2_365_000, 2_400_000).unwrap().start_ms, 2_365_000);
+        assert_eq!(stock_tail_offer(2_960_000, 3_000_000).unwrap().start_ms, 2_960_000);
     }
 
     /// The control row's precedence, which used to live in the ORDER of five separate if-chains
