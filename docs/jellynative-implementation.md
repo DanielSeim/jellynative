@@ -265,4 +265,4 @@ video start, pause, resume and stop in [50607428243](https://github.com/DanielSe
 The exact combined implementation passed its hosted integration gates in
 [50612341871](https://github.com/DanielSeim/jellynative/actions/runs/50612341871) and
 [50612341876](https://github.com/DanielSeim/jellynative/actions/runs/50612341876).
-Group music, the remaining group settings and actual television synchronization are open.
+Group music uses the same captured group protocol for original PCM, exact queue occurrences, repeat and shuffle, initial readiness and transport. The two-client stock-server proofs [50608733263](https://github.com/DanielSeim/jellynative/actions/runs/50608733263) and [50613180096](https://github.com/DanielSeim/jellynative/actions/runs/50613180096) verified advancing audio, shared pause/resume/stop, the 63-song queue, repeat, shuffle and a second-song transition. Remaining group settings and physical television synchronization are open.
