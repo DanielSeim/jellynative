@@ -248,7 +248,7 @@ pub(crate) struct MusicScreen {
     player_status: String,
     queue_panel: queue_panel::QueuePanel,
     category_queries: [music::AlbumQuery; 3],
-    artist_views: [album_grid::ArtistView; 3],
+    artist_views: [music::ArtistView; 3],
     album_menu: Option<album_tools::Menu>,
     category_filters: [album_filters::Filters; 3],
     suggestions: suggestions::Shelves,
@@ -263,9 +263,14 @@ impl MusicScreen {
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
         let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);
+        let preferences = match (page.listing(), binding) {
+            (Some(Listing::Category { library, .. }), Some(binding)) if !changed =>
+                music::browse_preferences(sid, binding, library),
+            _ => music::BrowsePreferences::default(),
+        };
         Self { entry, instance, sid, page, binding, rows: Vec::new(),
             receipt: None, next, total: None, failed: false, changed,
-            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: Default::default(), artist_views: Default::default(), album_menu: None,
+            playing: None, current_song: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: preferences.queries, artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(), search,
             form: FormTable::new(BAND),
@@ -298,18 +303,9 @@ impl MusicScreen {
         self.rebuild(None, false, fx);
     }
 
-    fn category_option_index(category: Category) -> Option<usize> {
-        match category {
-            Category::Albums => Some(0),
-            Category::AlbumArtists => Some(1),
-            Category::Artists => Some(2),
-            _ => None,
-        }
-    }
-
     fn album_tools(&self) -> Option<album_tools::AlbumTools<'_>> {
         let category = self.tabs()?.active;
-        let index = Self::category_option_index(category)?;
+        let index = category.browse_option_index()?;
         Some(album_tools::AlbumTools { entry: self.entry, category,
             query: &self.category_queries[index], filters: &self.category_filters[index],
             menu: self.album_menu, artist_view: self.artist_views[index], count: self.total.map(|total| (self.rows.len(), total)) })
@@ -327,9 +323,16 @@ impl MusicScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    fn retain_browse_preferences<H: AppLike>(&self, fx: &mut Effects<'_, H>) {
+        let (Some(Listing::Category { library, category }), Some(binding)) = (self.page.listing(), self.binding) else { return; };
+        let Some(index) = category.browse_option_index() else { return; };
+        fx.push(Fx::App(AppFx::MusicSavePreferences { sid: self.sid, binding, library, category,
+            query: self.category_queries[index].clone(), view: self.artist_views[index] }));
+    }
+
     fn album_action<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) -> bool {
         let Some(tools) = self.album_tools() else { return false; };
-        let index = Self::category_option_index(tools.category).expect("category toolbar");
+        let index = tools.category.browse_option_index().expect("category toolbar");
         match tools.command(elem) {
             Some(album_tools::Command::Open(menu)) => {
                 self.album_menu = Some(menu);
@@ -343,12 +346,16 @@ impl MusicScreen {
                 self.album_menu = None;
                 if query != self.category_queries[index] {
                     self.category_queries[index] = query;
+                    self.retain_browse_preferences(fx);
                     self.reload(fx);
                 }
                 self.focus_on(elem, fx);
             }
             Some(album_tools::Command::View(view)) => {
-                self.artist_views[index] = view;
+                if self.artist_views[index] != view {
+                    self.artist_views[index] = view;
+                    self.retain_browse_preferences(fx);
+                }
                 self.album_menu = None;
                 self.focus_on(album_tools::Menu::View.opener(), fx);
             }
@@ -357,6 +364,7 @@ impl MusicScreen {
                     self.request_album_facets(fx);
                     if let Some(tools) = self.album_tools() { self.focus_on(tools.first_option(), fx); }
                 } else if self.category_filters[index].apply(action, &mut self.category_queries[index]) {
+                    self.retain_browse_preferences(fx);
                     self.reload(fx);
                 } else {
                     fx.invalidate(Provenance::Input);
@@ -370,7 +378,7 @@ impl MusicScreen {
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
         let category = self.tabs()?.active;
         let kind = if category.has_artist_options() {
-            self.artist_views[Self::category_option_index(category)?].kind()
+            album_grid::Kind::from_artist_view(self.artist_views[category.browse_option_index()?])
         } else { album_grid::Kind::from_category(category)? };
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
             Some((MORE, if self.failed { msg::music_retry() } else { msg::music_load_more() }))
@@ -614,7 +622,7 @@ impl MusicScreen {
         let (reply, receipt) = mpsc::channel();
         self.receipt = Some(receipt);
         self.failed = false;
-        let album_query = self.tabs().and_then(|tabs| Self::category_option_index(tabs.active))
+        let album_query = self.tabs().and_then(|tabs| tabs.active.browse_option_index())
             .map_or_else(music::AlbumQuery::default, |index| self.category_queries[index].clone());
         fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, album_query, start, reply }));
         fx.invalidate(Provenance::Input);
@@ -633,7 +641,7 @@ impl MusicScreen {
     fn request_album_facets<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         let (Some(Listing::Category { library, category }), Some(binding)) =
             (self.page.listing(), self.binding) else { return; };
-        let Some(index) = Self::category_option_index(category) else { return; };
+        let Some(index) = category.browse_option_index() else { return; };
         if !self.category_filters[index].needs_request() { return; }
         let (reply, receipt) = mpsc::channel();
         self.category_filters[index].requesting(receipt);
@@ -666,8 +674,8 @@ impl MusicScreen {
         if self.suggestions().is_some() {
             for shelf in music::SuggestionShelf::ALL { self.request_suggestions(shelf, fx); }
         }
-        for filters in &mut self.category_filters {
-            if filters.poll() { fx.invalidate(Provenance::Input); }
+        for (filters, query) in self.category_filters.iter_mut().zip(&self.category_queries) {
+            if filters.poll(query) { fx.invalidate(Provenance::Input); }
         }
         let Some(receipt) = &self.receipt else { return; };
         let result = match receipt.try_recv() {
@@ -1155,7 +1163,7 @@ impl LogicalState for MusicScreen {
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options()) {
-            let index = Self::category_option_index(tabs.active).expect("artist category");
+            let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
         }
         if let Some(search) = &self.search { search.probe(out); }

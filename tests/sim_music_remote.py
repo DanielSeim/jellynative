@@ -710,13 +710,45 @@ def exercise(binary, out):
         send("ok")
         expect(route="music", page="libraries", rows=1, busy="false", selected=3, press=0)
         send("ok")
-        expect(page="albums", rows=60, busy="false", press=0)
+        expect(page="albums", rows=1, busy="false", press=0)
+        # Closing and opening the library loads the prior category settings from the active account.
+        query = album_pages[-1]
+        assert query["SortBy"] == ["AlbumArtist,SortName"] and query["SortOrder"] == ["Descending"]
+        assert query["NameStartsWith"] == ["F"] and query["Filters"] == ["IsFavorite"]
+        assert query["Genres"] == ["Instrumental|Jazz"] and query["OfficialRatings"] == ["PG"]
+        assert query["Tags"] == ["A & B"] and query["Years"] == ["2026"]
+
+        def retained_music_preferences():
+            # Steerable installs use their own runtime session file or the Jellyfin fallback.
+            for name in ("state/session.json", "auth.json", "jellyfin.json"):
+                try:
+                    value = json.loads((runtime / name).read_text())
+                    if name == "state/session.json":
+                        value = json.loads(value["state"]["Data"]["payload"])
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+                roster = value.get("jellyfin", value.get("extensions", {}).get("jellyfin", value))
+                for entry in roster.get("music_browse", []):
+                    if entry.get("library") == MUSIC_ID:
+                        return entry.get("preferences")
+            return None
+
+        wait_for("music preferences persisted to the runtime session", lambda: retained_music_preferences() is not None)
+        saved = retained_music_preferences()
+        assert saved["artist_views"][2] == "PosterCard"
+        assert saved["queries"][2]["favorites"] and saved["queries"][2]["initial"] == {"Letter": "F"}
+        assert saved["queries"][0]["sort"] == "Artist" and saved["queries"][0]["descending"]
         # A pointer can select the tab, and the same hit target participates in remote navigation.
         send("ck:500,43")
         tab_base = 0x4000_0000 - 32
         for index in range(1, 6):
             send("right")
             wait_for(f"music tab {index}", lambda: focus().get("key", "").endswith(f":{tab_base + index}"))
+            if index == 3:
+                send("ok")
+                expect(page="artists", rows=1, busy="false", artist_view=2)
+                assert artist_pages[-1][1]["NameStartsWith"] == ["F"]
+                assert artist_pages[-1][1]["Filters"] == ["IsFavorite"]
         send("ok")
         expect(page="songs", rows=60, busy="false", selected=3, press=0)
         send("down")

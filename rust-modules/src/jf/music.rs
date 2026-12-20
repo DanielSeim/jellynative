@@ -26,9 +26,13 @@ impl Category {
     pub(crate) fn has_artist_options(self) -> bool {
         matches!(self, Self::Artists | Self::AlbumArtists)
     }
+
+    pub(crate) fn browse_option_index(self) -> Option<usize> {
+        match self { Self::Albums => Some(0), Self::AlbumArtists => Some(1), Self::Artists => Some(2), _ => None }
+    }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[repr(u8)]
 pub(crate) enum AlbumSort {
     #[default]
@@ -53,7 +57,7 @@ impl AlbumSort {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum AlbumInitial {
     BeforeA,
     Letter(char),
@@ -77,13 +81,24 @@ impl AlbumFacet {
 }
 
 /// Values within one facet are alternatives and different facets are combined by Jellyfin.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AlbumFacets([Vec<String>; 4]);
 
 impl AlbumFacets {
     pub(crate) fn values(&self, facet: AlbumFacet) -> &[String] { &self.0[facet as usize] }
 
     pub(crate) fn active(&self) -> bool { self.0.iter().any(|values| !values.is_empty()) }
+
+    /// A selected value may disappear from the server's facet catalog while an account is away.
+    /// Keep it in the dialog alongside current choices so it can still be removed.
+    pub(crate) fn include_selected(&mut self, selected: &Self) {
+        for facet in AlbumFacet::ALL {
+            let values = &mut self.0[facet as usize];
+            values.extend_from_slice(selected.values(facet));
+            values.sort_unstable();
+            values.dedup();
+        }
+    }
 
     pub(crate) fn toggle(&mut self, facet: AlbumFacet, value: &str) {
         let values = &mut self.0[facet as usize];
@@ -143,7 +158,8 @@ impl AlbumFacets {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct AlbumQuery {
     pub(crate) sort: AlbumSort,
     pub(crate) descending: bool,
@@ -153,6 +169,18 @@ pub(crate) struct AlbumQuery {
 }
 
 impl AlbumQuery {
+    fn normalize(&mut self) {
+        if matches!(self.initial, Some(AlbumInitial::Letter(letter)) if !letter.is_ascii_uppercase()) {
+            self.initial = None;
+        }
+        for facet in AlbumFacet::ALL {
+            let values = &mut self.facets.0[facet as usize];
+            values.retain(|value| !value.trim().is_empty() && !value.contains(facet.query_key().1));
+            values.sort_unstable();
+            values.dedup();
+        }
+    }
+
     fn apply(self, query: Q) -> Q {
         let query = query.s("SortBy", self.sort.fields())
             .s("SortOrder", if self.descending { "Descending" } else { "Ascending" });
@@ -377,6 +405,52 @@ pub(crate) struct Page<T = Row> {
     pub(crate) rows: Vec<T>,
     pub(crate) next: Option<usize>,
     pub(crate) total: usize,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[repr(u8)]
+pub(crate) enum ArtistView { List = 0, #[default] Poster = 1, PosterCard = 2 }
+
+impl ArtistView {
+    pub(crate) const ALL: [Self; 3] = [Self::List, Self::Poster, Self::PosterCard];
+}
+
+/// Local query and display choices indexed by Albums, Album Artists and Artists in that order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct BrowsePreferences {
+    pub(crate) queries: [AlbumQuery; 3],
+    pub(crate) artist_views: [ArtistView; 3],
+}
+
+impl BrowsePreferences {
+    pub(crate) fn normalize(&mut self) {
+        for query in &mut self.queries { query.normalize(); }
+        self.artist_views[0] = ArtistView::Poster;
+        for query in &mut self.queries[1..] {
+            query.sort = AlbumSort::Name;
+            query.descending = false;
+        }
+    }
+}
+
+/// Reads only the live user's retained local library settings. No network or disk IO here.
+pub(crate) fn browse_preferences(sid: ServerId, binding: Binding, library: i64) -> BrowsePreferences {
+    let Some(session) = Session::capture(sid, binding) else { return BrowsePreferences::default(); };
+    let Some(guid) = ids::guid_of(library) else { return BrowsePreferences::default(); };
+    let Some(client) = catalog::client_for(sid) else { return BrowsePreferences::default(); };
+    if !session.0.is_current() { return BrowsePreferences::default(); }
+    super::store::music_preferences(&client.origin().server_url(), &session.0.user, &guid)
+}
+
+/// Updates the retained roster on the application loop, before another screen can reopen the
+/// library. The caller schedules persistence through the existing storage worker.
+pub(crate) fn remember_browse_preferences(sid: ServerId, binding: Binding, library: i64,
+    category: Category, query: AlbumQuery, view: ArtistView) -> bool {
+    let (Some(session), Some(guid), Some(client)) =
+        (Session::capture(sid, binding), ids::guid_of(library), catalog::client_for(sid)) else { return false; };
+    if !session.0.is_current() { return false; }
+    super::store::update_music_preferences(&client.origin().server_url(), &session.0.user, &guid, category, query, view)
 }
 
 /// Lets a mounted screen discard all rows as soon as its sign-in changes.

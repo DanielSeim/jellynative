@@ -72,6 +72,14 @@ pub(crate) enum AppFx {
         shelf: crate::jf::music::SuggestionShelf,
         reply: std::sync::mpsc::Sender<Option<Vec<crate::jf::music::Suggestion>>>,
     },
+    MusicSavePreferences {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        library: i64,
+        category: crate::jf::music::Category,
+        query: crate::jf::music::AlbumQuery,
+        view: crate::jf::music::ArtistView,
+    },
     MusicCategoryFacets {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
