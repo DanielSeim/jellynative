@@ -747,6 +747,7 @@ mod tests {
         prefs.queries[0].sort = AlbumSort::Artist;
         prefs.queries[0].favorites = true;
         prefs.queries[2].initial = Some(AlbumInitial::Letter('F'));
+        prefs.artist_views[0] = ArtistView::List;
         prefs.artist_views[2] = ArtistView::PosterCard;
         prefs.songs.sort = AlbumSort::SongRuntime;
         prefs.songs.descending = true;

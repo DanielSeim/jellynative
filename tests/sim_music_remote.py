@@ -412,6 +412,29 @@ def exercise(binary, out):
         send("back")
         expect(page="albums")
         wait_for("search restores focus to its library button", lambda: focus().get("key", "").endswith(f":{search_key}"))
+        # The album view choice is independent of the artist views. Both the remote
+        # and pointer open the same album from the selected layout.
+        send("ck:1005,245")
+        send("up")
+        send("ok")
+        expect(page="albums", artist_view=0)
+        send("ck:200,365")
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        send("back")
+        expect(page="albums", artist_view=0)
+        send("ck:1005,245")
+        send("down")
+        send("down")
+        send("ok")
+        expect(page="albums", artist_view=2)
+        send("ck:195,527")
+        expect(route="music", page="album-songs", rows=60, busy="false", press=0)
+        send("back")
+        expect(page="albums", artist_view=2)
+        send("ck:1005,245")
+        send("up")
+        send("ok")
+        expect(page="albums", artist_view=1)
         send("ck:195,527")
         expect(route="music", page="album-songs", rows=60, busy="false", press=0)
         send("back")
@@ -428,7 +451,7 @@ def exercise(binary, out):
         # Sort by album artist through the visible toolbar. Use Back from an open menu
         # and verify it restores the sort control without leaving the library.
         tools = 0x4000_0000 - 128
-        send("ck:1062,180")
+        send("ck:1096,245")
         wait_for("the sort menu's selected row", lambda: focus().get("key", "").endswith(f":{tools + 32}"))
         send("back")
         wait_for("focus restored to the sort button", lambda: focus().get("key", "").endswith(f":{tools}"))
@@ -437,11 +460,11 @@ def exercise(binary, out):
         send("ok")
         expect(page="albums", rows=60, busy="false")
         wait_for("album artist ordering", lambda: album_pages[-1].get("SortBy") == ["AlbumArtist,SortName"])
-        send("ck:1062,180")
+        send("ck:1096,245")
         send("ck:1010,734")
         expect(page="albums", rows=60, busy="false")
         wait_for("descending order", lambda: album_pages[-1].get("SortOrder") == ["Descending"])
-        send("ck:1129,180")
+        send("ck:1187,245")
         filters = 0x4000_0000 - 0x0080_0000
         wait_for("the general filter heading", lambda: focus().get("key", "").endswith(f":{filters}"))
         send("ok")
@@ -470,10 +493,10 @@ def exercise(binary, out):
         wait_for("the selected year", lambda: album_pages[-1].get("Years") == ["2026"])
         send("back")
         wait_for("focus restored to the filter button", lambda: focus().get("key", "").endswith(f":{tools + 1}"))
-        send("ck:1888,458")
+        send("ck:1879,352")
         expect(page="albums", rows=0, busy="false")
         assert album_pages[-1].get("NameLessThan") == ["A"]
-        send("ck:1888,597")
+        send("ck:1879,514")
         expect(page="albums", rows=1, busy="false")
         query = album_pages[-1]
         assert query["NameStartsWith"] == ["F"]

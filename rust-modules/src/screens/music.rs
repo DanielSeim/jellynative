@@ -375,8 +375,7 @@ impl MusicScreen {
                     self.artist_views[index] = view;
                     self.retain_browse_preferences(fx);
                 }
-                self.album_menu = None;
-                self.focus_on(album_tools::Menu::View.opener(), fx);
+                if let Some(menu) = self.album_menu.take() { self.focus_on(menu.opener(), fx); }
             }
             Some(album_tools::Command::Filter(action)) => {
                 if matches!(action, album_filters::Action::Retry) {
@@ -396,7 +395,9 @@ impl MusicScreen {
 
     fn category_grid(&self) -> Option<album_grid::MusicGrid<'_>> {
         let category = self.tabs()?.active;
-        let kind = if category.has_artist_options() {
+        let kind = if category == Category::Albums {
+            album_grid::Kind::from_album_view(self.artist_views[0])
+        } else if category.has_artist_options() {
             album_grid::Kind::from_artist_view(self.artist_views[category.browse_option_index()?])
         } else { album_grid::Kind::from_category(category)? };
         let footer = if self.form.index_of_key(RowKey(MORE)).is_some() {
@@ -408,7 +409,7 @@ impl MusicScreen {
         };
         Some(album_grid::MusicGrid { entry: self.entry, kind, rows: &self.rows,
             selected: self.form.selected_key().map(|key| key.0), footer,
-            result_count: (category.has_artist_options() || category == Category::Tracks).then_some(self.total).flatten().map(|total| (self.rows.len(), total)) })
+            result_count: category.browse_option_index().and(self.total).map(|total| (self.rows.len(), total)) })
     }
 
     fn search_view(&self) -> Option<library_search::SearchView<'_>> {
@@ -1202,7 +1203,7 @@ impl LogicalState for MusicScreen {
         self.page.probe(out);
         let _ = write!(out, " rows={} selected={} busy={}", self.rows.len(),
             self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some());
-        if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options()) {
+        if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options() || tabs.active == Category::Albums) {
             let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
         }
