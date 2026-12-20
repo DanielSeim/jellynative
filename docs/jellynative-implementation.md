@@ -208,7 +208,7 @@ change observable so the app can refuse it before sending PCM. The player displa
 codec, PCM precision and sample rate. An incompatible device or format shows a playback error.
 The [FFmpeg Opus decoder](https://raw.githubusercontent.com/FFmpeg/FFmpeg/n9.0.2/configure) uses the bundled libswresample. The app's FLAC path still preserves integer samples directly.
 
-Music opens its fullscreen controls when Play is selected. Back returns to the library while the
+The Songs tab has a full-width artwork list with track title, artist, duration and a result count. Selecting a row starts the album/title-ordered library queue directly. Right opens the song details and Add to Queue action. Music opens its fullscreen controls when playback starts. Back returns to the library while the
 music worker remains active, and Music's Now playing row reopens the controls. The dedicated Play, Pause, Play/Pause and Stop buttons control the fullscreen session. Stop, account changes
 and starting video end the music session. The queue reads every page of the original song list. It keeps repeated playlist entries, accepts appended songs, and supports Previous, Next, shuffle and repeat for one song or the whole queue. The Linux simulator CI streams mono and stereo FLAC
 over loopback and compares every decoded PCM sample with the source at 16-bit / 44.1 kHz

@@ -551,6 +551,14 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     }
                 }
             }
+            ContentReq::MusicPlayLibrary { library, row } => {
+                if let AppArg::Music { sid, binding: Some(binding), page } = app.route() {
+                    if Some(binding) == crate::jf::music::binding(sid) && page.library_root() == Some(library) {
+                        let source = crate::jf::music::Listing::Category { library, category: crate::jf::music::Category::Tracks };
+                        start_music(app, sid, binding, *row, Some(source), ret);
+                    }
+                }
+            }
             ContentReq::MusicPlaySelection { row, mix } => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {

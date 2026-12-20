@@ -83,6 +83,16 @@ impl Page {
         }
     }
 
+    pub(crate) fn library_root(&self) -> Option<i64> {
+        let Listing::Category { library, .. } = self.listing()? else { return None; };
+        Some(library)
+    }
+
+    fn song_library(&self) -> Option<i64> {
+        let Listing::Category { library, category: Category::Tracks } = self.listing()? else { return None; };
+        Some(library)
+    }
+
     pub(crate) fn uses_library_header(&self) -> bool {
         matches!(self, Self::Search { .. }) || matches!(self.listing(), Some(Listing::Category { .. }))
     }
@@ -389,7 +399,7 @@ impl MusicScreen {
         };
         Some(album_grid::MusicGrid { entry: self.entry, kind, rows: &self.rows,
             selected: self.form.selected_key().map(|key| key.0), footer,
-            artist_count: category.has_artist_options().then_some(self.total).flatten().map(|total| (self.rows.len(), total)) })
+            result_count: (category.has_artist_options() || category == Category::Tracks).then_some(self.total).flatten().map(|total| (self.rows.len(), total)) })
     }
 
     fn search_view(&self) -> Option<library_search::SearchView<'_>> {
@@ -776,6 +786,13 @@ impl MusicScreen {
     fn transport(&self, key: consts::Key) -> Option<ContentReq> {
         use consts::Key;
         match (&self.page, key) {
+            (_, Key::Play | Key::PlayPause) if self.page.song_library().is_some()
+                && self.album_menu.is_none() && self.form.table.list_focused => {
+                let library = self.page.song_library()?;
+                let Some(Action::Item(index)) = self.form.selected_id() else { return None; };
+                let row = self.rows.get(*index)?;
+                Some(ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()) })
+            }
             (Page::Track { row, .. }, Key::Play | Key::PlayPause) =>
                 Some(ContentReq::MusicPlay(row.clone())),
             (Page::Playing(_), Key::Stop) => Some(ContentReq::MusicStop),
@@ -870,7 +887,9 @@ impl MusicScreen {
             match self.form.id_at(index).copied() {
                 Some(Action::Item(index)) => {
                     let Some(row) = self.rows.get(index) else { return; };
-                    if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
+                    if let Some(library) = self.page.song_library() {
+                        ContentReq::MusicPlayLibrary { library, row: Box::new(row.clone()) }
+                    } else if self.page.listing() == Some(Listing::Favorites(MusicGroup::Songs)) {
                         ContentReq::MusicPlay(Box::new(row.clone()))
                     } else {
                         let Some(page) = self.page.open(row) else { return; };
@@ -939,7 +958,17 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             }) => {
                 if self.album_menu.is_none() && matches!(self.form.selected_id(), Some(Action::Item(_))) {
                     if let Some(key) = cx.focus.current.filter(|key| key.entry == self.entry) {
-                        self.activate(key.elem, fx);
+                        if self.page.song_library().is_some() {
+                            // The Songs list starts playback on OK; Right still opens the native
+                            // song details and existing Add to Queue action for the focused row.
+                            if let Some(index) = self.form.index_of_key(RowKey(key.elem)) {
+                                if let Some(Action::Item(index)) = self.form.id_at(index) {
+                                    if let Some(page) = self.rows.get(*index).and_then(|row| self.page.open(row)) {
+                                        fx.push(Fx::App(AppFx::Content(ContentReq::Music(page))));
+                                    }
+                                }
+                            }
+                        } else { self.activate(key.elem, fx); }
                     }
                 }
             }
