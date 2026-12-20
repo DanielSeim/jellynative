@@ -111,6 +111,13 @@ pub(crate) enum AppFx {
         playlist: i64,
         reply: std::sync::mpsc::Sender<Option<crate::jf::playlists::PlaylistAccess>>,
     },
+    MusicPlaylistOccurrenceRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        playlist: i64,
+        selection: crate::jf::playlists::TrackSelection,
+        reply: std::sync::mpsc::Sender<Option<crate::jf::playlists::Occurrence>>,
+    },
     MusicAlbumRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -581,6 +588,7 @@ pub(crate) struct MusicItemMenu {
     pub(crate) query: crate::jf::music::AlbumQuery,
     pub(crate) binding: crate::jf::music::Binding,
     pub(crate) can_queue: bool,
+    pub(crate) playlist_track: Option<crate::jf::playlists::TrackSelection>,
 }
 
 /// The menu role and the captured data used to construct its rows.
@@ -650,6 +658,10 @@ impl nj_machine::machine::LogicalState for ItemMenuArg {
                 super::music::write_row(c, &menu.row);
                 super::music::write_listing(c, menu.source);
                 super::music::write_query(c, &menu.query);
+                c.option(menu.playlist_track.as_ref(), |c, track| {
+                    c.u64(track.position as u64).u64(track.total as u64).seq(track.prefix.len());
+                    for id in &track.prefix { c.u64(*id as u64); }
+                });
             }
         }
         c.u32(self.host.0);
@@ -1129,7 +1141,8 @@ pub(crate) enum ContentReq {
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     Music(crate::screens::music::Page),
     MusicItemMenu { row: Box<crate::jf::music::Row>, binding: crate::jf::music::Binding,
-        group: crate::jf::favorites::MusicGroup, source: crate::jf::music::Listing, query: crate::jf::music::AlbumQuery },
+        group: crate::jf::favorites::MusicGroup, source: crate::jf::music::Listing, query: crate::jf::music::AlbumQuery,
+        playlist_track: Option<crate::jf::playlists::TrackSelection> },
     MusicPlay(Box<crate::jf::music::Row>),
     MusicPlayLibrary { library: i64, row: Box<crate::jf::music::Row>, query: crate::jf::music::AlbumQuery },
     MusicPlayWholeLibrary { library: i64, row: Box<crate::jf::music::Row>, shuffle: bool },
@@ -2669,7 +2682,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0x052e_8b14_d6f4_67bb;
+const SCREEN_SHAPES_PIN: u64 = 0x8448_8e38_f091_2370;
 
 #[cfg(test)]
 mod arg_tests {

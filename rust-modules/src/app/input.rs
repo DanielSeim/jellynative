@@ -766,7 +766,7 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                         let page = crate::screens::music::Page::PlaylistEditor(intent);
                         super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
                     }
-                    AudioAction::Artist | AudioAction::Album => {},
+                    AudioAction::Artist | AudioAction::Album | AudioAction::PlaylistRemove | AudioAction::PlaylistTop | AudioAction::PlaylistBottom => {},
                     AudioAction::Play | AudioAction::Shuffle | AudioAction::FromHere | AudioAction::InstantMix => {
                         let source = match action {
                             AudioAction::InstantMix => QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() },
@@ -783,7 +783,7 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
             let Some(item) = item.filter(|item| item.rk == rk) else { return; };
             let Some(audio) = item.home_audio else { return; };
             let row = audio.row;
-            if matches!(action, AudioAction::Artist | AudioAction::Album | AudioAction::Queue | AudioAction::Next | AudioAction::FromHere | AudioAction::PlaylistEdit | AudioAction::PlaylistDelete) { return; }
+            if matches!(action, AudioAction::Artist | AudioAction::Album | AudioAction::Queue | AudioAction::Next | AudioAction::FromHere | AudioAction::PlaylistEdit | AudioAction::PlaylistDelete | AudioAction::PlaylistRemove | AudioAction::PlaylistTop | AudioAction::PlaylistBottom) { return; }
             let source = if action == AudioAction::InstantMix {
                 QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
             } else {

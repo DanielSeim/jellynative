@@ -672,13 +672,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
                 if dismiss { app.pages.request_with_return(source, NavOp::Dismiss(entry), ret); }
             }
-            ContentReq::MusicItemMenu { row, binding, group, source, query } => {
+            ContentReq::MusicItemMenu { row, binding, group, source, query, playlist_track } => {
                 let AppArg::Music { sid, binding: Some(current), .. } = app.route() else { continue; };
                 if current != binding || crate::jf::music::binding(sid) != Some(binding) { continue; }
                 // The live music screen owns its current tab and query; the route retains the
                 // original library entry. Preserve the exact held row and its typed source.
                 let menu = crate::screens::registry::MusicItemMenu {
-                    row, group, source, query, binding, can_queue: app.bridge.music.view().is_some(),
+                    row, group, source, query, playlist_track, binding, can_queue: app.bridge.music.view().is_some(),
                 };
                 let arg = bridge::music_item_menu_arg(sid, menu, entry, ret.focus);
                 bridge::open_item_menu(&mut app.pages, arg);

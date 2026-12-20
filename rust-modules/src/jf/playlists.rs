@@ -89,6 +89,24 @@ impl From<RequestError> for Error {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PlaylistAccess { pub(crate) can_edit: bool, pub(crate) can_delete: bool }
 
+/// A held playlist row captures the visible ordered prefix and total from its page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TrackSelection {
+    pub(crate) prefix: Vec<i64>,
+    pub(crate) position: usize,
+    pub(crate) total: usize,
+}
+
+/// The occurrence key includes a fingerprint of all unfiltered membership. Even identical
+/// tracks remain individually addressable, and a subsequent edit invalidates this receipt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Occurrence {
+    pub(crate) playlist: String,
+    pub(crate) entry: String,
+    pub(crate) position: usize,
+    pub(crate) total: usize,
+}
+
 static AUDIO_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 pub(crate) fn audio_revision() -> u64 {
@@ -122,6 +140,32 @@ impl Session {
             let bytes = payload.map(|json| json.to_string());
             Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
         })
+    }
+
+    pub(crate) fn audio_occurrence(&self, playlist: i64, selection: TrackSelection) -> Result<Occurrence, Error> {
+        let id = ids::guid_of(playlist).ok_or(Error::Failed)?;
+        let mut send = |method, path: &str, payload: Option<Value>| {
+            let bytes = payload.map(|json| json.to_string());
+            Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+        };
+        if !playlist_access(&id, &self.0.user, &mut send)?.can_edit { return Err(Error::Forbidden); }
+        let path = playlist_path(&id)?;
+        let members = membership(&path, &mut send)?;
+        let mut occurrence = capture_occurrence(id, &selection, &members)?;
+        let visible = read_pages(&format!("{path}/Items"), &self.0.user, "", |item| {
+            Some((item.id, item.playlist_item_id.unwrap_or_default()))
+        }, &mut send)?;
+        // An ordinary server occurrence ID permits an atomic entry-level write. Retain the
+        // full-order stamp as well, so a concurrent reorder cannot change the chosen endpoint.
+        if visible.len() != members.len() || !visible.iter().zip(&members).all(|((id, _), member)| ids::normalize(id) == ids::normalize(member)) {
+            return Err(Error::Failed);
+        }
+        let (_, wire) = &visible[occurrence.position];
+        if !wire.is_empty() && !wire.contains(':') && visible.iter().filter(|(_, other)| other == wire).count() == 1 {
+            occurrence.entry.push(':');
+            occurrence.entry.push_str(wire);
+        }
+        Ok(occurrence)
     }
 
     pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
@@ -274,6 +318,19 @@ fn membership(path: &str, send: &mut SendRequest<'_>) -> Result<Vec<String>, Err
     Ok(membership.item_ids)
 }
 
+fn capture_occurrence(playlist: String, selection: &TrackSelection, members: &[String]) -> Result<Occurrence, Error> {
+    if members.len() != selection.total || selection.position >= selection.prefix.len()
+        || selection.prefix.len() > members.len()
+        || !selection.prefix.iter().zip(members).all(|(key, guid)| {
+            ids::guid_of(*key).is_some_and(|id| id == ids::normalize(guid))
+        }) {
+        return Err(Error::Failed);
+    }
+    let stamp = order_stamp(members.iter().map(String::as_str));
+    let position = selection.position;
+    Ok(Occurrence { playlist, entry: format!("#{position}:{stamp}"), position, total: members.len() })
+}
+
 /// Jellyfin's ID-based delete can remove both copies, and its move can pick the first.
 /// Re-read the full, unfiltered membership before replacing only Ids. If another client
 /// changed the order or a parent control hid a row, require the viewer to reload.
@@ -281,9 +338,11 @@ fn edit_position(
     path: &str,
     key: &str,
     destination: Option<usize>,
+    guard_duplicates: bool,
     send: &mut SendRequest<'_>,
 ) -> Result<Reply, Error> {
     let (index, stamp) = key.split_once(':').ok_or(Error::Failed)?;
+    let (stamp, wire) = stamp.split_once(':').map_or((stamp, None), |(stamp, wire)| (stamp, Some(wire)));
     let index: usize = index.parse().map_err(|_| Error::Failed)?;
     let mut item_ids = membership(path, send)?;
     if index >= item_ids.len()
@@ -292,11 +351,29 @@ fn edit_position(
     {
         return Err(Error::Failed);
     }
+    if let Some(wire) = wire {
+        return write_occurrence(path, wire, destination, send);
+    }
     let selected = item_ids.remove(index);
-    if let Some(i) = destination {
-        item_ids.insert(i, selected);
+    if let Some(i) = destination { item_ids.insert(i, selected); }
+    // Stock Jellyfin 10.11.11 filters duplicates when replacing membership. Never send
+    // an update whose remaining duplicates could be silently removed by that API.
+    if guard_duplicates {
+        let normalized = item_ids.iter().map(|id| ids::normalize(id)).collect::<Vec<_>>();
+        unique_ids(normalized.iter().map(String::as_str))?;
     }
     send(Method::Post, path, Some(json!({"Ids":item_ids})))?;
+    Ok(Reply::Saved)
+}
+
+fn write_occurrence(path: &str, entry: &str, destination: Option<usize>, send: &mut SendRequest<'_>) -> Result<Reply, Error> {
+    if entry.is_empty() { return Err(Error::Failed); }
+    if let Some(index) = destination {
+        send(Method::Post, &format!("{path}/Items/{}/Move/{index}", segment(entry)?), None)?;
+    } else {
+        let path = Q::new(format!("{path}/Items")).s("entryIds", entry).build();
+        send(Method::Delete, &path, None)?;
+    }
     Ok(Reply::Saved)
 }
 
@@ -457,16 +534,9 @@ impl Request {
             }
             Self::Remove { playlist, entry } => {
                 if let Some(key) = entry.strip_prefix('#') {
-                    return edit_position(&playlist_path(&playlist)?, key, None, send);
+                    return edit_position(&playlist_path(&playlist)?, key, None, audio, send);
                 }
-                if entry.is_empty() {
-                    return Err(Error::Failed);
-                }
-                let path = Q::new(format!("{}/Items", playlist_path(&playlist)?))
-                    .s("entryIds", &entry)
-                    .build();
-                send(Method::Delete, &path, None)?;
-                Ok(Reply::Saved)
+                write_occurrence(&playlist_path(&playlist)?, &entry, None, send)
             }
             Self::Move {
                 playlist,
@@ -474,15 +544,9 @@ impl Request {
                 index,
             } => {
                 if let Some(key) = entry.strip_prefix('#') {
-                    return edit_position(&playlist_path(&playlist)?, key, Some(index), send);
+                    return edit_position(&playlist_path(&playlist)?, key, Some(index), audio, send);
                 }
-                let path = format!(
-                    "{}/Items/{}/Move/{index}",
-                    playlist_path(&playlist)?,
-                    segment(&entry)?
-                );
-                send(Method::Post, &path, None)?;
-                Ok(Reply::Saved)
+                write_occurrence(&playlist_path(&playlist)?, &entry, Some(index), send)
             }
         }
     }
@@ -491,6 +555,45 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn occurrence_write_uses_the_stamped_wire_id_and_never_replaces_remaining_duplicates() {
+        let a = "b1c10000000000000000000000000001";
+        let b = "b1c20000000000000000000000000002";
+        let members = vec![a, b, a];
+        let stamp = order_stamp(members.iter().copied());
+        let mut calls = Vec::new();
+        let reply = edit_position("/Playlists/p", &format!("1:{stamp}:{b}"), Some(0), true, &mut |method, path, _| {
+            calls.push((method, path.to_owned()));
+            Ok(serde_json::to_vec(&json!({"ItemIds":members})).unwrap())
+        });
+        assert_eq!(reply, Ok(Reply::Saved));
+        assert_eq!(calls[1], (Method::Post, format!("/Playlists/p/Items/{b}/Move/0")));
+        let mut writes = 0;
+        let reply = edit_position("/Playlists/p", &format!("1:{stamp}"), None, true, &mut |method, _, _| {
+            if method != Method::Get { writes += 1; }
+            Ok(serde_json::to_vec(&json!({"ItemIds":members})).unwrap())
+        });
+        assert_eq!(reply, Err(Error::Failed));
+        assert_eq!(writes, 0);
+    }
+
+    #[test]
+    fn held_duplicate_occurrence_rejects_stale_order_or_hidden_members() {
+        let a = "b1c10000000000000000000000000001".to_string();
+        let b = "b1c20000000000000000000000000002".to_string();
+        let members = vec![a.clone(), b.clone(), a.clone()];
+        let selection = TrackSelection { prefix: vec![ids::intern(&a), ids::intern(&b), ids::intern(&a)], position: 2, total: 3 };
+        let occurrence = capture_occurrence("p".into(), &selection, &members).unwrap();
+        assert_eq!(occurrence.position, 2);
+        assert_eq!(occurrence.total, 3);
+        assert_eq!(occurrence.entry, format!("#2:{}", order_stamp(members.iter().map(String::as_str))));
+        assert_eq!(capture_occurrence("p".into(), &selection, &[a.clone(), a.clone(), b.clone()]), Err(Error::Failed));
+        let hidden = TrackSelection { total: 2, ..selection.clone() };
+        assert_eq!(capture_occurrence("p".into(), &hidden, &members), Err(Error::Failed));
+        let short = TrackSelection { prefix: selection.prefix[..2].to_vec(), ..selection };
+        assert_eq!(capture_occurrence("p".into(), &short, &members), Err(Error::Failed));
+    }
 
     #[test]
     fn deleting_audio_playlist_requires_the_current_item_delete_permission() {

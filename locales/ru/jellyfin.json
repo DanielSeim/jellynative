@@ -237,6 +237,8 @@
   "jellyfin.playlist.open": "Открыть карточку",
   "jellyfin.playlist.up": "Переместить выше",
   "jellyfin.playlist.down": "Переместить ниже",
+  "jellyfin.playlist.top": "Переместить в начало",
+  "jellyfin.playlist.bottom": "Переместить в конец",
   "jellyfin.playlist.remove": "Убрать из плейлиста",
   "jellyfin.playlist.confirm": "Убрать эту запись из плейлиста?",
   "jellyfin.playlist.pick": "Выберите плейлист для этого видео.",

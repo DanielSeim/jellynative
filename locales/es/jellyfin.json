@@ -237,6 +237,8 @@
   "jellyfin.playlist.open": "Ver detalles",
   "jellyfin.playlist.up": "Subir",
   "jellyfin.playlist.down": "Bajar",
+  "jellyfin.playlist.top": "Mover al principio",
+  "jellyfin.playlist.bottom": "Mover al final",
   "jellyfin.playlist.remove": "Quitar de la lista",
   "jellyfin.playlist.confirm": "¿Quitar esta entrada de la lista?",
   "jellyfin.playlist.pick": "Elige una lista para este vídeo.",

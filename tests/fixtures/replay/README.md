@@ -507,3 +507,7 @@ check in isolated Linux run 50649541481.
 Native private-playlist collection menus and playlist refresh state change the combined fingerprint
 from 241883561353303030 to 13151798172463104637. All three anchors passed the recording vocabulary
 check in isolated Linux run 50653768175.
+
+Native playlist track occurrence menus change the combined fingerprint from
+13151798172463104637 to 1384473762275326234. All three anchors passed the recording vocabulary
+check in isolated Linux run 50655138043.

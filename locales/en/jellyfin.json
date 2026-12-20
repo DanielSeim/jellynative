@@ -996,6 +996,14 @@
     "value": "Move down",
     "description": "Playlist manager: Move down"
   },
+  "jellyfin.playlist.top": {
+    "value": "Move to top",
+    "description": "Playlist context menu: Move to top"
+  },
+  "jellyfin.playlist.bottom": {
+    "value": "Move to bottom",
+    "description": "Playlist context menu: Move to bottom"
+  },
   "jellyfin.playlist.remove": {
     "value": "Remove from playlist",
     "description": "Playlist manager: Remove from playlist"
