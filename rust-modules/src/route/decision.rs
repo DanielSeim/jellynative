@@ -5768,6 +5768,28 @@ pub(crate) fn set_limit_supported_resolution(limit: bool) -> bool {
     saved
 }
 
+pub(crate) fn set_preferred_video_codec(codec: crate::catalog::session::PreferredVideoCodec) -> bool {
+    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_preferred_video_codec(codec)))
+        .is_some_and(|write| matches!(write.classify(),
+            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
+    if saved {
+        crate::catalog::session::restore_transcode_codecs(crate::catalog::session::peek().transcode_codecs);
+        nj_machine::idle::invalidate();
+    }
+    saved
+}
+
+pub(crate) fn set_preferred_video_audio_codec(codec: crate::catalog::session::PreferredVideoAudioCodec) -> bool {
+    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_preferred_video_audio_codec(codec)))
+        .is_some_and(|write| matches!(write.classify(),
+            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
+    if saved {
+        crate::catalog::session::restore_transcode_codecs(crate::catalog::session::peek().transcode_codecs);
+        nj_machine::idle::invalidate();
+    }
+    saved
+}
+
 /// The client-rendered subtitle caption's text size — install-wide, like [`DIRECT_PLAY_MODE`].
 static SUBTITLE_SIZE: AtomicU8 = AtomicU8::new(1); // SubtitleSize::Medium's index
 

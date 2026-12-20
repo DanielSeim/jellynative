@@ -546,6 +546,27 @@ pub(crate) fn device_profile(caps: &crate::catalog::capabilities::Capabilities, 
 
 /// The user-selected limit also constrains audio copied into a direct or remuxed video stream.
 /// Preserve every measured hardware constraint, including limits narrower than the user's choice.
+/// Stock Jellyfin moves an explicitly preferred codec to the front of a VIDEO transcode
+/// profile only when it is already in that profile's supported list. Direct play and
+/// original audio-only streaming never participate.
+fn prioritize_transcode_codecs(profile: &mut Value, preferences: crate::catalog::session::TranscodeCodecPreferences) {
+    let Some(rows) = profile["TranscodingProfiles"].as_array_mut() else { return; };
+    for row in rows.iter_mut().filter(|row| row["Type"] == "Video") {
+        for (field, preferred) in [("VideoCodec", preferences.video.wire()), ("AudioCodec", preferences.audio.wire())] {
+            let Some(preferred) = preferred else { continue; };
+            let Some(list) = row[field].as_str() else { continue; };
+            let mut codecs: Vec<_> = list.split(',').collect();
+            if let Some(index) = codecs.iter().position(|codec| *codec == preferred) {
+                if index > 0 {
+                    codecs.remove(index);
+                    codecs.insert(0, preferred);
+                    row[field] = Value::String(codecs.join(","));
+                }
+            }
+        }
+    }
+}
+
 fn constrain_video_audio(profile: &mut Value, codecs: &[&str], limit: u32) {
     let Some(rows) = profile["CodecProfiles"].as_array_mut() else { return; };
     for row in rows.iter_mut().filter(|row| row["Type"] == "VideoAudio") {
@@ -937,6 +958,9 @@ impl Jf<'_> {
             embed_bitmap,
             live: ask.live,
         });
+        if !ask.forced {
+            prioritize_transcode_codecs(&mut profile, crate::catalog::session::current_transcode_codecs());
+        }
         let selected = if ask.forced { None } else {
             self.user_id().and_then(|user| super::store::video_audio_channels(&self.origin().server_url(), &user).limit())
         };
@@ -1808,6 +1832,32 @@ mod tests {
         assert_eq!(p["CodecProfiles"][0]["Conditions"][0]["Value"], "640");
         assert_eq!(p["TranscodingProfiles"][0]["Conditions"][0]["Value"], "640");
         assert_eq!(p["MaxStreamingBitrate"], 4_000_000);
+    }
+
+    #[test]
+    fn codec_preferences_reorder_only_supported_video_conversion_formats() {
+        use crate::catalog::session::{PreferredVideoAudioCodec, PreferredVideoCodec, TranscodeCodecPreferences};
+        let ask = ProfileAsk { max_video_width: None, limit_supported_video_resolution: false,
+            direct: true, forced: false, ceiling: None, burn: false, hls: None, embed_bitmap: true, live: false };
+        let mut p = profile(&ask);
+        let direct = p["DirectPlayProfiles"].clone();
+        prioritize_transcode_codecs(&mut p, TranscodeCodecPreferences {
+            video: PreferredVideoCodec::Hevc, audio: PreferredVideoAudioCodec::Aac,
+        });
+        assert_eq!(p["TranscodingProfiles"][0]["VideoCodec"], "hevc,h264");
+        assert_eq!(p["TranscodingProfiles"][0]["AudioCodec"], "aac,ac3,eac3,dts");
+        assert_eq!(p["DirectPlayProfiles"], direct);
+        let previous = p.clone();
+        prioritize_transcode_codecs(&mut p, TranscodeCodecPreferences {
+            video: PreferredVideoCodec::Av1, audio: PreferredVideoAudioCodec::Flac,
+        });
+        assert_eq!(p, previous, "unsupported choices must not introduce a decoder contract");
+        let mut hls = profile(&ProfileAsk { hls: Some(2), ..ask });
+        prioritize_transcode_codecs(&mut hls, TranscodeCodecPreferences {
+            video: PreferredVideoCodec::Av1, audio: PreferredVideoAudioCodec::Aac,
+        });
+        assert_eq!(hls["TranscodingProfiles"][0]["VideoCodec"], "h264,hevc");
+        assert_eq!(hls["TranscodingProfiles"][0]["AudioCodec"], "aac,ac3,eac3,dts");
     }
 
     #[test]
