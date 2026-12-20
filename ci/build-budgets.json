@@ -7,7 +7,7 @@
       "unit": "bytes",
       "mode": "fail",
       "limit": 15950000,
-      "measured": 15717036,
+      "measured": 15717028,
       "measured_on": "2026-12-20",
       "headroom": "1.5%"
     },
