@@ -13,7 +13,7 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 | 0.7 | Music playback | Audio-only queue, verified lossless FLAC/PCM, shuffle, repeat, fullscreen on session start, background playback and Back navigation |
 | 0.8 | Settings and localization | German and English, account settings, accessible focus and recovery |
 | 0.9 | Beta | Performance, privacy, compatibility and source distribution audit |
-| 1.0 | Stable release | Device acceptance evidence, reproducible source/build instructions and rollback |
+| 1.0 | Stable release | Device acceptance evidence, reproducible source/build instructions, rollback and verified Homebrew catalog listing |
 
 ## Execution rules
 
@@ -45,7 +45,7 @@ Phase 0.8 is in progress. German and English use the same complete catalog and n
 
 Phase 0.9 has a successful stable-flavour ARM package and offline rebuild from the corresponding source archive for commit `03c9a1b5`. The rehearsal confirmed that the archive rebuilds in isolation offline. A hosted simulator browse and playback trace recorded 30 connections, all to loopback fixtures. TV performance, firmware behavior and the device traffic audit remain pending. [Simulator trace](https://github.com/DanielSeim/jellynative/actions/runs/49546041112) [Source rebuild rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/49552032368)
 
-Phase 1.0 requires acceptance of the same stable candidate on hardware before publication. The [1.0.0 candidate branch](https://github.com/DanielSeim/jellynative/tree/candidate/v1.0.0) is built and packaged separately from release publication. The [exact candidate's hosted build](https://github.com/DanielSeim/jellynative/actions/runs/49558607547) passed ARM and package checks, isolated source reconstruction and a publication rehearsal using the downloaded bundle. The [candidate install guide](docs/jellynative-install.md#observed-b4-results) records the successful B4 installation over root, app launch and film start and links to the verified synthetic media for the remaining playback checks. Developer Mode installation without root, rollback and the remaining verified device checks are still required.
+Phase 1.0 requires acceptance of the same stable candidate on hardware before publication. The [1.0.0 candidate branch](https://github.com/DanielSeim/jellynative/tree/candidate/v1.0.0) is built and packaged separately from release publication. The [exact candidate's hosted build](https://github.com/DanielSeim/jellynative/actions/runs/49558607547) passed ARM and package checks, isolated source reconstruction and a publication rehearsal using the downloaded bundle. The [candidate install guide](docs/jellynative-install.md#observed-b4-results) records the successful B4 installation over root, app launch and film start and links to the verified synthetic media for the remaining playback checks. Developer Mode installation without root, rollback and the remaining verified device checks are still required. After publishing the accepted stable release, submit its manifest to the webOS Homebrew catalog. Verify that JellyNative opens its own details page in webOS Dev Manager once the listing is approved.
 
 The [branded 1.0.0 candidate](https://github.com/DanielSeim/jellynative/actions/runs/49648011400) includes the JellyNative jellyfish in the launcher and on startup. It passed the ARM package, matching source and promotion rehearsal checks. Its [device acceptance](docs/jellynative-install.md#candidate-with-the-jellynative-logo) remains open.
 

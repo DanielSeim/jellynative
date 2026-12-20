@@ -13,7 +13,7 @@ The [roadmap](../ROADMAP.md) defines the order of the release gates. Each work p
 | 0.7 | Establish an audio-only output path first. Then add queue operations, shuffle, repeat, fullscreen on session start and background playback with Back navigation. | PCM reference comparison for FLAC, explicit playback mode in the UI, source-format coverage, and hardware checks for remote controls, interruption and queue transitions. |
 | 0.8 | Complete the German locale and English coverage. Review account, playback and accessibility settings and their recovery flows. | Locale key and interpolation checks, screenshots of both languages and a remote-only pass through sign-in, errors and settings. |
 | 0.9 | Run performance, privacy, compatibility and source distribution audits on the beta commit. | Device measurements with media and firmware recorded, an observed outbound-traffic audit, artifact inventory and an isolated rebuild of the source archive. |
-| 1.0 | Prepare a stable release and rollback instructions after device acceptance. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, and a published list of any hardware limitations. |
+| 1.0 | Prepare a stable release and rollback instructions after device acceptance, then submit the Homebrew catalog listing. | Commit, IPK and source hashes, linked gate results, tested installation and rollback, a published list of hardware limitations, and an independently identifiable Dev Manager details page. |
 
 ## Official Jellyfin TV reference
 
