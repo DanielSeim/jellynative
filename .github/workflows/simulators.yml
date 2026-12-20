@@ -119,7 +119,8 @@ jobs:
             --sim "$GITHUB_WORKSPACE/rust-modules/target-sim-ci/release/nativejelly-sim" \
             --output "$RUNNER_TEMP/nativejelly-replay"
       - name: Exercise music playback with the remote and a synthetic library
-        timeout-minutes: 4
+        # The complete remote scenario includes intentionally spaced button presses.
+        timeout-minutes: 7
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
           SDL_VIDEODRIVER: x11
