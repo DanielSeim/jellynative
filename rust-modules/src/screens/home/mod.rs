@@ -3025,7 +3025,7 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
         let key = [&item.still, &item.art, &item.thumb].into_iter().find(|key| !key.is_empty()).unwrap_or(&item.thumb);
         return Art::Jellyfin { sid:item.sid.raw(), key, res:(style.w as i32,style.h as i32),
             title:&item.title, fallback: crate::ui::widgets::JellyfinCard::Media {
-                icon:Some(Icon::LibraryMusic),watched:false
+                icon:None,watched:false
             }};
     }
     let key = match row.layout {
@@ -3093,6 +3093,9 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
 
 fn home_tile_labels<'a>(view: HubsView<'a>, item: &'a PmsMovie, layout: ShelfLayout) -> (&'a str, Cow<'a, str>) {
     if let Some(audio)=item.home_audio.as_ref(){
+        if layout == ShelfLayout::Resume && !audio.row.artist.is_empty() {
+            return (&audio.row.artist, Cow::Borrowed(&item.title));
+        }
         let subtitle: &str=match audio.group {
             MusicGroup::Albums=>&audio.row.artist,
             MusicGroup::Songs if audio.row.album.is_empty()=>&audio.row.artist,

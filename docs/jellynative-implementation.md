@@ -334,4 +334,5 @@ The disposable stock proof [50624864182](https://github.com/DanielSeim/jellynati
 seeded an indexed audiobook at six minutes using stock Jellyfin's default resume thresholds.
 The native player opened at 360000 ms, advanced the original audio clock, stopped, and stored a
 later position. The automated stock contract now exercises this resumable item type as well.
+The final landscape playback capture [50626134080](https://github.com/DanielSeim/jellynative/actions/runs/50626134080) began at 360250 ms. The LG NativeShell reference [50627024490](https://github.com/DanielSeim/jellynative/actions/runs/50627024490) measured the landscape artwork at 393 by 221 pixels and shows the narrator above the title.
 On-device audio output and physical television Home acceptance remain pending.
