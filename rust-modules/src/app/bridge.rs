@@ -269,7 +269,8 @@ impl crate::screens::registry::MetadataLike for AppHost {
     fn detail_end_time(cx: &Cx<'_, Self>, remaining_ms: i64) -> Option<String> {
         let (now, twelve_hour) = cx.views.detail_clock?;
         let ends_s = now.checked_add(remaining_ms.max(0) / 1000)?;
-        Some(super::chrome::tv_clock((ends_s + crate::ui::fmt::local_offset_s(ends_s)).div_euclid(60), twelve_hour))
+        let minute = (ends_s + crate::ui::fmt::local_offset_s(ends_s)).div_euclid(60);
+        Some(nj_platform::i18n::current().localized_time(minute).unwrap_or_else(|| super::chrome::tv_clock(minute, twelve_hour)))
     }
 }
 

@@ -512,3 +512,29 @@ impl Drop for LiveSignInForTest {
 #[cfg(test)]
 #[path = "preferences_tests.rs"]
 mod tests;
+
+/// Captured viewer of the native separate date and time locale selector.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DateLocaleTarget {
+    pub(crate) sid: crate::catalog::ServerId,
+    pub(crate) binding: super::music::Binding,
+}
+
+impl DateLocaleTarget {
+    pub(crate) fn current(self) -> nj_platform::i18n::DateLocale {
+        if super::music::binding(self.sid) != Some(self.binding) { return Default::default(); }
+        super::store::current_date_locale()
+    }
+
+    pub(crate) fn change(self, choice: nj_platform::i18n::DateLocale) -> bool {
+        let Ok(session) = super::signed_in::SignedIn::capture(self.sid) else { return false; };
+        if session.binding() != self.binding || !session.is_current()
+            || !nj_platform::i18n::date_locale_supported(choice) { return false; }
+        let Some(client) = crate::catalog::client_for(self.sid) else { return false; };
+        super::store::set_date_locale(&client.origin().server_url(), &session.user, choice)
+    }
+
+    pub(crate) fn write(self, c: &mut nj_machine::machine::Canon) {
+        c.u32(self.sid.raw().into()).u32(self.binding.0).u32(self.binding.1);
+    }
+}

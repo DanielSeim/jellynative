@@ -3,7 +3,10 @@ use icu_decimal::{input::Decimal, DecimalFormatter};
 use icu_locale::Locale;
 use icu_plurals::{PluralCategory, PluralRules};
 use serde::{Deserialize, Deserializer, Serialize};
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
+
+mod date_locale;
+pub use date_locale::DateLocale;
 
 pub const CONTRIBUTE_URL: &str =
     "https://github.com/DanielSeim/jellynative/blob/main/docs/localization.md";
@@ -114,6 +117,29 @@ pub enum Clock {
     H24,
 }
 
+type DateFormatter = icu_datetime::FixedCalendarDateTimeFormatter<
+    icu_calendar::Gregorian, icu_datetime::fieldsets::YMD,
+>;
+type TimeFormatter = icu_datetime::NoCalendarFormatter<icu_datetime::fieldsets::T>;
+
+struct DateOverride {
+    choice: DateLocale,
+    date: DateFormatter,
+    time: TimeFormatter,
+}
+
+impl DateOverride {
+    fn new(choice: DateLocale) -> Option<Self> {
+        if choice.is_auto() { return None; }
+        let locale = choice.tag().parse::<Locale>().ok()?;
+        let date = DateFormatter::try_new(locale.clone().into(),
+            icu_datetime::fieldsets::YMD::short().with_year_style(icu_datetime::options::YearStyle::Full)).ok()?;
+        let time = TimeFormatter::try_new(locale.into(),
+            icu_datetime::fieldsets::T::short().with_time_precision(icu_datetime::options::TimePrecision::Minute)).ok()?;
+        Some(Self { choice, date, time })
+    }
+}
+
 pub struct LocaleContext {
     preference: Preference,
     language: Language,
@@ -121,10 +147,8 @@ pub struct LocaleContext {
     clock: Clock,
     plural: PluralRules,
     decimal: DecimalFormatter,
-    date: icu_datetime::FixedCalendarDateTimeFormatter<
-        icu_calendar::Gregorian,
-        icu_datetime::fieldsets::YMD,
-    >,
+    date: DateFormatter,
+    date_override: RwLock<Option<DateOverride>>,
 }
 impl LocaleContext {
     /// Exercise expanded catalogs without changing the process-wide locale or environment.
@@ -192,6 +216,7 @@ impl LocaleContext {
             plural,
             decimal,
             date,
+            date_override: RwLock::new(None),
         }
     }
     pub fn preference(&self) -> Preference {
@@ -220,7 +245,28 @@ impl LocaleContext {
     }
     pub fn date(&self, year: i32, month: u8, day: u8) -> Option<String> {
         let d = icu_calendar::Date::try_new_gregorian(year, month, day).ok()?;
-        Some(self.date.format(&d).to_string())
+        let selected = self.date_override.read().unwrap_or_else(|error| error.into_inner());
+        let date = selected.as_ref().map_or(&self.date, |override_| &override_.date);
+        Some(date.format(&d).to_string())
+    }
+
+    pub fn date_locale(&self) -> DateLocale {
+        self.date_override.read().unwrap_or_else(|error| error.into_inner())
+            .as_ref().map_or_else(DateLocale::default, |override_| override_.choice)
+    }
+
+    fn set_date_locale(&self, choice: DateLocale) {
+        if self.date_locale() == choice { return; }
+        let override_ = DateOverride::new(choice);
+        *self.date_override.write().unwrap_or_else(|error| error.into_inner()) = override_;
+    }
+
+    /// Format an explicitly selected locale. Auto keeps the existing television clock behavior.
+    pub fn localized_time(&self, minute: i64) -> Option<String> {
+        let selected = self.date_override.read().unwrap_or_else(|error| error.into_inner());
+        let time = icu_datetime::input::Time::try_new(minute.div_euclid(60).rem_euclid(24) as u8,
+            minute.rem_euclid(60) as u8, 0, 0).ok()?;
+        Some(selected.as_ref()?.time.format(&time).to_string())
     }
 }
 /// Reject control bytes and invalid tags before they can become HTTP headers. POSIX suffixes
@@ -248,6 +294,16 @@ pub fn webos_release_line(info: &crate::tv::device::Info) -> String {
     }
 }
 static CURRENT: OnceLock<LocaleContext> = OnceLock::new();
+/// Switch the active Jellyfin account's date locale without changing its current UI language.
+/// A roster may be loaded before global localization in controlled tests.
+pub fn date_locale_supported(choice: DateLocale) -> bool {
+    choice.is_auto() || DateOverride::new(choice).is_some()
+}
+
+pub fn set_date_locale(choice: DateLocale) {
+    if let Some(context) = CURRENT.get() { context.set_date_locale(choice); }
+}
+
 static SAVED_PREFERENCE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// The confirmed next-launch setting. Reading it never touches credential storage.

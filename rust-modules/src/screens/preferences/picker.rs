@@ -46,13 +46,14 @@ impl LogicalState for PickerState {
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll).bool(self.native);
         if let PickerKind::LibraryLanding(target) = self.field { target.write(c); }
         if let PickerKind::PlaybackSkip(target) = self.field { target.write(c); }
+        if let PickerKind::DateTimeLocale(target) = self.field { target.write(c); }
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!("picker {:?} sel={} busy={} confirm={}", self.field, self.selected, self.io.busy, self.confirming));
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>}";
+pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -138,6 +139,7 @@ impl PickerPage {
             PickerKind::SubtitleMode=>294.0,
             PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::DisplayLanguage=>310.0,
+            PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::AudioLanguage|PickerKind::SubtitleLanguage=>550.0,
             _=>480.0,
         };
@@ -238,7 +240,7 @@ impl PickerPage {
     }
     fn commit(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
         match value {
-            Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
+            Value::DateTimeLocale(_, _) | Value::DisplayLanguage(_) | Value::PlaybackSkip(_, _) | Value::VideoAudioChannels(_) | Value::LibraryLanding(_, _) | Value::HomeOrientation(_) | Value::HomeSection(_, _) | Value::Quality(_) | Value::DirectPlay(_) | Value::NextEpisode(_) | Value::SkipInterval(_) | Value::InstantDpadSeeking(_) | Value::EpisodeNavigation(_) | Value::DtsPassthrough(_) | Value::TruehdPassthrough(_) | Value::HbrSupport(_) | Value::SubtitleSize(_) | Value::SubtitlePosition(_) => self.txn.save_local(&mut self.state.io, value, fx),
             value => {
                 let mut update = PreferenceUpdate::default();
                 match (self.state.field, value) {

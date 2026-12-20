@@ -46,6 +46,29 @@ fn locale_resolution_separates_language_from_formatting() {
     }
 }
 #[test]
+fn date_locale_changes_only_date_and_clock_and_accepts_stock_choices() {
+    let cx = LocaleContext::resolve(Preference::En, None, Some("en-US"), Some("24"), None);
+    assert!(cx.localized_time(13 * 60 + 5).is_none());
+    cx.set_date_locale(DateLocale::from_tag("de"));
+    assert_eq!(cx.date_locale().tag(), "de");
+    assert_eq!(cx.language(), Language::En);
+    assert_eq!(cx.number(12345), "12,345");
+    assert_eq!(cx.date(2026, 9, 27).as_deref(), Some("27.09.2026"));
+    assert_eq!(cx.localized_time(13 * 60 + 5).as_deref(), Some("13:05"));
+    cx.set_date_locale(DateLocale::from_tag("en-US"));
+    let us = cx.localized_time(13 * 60 + 5).unwrap();
+    assert!(us.contains("1:05") && us.contains("PM"), "{us}");
+    cx.set_date_locale(DateLocale::default());
+    assert!(cx.localized_time(13 * 60 + 5).is_none());
+    assert_eq!(DateLocale::from_tag("es_419").tag(), "es-419");
+    assert!(serde_json::from_str::<DateLocale>("{\"unknown\":1}").unwrap().is_auto());
+    assert_eq!(DateLocale::options().count(), 71);
+    for choice in DateLocale::options() {
+        assert!(date_locale_supported(choice), "stock date locale {}", choice.tag());
+    }
+}
+
+#[test]
 fn german_resolves_from_the_tv_or_an_explicit_preference() {
     let tv = LocaleContext::resolve(Preference::System, Some("de_AT"), None, None, None);
     assert_eq!(tv.language(), Language::De);

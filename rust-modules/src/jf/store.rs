@@ -147,6 +147,8 @@ pub struct Stored {
     pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
     #[serde(default, deserialize_with = "read_skip_lengths", skip_serializing_if = "Option::is_none")]
     pub(crate) playback_skip_lengths: Option<super::video_preferences::SkipLengths>,
+    #[serde(default, skip_serializing_if = "nj_platform::i18n::DateLocale::is_auto")]
+    pub(crate) date_locale: nj_platform::i18n::DateLocale,
 }
 
 impl Stored {
@@ -174,6 +176,7 @@ impl Stored {
             library_landing: Vec::new(),
             video_audio_channels: None,
             playback_skip_lengths: None,
+            date_locale: Default::default(),
         }
     }
 
@@ -282,6 +285,7 @@ impl Roster {
             if s.library_landing.is_empty() { s.library_landing = old.library_landing.clone(); }
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
             if s.playback_skip_lengths.is_none() { s.playback_skip_lengths = old.playback_skip_lengths; }
+            if s.date_locale.is_auto() { s.date_locale = old.date_locale; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -467,7 +471,10 @@ static ROSTER: Mutex<Roster> = Mutex::new(Roster { users: Vec::new(), active: No
 /// files history under (`session::current_profile_key`) always names the active user.
 fn with_roster<T>(f: impl FnOnce(&mut Roster) -> T) -> T {
     let mut roster = ROSTER.lock().unwrap_or_else(|e| e.into_inner());
+    let previous_date = roster.current().map_or_else(Default::default, |user| user.date_locale);
     let out = f(&mut roster);
+    let active_date = roster.current().map_or_else(Default::default, |user| user.date_locale);
+    if active_date != previous_date { nj_platform::i18n::set_date_locale(active_date); }
     let active = roster.current().map(|u| super::ids::normalize(&u.user_id));
     crate::catalog::session::set_jellyfin_profile(active.as_deref());
     out
@@ -574,6 +581,26 @@ pub(crate) fn set_video_audio_channels(server: &str, user_id: &str, channels: su
         roster.users[index].video_audio_channels = Some(channels);
         if persist(roster) { true } else {
             roster.users[index].video_audio_channels = old;
+            false
+        }
+    })
+}
+
+pub(crate) fn current_date_locale() -> nj_platform::i18n::DateLocale {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().map_or_else(Default::default, |user| user.date_locale)
+}
+
+pub(crate) fn set_date_locale(server: &str, user_id: &str, choice: nj_platform::i18n::DateLocale) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.date_locale;
+        if old == choice { return true; }
+        roster.users[index].date_locale = choice;
+        if persist(roster) { true } else {
+            roster.users[index].date_locale = old;
             false
         }
     })
@@ -710,6 +737,7 @@ pub fn load(session: &Session) -> Option<Stored> {
     let roster = from_session(session).or_else(|| load_from(&candidates())).unwrap_or_default();
     let active = roster.current().cloned();
     with_roster(|r| *r = roster);
+    nj_platform::i18n::set_date_locale(active.as_ref().map_or_else(Default::default, |user| user.date_locale));
     active
 }
 
@@ -994,6 +1022,24 @@ mod tests {
         let mut malformed = value;
         malformed["home_orientation"] = serde_json::json!("Unknown");
         assert_eq!(serde_json::from_value::<Stored>(malformed).unwrap().home_orientation, None);
+    }
+
+    #[test]
+    fn date_locale_is_private_to_the_account_and_survives_reauthentication() {
+        use nj_platform::i18n::DateLocale;
+        let mut roster = Roster::default();
+        let mut first = user("first", "old-token");
+        first.date_locale = DateLocale::from_tag("de");
+        roster.remember(first);
+        roster.remember(user("second", "second-token"));
+        assert!(roster.current().unwrap().date_locale.is_auto());
+        roster.remember(user("first", "new-token"));
+        assert_eq!(roster.current().unwrap().date_locale.tag(), "de");
+        let value = serde_json::to_value(roster.current().unwrap()).unwrap();
+        assert_eq!(serde_json::from_value::<Stored>(value.clone()).unwrap().date_locale.tag(), "de");
+        let mut malformed = value;
+        malformed["date_locale"] = serde_json::json!({"bad":"value"});
+        assert!(serde_json::from_value::<Stored>(malformed).unwrap().date_locale.is_auto());
     }
 
     #[test]

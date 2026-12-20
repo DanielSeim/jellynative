@@ -323,6 +323,10 @@
     "value": "Display",
     "description": "Native Jellyfin user preferences"
   },
+  "jellyfin.user.date_locale": {
+    "value": "Date time locale",
+    "description": "Native television date and time locale selector"
+  },
   "jellyfin.user.display_language": {
     "value": "Display language",
     "description": "Native Jellyfin user preferences"

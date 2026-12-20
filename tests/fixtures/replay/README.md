@@ -516,3 +516,7 @@ The native display-language selector changes the combined fingerprint from
 1384473762275326234 to 7464892119806180459. All three isolated Linux recordings completed in run
 50656454519. The vocabulary check passed after admitting the exact static JellyNative language
 help string in the fixture alphabet.
+
+The native date and time locale selector changes the combined fingerprint from
+7464892119806180459 to 12831060400944211175. All three anchors passed the recording vocabulary
+check in isolated Linux run 50658722392.

@@ -80,6 +80,7 @@
   "jellyfin.user.controls": "Controls",
   "jellyfin.user.current_password": "Current password",
   "jellyfin.user.display": "Display",
+  "jellyfin.user.date_locale": "Configuración regional de fecha y hora",
   "jellyfin.user.display_language": "Display language",
   "jellyfin.user.failed": "The request could not be completed.",
   "jellyfin.user.home_small_library": "Mis medios (pequeño)",
