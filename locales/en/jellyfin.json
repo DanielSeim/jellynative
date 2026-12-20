@@ -1301,5 +1301,13 @@
   "jellyfin.user.segment_skip": {
     "value": "Skip",
     "description": "Jellyfin television media segment action preference or skip prompt"
+  },
+  "jellyfin.user.maximum_video_resolution": {
+    "value": "Maximum Allowed Video Transcoding Resolution",
+    "description": "Jellyfin television maximum video resolution setting"
+  },
+  "jellyfin.user.screen_resolution": {
+    "value": "Screen Resolution",
+    "description": "Jellyfin television maximum video resolution setting"
   }
 }

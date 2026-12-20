@@ -311,5 +311,7 @@
   "jellyfin.user.segment_actions": "Дзеянні з сегментамі медыяфайлаў",
   "jellyfin.user.segment_none": "Няма",
   "jellyfin.user.segment_ask": "Запытаць пра пропуск",
-  "jellyfin.user.segment_skip": "Прапусціць"
+  "jellyfin.user.segment_skip": "Прапусціць",
+  "jellyfin.user.maximum_video_resolution": "Максімальна дазволенае раздзяленне перакадзіравання відэа",
+  "jellyfin.user.screen_resolution": "Дазвол экрана"
 }

@@ -311,5 +311,7 @@
   "jellyfin.user.segment_actions": "Medien-Segmentierungs-Aktionen",
   "jellyfin.user.segment_none": "Keine",
   "jellyfin.user.segment_ask": "Vor dem Überspringen nachfragen",
-  "jellyfin.user.segment_skip": "Überspringen"
+  "jellyfin.user.segment_skip": "Überspringen",
+  "jellyfin.user.maximum_video_resolution": "Maximal erlaubte Auflösung der Videotranskodierung",
+  "jellyfin.user.screen_resolution": "Bildschirmauflösung"
 }

@@ -311,5 +311,7 @@
   "jellyfin.user.segment_actions": "Действия с медиасегментами",
   "jellyfin.user.segment_none": "Ничего",
   "jellyfin.user.segment_ask": "Спрашивать прежде чем пропускать",
-  "jellyfin.user.segment_skip": "Пропустить"
+  "jellyfin.user.segment_skip": "Пропустить",
+  "jellyfin.user.maximum_video_resolution": "Максимально допустимое разрешение перекодирующегося видео",
+  "jellyfin.user.screen_resolution": "Разрешение экрана"
 }

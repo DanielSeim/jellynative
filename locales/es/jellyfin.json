@@ -311,5 +311,7 @@
   "jellyfin.user.segment_actions": "Acciones del segmento de medios",
   "jellyfin.user.segment_none": "Ninguno",
   "jellyfin.user.segment_ask": "Solicitar saltar",
-  "jellyfin.user.segment_skip": "Saltar"
+  "jellyfin.user.segment_skip": "Saltar",
+  "jellyfin.user.maximum_video_resolution": "Resolución máxima permitida para recodificar vídeo",
+  "jellyfin.user.screen_resolution": "Resolución de pantalla"
 }
