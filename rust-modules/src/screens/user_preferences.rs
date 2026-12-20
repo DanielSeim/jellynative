@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferences>,account_pending:bool,account_failed:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV2>,account_pending:bool,account_failed:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -49,6 +49,7 @@ enum Action {
     Page(Page),
     Settings(SettingsPage),
     DefaultTrack,
+    HidePlayed,
     SignOut,
     SwitchUser,
     AddUser,
@@ -176,7 +177,8 @@ impl PreferencesScreen {
                 Action::Settings(SettingsPage::Language),
             )],
             Page::Home => (0..10).map(|slot| row(msg::jellyfin_user_home_section(), Icon::Home,
-                Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))))).collect(),
+                Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot)))))
+                .chain(std::iter::once(row(msg::jellyfin_user_home_hide_played(), Icon::Check, Action::HidePlayed))).collect(),
             Page::Controls => vec![
                 row(
                     msg::settings_playback_skip_interval(),
@@ -353,7 +355,7 @@ impl PreferencesScreen {
     }
 
     fn account_page(&self) -> bool {
-        matches!(self.preferences.page, Page::Playback | Page::Subtitles)
+        matches!(self.preferences.page, Page::Playback | Page::Subtitles | Page::Home)
     }
 
     fn account_prefs(&self) -> Option<&AudioPreferences> {
@@ -382,6 +384,11 @@ impl PreferencesScreen {
                 self.account_receipt = None;
                 match (reply.request, reply.outcome) {
                     (Some(request), Ok(snapshot)) if request.is_current() => {
+                        if self.account_prefs().is_some_and(|previous|
+                            previous.hide_played_in_latest != snapshot.preferences.hide_played_in_latest) {
+                            fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
+                                crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
+                        }
                         self.account = Some((request, snapshot));
                         self.account_failed = false;
                     }
@@ -403,7 +410,7 @@ impl PreferencesScreen {
         fx.invalidate(Provenance::Input);
     }
 
-    fn toggle_default_track<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+    fn toggle_account_checkbox<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
         if self.account_receipt.is_some() {
             return;
         }
@@ -411,9 +418,10 @@ impl PreferencesScreen {
             self.load_account(fx);
             return;
         };
-        let update = PreferenceUpdate {
-            play_default_audio_track: Some(!base.preferences.play_default_audio_track),
-            ..Default::default()
+        let update = match action {
+            Action::DefaultTrack => PreferenceUpdate { play_default_audio_track: Some(!base.preferences.play_default_audio_track), ..Default::default() },
+            Action::HidePlayed => PreferenceUpdate { hide_played_in_latest: Some(!base.preferences.hide_played_in_latest), ..Default::default() },
+            _ => return,
         };
         let (reply, receiver) = std::sync::mpsc::channel();
         self.account_receipt = Some(receiver);
@@ -618,7 +626,7 @@ impl PreferencesScreen {
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
-                        Action::DefaultTrack => self.toggle_default_track(fx),
+                        Action::DefaultTrack | Action::HidePlayed => self.toggle_account_checkbox(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -682,6 +690,7 @@ impl LogicalState for PreferencesScreen {
         if let Some(prefs) = self.account_prefs() {
             c.str(prefs.audio_language.as_deref().unwrap_or_default())
                 .bool(prefs.play_default_audio_track)
+                .bool(prefs.hide_played_in_latest)
                 .str(prefs.subtitle_language.as_deref().unwrap_or_default())
                 .str(prefs.subtitle_mode.as_str());
         }
@@ -709,9 +718,9 @@ impl LogicalState for PreferencesScreen {
             if let Some(prefs) = self.account_prefs() {
                 let _ = write!(
                     out,
-                    " default_audio={} subtitle_mode={}",
+                    " default_audio={} subtitle_mode={} hide_played={}",
                     prefs.play_default_audio_track,
-                    prefs.subtitle_mode.as_str()
+                    prefs.subtitle_mode.as_str(), prefs.hide_played_in_latest
                 );
             }
         }
@@ -1282,10 +1291,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         } else {
                             theme::JELLYFIN_CARD_TITLE
                         };
-                        if matches!(row.action, Action::DefaultTrack) {
-                            let checked = self
-                                .account_prefs()
-                                .is_some_and(|prefs| prefs.play_default_audio_track);
+                        if matches!(row.action, Action::DefaultTrack | Action::HidePlayed) {
+                            let checked = self.account_prefs().is_some_and(|prefs| match row.action {
+                                Action::HidePlayed => prefs.hide_played_in_latest,
+                                _ => prefs.play_default_audio_track,
+                            });
                             let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);
                             if checked {
                                 p.rrect(check, 4.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);

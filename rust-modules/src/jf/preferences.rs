@@ -1,7 +1,7 @@
 //! **The signed-in Jellyfin user's audio and subtitle preferences**, as Settings → Audio &
 //! Subtitles reads and edits them (issue #41).
 //!
-//! They are the four playback fields of the server's `UserConfiguration`: `AudioLanguagePreference`,
+//! They are account playback and Home fields of the server's `UserConfiguration`: `AudioLanguagePreference`,
 //! `PlayDefaultAudioTrack`, `SubtitleLanguagePreference` and `SubtitleMode`. Playback already ranks
 //! tracks against the same fields (`Jf::language_prefs`, read per play), so a save takes effect from
 //! the next playback without anything cached here. They live on the server, per user, so every
@@ -72,18 +72,26 @@ pub(crate) struct Culture {
 }
 
 /// The four fields this page edits. A language is `None` when unset.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct AudioPreferences {
     pub audio_language: Option<String>,
     pub play_default_audio_track: bool,
     pub subtitle_language: Option<String>,
     pub subtitle_mode: SubtitleMode,
+    pub hide_played_in_latest: bool,
     /// The server's languages, in its order. Shared by every snapshot of one load.
     pub cultures: Arc<Vec<Culture>>,
 }
 
+impl Default for AudioPreferences {
+    fn default() -> Self {
+        Self { audio_language: None, play_default_audio_track: false, subtitle_language: None,
+            subtitle_mode: SubtitleMode::Default, hide_played_in_latest: true, cultures: Arc::default() }
+    }
+}
+
 impl AudioPreferences {
-    /// The four edited fields of `config` (a `UserConfiguration` object); `cultures` is carried.
+    /// The edited fields of `config` (a `UserConfiguration` object); `cultures` is carried.
     fn read(config: &Value, cultures: Arc<Vec<Culture>>) -> Self {
         let lang = |key: &str| config.get(key).and_then(Value::as_str).map(str::trim)
             .filter(|s| !s.is_empty()).map(str::to_string);
@@ -92,6 +100,7 @@ impl AudioPreferences {
             play_default_audio_track: config.get("PlayDefaultAudioTrack").and_then(Value::as_bool).unwrap_or(true),
             subtitle_language: lang("SubtitleLanguagePreference"),
             subtitle_mode: SubtitleMode::parse(config.get("SubtitleMode").and_then(Value::as_str).unwrap_or("")),
+            hide_played_in_latest: config.get("HidePlayedInLatest").and_then(Value::as_bool).unwrap_or(true),
             cultures,
         }
     }
@@ -102,6 +111,7 @@ impl AudioPreferences {
             && self.play_default_audio_track == other.play_default_audio_track
             && self.subtitle_language == other.subtitle_language
             && self.subtitle_mode == other.subtitle_mode
+            && self.hide_played_in_latest == other.hide_played_in_latest
     }
 
     /// Write the edited fields into `config`, leaving every other field as it is.
@@ -111,6 +121,9 @@ impl AudioPreferences {
         config.insert("PlayDefaultAudioTrack".into(), Value::Bool(self.play_default_audio_track));
         config.insert("SubtitleLanguagePreference".into(), lang(&self.subtitle_language));
         config.insert("SubtitleMode".into(), Value::String(self.subtitle_mode.as_str().into()));
+        if config.contains_key("HidePlayedInLatest") || !self.hide_played_in_latest {
+            config.insert("HidePlayedInLatest".into(), Value::Bool(self.hide_played_in_latest));
+        }
     }
 }
 
@@ -135,6 +148,7 @@ pub(crate) struct PreferenceUpdate {
     pub play_default_audio_track: Option<bool>,
     pub subtitle_language: Option<String>,
     pub subtitle_mode: Option<SubtitleMode>,
+    pub hide_played_in_latest: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,6 +323,7 @@ impl PreferenceUpdate {
         if let Some(v) = self.subtitle_language { next.subtitle_language = lang(v)?; }
         if let Some(v) = self.play_default_audio_track { next.play_default_audio_track = v; }
         if let Some(v) = self.subtitle_mode { next.subtitle_mode = v; }
+        if let Some(v) = self.hide_played_in_latest { next.hide_played_in_latest = v; }
         Ok(next)
     }
 }

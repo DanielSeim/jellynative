@@ -138,6 +138,19 @@ fn a_save_changes_only_the_field_asked_for_and_keeps_the_rest() {
 }
 
 #[test]
+fn a_home_played_preference_updates_only_its_account_field() {
+    let mut server = Server::new(config());
+    let base = load(&mut server).unwrap();
+    assert!(base.preferences.hide_played_in_latest);
+    let saved = save(&mut server, &base, PreferenceUpdate { hide_played_in_latest: Some(false), ..Default::default() }).unwrap();
+    assert!(!saved.preferences.hide_played_in_latest);
+    let mut expected = config();
+    expected["HidePlayedInLatest"] = json!(false);
+    expected["SubtitleLanguagePreference"] = Value::Null;
+    assert_eq!(server.calls.last().unwrap().2.as_ref(), Some(&expected));
+}
+
+#[test]
 fn a_save_writes_and_clears_languages() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();

@@ -744,7 +744,12 @@ impl<'a> Jf<'a> {
         let (views, latest, channels, next, audio) = std::thread::scope(|s| {
             let audio = nj_base::task::beside(s, "home-resume-audio", || self.continue_listening_items(count));
             let next = nj_base::task::beside(s, "home-next-up", || self.next_up_items(count));
+            let user = nj_base::task::beside(s, "home-account", || self.get::<super::models::UserDto>("/Users/Me"));
             let views: QueryResult<BaseItemDto> = self.get(&Q::new("/UserViews").s("userId", &uid).build())?;
+            let user = user.finish()?;
+            if ids::normalize(&user.id) != ids::normalize(&uid) { return None; }
+            let excluded = user.configuration.latest_items_excludes.into_iter().map(|id| ids::normalize(&id))
+                .collect::<std::collections::HashSet<_>>();
             // One `/Items/Latest` per library, asked together; the shelves keep the libraries' order.
             // The Live TV channels, asked beside the libraries: with what is on now, in the
             // server's channel order. A server without Live TV answers with none (or an error),
@@ -760,6 +765,7 @@ impl<'a> Jf<'a> {
                         title:v.name.clone(),size:v.child_count.or(v.recursive_item_count).unwrap_or(0),assorted:false}
                 } else {convert::section(v)?};
                 let parent = ids::normalize(&v.id);
+                if excluded.contains(&parent) { return None; }
                 let uid = uid.as_str();
                 Some((sec, nj_base::task::beside(s, "home-latest", move || -> Option<Vec<BaseItemDto>> {
                     self.get(&Q::new("/Items/Latest").s("userId", uid)

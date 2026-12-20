@@ -296,6 +296,47 @@ fn live_playback_decisions_reports_and_watched_state() {
 
 #[test]
 #[ignore]
+fn live_stock_home_played_and_library_exclusions() {
+    if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") { return; }
+    let _guard = nj_base::testlock::serial();
+    let l = need_live!();
+    let c = &l.client;
+    let j = c.jf().expect("stock viewer");
+    let server = crate::catalog::register_pinned_with_client_id("", c.origin(), &j.token(), None, CLIENT_ID, Default::default());
+    assert!(crate::catalog::set_current(server));
+    super::store::remember(l.stored.clone());
+    let original: serde_json::Value = j.get("/Users/Me").expect("stock account config");
+    let original_config = original["Configuration"].clone();
+    let request = super::preferences::PreferenceRequest::capture().expect("stock preference request");
+    let base = request.load().expect("stock account preferences");
+    let movie_library = first_section(c, "movie").expect("stock movies");
+    let movies = j.section_page(&SectionQuery { section_key: movie_library, sort: "titleSort", filters: &[], start: 0, size: 2, include_meta: false }).expect("stock movies");
+    let movie = &movies.items[0];
+    let key = ids::rating_key(&movie.id);
+    let previously_played = movie.user_data.as_ref().is_some_and(|data| data.played);
+    assert!(j.scrobble(&key));
+    let hidden = request.save(&base, super::preferences::PreferenceUpdate { hide_played_in_latest: Some(true), ..Default::default() }).expect("hide played from stock Home");
+    let has_movie = || j.home_shelves(12).expect("stock Home").shelves.into_iter().any(|entry| matches!(entry,
+        super::JfHomeShelf::Items(shelf) if shelf.identifier.contains("movies.recent") && shelf.items.iter().any(|item| item.id == movie.id)));
+    assert!(!has_movie());
+    request.save(&hidden, super::preferences::PreferenceUpdate { hide_played_in_latest: Some(false), ..Default::default() }).expect("include played on stock Home");
+    assert!(has_movie());
+    if !previously_played { assert!(j.unscrobble(&key)); }
+    let music_lib = j.home_shelves(12).expect("stock music Home").shelves.into_iter().find_map(|shelf| match shelf {
+        super::JfHomeShelf::Items(shelf) if shelf.identifier == super::HOME_MUSIC_RECENT => super::ids::guid_of(shelf.section),
+        _ => None,
+    }).expect("stock music library GUID");
+    let mut excluded = original_config.clone();
+    excluded["LatestItemsExcludes"] = serde_json::json!([music_lib]);
+    let path = format!("/Users/Configuration?userId={}", l.stored.user_id);
+    let set = |configuration: &serde_json::Value| j.reply(&path, crate::http::Method::Post, Some(&serde_json::to_vec(configuration).unwrap())).is_some_and(|reply| reply.ok());
+    assert!(set(&excluded));
+    assert!(!j.home_shelves(12).expect("stock excluded Home").shelves.iter().any(|entry| entry.identifier() == super::HOME_MUSIC_RECENT));
+    assert!(set(&original_config));
+}
+
+#[test]
+#[ignore]
 fn live_stock_fixture_music_and_series() {
     if std::env::var("NJ_STOCK_FIXTURE").as_deref() != Ok("1") {
         return;

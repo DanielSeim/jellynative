@@ -135,6 +135,10 @@
     "value": "My Media (small)",
     "description": "Compact library button Home section selector option"
   },
+  "jellyfin.user.home_hide_played": {
+    "value": "Hide played media from recently added",
+    "description": "Account preference to omit played items from the Home recent shelves"
+  },
   "jellyfin.user.home_section": {
     "value": "Home screen section",
     "description": "Television Home preference section title or selector option"
