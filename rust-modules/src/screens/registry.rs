@@ -2494,7 +2494,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The artist tabs retain independent query and facet state plus their server result count.
 // Artist view style is recorded independently per category.
 // Songs has its own retained query and dynamic facet state.
-const SCREEN_SHAPES_PIN: u64 = 0x61df_ddfa_e209_d93e;
+// Music query state retains the seed of the random song ordering.
+const SCREEN_SHAPES_PIN: u64 = 0xe980_7950_937c_e73c;
 
 #[cfg(test)]
 mod arg_tests {
