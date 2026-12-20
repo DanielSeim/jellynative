@@ -313,5 +313,7 @@
   "jellyfin.user.segment_ask": "Спрашивать прежде чем пропускать",
   "jellyfin.user.segment_skip": "Пропустить",
   "jellyfin.user.maximum_video_resolution": "Максимально допустимое разрешение перекодирующегося видео",
-  "jellyfin.user.screen_resolution": "Разрешение экрана"
+  "jellyfin.user.screen_resolution": "Разрешение экрана",
+  "jellyfin.user.limit_supported_resolution": "Ограничить максимально поддерживаемое разрешение видео",
+  "jellyfin.user.limit_supported_resolution_help": "Использовать \"Максимально допустимое разрешение перекодирующегося видео\", как максимально поддерживаемое разрешение видео."
 }

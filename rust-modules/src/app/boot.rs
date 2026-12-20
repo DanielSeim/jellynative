@@ -936,6 +936,7 @@ pub(crate) unsafe fn construct(
         else { crate::dev::playback_quality_override().unwrap_or_else(|| session.playback_quality()) },
     );
     crate::catalog::session::restore_video_resolution(session.video_resolution());
+    crate::catalog::session::restore_limit_supported_resolution(session.limit_supported_resolution);
     crate::route::restore_direct_play_mode(session.direct_play_mode());
     crate::route::restore_subtitle_size(session.subtitle_size());
     crate::route::restore_subtitle_position(session.subtitle_position());

@@ -580,6 +580,8 @@ pub struct Session {
     /// Install-wide maximum video width; stored independently of the bitrate ladder.
     #[serde(default, deserialize_with = "de_soft_video_resolution", skip_serializing_if = "VideoResolutionLimit::is_auto")]
     pub(crate) video_resolution: VideoResolutionLimit,
+    #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
+    pub(crate) limit_supported_resolution: bool,
     /// Install-wide original-stream override; malformed/future values remain automatic.
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     pub(crate) direct_play_mode: DirectPlayMode,
@@ -743,6 +745,8 @@ struct CanonicalSessionPreferences {
     playback_quality: Option<PlaybackQuality>,
     #[serde(default, deserialize_with = "de_soft_video_resolution", skip_serializing_if = "VideoResolutionLimit::is_auto")]
     video_resolution: VideoResolutionLimit,
+    #[serde(default, deserialize_with = "de_soft_bool", skip_serializing_if = "is_false")]
+    limit_supported_resolution: bool,
     #[serde(default, deserialize_with = "de_soft_direct_play_mode")]
     direct_play_mode: DirectPlayMode,
     #[serde(default, deserialize_with = "de_soft_bool")]
@@ -805,6 +809,7 @@ impl Default for CanonicalSessionPreferences {
             language: nj_platform::i18n::Preference::System,
             playback_quality: None,
             video_resolution: VideoResolutionLimit::Auto,
+            limit_supported_resolution: false,
             direct_play_mode: DirectPlayMode::Auto,
             auto_sign_in: false,
             last_library: Vec::new(),
@@ -873,6 +878,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         language: session.language,
         playback_quality: session.playback_quality,
         video_resolution: session.video_resolution,
+        limit_supported_resolution: session.limit_supported_resolution,
         direct_play_mode: session.direct_play_mode,
         auto_sign_in: session.auto_sign_in,
         last_library: session.last_library.clone(),
@@ -953,6 +959,7 @@ pub(crate) fn join_canonical(
         language: preferences.language,
         playback_quality: preferences.playback_quality,
         video_resolution: preferences.video_resolution,
+        limit_supported_resolution: preferences.limit_supported_resolution,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -992,6 +999,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         language: preferences.language,
         playback_quality: preferences.playback_quality,
         video_resolution: preferences.video_resolution,
+        limit_supported_resolution: preferences.limit_supported_resolution,
         direct_play_mode: preferences.direct_play_mode,
         auto_sign_in: preferences.auto_sign_in,
         last_library: preferences.last_library,
@@ -1237,6 +1245,20 @@ impl VideoResolutionLimit {
             Self::Uhd8k => "8K",
         }
     }
+}
+
+static LIMIT_SUPPORTED_RESOLUTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn current_limit_supported_resolution() -> bool {
+    LIMIT_SUPPORTED_RESOLUTION.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn restore_limit_supported_resolution(limit: bool) {
+    LIMIT_SUPPORTED_RESOLUTION.store(limit, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn current_supported_video_width_limit() -> Option<u32> {
+    current_limit_supported_resolution().then(current_video_width_limit).flatten()
 }
 
 static VIDEO_RESOLUTION_LIMIT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(VideoResolutionLimit::Auto as u8);
@@ -2572,6 +2594,8 @@ where
     Ok(v.as_bool().unwrap_or(false))
 }
 
+fn is_false(value: &bool) -> bool { !*value }
+
 fn default_true() -> bool {
     true
 }
@@ -2662,6 +2686,12 @@ impl Session {
     pub(crate) fn with_video_resolution(&self, resolution: VideoResolutionLimit) -> Self {
         let mut next = self.clone();
         next.video_resolution = resolution;
+        next
+    }
+
+    pub(crate) fn with_limit_supported_resolution(&self, limit: bool) -> Self {
+        let mut next = self.clone();
+        next.limit_supported_resolution = limit;
         next
     }
 

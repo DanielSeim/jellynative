@@ -1309,5 +1309,13 @@
   "jellyfin.user.screen_resolution": {
     "value": "Screen Resolution",
     "description": "Jellyfin television maximum video resolution setting"
+  },
+  "jellyfin.user.limit_supported_resolution": {
+    "value": "Limit maximum supported video resolution",
+    "description": "Jellyfin television supported video resolution preference"
+  },
+  "jellyfin.user.limit_supported_resolution_help": {
+    "value": "Use 'Maximum Allowed Video Transcoding Resolution' as maximum supported video resolution.",
+    "description": "Jellyfin television supported video resolution preference"
   }
 }

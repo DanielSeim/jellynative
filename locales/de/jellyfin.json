@@ -313,5 +313,7 @@
   "jellyfin.user.segment_ask": "Vor dem Überspringen nachfragen",
   "jellyfin.user.segment_skip": "Überspringen",
   "jellyfin.user.maximum_video_resolution": "Maximal erlaubte Auflösung der Videotranskodierung",
-  "jellyfin.user.screen_resolution": "Bildschirmauflösung"
+  "jellyfin.user.screen_resolution": "Bildschirmauflösung",
+  "jellyfin.user.limit_supported_resolution": "Maximale unterstützte Videoauflösung limitieren",
+  "jellyfin.user.limit_supported_resolution_help": "\"Maximal erlaubte Auflösung der Videotranskodierung\" als maximal unterstützte Videoauflösung verwenden."
 }

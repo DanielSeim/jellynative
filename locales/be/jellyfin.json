@@ -313,5 +313,7 @@
   "jellyfin.user.segment_ask": "Запытаць пра пропуск",
   "jellyfin.user.segment_skip": "Прапусціць",
   "jellyfin.user.maximum_video_resolution": "Максімальна дазволенае раздзяленне перакадзіравання відэа",
-  "jellyfin.user.screen_resolution": "Дазвол экрана"
+  "jellyfin.user.screen_resolution": "Дазвол экрана",
+  "jellyfin.user.limit_supported_resolution": "Абмежаваць максімальную падтрымліваемую раздзяляльнасць відэа",
+  "jellyfin.user.limit_supported_resolution_help": "Выкарыстоўвайце \"Максімальнае дазволенае раздзяленне перакадзіравання відэа\" ў якасці максімальнага падтрымоўванага раздзялення відэа."
 }
