@@ -65,6 +65,15 @@ impl Queue {
         if self.shuffle { self.shuffle_remaining(self.cursor + 1); }
     }
 
+    /// Shuffle a whole freshly loaded library, including the first song. Keep the
+    /// original tracks in library order so disabling Shuffle restores that order.
+    pub(super) fn shuffle_all(&mut self) {
+        self.cursor = 0;
+        self.shuffle = true;
+        self.order.iter_mut().enumerate().for_each(|(index, slot)| *slot = index);
+        self.shuffle_remaining(0);
+    }
+
     pub(super) fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
         if self.shuffle {
@@ -136,6 +145,22 @@ mod tests {
     fn song(id: i64, pos: usize) -> Row {
         Row { id, position: pos, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None }
+    }
+
+    #[test]
+    fn whole_library_shuffle_can_restore_the_original_order() {
+        let rows: Vec<_> = (0..20).map(|i| song(i as i64 + 1, i)).collect();
+        let mut queue = Queue::new(rows.clone(), 0, 12345).unwrap();
+        queue.shuffle_all();
+        assert!(queue.shuffle_enabled());
+        assert_eq!(queue.place(), 1);
+        let order: Vec<_> = (0..20).map(|i| queue.row_at(i).unwrap().id).collect();
+        assert_ne!(order, rows.iter().map(|row| row.id).collect::<Vec<_>>());
+        assert_eq!(order.iter().copied().collect::<std::collections::HashSet<_>>().len(), 20);
+        let current = queue.current().id;
+        queue.toggle_shuffle();
+        assert_eq!(queue.current().id, current);
+        assert_eq!((0..20).map(|i| queue.row_at(i).unwrap().id).collect::<Vec<_>>(), rows.iter().map(|row| row.id).collect::<Vec<_>>());
     }
 
     #[test]

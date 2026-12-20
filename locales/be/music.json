@@ -69,5 +69,7 @@
   "music.song_order.album_artist": "Выканаўца альбома",
   "music.song_order.date_played": "Дата прайгравання",
   "music.song_order.play_count": "Колькасць прайграванняў",
-  "music.song_order.runtime": "Працягласць"
+  "music.song_order.runtime": "Працягласць",
+  "music.song_order.random": "Выпадкова",
+  "music.shuffle_library": "Перамешаць бібліятэку"
 }

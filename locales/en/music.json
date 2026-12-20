@@ -292,5 +292,13 @@
   "music.song_order.runtime": {
     "value": "Runtime",
     "description": "Songs library sort option"
+  },
+  "music.song_order.random": {
+    "value": "Random",
+    "description": "Songs library toolbar option"
+  },
+  "music.shuffle_library": {
+    "value": "Shuffle library",
+    "description": "Songs library toolbar option"
   }
 }

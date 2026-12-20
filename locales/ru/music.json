@@ -69,5 +69,7 @@
   "music.song_order.album_artist": "Исполнитель альбома",
   "music.song_order.date_played": "Дата воспроизведения",
   "music.song_order.play_count": "Число воспроизведений",
-  "music.song_order.runtime": "Длительность"
+  "music.song_order.runtime": "Длительность",
+  "music.song_order.random": "Случайно",
+  "music.shuffle_library": "Перемешать библиотеку"
 }

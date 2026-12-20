@@ -217,6 +217,7 @@ impl Session {
 struct DeferredStart {
     video_clear: bool,
     paused: bool,
+    shuffle: bool,
 }
 
 struct QueueLoad {
@@ -227,6 +228,13 @@ struct QueueLoad {
 
 impl Drop for QueueLoad {
     fn drop(&mut self) { self.cancelled.store(true, Ordering::Release); }
+}
+
+/// Source of a new native playback queue.
+pub(crate) enum QueueSource {
+    Single,
+    Listing { listing: Listing, query: AlbumQuery },
+    ShuffleLibrary(i64),
 }
 
 /// Main-thread owner. Screen navigation never owns the audio worker.
@@ -274,7 +282,7 @@ impl Owner {
         if self.queue.as_mut().is_some_and(|queue| queue.select(index)) { self.start_current(true, false); }
     }
 
-    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: Option<Listing>, query: AlbumQuery, video_clear: bool) {
+    pub(crate) fn start(&mut self, sid: ServerId, binding: Binding, row: Row, source: QueueSource, video_clear: bool) {
         self.stop();
         self.reap();
         use std::hash::{BuildHasher, RandomState};
@@ -282,10 +290,19 @@ impl Owner {
         self.queue = Queue::new(vec![row.clone()], 0, seed);
         self.queue_revision = self.queue_revision.wrapping_add(1);
         self.binding = Some((sid, binding));
-        let listing = source.filter(|listing| listing.is_track_list());
+        let (listing, query, shuffle_library) = match source {
+            QueueSource::Single => (None, AlbumQuery::default(), None),
+            QueueSource::Listing { listing, query } => (Some(listing), query, None),
+            QueueSource::ShuffleLibrary(library) => (None, AlbumQuery::default(), Some(library)),
+        };
+        let listing = listing.filter(|listing| listing.is_track_list());
         let mix = listing.is_some_and(Listing::uses_instant_mix);
-        if !mix { self.start_current(video_clear, false); }
-        let Some(listing) = listing else { return; };
+        let deferred = mix || shuffle_library.is_some();
+        if shuffle_library.is_some() {
+            if let Some(queue) = &mut self.queue { queue.toggle_shuffle(); }
+        }
+        if !deferred { self.start_current(video_clear, false); }
+        if listing.is_none() && shuffle_library.is_none() { return; }
         let (reply, receipt) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
@@ -293,17 +310,18 @@ impl Owner {
             let cancelled = || worker_cancelled.load(Ordering::Acquire);
             if cancelled() { return; }
             let rows = music::Session::capture(sid, binding).and_then(|session| {
-                if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
-                else { session.queue_with_options(listing, &row, query, cancelled) }
+                if let Some(library) = shuffle_library { session.shuffled_library(library, cancelled) }
+                else if mix { session.instant_mix(row.id).map(|rows| (rows, 0)) }
+                else { session.queue_with_options(listing?, &row, query, cancelled) }
             });
             let _ = reply.send(rows);
             nj_machine::idle::invalidate();
         }) {
-            let start = mix.then_some(DeferredStart { video_clear, paused: false });
+            let start = deferred.then_some(DeferredStart { video_clear, paused: false, shuffle: shuffle_library.is_some() });
             self.pending = Some(QueueLoad { receipt, cancelled, start });
         } else {
             self.queue_failed = true;
-            if mix { self.start_current(video_clear, false); }
+            if deferred { self.start_current(video_clear, false); }
         }
     }
 
@@ -416,6 +434,9 @@ impl Owner {
         if let Some((tracks, selected)) = response {
             if let Some(queue) = &mut self.queue {
                 queue.replace(tracks, selected);
+                if start.is_some_and(|start| start.shuffle) && queue.shuffle_enabled() {
+                    queue.shuffle_all();
+                }
                 self.queue_revision = self.queue_revision.wrapping_add(1);
                 queue.append(std::mem::take(&mut self.appended_while_loading));
             }

@@ -69,5 +69,7 @@
   "music.song_order.album_artist": "Albuminterpret",
   "music.song_order.date_played": "Wiedergabedatum",
   "music.song_order.play_count": "Wiedergabeanzahl",
-  "music.song_order.runtime": "Laufzeit"
+  "music.song_order.runtime": "Laufzeit",
+  "music.song_order.random": "Zufällig",
+  "music.shuffle_library": "Bibliothek zufällig abspielen"
 }

@@ -773,16 +773,18 @@ def exercise(binary, out):
         expect(page="songs", rows=60, busy="false", selected=3, press=0)
         assert song_queries[-1]["SortBy"] == ["Album,SortName"]
         send("down")
+        wait_for("song shuffle control", lambda: focus().get("key", "").endswith(f":{tools - 1}"))
+        send("right")
         wait_for("song sort control", lambda: focus().get("key", "").endswith(f":{tools}"))
         send("ok")
         wait_for("song sort option", lambda: focus().get("key", "").endswith(f":{tools + 32}"))
         send("ok")  # Track Name.
         wait_for("song title order", lambda: song_queries[-1]["SortBy"] == ["Name"])
         send("ok")
-        send("ck:960,830")  # Descending.
+        send("ck:960,872")  # Descending.
         wait_for("descending song title order", lambda: song_queries[-1]["SortOrder"] == ["Descending"])
         send("ok")
-        send("ck:960,786")  # Ascending.
+        send("ck:960,829")  # Ascending.
         wait_for("ascending song title order", lambda: song_queries[-1]["SortOrder"] == ["Ascending"])
         send("right")
         send("ok")
@@ -904,7 +906,28 @@ def exercise(binary, out):
         assert len(requested) == 4
         send("stop")
         expect(page="libraries", selected=3, press=0)
-        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop")
+        send("ok")
+        expect(page="albums", busy="false")
+        focus_album_tab()
+        for _ in range(5):
+            send("right")
+        send("ok")
+        expect(page="songs", rows=60, busy="false")
+        send("ck:1021,245")
+        send("ck:960,663")  # Random sort, with the retained genre filter.
+        expect(page="songs", rows=TRACK_COUNT, busy="false")
+        wait_for("persisted random sort", lambda: retained_music_preferences().get("songs", {}).get("sort") == "SongRandom")
+        send("down")
+        send("ok")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}")
+        send("back")
+        expect(page="songs", rows=TRACK_COUNT)
+        send("ck:930,245")
+        expect(page="now-playing", audio="playing", queue=f"1/{TRACK_COUNT}", shuffle="true")
+        assert song_queries[-1]["SortBy"] == ["Album,SortName"] and "Genres" not in song_queries[-1]
+        send("stop")
+        expect(page="songs", rows=TRACK_COUNT)
+        print("PASS: original FLAC, queue paging, remote transport, automatic advance, shuffle, repeat, Back and Stop, stable random sorting and whole-library Shuffle")
 
 
 if __name__ == "__main__":

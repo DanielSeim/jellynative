@@ -410,6 +410,17 @@ fn live_stock_fixture_music_and_series() {
         .expect("stock filtered song queue");
     assert_eq!(song_queue.iter().map(|row| row.track).collect::<Vec<_>>(), (1..=63).rev().map(Some).collect::<Vec<_>>());
     assert_eq!(index, 1);
+    let random_query = AlbumQuery { sort: AlbumSort::SongRandom, random_seed: 5317, ..Default::default() };
+    let random = session.browse(song_listing, 0, random_query.clone()).expect("stock random song order");
+    assert_eq!(random.rows.len(), 63);
+    assert_eq!(random.next, None);
+    let (random_queue, selected) = session.queue_with_options(song_listing, &random.rows[7], random_query, || false)
+        .expect("stock random queue");
+    assert_eq!(random_queue, random.rows);
+    assert_eq!(selected, 7);
+    let (shuffle, index) = session.shuffled_library(library, || false).expect("stock whole library shuffle input");
+    assert_eq!(shuffle.len(), 63);
+    assert_eq!(index, 0);
     let listing = Listing::AlbumTracks(album.id);
     let first = session.read(listing, 0).expect("first album page");
     assert_eq!(first.rows.len(), 60);
