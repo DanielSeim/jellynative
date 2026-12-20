@@ -88,6 +88,7 @@ fn original_flac_preserves_every_pcm_sample() {
             assert_eq!(mismatch, None, "first PCM byte mismatch for {label}");
             // The same original stream must remain byte-identical after a
             // backward seek from EOF, including a partial first decoded frame.
+            assert!(stream.can_seek(), "seekable original failed for {label}: origin={:?}, time_base={}/{}, size={:?}", stream.origin_samples, stream.time_base.num, stream.time_base.den, stream.remote.as_ref().map(|remote| remote.transport.size()));
             let seek_ms = 50;
             stream.seek_ms(seek_ms).unwrap_or_else(|error| panic!("seek {label}: {error:?}"));
             let mut suffix = Vec::new();

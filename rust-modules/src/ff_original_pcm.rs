@@ -274,26 +274,56 @@ impl<'a> Input<'a> {
             _ => Error::Open,
         })?;
         let mut input = Self::empty();
-        let mut remote = Box::new(Remote { transport, checkpoint, ended: None, offset: 0 });
+        input.remote = Some(Box::new(Remote { transport, checkpoint, ended: None, offset: 0 }));
+        input.open_remote_demux()?;
+        Ok(input)
+    }
+
+    fn open_remote_demux(&mut self) -> Result<(), Error> {
+        let remote = self.remote.as_mut().expect("remote audio input");
         unsafe {
             let bytes = av_malloc(INPUT_BYTES as usize);
             if bytes.is_null() { return Err(Error::Open); }
-            input.avio = avio_alloc_context(
-                bytes.cast(), INPUT_BYTES, 0, (&mut *remote as *mut Remote<'_>).cast(),
+            self.avio = avio_alloc_context(
+                bytes.cast(), INPUT_BYTES, 0, (&mut **remote as *mut Remote<'_>).cast(),
                 Some(read), None,
                 if remote.transport.size() > 0 { Some(seek) } else { None },
             );
-            if input.avio.is_null() {
+            if self.avio.is_null() {
                 free_ptr(bytes);
                 return Err(Error::Open);
             }
-            input.remote = Some(remote);
-            input.format = avformat_alloc_context();
-            if input.format.is_null() { return Err(Error::Open); }
-            (*input.format).pb = input.avio;
-            input.load(ptr::null())?;
+            self.format = avformat_alloc_context();
+            if self.format.is_null() { return Err(Error::Open); }
+            (*self.format).pb = self.avio;
+            self.load(ptr::null())
         }
-        Ok(input)
+    }
+
+    fn close_demux(&mut self) {
+        self.decoder = None;
+        unsafe {
+            if !self.packet.is_null() { av_packet_free(&mut self.packet); }
+            if !self.format.is_null() { avformat_close_input(&mut self.format); }
+            free_avio(self.avio);
+        }
+        self.avio = ptr::null_mut();
+    }
+
+    /// The indexed demux seek can fail for a very short, unindexed original.
+    /// Reopen the same private transfer at byte zero and decode bounded preroll.
+    /// This also discards FFmpeg's EOF/buffer state before the sample comparison.
+    fn rewind_remote_demux(&mut self) -> Result<(), Error> {
+        let spec = self.spec();
+        self.close_demux();
+        let remote = self.remote.as_mut().ok_or(Error::Read)?;
+        if remote.checkpoint.check() == Flow::Stop { return Err(Error::Cancelled); }
+        if !remote.transport.seek(0) { return Err(Error::Read); }
+        remote.offset = 0;
+        remote.ended = None;
+        self.open_remote_demux()?;
+        if self.spec() != spec { return Err(Error::InvalidFrame); }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -341,10 +371,17 @@ impl<'a> Input<'a> {
         let timestamp = unsafe { av_rescale_q(absolute, AVRational { num: 1, den: rate }, self.time_base) };
         if let Some(remote) = &mut self.remote { remote.ended = None; }
         if unsafe { av_seek_frame(self.format, self.index, timestamp, AVSEEK_FLAG_BACKWARD) } < 0 {
-            return Err(self.transport_error().unwrap_or(Error::Read));
+            if self.transport_error() == Some(Error::Cancelled) { return Err(Error::Cancelled); }
+            // Bound fallback work; a failed random seek into a long recording
+            // must not read and decode the entire recording in the background.
+            if position_ms > 30_000 || self.remote.is_none() {
+                return Err(self.transport_error().unwrap_or(Error::Read));
+            }
+            self.rewind_remote_demux()?;
+        } else {
+            let decoder = self.decoder.as_ref().expect("opened audio stream");
+            unsafe { avcodec_flush_buffers(decoder.context); }
         }
-        let decoder = self.decoder.as_ref().expect("opened audio stream");
-        unsafe { avcodec_flush_buffers(decoder.context); }
         self.exhausted = false;
         self.seek_sample = Some(sample);
         self.landed_sample = None;
@@ -406,13 +443,7 @@ impl<'a> Input<'a> {
 
 impl Drop for Input<'_> {
     fn drop(&mut self) {
-        unsafe {
-            if !self.packet.is_null() { av_packet_free(&mut self.packet); }
-            if !self.format.is_null() {
-                avformat_close_input(&mut self.format);
-            }
-            free_avio(self.avio);
-        }
+        self.close_demux();
         // The AVIO callback borrows remote, which Rust drops only afterward.
     }
 }
