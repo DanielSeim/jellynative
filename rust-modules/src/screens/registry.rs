@@ -1383,6 +1383,7 @@ pub(crate) trait MetadataLike: AppLike + Sized {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a>;
     fn detail_chrome<'a>(_: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { None }
     fn detail_group(_: &Cx<'_, Self>) -> (bool, bool) { (false, false) }
+    fn detail_music_player(_: &Cx<'_, Self>) -> bool { false }
     fn detail_end_time(_: &Cx<'_, Self>, _: i64) -> Option<String> { None }
     fn video_shuffle_status(_: &Cx<'_, Self>, _: crate::catalog::ServerId, _: &str) -> (bool, bool) { (false, false) }
 }

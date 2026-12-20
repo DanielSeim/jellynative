@@ -266,6 +266,7 @@ impl crate::screens::registry::MetadataLike for AppHost {
     fn metadata<'a>(cx: &Cx<'a, Self>) -> crate::metadata::MetadataView<'a> { cx.views.metadata }
     fn detail_chrome<'a>(cx: &Cx<'a, Self>) -> Option<crate::ui::widgets::TvLibraryChrome<'a>> { Some(cx.views.music_chrome) }
     fn detail_group(cx: &Cx<'_, Self>) -> (bool, bool) { (cx.views.syncplay.access != crate::jf::syncplay::Access::Denied, cx.views.syncplay.member.is_some()) }
+    fn detail_music_player(cx: &Cx<'_, Self>) -> bool { cx.views.tv_home_player }
     fn video_shuffle_status(cx: &Cx<'_, Self>, sid: crate::catalog::ServerId, rk: &str) -> (bool, bool) {
         (cx.views.shuffle_loading == Some((sid, rk)), cx.views.shuffle_failed == Some((sid, rk)))
     }

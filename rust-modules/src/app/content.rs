@@ -771,6 +771,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                     AppArg::Content(ContentArg::GlobalSearch(scope)) => Some((scope.sid, scope.binding)),
                     AppArg::Content(ContentArg::VideoLibrary(library)) => Some((library.sid, library.binding)),
                     AppArg::Content(ContentArg::UserPreferences(preferences)) => Some((preferences.sid, preferences.binding)),
+                    AppArg::Content(ContentArg::Detail { sid, .. }) => crate::jf::music::binding(sid).map(|binding| (sid, binding)),
                     _ => None,
                 };
                 let Some((sid, binding)) = binding else { continue };
