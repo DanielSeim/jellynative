@@ -336,3 +336,41 @@ The native player opened at 360000 ms, advanced the original audio clock, stoppe
 later position. The automated stock contract now exercises this resumable item type as well.
 The final landscape playback capture [50626134080](https://github.com/DanielSeim/jellynative/actions/runs/50626134080) began at 360250 ms. The LG NativeShell reference [50627024490](https://github.com/DanielSeim/jellynative/actions/runs/50627024490) measured the landscape artwork at 393 by 221 pixels and shows the narrator above the title.
 On-device audio output and physical television Home acceptance remain pending.
+
+
+### Native Home preferences and compact libraries
+
+The television Home preference page uses the shared native fullscreen selector for each of ten
+shelf slots. The selected order belongs to the viewer in JellyNative's existing private roster.
+The Home merge excludes unselected shelf families before allocating the card budget and keeps
+stable item identities when a shelf moves. A signed-in television Home stays a flat shelf layout
+when My Media is moved or omitted. The isolated stock-server native proof
+[50629853504](https://github.com/DanielSeim/jellynative/actions/runs/50629853504) selected Recently
+Added before My Media and returned to the native movie shelf.
+
+The small My Media option uses horizontal 323 by 85 pixel library buttons at 350 pixel pitch,
+with the measured stock focus scale and 285 pixel shelf spacing. The reference is
+[50627024490](https://github.com/DanielSeim/jellynative/actions/runs/50627024490). Native proof
+[50629049163](https://github.com/DanielSeim/jellynative/actions/runs/50629049163) selected compact
+libraries, opened the actual stock movie library and returned to the focused shortcut.
+
+The separate account HidePlayedInLatest checkbox uses Jellyfin's ordinary configuration API,
+with a read-modify-write receipt and Home refresh after a successful change. Home respects the
+server's LatestItemsExcludes before making individual latest-library queries and preserves its
+prior data if the captured account cannot be confirmed. Native proof
+[50629127246](https://github.com/DanielSeim/jellynative/actions/runs/50629127246) changed and restored
+the actual stock viewer's checkbox value. The isolated contract also checks actual played-item
+visibility and library exclusions. Further Home modes, per-library settings and device checks
+remain pending.
+
+### Video audio channel preference
+
+The native maximum allowed audio channel selector follows the stock five choices (Auto, Mono,
+Stereo, 5.1 and 7.1). JellyNative retains this preference for the active viewer and bounds the
+video audio codec profiles and PlaybackInfo request by the selected limit and the measured
+firmware capabilities. Explicit Strict Original and native original music retain their source
+behavior. The stock contract [50627308931](https://github.com/DanielSeim/jellynative/actions/runs/50627308931)
+verified a stereo fixture requires a mono audio encode under the chosen limit and that explicit
+Strict Original keeps the stereo source. Native proof [50628168195](https://github.com/DanielSeim/jellynative/actions/runs/50628168195)
+selected and restored Mono and Auto through the television picker. Real decoder and audio output
+verification remains pending.
