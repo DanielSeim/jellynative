@@ -183,11 +183,27 @@ impl PreferencesScreen {
     }
     fn rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
         if self.header_keys(cx).contains(&elem) {
+            let root = self.preferences.page == Page::Root;
+            if root && elem == ACCOUNT {
+                return Some(Rect::new(1670.0, 11.0, 98.0, 98.0));
+            }
             let x = match elem {
-                BACK => 29.0,
+                BACK => 30.0,
                 HOME => 120.0,
-                GROUP => 1477.0,
-                SEARCH => 1568.0,
+                GROUP => {
+                    if root {
+                        1499.0
+                    } else {
+                        1477.0
+                    }
+                }
+                SEARCH => {
+                    if root {
+                        1590.0
+                    } else {
+                        1568.0
+                    }
+                }
                 _ => 1658.0,
             };
             return Some(Rect::new(x, 22.0, 75.0, 75.0));
@@ -393,13 +409,16 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, event: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match event {
-            ScreenEvent::Mount
-                if matches!(self.preferences.page, Page::QuickConnect | Page::Profile) =>
-            {
+            ScreenEvent::Mount => {
+                let elem = match self.preferences.page {
+                    Page::Root => ACCOUNT,
+                    Page::Profile | Page::QuickConnect => FIELD,
+                    Page::Display | Page::Controls => ROW,
+                };
                 fx.push(Fx::Deliver(
                     MachineId::Instance(self.instance),
                     Delivery::Screen(ScreenEvent::Enter(crate::ui::screen::Enter::Fresh {
-                        focus: crate::ui::screen::FocusTarget::Elem(self.key(FIELD)),
+                        focus: crate::ui::screen::FocusTarget::Elem(self.key(elem)),
                     })),
                 ));
             }
@@ -648,15 +667,27 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                 );
             }
         }
+        let account = self.rect(ACCOUNT, f.cx).unwrap();
+        if self.preferences.page == Page::Root {
+            p.rrect(
+                account,
+                account.w / 2.0,
+                account.h / 2.0,
+                theme::JELLYFIN_DIALOG_FOCUS,
+            );
+        }
         widgets::TvLibraryChrome::draw(
             H::detail_chrome(f.cx),
             p,
             [
-                Rect::new(1568.0, 22.0, 75.0, 75.0),
-                Rect::new(1658.0, 22.0, 75.0, 75.0),
+                self.rect(SEARCH, f.cx).unwrap(),
+                account,
                 Rect::new(1758.0, 22.0, 119.0, 75.0),
             ],
-            [focus == Some(SEARCH), focus == Some(ACCOUNT)],
+            [
+                focus == Some(SEARCH),
+                self.preferences.page == Page::Root || focus == Some(ACCOUNT),
+            ],
             38.0,
             theme::size::LABEL,
         );
