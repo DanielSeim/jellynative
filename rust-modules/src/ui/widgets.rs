@@ -2467,7 +2467,7 @@ impl TvLibraryTabs<'_> {
     pub(crate) fn tab_frames<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
         measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
         let widths = std::array::from_fn::<_, N, _>(|index| {
-            measure.width_str(labels[index], theme::size::JELLYFIN_CARD_TITLE, true) + 82.0
+            measure.width_str(labels[index], theme::size::LABEL, true) + 82.0
         });
         let total: f32 = widths.iter().sum();
         let visible = focused.unwrap_or(selected).min(N.saturating_sub(1));
@@ -2490,7 +2490,7 @@ impl TvLibraryTabs<'_> {
         for (index, &(label, frame)) in self.tabs.iter().enumerate() {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
-            let size = if focused { theme::size::HEADLINE } else { theme::size::JELLYFIN_CARD_TITLE };
+            let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
             let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_CAPTION };
             let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);

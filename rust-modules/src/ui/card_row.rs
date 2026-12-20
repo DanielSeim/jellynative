@@ -765,8 +765,9 @@ pub(crate) fn draw_webos_tile_labels(p: Painter, rect: Rect, title: &str, captio
     let y = rect.y + rect.h + 12.0;
     for (index, text) in [title, caption].into_iter().enumerate() {
         if text.is_empty() { continue; }
-        let measured = measure.fit_line(text, rect.w, 27, false);
-        Label::new(measured.as_ptr(), 27, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION })
+        let size = if index == 0 { theme::size::LABEL } else { theme::size::CAPTION };
+        let measured = measure.fit_line(text, rect.w, size, false);
+        Label::new(measured.as_ptr(), size, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION })
             .h(HAlign::Center).draw(p, Rect::new(rect.x, y + index as f32 * 35.0, rect.w, 44.0));
     }
 }

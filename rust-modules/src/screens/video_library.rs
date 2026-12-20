@@ -123,7 +123,7 @@ impl LibraryScreen {
     }
 
     fn tab_frames(&self, measure: &dyn nj_machine::machine::Measure) -> Vec<Rect> {
-        let widths: Vec<_> = self.tabs().iter().map(|&tab| measure.width_str(self.tab_label(tab), theme::size::JELLYFIN_CARD_TITLE, true) + 82.0).collect();
+        let widths: Vec<_> = self.tabs().iter().map(|&tab| measure.width_str(self.tab_label(tab), theme::size::LABEL, true) + 82.0).collect();
         let total: f32 = widths.iter().sum();
         let selected = self.tab_index();
         let before: f32 = widths[..selected].iter().sum();
@@ -391,25 +391,28 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
         widgets::draw_tv_page_header(p, f.measure, HEADER_RECT, &self.library.name, Rect::new(219.0, 0.0, 232.0, 117.0), theme::size::HEADLINE);
-        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (SEARCH, Icon::Search), (ACCOUNT, Icon::User), (PLAY, Icon::Play), (SHUFFLE, Icon::Shuffle), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
+        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (PLAY, Icon::Play), (SHUFFLE, Icon::Shuffle), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
             if let Some(rect) = self.rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
                 icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
             }
         }
-        if let Some(chrome) = H::detail_chrome(f.cx) {
-            widgets::TvLibraryChrome::draw(Some(chrome), p, [Rect::new(1583.0,22.0,75.0,75.0),Rect::new(1673.0,22.0,75.0,75.0),Rect::new(1758.0,22.0,119.0,75.0)], [focused == Some(SEARCH),focused == Some(ACCOUNT)],38.0,theme::size::JELLYFIN_CARD_TITLE);
+        {
+            widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [Rect::new(1583.0,22.0,75.0,75.0),Rect::new(1673.0,22.0,75.0,75.0),Rect::new(1758.0,22.0,119.0,75.0)], [focused == Some(SEARCH),focused == Some(ACCOUNT)],38.0,theme::size::LABEL);
         }
         {
             let _clip = f.clip(p, TAB_TRACK);
             for (index, rect) in self.tab_frames(f.measure).into_iter().enumerate() {
                 let focus = focused == Some(TAB + index as u32);
                 let selected = index == self.tab_index();
-                text(p, f.measure, rect, self.tab_label(self.tabs()[index]), if focus { theme::size::HEADLINE } else { theme::size::JELLYFIN_CARD_TITLE }, if focus { theme::JELLYFIN_HEADER_ACTIVE } else if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_CAPTION }, true);
+                let size=if focus {theme::size::HEADLINE} else {theme::size::LABEL};
+                let ink=if focus {theme::JELLYFIN_HEADER_ACTIVE} else if selected {theme::TINT_WHITE} else {theme::JELLYFIN_CARD_CAPTION};
+                let label=f.measure.fit_line(self.tab_label(self.tabs()[index]),rect.w,size,true);
+                Label::new(label.as_ptr(),size,ink).h(HAlign::Center).bold().draw(p,rect);
             }
         }
         let count = msg::music_artist_range(&usize::from(!self.rows.is_empty()).to_string(), &self.rows.len().to_string(), &self.total.to_string());
-        if self.grid_controls() { text(p, f.measure, Rect::new(680.0,208.0,105.0,75.0), &count, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE, true); }
+        if self.grid_controls() { text(p, f.measure, Rect::new(680.0,208.0,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
         let (first,last) = self.visible();
         for (index,shelf) in self.shelves.iter().enumerate().skip(self.top).take(2) {
             text(p,f.measure,self.heading_rect(index),&shelf.name,theme::size::DISPLAY,if focused==Some(HEADING+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE },false);
@@ -420,13 +423,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                 let row = &self.rows[index]; let rect = self.card_rect(index); let active = focused == Some(CARD + index as u32);
                 let art_rect = if self.list { Rect::new(rect.x+13.5,rect.y+6.75,72.0,108.0) } else { rect };
                 if active && self.list { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
-                widgets::card(p, art_rect, widgets::Art::Jellyfin { sid: self.library.sid.raw(), key: &row.thumb, res: (art_rect.w as i32,art_rect.h as i32), title: &row.title,
-                    fallback: widgets::JellyfinCard::Media { icon: Some(if matches!(row.kind.as_str(),"show"|"episode") { Icon::LibraryTv } else { Icon::LibraryMovie }), watched: row.view_count > 0 } }, 5.0, active && !self.list, 1.0, f32::from(active));
+                let art=widgets::Art::Jellyfin { sid: self.library.sid.raw(), key: &row.thumb, res: (art_rect.w as i32,art_rect.h as i32), title: &row.title,
+                    fallback: widgets::JellyfinCard::Media { icon: Some(if matches!(row.kind.as_str(),"show"|"episode") { Icon::LibraryTv } else { Icon::LibraryMovie }), watched: row.view_count > 0 } };
+                if self.list { widgets::card(p,art_rect,art,5.0,false,1.0,0.0); }
+                else { crate::ui::card_row::draw_webos_tile(p,art,art_rect,active,None); }
                 let caption = if row.kind == "episode" { format!("{} - {}",crate::ui::fmt::episode_address(row.parent_index,row.index),row.title) }
                     else if row.year > 0 { row.year.to_string() } else { String::new() };
                 let title = if row.kind=="episode" && !row.grandparent_title.is_empty() { &row.grandparent_title } else { &row.title };
-                if self.list { text(p,f.measure,Rect::new(rect.x+110.0,rect.y,rect.w-140.0,rect.h),&row.title,theme::size::JELLYFIN_CARD_TITLE,theme::JELLYFIN_CARD_TITLE,false); }
-                else { crate::ui::card_row::draw_tile_labels(p,rect,1.0,title,&caption,true,f.measure); }
+                if self.list { text(p,f.measure,Rect::new(rect.x+110.0,rect.y,rect.w-140.0,rect.h),&row.title,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,false); }
+                else { crate::ui::card_row::draw_webos_tile_labels(p,rect,title,&caption,f.measure); }
             }
         }
         let (queue_loading, queue_failed) = H::video_shuffle_status(f.cx, self.library.sid, &self.library.section.to_string());
@@ -441,7 +446,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             let label = if self.failed { msg::jellyfin_library_retry() } else if self.receipt.is_some() { msg::browse_library_loading() } else { msg::jellyfin_library_empty() };
             text(p,f.measure,Rect::new(700.0,500.0,520.0,150.0),label,theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
         } else if self.grid_controls() && self.rows.len() <= self.columns() {
-            text(p,f.measure,Rect::new(790.0,823.0,340.0,55.0),&count,theme::size::JELLYFIN_CARD_TITLE,theme::JELLYFIN_CARD_TITLE,true);
+            text(p,f.measure,Rect::new(790.0,823.0,340.0,55.0),&count,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
         }
         for (index, letter) in LETTERS.iter().enumerate().filter(|_| self.grid_controls()) {
             let frame = Rect::new(1862.0,340.0+index as f32*27.0,35.0,27.0);
