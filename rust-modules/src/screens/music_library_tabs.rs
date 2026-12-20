@@ -91,7 +91,7 @@ impl MusicHeader {
     pub fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
         entry: EntryId, focus: Option<u32>, chrome: Option<TvLibraryChrome<'_>>) {
         let size = self.icon_size;
-        for (index, icon) in [Icon::ChevronLeft, Icon::Home].into_iter().enumerate() {
+        for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
             let rect = self.controls[index];
             let ink = if focus == Some(HEADER_KEYS[index]) { theme::JELLYFIN_HEADER_ACTIVE }
                 else { theme::JELLYFIN_CARD_TITLE };

@@ -401,3 +401,8 @@ Shared audio playlist detail metadata changes the combined fingerprint from
 14404778054474651139 to 12612165622054445319. The three controlled anchors were recorded against
 the synthetic loopback fixture in [run 50583379076](https://github.com/DanielSeim/jellynative/actions/runs/50583379076)
 and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
+
+Artist parent metadata and scoped artist song queues change the combined fingerprint from
+12612165622054445319 to 1998668290581173018. The three controlled anchors were recorded against
+the synthetic loopback fixture in [run 50584285367](https://github.com/DanielSeim/jellynative/actions/runs/50584285367)
+and imported with tools/nativejelly-rec rerecord, preserving their anchor flags.
