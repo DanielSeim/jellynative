@@ -18,7 +18,8 @@ impl Library {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Tab { Items, Suggestions, Favorites, Collections, Genres, Upcoming, Networks, Episodes }
 
 impl Tab {
@@ -30,7 +31,8 @@ impl Tab {
     pub(crate) fn facet(self) -> bool { matches!(self, Self::Genres | Self::Networks) }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Sort {
     #[default] Name, DateAdded, PremiereDate, Rating, Runtime,
     Random, Critics, DatePlayed, ParentalRating, PlayCount, EpisodeAdded,
@@ -111,7 +113,8 @@ impl Filter {
 /// sorted choices and query encoding rather than introducing a second parser.
 pub(crate) use super::music::{AlbumFacet as Facet, AlbumFacets as Facets};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct Filters {
     flags: u32,
     pub(crate) facets: Facets,
@@ -132,6 +135,23 @@ impl Filters {
     }
 
     pub(crate) fn active(&self) -> bool { self.flags != 0 || self.facets.active() }
+
+    fn normalize(&mut self) {
+        self.flags &= (Filter::FutureEpisode.bit() << 1) - 1;
+        if self.contains(Filter::Hd) { self.flags &= !Filter::Sd.bit(); }
+        self.facets.normalize();
+    }
+
+    fn for_library(&mut self, library: &Library, tab: Tab) {
+        let kind = primary(library, tab);
+        let mut allowed = Filter::GENERAL.iter().fold(0, |flags, choice| flags | choice.bit());
+        if kind == "Series" { allowed |= Filter::STATUS.iter().fold(0, |flags, choice| flags | choice.bit()); }
+        if kind == "Movie" || kind == "Episode" { allowed |= Filter::VIDEO.iter().fold(0, |flags, choice| flags | choice.bit()); }
+        if kind == "Episode" { allowed |= Filter::EPISODES.iter().fold(0, |flags, choice| flags | choice.bit()); }
+        if kind != "BoxSet" { allowed |= Filter::FEATURES.iter().fold(0, |flags, choice| flags | choice.bit()); }
+        else { self.facets = Facets::default(); }
+        self.flags &= allowed;
+    }
 
     pub(crate) fn write(&self, canon: &mut nj_machine::machine::Canon) {
         canon.u32(self.flags);
@@ -168,6 +188,69 @@ impl Filters {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub(crate) enum ViewMode { Banner, List, #[default] Poster, PosterCard, Thumb, ThumbCard }
+
+impl ViewMode {
+    pub(crate) const ALL: [Self; 6] = [Self::Banner, Self::List, Self::Poster, Self::PosterCard, Self::Thumb, Self::ThumbCard];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Banner => msg::jellyfin_library_view_banner(), Self::List => msg::jellyfin_library_list(),
+            Self::Poster => msg::music_artist_view_poster(), Self::PosterCard => msg::music_artist_view_card(),
+            Self::Thumb => msg::jellyfin_library_view_thumb(), Self::ThumbCard => msg::jellyfin_library_view_thumb_card(),
+        }
+    }
+}
+
+/// The stock viewer's per-library, per-tab display choices. A retired or malformed local
+/// entry never invalidates the signed-in account or changes an unrelated media library.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct BrowsePreferences {
+    pub(crate) view: ViewMode,
+    pub(crate) sort: Sort,
+    pub(crate) descending: bool,
+    pub(crate) random_seed: u64,
+    pub(crate) filters: Filters,
+}
+
+impl BrowsePreferences {
+    pub(crate) fn defaults(tab: Tab) -> Self {
+        Self { view: if matches!(tab, Tab::Episodes | Tab::Upcoming) { ViewMode::Thumb } else { ViewMode::Poster }, ..Default::default() }
+    }
+
+    pub(crate) fn normalize(&mut self) {
+        if self.sort != Sort::Random { self.random_seed = 0; }
+        self.filters.normalize();
+    }
+
+    pub(crate) fn current(library: &Library, tab: Tab) -> Self {
+        let mut preferences = Self::defaults(tab);
+        if let Ok(seat) = SignedIn::capture(library.sid) {
+            if seat.binding() == library.binding && seat.is_current() {
+                if let (Some(client), Some(guid)) = (crate::catalog::client_for(library.sid), ids::guid_of(library.section)) {
+                    preferences = super::store::video_browse(&client.origin().server_url(), &seat.user, &guid, tab);
+                }
+            }
+        }
+        let sorts = if primary(library, tab) == "Series" { &Sort::SERIES[..] } else { &Sort::MOVIES[..] };
+        if !sorts.contains(&preferences.sort) { preferences.sort = Sort::Name; preferences.random_seed = 0; }
+        preferences.filters.for_library(library, tab);
+        preferences
+    }
+
+    pub(crate) fn save(self, library: &Library, tab: Tab) -> bool {
+        let Ok(seat) = SignedIn::capture(library.sid) else { return false; };
+        if seat.binding() != library.binding || !seat.is_current() { return false; }
+        let (Some(client), Some(guid)) = (crate::catalog::client_for(library.sid), ids::guid_of(library.section)) else { return false; };
+        super::store::set_video_browse(&client.origin().server_url(), &seat.user, &guid, tab, self)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Query {
     pub tab: Tab,
@@ -194,8 +277,16 @@ impl Query {
 
 pub(crate) const PAGE_SIZE: usize = 60;
 
+#[derive(Default)]
+pub(crate) struct LibraryArtwork {
+    pub(crate) banner: String,
+    pub(crate) landscape: String,
+    pub(crate) has_subtitles: bool,
+}
+
 pub(crate) struct Page {
     pub rows: Vec<Metadata>,
+    pub(crate) artwork: std::collections::HashMap<String, LibraryArtwork>,
     pub total: usize,
     pub next: Option<usize>,
 }
@@ -238,7 +329,7 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
     if query.tab != Tab::Upcoming { request = request.s("IncludeItemTypes", item_type).b("Recursive", true); }
     if !facet_grid {
         request = request.s("Fields", if item_type == "Episode" { PLAYABLE_FIELDS } else { LIST_FIELDS })
-            .s("EnableImageTypes", "Primary,Backdrop,Thumb").s("ImageTypeLimit", "1");
+            .s("EnableImageTypes", "Primary,Backdrop,Thumb,Banner").s("ImageTypeLimit", "1");
     }
     if query.tab != Tab::Upcoming {
         request = request.s("SortBy", if query.tab == Tab::Suggestions { "DateCreated" } else { query.sort.field(item_type == "Series") })
@@ -255,9 +346,21 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
     if result.start_index != start as i64 || result.items.len() > total.saturating_sub(start) { return None; }
     let len = result.items.len();
     if len == 0 && start < total { return None; }
-    let rows = result.items.iter().map(|item| super::convert::item(item, library.section)).collect();
+    let rows: Vec<_> = result.items.iter().map(|item| super::convert::item(item, library.section)).collect();
+    let mut artwork = std::collections::HashMap::new();
+    if !facet_grid {
+        for (item, row) in result.items.iter().zip(&rows) {
+            let banner = super::images::art_path(&item.id, "banner", item.image_tags.get("Banner").map(String::as_str));
+            let landscape = super::images::home_playback_image(item);
+            let landscape = if landscape == row.thumb { String::new() } else { landscape };
+            let has_subtitles = item.has_subtitles.unwrap_or(false);
+            if !banner.is_empty() || !landscape.is_empty() || has_subtitles {
+                artwork.insert(row.rating_key.clone(), LibraryArtwork { banner, landscape, has_subtitles });
+            }
+        }
+    }
     if !seat.is_current() { return None; }
-    Some(Page { rows, total, next: (start + len < total).then_some(start + len) })
+    Some(Page { rows, artwork, total, next: (start + len < total).then_some(start + len) })
 }
 
 
@@ -267,12 +370,14 @@ fn random_page(library: &Library, query: &Query) -> Option<Page> {
     use std::collections::HashSet;
     let stable = Query { sort: Sort::Name, descending: false, random_seed: 0, ..query.clone() };
     let mut rows = Vec::new();
+    let mut artwork = std::collections::HashMap::new();
     let mut keys = HashSet::new();
     let mut total = None;
     loop {
         let answer = page(library, &stable, rows.len())?;
         if total.is_some_and(|count| count != answer.total) { return None; }
         total = Some(answer.total);
+        artwork.extend(answer.artwork);
         for row in answer.rows {
             if row.rating_key.is_empty() || !keys.insert(row.rating_key.clone()) { return None; }
             rows.push(row);
@@ -283,7 +388,7 @@ fn random_page(library: &Library, query: &Query) -> Option<Page> {
     if rows.len() != total? || super::favorites::binding(library.sid) != Some(library.binding) { return None; }
     super::video_queue::permute_rows(&mut rows, query.random_seed, |row| &row.rating_key);
     if query.descending { rows.reverse(); }
-    Some(Page { total: rows.len(), rows, next: None })
+    Some(Page { total: rows.len(), rows, artwork, next: None })
 }
 
 pub(crate) fn playable(library: &Library, query: &Query) -> bool {
@@ -343,7 +448,7 @@ pub(crate) fn visual_page(library: &Library, query: &Query, start: usize) -> Opt
             }
         }
         let next = (start + count < total).then_some(start + count);
-        return Some(VisualPage { page: Page { rows: Vec::new(), total, next }, shelves });
+        return Some(VisualPage { page: Page { rows: Vec::new(), artwork: Default::default(), total, next }, shelves });
     }
     if query.tab == Tab::Suggestions {
         let seat = SignedIn::capture(library.sid).ok()?;
@@ -375,7 +480,7 @@ pub(crate) fn visual_page(library: &Library, query: &Query, start: usize) -> Opt
         }
         if !seat.is_current() { return None; }
         let total = shelves.len();
-        return Some(VisualPage { page: Page { rows: Vec::new(), total, next: None }, shelves });
+        return Some(VisualPage { page: Page { rows: Vec::new(), artwork: Default::default(), total, next: None }, shelves });
     }
     Some(VisualPage { page: page(library, query, start)?, shelves: Vec::new() })
 }

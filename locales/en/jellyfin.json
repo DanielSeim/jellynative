@@ -592,6 +592,18 @@
     "value": "Reverse order",
     "description": "Native Jellyfin video library control"
   },
+  "jellyfin.library.view.banner": {
+    "value": "Banner",
+    "description": "Native Jellyfin television video library display view"
+  },
+  "jellyfin.library.view.thumb": {
+    "value": "Thumb",
+    "description": "Native Jellyfin television video library display view"
+  },
+  "jellyfin.library.view.thumb_card": {
+    "value": "Thumb Card",
+    "description": "Native Jellyfin television video library display view"
+  },
   "jellyfin.library.posters": {
     "value": "Posters",
     "description": "Native Jellyfin video library control"
