@@ -2505,6 +2505,24 @@ pub(crate) fn draw_tv_filter_row(p: Painter, measure: &dyn nj_machine::machine::
     Label::new(text.as_ptr(), size, ink).draw(p, label_frame);
 }
 
+/// Stock television collapsible filters: the focused heading expands about its center.
+pub(crate) fn draw_tv_filter_heading(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, expanded: bool) {
+    use crate::ui::icons::{self, Icon};
+    let base = Rect::new(frame.x, frame.y + 8.0, frame.w, 93.2);
+    let rect = if focused { base.scaled(1.2) } else { base };
+    if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
+    let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    let inset = if focused { 34.0 } else { 28.0 };
+    let title = Rect::new(rect.x + inset, rect.y, rect.w - inset - 70.0, rect.h);
+    let label = measure.fit_line(label, title.w, size, false);
+    Label::new(label.as_ptr(), size, ink).draw(p, title);
+    let glyph = if focused { 34.0 } else { 28.0 };
+    icons::draw(p, if expanded { Icon::ChevronUp } else { Icon::ChevronDown },
+        Rect::new(rect.x + rect.w - inset - glyph, rect.cy() - glyph / 2.0, glyph, glyph), ink);
+}
+
 /// The radio row used in the stock television library sorting panels.
 pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, selected: bool) {

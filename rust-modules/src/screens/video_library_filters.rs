@@ -403,8 +403,8 @@ impl<'a> View<'a> {
 
     pub fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
         painter.rrect(PANEL, 4.0, 4.0, theme::JELLYFIN_ACTION_BACKGROUND);
-        let _scope = f.clip(painter, VIEWPORT);
-        let p = painter.clipped(VIEWPORT);
+        let _scope = f.clip(painter, PANEL);
+        let p = painter.clipped(PANEL);
         let scroll = f
             .focus
             .current
@@ -412,20 +412,30 @@ impl<'a> View<'a> {
             .map_or(0.0, |key| self.scroll(key.elem));
         for section in self.sections() {
             let rect = section.rect(0, scroll);
+            let ground = Rect::new(rect.x, rect.y + 8.0, rect.w, section.extent() - 13.0);
+            if ground.intersect(VIEWPORT).h > 0.0 {
+                p.rrect(ground, 4.0, 4.0, theme::JELLYFIN_HEADER);
+            }
             if rect.intersect(VIEWPORT).h > 0.0 {
-                let icon = if self.panel.expanded & section.group.bit() != 0 {
-                    Icon::ChevronUp
-                } else {
-                    Icon::ChevronDown
-                };
-                self.draw_row(
-                    f,
+                let key = self.key(section.key(0));
+                widgets::draw_tv_filter_heading(
                     p,
-                    section.key(0),
+                    f.measure,
                     rect,
                     section.group.label(),
-                    Some(icon),
-                    None,
+                    f.focus.current == Some(key),
+                    self.panel.expanded & section.group.bit() != 0,
+                );
+                f.stop(
+                    p,
+                    Stop {
+                        key,
+                        rect,
+                        rest_rect: rect,
+                        clip: VIEWPORT,
+                        hover: Hover::Focus,
+                        activate: Activate::Direct,
+                    },
                 );
             }
             let choice_top = section.top + HEADING + BEFORE;
