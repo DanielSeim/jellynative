@@ -135,7 +135,9 @@ impl DetailView<'_> {
 
     fn stop<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, elem: u32, rect: Rect) {
         f.stop(painter, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL,
-            hover: Hover::Focus, activate: Activate::Direct });
+            hover: Hover::Focus, activate: if self.placement(elem).is_some_and(|(group, index, _)| group == TRACKS && index < self.rows.len()) {
+                Activate::Press
+            } else { Activate::Direct } });
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter,
@@ -311,7 +313,7 @@ impl<H: AppLike> Focusable<H> for DetailView<'_> {
             Rect::new(623.0, if self.kind == Kind::Album { 298.0 } else { 244.58 }, 96.2 * tool_count as f32, 88.0))); }
         let count = self.rows.len() + usize::from(self.footer.is_some());
         if count > 0 {
-            out.push(GroupSpec { edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, if self.kind == Kind::Artist { EdgeRule::Stop } else { EdgeRule::Screen }],
+            out.push(GroupSpec { elem: ElemKind::Card, edge: [EdgeRule::Stop, EdgeRule::Stop, EdgeRule::Stop, if self.kind == Kind::Artist { EdgeRule::Stop } else { EdgeRule::Screen }],
                 ..group(TRACKS, if self.kind == Kind::Artist { GroupKind::Grid { cols: self.columns(), holes: &[] } } else { GroupKind::Column }, count, Rect::new(TRACK_X, 0.0, TRACK_WIDTH, Rect::FULL.h)) });
         }
     }

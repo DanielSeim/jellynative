@@ -672,15 +672,15 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
                 if dismiss { app.pages.request_with_return(source, NavOp::Dismiss(entry), ret); }
             }
-            ContentReq::MusicCollectionMenu { row, binding, group, source } => {
+            ContentReq::MusicItemMenu { row, binding, group, source, query } => {
                 let AppArg::Music { sid, binding: Some(current), .. } = app.route() else { continue; };
                 if current != binding || crate::jf::music::binding(sid) != Some(binding) { continue; }
-                // The live music screen owns its current tab. The route retains the original
-                // library entry, so the held card's typed collection source travels with the effect.
-                let menu = crate::screens::registry::MusicCollectionMenu {
-                    row, group, source, binding, can_queue: app.bridge.music.view().is_some(),
+                // The live music screen owns its current tab and query; the route retains the
+                // original library entry. Preserve the exact held row and its typed source.
+                let menu = crate::screens::registry::MusicItemMenu {
+                    row, group, source, query, binding, can_queue: app.bridge.music.view().is_some(),
                 };
-                let arg = bridge::music_collection_menu_arg(sid, menu, entry, ret.focus);
+                let arg = bridge::music_item_menu_arg(sid, menu, entry, ret.focus);
                 bridge::open_item_menu(&mut app.pages, arg);
             }
             ContentReq::MusicPlay(row) => {
@@ -821,7 +821,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::MusicAppend(row) => {
                 if let AppArg::Music { sid, binding: Some(binding), .. } = app.route() {
                     if Some(binding) == crate::jf::music::binding(sid) {
-                        if app.bridge.syncplay.owns_audio() { app.bridge.syncplay.enqueue_audio(&row); }
+                        if app.bridge.syncplay.owns_audio() { app.bridge.syncplay.enqueue_audio(&row, false); }
                         else { app.bridge.music.append(*row); }
                     }
                 }

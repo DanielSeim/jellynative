@@ -374,5 +374,13 @@
   "music.album_artist_unavailable": {
     "value": "Album artist unavailable",
     "description": "The current track's album artist could not be read"
+  },
+  "music.view_album": {
+    "value": "View album",
+    "description": "Open the album of a song from its native context menu"
+  },
+  "music.album_unavailable": {
+    "value": "Album unavailable",
+    "description": "The requested album could not be resolved"
   }
 }

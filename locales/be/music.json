@@ -93,5 +93,7 @@
   "music.queue_clear": "Ачысціць чаргу",
   "music.media_info": "Інфармацыя пра медыя",
   "music.view_lyrics": "Паказаць тэкст песні",
-  "music.album_artist_unavailable": "Выканаўца альбома недаступны"
+  "music.album_artist_unavailable": "Выканаўца альбома недаступны",
+  "music.view_album": "Прагляд альбома",
+  "music.album_unavailable": "Альбом недаступны"
 }

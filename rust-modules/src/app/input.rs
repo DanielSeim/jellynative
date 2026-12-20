@@ -731,6 +731,13 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
                 super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
             }
         }
+        Action::AudioAlbum { album, name, binding, .. } => {
+            if crate::jf::music::binding(sid) == Some(binding) {
+                let page = crate::screens::music::Page::List { library: 0,
+                    listing: crate::jf::music::Listing::AlbumTracks(album), name };
+                super::bridge::nav_push(pages, crate::screens::registry::AppArg::Music { sid, page, binding: Some(binding) });
+            }
+        }
         Action::Audio { rk, action, binding } => {
             use crate::jf::{favorites::MusicGroup, music::Listing};
             use crate::player::music::QueueSource;
@@ -738,19 +745,27 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
             if crate::jf::music::binding(sid) != Some(binding) { return; }
             if let Some(menu) = music {
                 if menu.binding != binding || menu.row.id.to_string() != rk { return; }
+                let song = menu.group == MusicGroup::Songs;
                 match action {
                     AudioAction::Queue | AudioAction::Next => {
                         if !menu.can_queue { return; }
                         let next = action == AudioAction::Next;
-                        if bridge.syncplay.owns_audio() {
+                        if song {
+                            if bridge.syncplay.owns_audio() { bridge.syncplay.enqueue_audio(&menu.row, next); }
+                            else { bridge.music.queue_row(sid, binding, *menu.row, next); }
+                        } else if bridge.syncplay.owns_audio() {
                             bridge.syncplay.enqueue_audio_listing(sid, binding, menu.source, next);
                         } else { bridge.music.queue_track_list(sid, binding, menu.source, next); }
                     }
-                    AudioAction::Artist => {},
-                    AudioAction::Play | AudioAction::Shuffle | AudioAction::InstantMix => {
-                        let source = if action == AudioAction::InstantMix {
-                            QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
-                        } else { QueueSource::WholeListing { listing: menu.source, shuffle: action == AudioAction::Shuffle } };
+                    AudioAction::Artist | AudioAction::Album => {},
+                    AudioAction::Play | AudioAction::Shuffle | AudioAction::FromHere | AudioAction::InstantMix => {
+                        let source = match action {
+                            AudioAction::InstantMix => QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() },
+                            AudioAction::FromHere if song => QueueSource::ListingSuffix { listing: menu.source, query: menu.query },
+                            AudioAction::Play if song => QueueSource::Single,
+                            AudioAction::Play | AudioAction::Shuffle if !song => QueueSource::WholeListing { listing: menu.source, shuffle: action == AudioAction::Shuffle },
+                            _ => return,
+                        };
                         super::content::start_music_on_route(ps, pa, pages, bridge, sid, binding, *menu.row, source, None);
                     }
                 }
@@ -759,7 +774,7 @@ pub(super) unsafe fn apply_item_action<R: super::playback::PlaybackResources>(
             let Some(item) = item.filter(|item| item.rk == rk) else { return; };
             let Some(audio) = item.home_audio else { return; };
             let row = audio.row;
-            if matches!(action, AudioAction::Artist | AudioAction::Queue | AudioAction::Next) { return; }
+            if matches!(action, AudioAction::Artist | AudioAction::Album | AudioAction::Queue | AudioAction::Next | AudioAction::FromHere) { return; }
             let source = if action == AudioAction::InstantMix {
                 QueueSource::Listing { listing: Listing::InstantMix, query: Default::default() }
             } else {

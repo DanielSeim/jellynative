@@ -192,6 +192,7 @@ impl Owner {
                     QueueSource::CapturedRows(rows) => (rows, 0),
                     QueueSource::Listing { listing, .. } if listing.uses_instant_mix() => (session.instant_mix(row.id)?, 0),
                     QueueSource::Listing { listing, query } => session.queue_with_options(listing, &row, query, is_cancelled)?,
+                    QueueSource::ListingSuffix { listing, query } => session.queue_suffix(listing, &row, query, is_cancelled)?,
                     QueueSource::WholeListing { listing, shuffle } => {
                         let (mut rows, index) = session.complete_listing(listing, is_cancelled)?;
                         if shuffle {
@@ -238,9 +239,9 @@ impl Owner {
         }
     }
 
-    pub(super) fn enqueue_audio(&mut self, row: &crate::jf::music::Row) {
+    pub(super) fn enqueue_audio(&mut self, row: &crate::jf::music::Row, next: bool) {
         if self.owns_audio() {
-            if let Some(id)=crate::jf::ids::guid_of(row.id) { self.send(Request::Enqueue {items:vec![id],next:false}); }
+            if let Some(id)=crate::jf::ids::guid_of(row.id) { self.send(Request::Enqueue {items:vec![id],next}); }
         }
     }
 
