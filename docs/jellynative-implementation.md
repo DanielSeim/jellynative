@@ -818,3 +818,12 @@ through retained native keyboard input, applied rewatching independently and ver
 settings after restarting. The first run exposed that Display text was sent to the legacy
 queue, corrected by explicitly routing Display input while keeping account credential
 fields private. Physical remote and keyboard checks remain open.
+
+
+### Native Live TV library and details
+
+The stock server publishes a Live TV UserView when it is available to the signed account. The native My Media shelf retains that actual view and opens Live TV through the server identity captured by the tile. The page uses the shared television header, including the account, clock, Search, SyncPlay and active Player controls. Back restores the originating Home card. Official NativeShell evidence [50707614667](https://github.com/DanielSeim/jellynative/actions/runs/50707614667) recorded the matching user view and card. Native simulator proof [50709136329](https://github.com/DanielSeim/jellynative/actions/runs/50709136329) exercised three real channels, the channel and guide tabs and header navigation.
+
+The Channels page uses six square artwork slots with channel names, current programmes and programme times. Selecting a channel or guide programme opens its detail before requesting playback. A programme retains its guide clock origin, actual server ID, artwork and genres. Channel favourites use the existing signed mutation. Moving through the grid does not open a tuner. The channel and programme detail layouts were measured from official NativeShell [50706619825](https://github.com/DanielSeim/jellynative/actions/runs/50706619825).
+
+The stock Live TV workload continues with the full Programs shelves and programme categories, guide date strip and range, channel filter options, signed DVR Recordings, Schedule and Series timers and their permitted lifecycle actions. These require real server fixture coverage and physical device acceptance, including native tuner playback and remote focus.

@@ -2,13 +2,6 @@
 //! timeline reporter, no scrobble. Watch-state writes are the promise that is kept. `/decision`
 //! still creates Activity, which is a server write and is not a watch-state write.
 //!
-//! **The Live TV channel list's preview window is the same machine** ([`request_live_start`]): the
-//! selected channel plays in a [`Window`] beside the list instead of the whole screen, through
-//! whatever the server answered (an iptv channel is a conversion, which a trailer may never be),
-//! and a channel that fails is remembered as [`Fact::Failed`] rather than arming the breaker. Its
-//! stop still writes nothing to the account, but it ends the tuner and the conversion it opened
-//! (`route::decision::release_preview`).
-//!
 //! **Interaction, once the picture is up and the viewer presses UP.** The detail page stays
 //! mounted and there is no route change — the player route never adopts this engine. ALL of the
 //! page's chrome fades to zero, the action row included, and the page draws a trailer transport
@@ -241,6 +234,7 @@ impl Machine {
 
     /// [`start`](Self::start) for a Live TV channel, shown in `window`. Not gated on the trailer
     /// autoplay setting — that setting is about trailers — only on `enabled`, the dev kill switch.
+    #[cfg(test)]
     pub(crate) fn start_live(&mut self, sid: ServerId, rk: &str, now_ms: u32, enabled: bool, window: Window) -> Start {
         let start = self.start(sid, rk, now_ms, enabled);
         if start == Start::Accepted {
@@ -591,23 +585,6 @@ pub(crate) fn bound_or_playing() -> bool {
 /// The live session's window, for the plane's start; `None` fills the screen.
 pub(crate) fn window() -> Option<Window> {
     with_mut(|m| m.window())
-}
-
-/// [`blocked`] for a Live TV channel: the trailer setting does not apply (see
-/// [`Machine::start_live`]). Not logged: the channel list asks it for the row it rests on.
-pub(crate) fn live_blocked(sid: ServerId, rk: &str) -> bool {
-    let enabled = !nopreview_armed();
-    with_mut(|m| m.block_reason(sid, rk, enabled).is_some())
-}
-
-/// [`request_start`] for a Live TV channel shown in `window`.
-pub(crate) fn request_live_start(sid: ServerId, rk: &str, now_ms: u32, window: Window) -> Start {
-    let (start, phase) = with_mut(|m| (m.start_live(sid, rk, now_ms, !nopreview_armed(), window), m.phase));
-    crate::player::log(&format!(
-        "preview: live start rk={rk} window={},{} {}x{} -> {start:?} phase={phase:?}",
-        window.x, window.y, window.w, window.h
-    ));
-    start
 }
 
 pub(crate) fn request_start(sid: ServerId, rk: &str, now_ms: u32) -> Start {
