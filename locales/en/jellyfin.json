@@ -2149,5 +2149,13 @@
   "jellyfin.media.delete_failed": {
     "value": "There was an error deleting the item from the server. Please check that Jellyfin has write access to the media folder and try again.",
     "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.player.playback_info": {
+    "value": "Playback Info",
+    "description": "Stock Jellyfin television video playback settings action."
+  },
+  "jellyfin.player.subtitle_offset": {
+    "value": "Subtitle Offset",
+    "description": "Stock Jellyfin television video playback settings action."
   }
 }

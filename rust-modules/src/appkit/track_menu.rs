@@ -1551,7 +1551,7 @@ impl TrackMenuState {
     /// [`TableView::layout_rev`]: text is measured when the table changed, not once per caller per
     /// frame. What is on screen is [`Self::shown_rect`], which springs toward this.
     fn panel_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
-        if self.stock_root() { return self.form.table.webos_choice_frame(measure); }
+        if self.stock_root() { return self.form.table.webos_sheet_frame(measure, true, true); }
         self.motion.natural(self.form.table.layout_rev(), || table_natural(&self.form.table, measure))
     }
 
@@ -1667,7 +1667,7 @@ impl TrackMenuState {
             theme::draw_stock_page(p);
             crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, page_stack::STOCK_SHEET_BACK.inset(18.5), theme::stock_text());
             let title = if self.tab == 0 { nj_platform::i18n::msg::widgets_tracks_audio() } else { nj_platform::i18n::msg::widgets_tracks_subtitles() };
-            self.form.table.draw_webos_choices(p, self.panel_rect(measure), title, measure);
+            self.form.table.draw_webos_sheet(p, self.panel_rect(measure), Some(title), true, measure);
             return;
         }
         // The appear fade/rise — the container drives the phase and the appear spring. The dim
