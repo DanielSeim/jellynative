@@ -306,10 +306,40 @@ pub struct TimelineReport<'a> {
     pub play_queue_item_id: &'a str,
     pub audio_stream_id: i64,
     pub subtitle_stream_id: i64,
+    pub repeat: VideoRepeat,
     /// This playback put a picture on the panel. A `Stopped` for one that never did ends its
     /// encoder and reports nothing: there was no playback to start or to stop, and its position
     /// would overwrite the resume point.
     pub presented: bool,
+}
+
+/// Repeat policy for the current video queue, in Jellyfin's playback-report vocabulary.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VideoRepeat {
+    #[default]
+    Off,
+    All,
+    One,
+}
+
+impl VideoRepeat {
+    pub(crate) const OPTIONS: [Self; 3] = [Self::All, Self::One, Self::Off];
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "RepeatNone",
+            Self::All => "RepeatAll",
+            Self::One => "RepeatOne",
+        }
+    }
+
+    pub(crate) fn from_server(value: &str) -> Self {
+        match value {
+            "RepeatAll" => Self::All,
+            "RepeatOne" => Self::One,
+            _ => Self::Off,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

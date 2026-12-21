@@ -61,6 +61,7 @@
 //! the picture already satisfies does nothing at all. That is a user-initiated switch and not an
 //! adaptive one — nothing measures a link or moves a rung on its own.
 #![allow(non_upper_case_globals)]
+use crate::catalog::VideoRepeat;
 use crate::ui::frame::Budget;
 use crate::ui::geom::IndexElem;
 use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId, Host, Measure};
@@ -82,6 +83,7 @@ pub enum Action {
     ToggleStats,
     /// select a rung of the playback-quality ladder ([`crate::route::set_quality`])
     SetQuality(crate::route::Quality),
+    SetRepeat(VideoRepeat),
     /// **Lab builds only** — snapshot and upload the diagnostic ring (`crate::lab`). Here as well
     /// as in `account_menu` because the account menu is unreachable during playback, and playback
     /// is what a Cloud Test Lab session is usually reproducing.
@@ -95,6 +97,7 @@ pub(crate) enum MorePage {
     /// The playback-quality ladder: one checked-rung row per rung ([`MoreRow::Act`] of a
     /// [`Action::SetQuality`]).
     Quality,
+    Repeat,
 }
 
 impl MorePage {
@@ -102,6 +105,7 @@ impl MorePage {
     fn title(self) -> String {
         match self {
             Self::Quality => nj_platform::i18n::msg::widgets_menu_quality().to_string(),
+            Self::Repeat => nj_platform::i18n::msg::jellyfin_player_repeat_mode().into(),
         }
     }
 
@@ -109,6 +113,7 @@ impl MorePage {
     fn code(self) -> u32 {
         match self {
             Self::Quality => 1,
+            Self::Repeat => 2,
         }
     }
 }
@@ -119,6 +124,7 @@ impl MorePage {
 pub(crate) enum MoreRow {
     /// The root's Quality row ([`MorePage::Quality`]): reads out the current rung.
     OpenQuality,
+    OpenRepeat,
     OpenSubtitleOffset,
     Act(Action),
 }
@@ -158,6 +164,7 @@ pub(crate) struct MoreMenuState {
     forced: bool,
     stock: bool,
     timing: bool,
+    repeat: Option<VideoRepeat>,
     source_kbps: i64,
     /// The rung the root's Quality row reads out and the Quality page checks, as of the last build.
     current: crate::route::Quality,
@@ -188,6 +195,9 @@ impl FormId for Action {
             Action::SetQuality(Quality::P720Low) => 15,
             Action::SetQuality(Quality::P480) => 16,
             Action::SetQuality(Quality::Stock(rate)) => 100 + u32::from(rate.slot()),
+            Action::SetRepeat(VideoRepeat::Off) => 20,
+            Action::SetRepeat(VideoRepeat::All) => 21,
+            Action::SetRepeat(VideoRepeat::One) => 22,
         })
     }
 }
@@ -198,6 +208,7 @@ impl FormId for MoreRow {
             // free in `Action`'s key space (0..=2 and 10..=16)
             MoreRow::OpenQuality => RowKey(3),
             MoreRow::OpenSubtitleOffset => RowKey(4),
+            MoreRow::OpenRepeat => RowKey(5),
             MoreRow::Act(a) => a.key(),
         }
     }
@@ -225,6 +236,9 @@ fn root_form(
         let mut section = FormSection::new("").item_if(
             quality_offered(rows, forced), MoreRow::OpenQuality, RowKind::Nav(MorePage::Quality),
             Action::None, Row::new(msg::widgets_menu_quality()).value(current.label()),
+        ).item_if(
+            crate::route::video_repeat_available(ps), MoreRow::OpenRepeat, RowKind::Nav(MorePage::Repeat),
+            Action::None, Row::new(msg::jellyfin_player_repeat_mode()).value(repeat_label(crate::route::video_repeat(ps))),
         ).item_if(
             subtitle_offset_offered(ps), MoreRow::OpenSubtitleOffset, RowKind::Button,
             Action::None, Row::new(msg::jellyfin_player_subtitle_offset()),
@@ -277,11 +291,32 @@ fn quality_form(
     Form::new().section(sec)
 }
 
+fn repeat_label(mode: VideoRepeat) -> &'static str {
+    use nj_platform::i18n::msg;
+    match mode {
+        VideoRepeat::Off => msg::jellyfin_player_repeat_off(),
+        VideoRepeat::All => msg::jellyfin_player_repeat_all(),
+        VideoRepeat::One => msg::jellyfin_player_repeat_one(),
+    }
+}
+
+fn repeat_form(current: VideoRepeat) -> MoreForm {
+    let mut section = FormSection::new("");
+    for mode in VideoRepeat::OPTIONS {
+        let action = Action::SetRepeat(mode);
+        section = section.choice(MoreRow::Act(action), action, Row::new(repeat_label(mode)), |id| {
+            *id == MoreRow::Act(Action::SetRepeat(current))
+        });
+    }
+    Form::new().section(section)
+}
+
 impl MoreMenuState {
     fn open_focused(ps: &crate::route::PlaybackSession, quality: Option<crate::route::Quality>, source_kbps: i64) -> Self {
         let forced = crate::route::forced_direct_play(ps);
         let stock = crate::catalog::client_for(crate::route::cur_sid(ps)).is_some_and(|client| client.jf().is_some());
         let timing = stock && subtitle_offset_offered(ps);
+        let repeat = (stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
         let current = crate::route::quality();
         let rows = if stock { stock_rows_for(ps, forced, source_kbps, current) } else { rows_for(forced) };
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
@@ -289,7 +324,7 @@ impl MoreMenuState {
         form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
         if stock { form.table.set_plain_row_height(77.0); }
         form.set_or_open(root_form(ps, &rows, forced, current, stock), None);
-        let mut st = MoreMenuState { form, rows, forced, stock, timing, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
+        let mut st = MoreMenuState { form, rows, forced, stock, timing, repeat, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
         // A quality entry (the failure screen's OK) opens straight on the Quality page with the
         // active rung focused, no slide: the viewer is fixing a bad decision, not browsing. Under
         // Force Direct Play there is no ladder, so it is the ordinary root.
@@ -316,6 +351,7 @@ impl MoreMenuState {
     fn page_form(&self, ps: &crate::route::PlaybackSession, page: MorePage) -> MoreForm {
         match page {
             MorePage::Quality => quality_form(ps, &self.rows, self.current, self.stock),
+            MorePage::Repeat => repeat_form(self.repeat.unwrap_or_default()),
         }
     }
 
@@ -324,6 +360,7 @@ impl MoreMenuState {
     fn page_initial(&self, page: MorePage) -> Option<MoreRow> {
         match page {
             MorePage::Quality => Some(MoreRow::Act(Action::SetQuality(if self.stock { stock_checked(&self.rows, self.current) } else { self.current }))),
+            MorePage::Repeat => Some(MoreRow::Act(Action::SetRepeat(self.repeat.unwrap_or_default()))),
         }
     }
 
@@ -401,16 +438,22 @@ impl MoreMenuState {
         current: crate::route::Quality,
     ) -> bool {
         let timing = self.stock && subtitle_offset_offered(ps);
-        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing {
+        let repeat = (self.stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
+        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing && repeat == self.repeat {
             return false;
         }
         self.rows = rows;
         self.forced = forced;
         self.timing = timing;
+        self.repeat = repeat;
         self.current = current;
         if let Some(first) = self.pages.first().copied() {
-            if quality_offered(&self.rows, self.forced) {
-                let page = self.pages.top().unwrap_or(MorePage::Quality);
+            let page = self.pages.top().unwrap_or(MorePage::Quality);
+            let available = match page {
+                MorePage::Quality => quality_offered(&self.rows, self.forced),
+                MorePage::Repeat => self.repeat.is_some(),
+            };
+            if available {
                 let fallback = self.page_initial(page);
                 let form = self.page_form(ps, page);
                 self.form.refresh_with(form, None, fallback.as_ref());
@@ -744,6 +787,7 @@ fn label(a: Action) -> std::borrow::Cow<'static, str> {
         // the rung names itself — rate and frame in one string, because the row already carries
         // the picker's leading mark (see this module's doc)
         Action::SetQuality(q) => q.label().into(),
+        Action::SetRepeat(mode) => repeat_label(mode).into(),
         Action::SendDiagnostics => nj_platform::i18n::msg::widgets_menu_diagnostics().into(),
         Action::None => "".into(),
     }
@@ -776,7 +820,7 @@ fn is_on(a: Action) -> bool {
     match a {
         Action::ToggleStats => stats_on(),
         // a rung is not a switch — see `row_for`, which gives it the leading mark instead
-        Action::SetQuality(_) | Action::SendDiagnostics | Action::None => false,
+        Action::SetQuality(_) | Action::SetRepeat(_) | Action::SendDiagnostics | Action::None => false,
     }
 }
 
@@ -838,6 +882,18 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_repeat_choices_keep_reference_order_and_selected_mode() {
+        let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
+        let selected = MoreRow::Act(Action::SetRepeat(VideoRepeat::One));
+        form.set_or_open(repeat_form(VideoRepeat::One), Some(&selected));
+        let order = (0..form.table.n_rows() as usize).filter_map(|index| form.id_at(index).copied()).collect::<Vec<_>>();
+        assert_eq!(order, VideoRepeat::OPTIONS.map(|mode| MoreRow::Act(Action::SetRepeat(mode))));
+        assert_eq!(form.selected_id(), Some(&selected));
+        assert!(matches!(form.activate(1), Some(Activation::Action(Action::SetRepeat(VideoRepeat::One)))));
+    }
+
 
     /// **The Original row says so when it cannot be Original.**
     ///
@@ -921,7 +977,7 @@ mod tests {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true;
         form.set_or_open(root_form(&ps, &rows, forced, current, false), None);
-        MoreMenuState { form, rows, forced, stock: false, timing: false, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
+        MoreMenuState { form, rows, forced, stock: false, timing: false, repeat: None, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
     }
 
     /// The same menu with the Quality page pushed (and its slide skipped).
@@ -1093,6 +1149,7 @@ mod tests {
             forced: false,
             stock: false,
             timing: false,
+            repeat: None,
             source_kbps: 0,
             current: Quality::Auto,
             pages: PageStack::new(),
@@ -1383,6 +1440,7 @@ mod focus_tests {
             forced: false,
             stock: false,
             timing: false,
+            repeat: None,
             source_kbps: 0,
             current: crate::route::Quality::Auto,
             pages: PageStack::new(),

@@ -119,6 +119,9 @@ pub(crate) struct PlaybackSession {
     /// Effective Jellyfin account selection for this video, with legacy installation mode fallback.
     account_next_episode_mode: Option<NextEpisodeMode>,
     pub(crate) stock_next_overlay: Option<StockNextOverlay>,
+    video_repeat: crate::catalog::VideoRepeat,
+    /// The first occurrence of this signed queue, retained across its automatic successors.
+    repeat_origin: Option<(PlaybackRequest, (u32, u32))>,
     segment_previous_ms: Option<i64>,
     /// This playback was refused by the cached device sandbox preflight. No Engine exists.
     /// Cleared with the playback verdict on exit/reset, never a process-global error latch.
@@ -483,6 +486,8 @@ impl PlaybackSession {
         segment_actions: crate::jf::video_preferences::SegmentActions::STOCK_DEFAULT,
         account_next_episode_mode: None,
         stock_next_overlay: None,
+        video_repeat: crate::catalog::VideoRepeat::Off,
+        repeat_origin: None,
         segment_previous_ms: None,
         jail_load_blocked: false,
         native_start_refused: None,
@@ -566,6 +571,8 @@ impl PlaybackSession {
             segment_actions,
             account_next_episode_mode,
             stock_next_overlay,
+            video_repeat,
+            repeat_origin: _,
             segment_previous_ms,
             jail_load_blocked,
             native_start_refused,
@@ -630,6 +637,8 @@ impl PlaybackSession {
             segment_actions: *segment_actions,
             account_next_episode_mode: *account_next_episode_mode,
             stock_next_overlay: *stock_next_overlay,
+            video_repeat: *video_repeat,
+            repeat_origin: None,
             segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
             native_start_refused: *native_start_refused,
@@ -1087,6 +1096,7 @@ struct TimelineProjection {
     play_queue_item_id: String,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
+    repeat: crate::catalog::VideoRepeat,
 }
 
 /// One reporter's authority to sample the playback which spawned it.
@@ -1110,6 +1120,7 @@ struct TimelineSnapshot {
     play_queue_item_id: String,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
+    repeat: crate::catalog::VideoRepeat,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5052,6 +5063,7 @@ struct ScrobbleWork {
     play_queue_item_id: String,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
+    repeat: crate::catalog::VideoRepeat,
     /// The playback put a picture on the panel (see `TimelineReport::presented`).
     presented: bool,
     transcode_session: String,
@@ -5090,6 +5102,7 @@ impl ScrobbleWork {
                         play_queue_item_id: &self.play_queue_item_id,
                         audio_stream_id: self.audio_stream_id,
                         subtitle_stream_id: self.subtitle_stream_id,
+                        repeat: self.repeat,
                         presented: self.presented,
                     })
                 })
@@ -5184,6 +5197,7 @@ pub(crate) fn scrobble_stop(
         play_queue_item_id: pqi,
         audio_stream_id: aud,
         subtitle_stream_id: sub,
+        repeat: ps.video_repeat,
         presented,
         transcode_session: tsession,
         timeline_stop,
@@ -6800,6 +6814,10 @@ fn request_play_inner(
     { let s = &mut *ps; {
         s.request = Some(request.clone());
         if retry.is_none() {
+            s.video_repeat = crate::catalog::VideoRepeat::Off;
+            s.repeat_origin = if request.preview { None } else {
+                crate::jf::favorites::binding(sid).map(|binding| (request.clone(), binding))
+            };
             s.segment_actions = crate::jf::video_preferences::capture_segment_actions(sid);
             s.segment_previous_ms = None;
         }
@@ -7277,25 +7295,86 @@ pub(crate) fn explicit_queue_active(ps: &PlaybackSession) -> bool {
 }
 
 pub(crate) fn request_play_up_next(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, u: UpNext, ctx: &str, resume_ns: i64) -> bool {
-    if let Some(mut queue) = ps.request.as_ref().and_then(|request| request.explicit_queue.clone()) {
-        let Some(index) = queue.rows.iter().position(|row| row.rk == u.rk) else { return false };
+    let mode = ps.video_repeat;
+    let origin = ps.repeat_origin.clone();
+    let started = if let Some(mut queue) = ps.request.as_ref().and_then(|request| request.explicit_queue.clone()) {
+        let next = queue.index + 1;
+        let index = if queue.rows.get(next).is_some_and(|row| row.rk == u.rk) { next }
+            else if let Some(index) = queue.rows.iter().position(|row| row.rk == u.rk) { index }
+            else { return false; };
         queue.index = index;
-        return request_explicit_queue(ps, meta, queue, ctx);
+        request_explicit_queue(ps, meta, queue, ctx)
+    } else {
+        let title = if u.show_title.is_empty() { &u.ep_title } else { &u.show_title };
+        // A successor belongs to the playing item's server, even when another surface is behind it.
+        let sid = if cur_sid(ps).is_set() { cur_sid(ps) } else { surface_sid() };
+        request_play(ps, meta, sid, &u.rk, &u.part, &u.vcodec, &u.acodec, title, ctx, resume_ns)
+    };
+    if started { preserve_video_repeat(ps, mode, origin); }
+    started
+}
+
+/// The stock repeat choices apply to finite signed video sessions only.
+pub(crate) fn video_repeat_available(ps: &PlaybackSession) -> bool {
+    runtime_ns(ps) > 0 && has_url(ps) && !preview_request(ps)
+        && crate::catalog::client_for(cur_sid(ps)).is_some_and(|client| client.jf().is_some())
+}
+
+pub(crate) fn video_repeat(ps: &PlaybackSession) -> crate::catalog::VideoRepeat { ps.video_repeat }
+
+fn repeat_origin_current(origin: &(PlaybackRequest, (u32, u32))) -> bool {
+    let (request, binding) = origin;
+    crate::catalog::current_server() == request.sid && crate::jf::favorites::binding(request.sid) == Some(*binding)
+}
+
+fn preserve_video_repeat(ps: &mut PlaybackSession, mode: crate::catalog::VideoRepeat, origin: Option<(PlaybackRequest, (u32, u32))>) {
+    if origin.as_ref().is_some_and(repeat_origin_current) {
+        ps.video_repeat = mode;
+        ps.repeat_origin = origin;
     }
-    let title = if u.show_title.is_empty() {
-        &u.ep_title
-    } else {
-        &u.show_title
+}
+
+pub(crate) fn set_video_repeat(ps: &mut PlaybackSession, mode: crate::catalog::VideoRepeat) {
+    if !video_repeat_available(ps) || !ps.repeat_origin.as_ref().is_some_and(repeat_origin_current) || ps.video_repeat == mode { return; }
+    ps.video_repeat = mode;
+    let mut control = PLAYER_CONTROL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(timeline) = control.timeline.as_mut().filter(|timeline| timeline.sid == ps.cur_sid && timeline.rating_key == ps.cur_rk) {
+        timeline.repeat = mode;
+    }
+    drop(control);
+    crate::player::report_now();
+}
+
+/// The actual queue owner and signed viewer must still match when EOS arrives.
+pub(crate) fn can_repeat_video(ps: &PlaybackSession) -> bool {
+    ps.video_repeat != crate::catalog::VideoRepeat::Off
+        && ps.repeat_origin.as_ref().is_some_and(repeat_origin_current)
+        && ps.request.as_ref().is_some_and(|request| !request.preview && request.sid == ps.cur_sid)
+}
+
+/// Resolve a new play session at zero, reusing the current occurrence for Repeat One or the
+/// first original queue occurrence for Repeat All. A fresh request retires credits/segment state
+/// and obtains a new server play-session identity. The old timeline must be stopped first.
+pub(crate) fn request_video_repeat(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore) -> Option<(ServerId, String)> {
+    use crate::catalog::VideoRepeat;
+    if !can_repeat_video(ps) { return None; }
+    let mode = ps.video_repeat;
+    let origin = ps.repeat_origin.clone()?;
+    let mut request = match mode {
+        VideoRepeat::One => ps.request.clone()?,
+        VideoRepeat::All => origin.0.clone(),
+        VideoRepeat::Off => return None,
     };
-    // The successor comes out of the PlayQueue of the item now playing, so its server is that
-    // item's — [`cur_sid`], not whatever surface is behind the player. Falls back to the browsing
-    // surface only if nothing is playing, which the Up Next control cannot actually reach.
-    let sid = if cur_sid(ps).is_set() {
-        cur_sid(ps)
-    } else {
-        surface_sid()
-    };
-    request_play(ps, meta, sid, &u.rk, &u.part, &u.vcodec, &u.acodec, title, ctx, resume_ns)
+    if request.rk == ps.cur_rk {
+        request.tracks = Some(crate::metadata::TrackChoice {
+            audio: (cur_audio_sid(ps) > 0).then(|| cur_audio_sid(ps)),
+            subtitle: Some(cur_sub_sid(ps)),
+        });
+    }
+    let target = (request.sid, request.rk.clone());
+    if !request_play_inner(ps, meta, request, 0, None, None, false) { return None; }
+    preserve_video_repeat(ps, mode, Some(origin));
+    Some(target)
 }
 
 /// Supersede an in-flight resolve (BACK during a load). The landing is dropped by generation.
@@ -7484,6 +7563,8 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             segment_actions: s.segment_actions,
             account_next_episode_mode: plan.account_next_episode_mode,
             stock_next_overlay: plan.stock_next_overlay,
+            video_repeat: s.video_repeat,
+            repeat_origin: s.repeat_origin.take(),
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,
@@ -9363,6 +9444,7 @@ pub(crate) fn begin_timeline_reporting(ps: &PlaybackSession) -> Option<TimelineL
         play_queue_item_id: pq_item_id(ps),
         audio_stream_id: cur_audio_sid(ps),
         subtitle_stream_id: cur_sub_sid(ps),
+        repeat: ps.video_repeat,
     };
     if projection.rating_key.is_empty() || !projection.sid.is_set() {
         return None;
@@ -9412,6 +9494,7 @@ fn timeline_snapshot(
         play_queue_item_id: projection.play_queue_item_id.clone(),
         audio_stream_id: projection.audio_stream_id,
         subtitle_stream_id: projection.subtitle_stream_id,
+        repeat: projection.repeat,
     })
 }
 
@@ -9474,6 +9557,7 @@ pub(crate) fn report_timeline_tick(
         play_queue_item_id: &report.play_queue_item_id,
         audio_stream_id: report.audio_stream_id,
         subtitle_stream_id: report.subtitle_stream_id,
+        repeat: report.repeat,
         // The reporter reports only once a picture is on the panel.
         presented: true,
     });

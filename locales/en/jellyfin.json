@@ -2157,5 +2157,21 @@
   "jellyfin.player.subtitle_offset": {
     "value": "Subtitle Offset",
     "description": "Stock Jellyfin television video playback settings action."
+  },
+  "jellyfin.player.repeat_mode": {
+    "value": "Repeat Mode",
+    "description": "Stock Jellyfin television video repeat mode."
+  },
+  "jellyfin.player.repeat_all": {
+    "value": "Repeat all",
+    "description": "Stock Jellyfin television video repeat mode."
+  },
+  "jellyfin.player.repeat_one": {
+    "value": "Repeat one",
+    "description": "Stock Jellyfin television video repeat mode."
+  },
+  "jellyfin.player.repeat_off": {
+    "value": "None",
+    "description": "Stock Jellyfin television video repeat mode."
   }
 }
