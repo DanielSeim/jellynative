@@ -517,5 +517,7 @@
   "jellyfin.media.delete_episode": "Удалить эпизод",
   "jellyfin.media.delete_title": "Удалить элемент",
   "jellyfin.media.delete_confirm": "При удалении данного элемента он удалится и из файловой системы, и из медиатеки. Вы действительно хотите продолжить?",
-  "jellyfin.media.delete_failed": "Произошла ошибка при удалении элемента с сервера. Убедитесь, что Jellyfin имеет доступ на запись в папку с медиа, и повторите попытку."
+  "jellyfin.media.delete_failed": "Произошла ошибка при удалении элемента с сервера. Убедитесь, что Jellyfin имеет доступ на запись в папку с медиа, и повторите попытку.",
+  "jellyfin.player.playback_info": "О воспроизведении",
+  "jellyfin.player.subtitle_offset": "Сдвиг субтитров"
 }

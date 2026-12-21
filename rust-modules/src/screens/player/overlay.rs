@@ -554,6 +554,10 @@ impl PlayerOverlayScreen {
                 }
                 // the Quality row opened its page: the panel stays with its rows replaced
                 MoreOk::Navigated => self.moved(fx),
+                MoreOk::SubtitleOffset => {
+                    self.dismiss(fx);
+                    Self::ask(fx, PlayerReq::OpenOverlay(OverlayKind::Timing));
+                }
             },
             Panel::Info(p) => {
                 let action = p.on_ok(H::metadata(cx));
@@ -820,8 +824,10 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
                 if let Panel::More(p) = &mut self.panel {
                     if crate::ui::page_stack::is_title_key(*elem) {
                         // the "< QUALITY" band: a click goes back one page, and acts on no row
-                        p.pop(ps);
-                        self.moved(fx);
+                        if !p.pop(ps) && p.stock() {
+                            self.dismiss(fx);
+                            self.closing(fx);
+                        } else { self.moved(fx); }
                         return Handled::No;
                     }
                     p.focus_key(*elem);
@@ -1006,6 +1012,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
         match self.panel {
             Panel::Tracks(ref p) if p.stock_root() => crate::ui::screen::Scrim::NONE,
             Panel::Tracks(_) => crate::ui::screen::Scrim::over_video(DIM_PLAYER, self.corners),
+            Panel::More(ref p) if p.stock() => crate::ui::screen::Scrim::NONE,
             Panel::More(_) => crate::ui::screen::Scrim::over_video(DIM_SHEET, self.corners),
             // The capsule sits over the video like the Info card and the Chapters strip — no dim.
             Panel::Info(_) | Panel::Chapters(_) | Panel::Timing(_) => crate::ui::screen::Scrim::NONE,

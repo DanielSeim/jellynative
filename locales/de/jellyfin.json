@@ -517,5 +517,7 @@
   "jellyfin.media.delete_episode": "Lösche Folge",
   "jellyfin.media.delete_title": "Objekt löschen",
   "jellyfin.media.delete_confirm": "Das Löschen dieses Objekts löscht die Datei vom Laufwerk und aus deiner Medienbibliothek. Bist du wirklich sicher?",
-  "jellyfin.media.delete_failed": "Fehler beim Löschen des Objekts vom Server. Bitte stelle sicher, dass Jellyfin Schreibzugriff auf den Medienordner hat und versuche es erneut."
+  "jellyfin.media.delete_failed": "Fehler beim Löschen des Objekts vom Server. Bitte stelle sicher, dass Jellyfin Schreibzugriff auf den Medienordner hat und versuche es erneut.",
+  "jellyfin.player.playback_info": "Wiedergabeinformationen",
+  "jellyfin.player.subtitle_offset": "Untertitel-Zeitversatz"
 }

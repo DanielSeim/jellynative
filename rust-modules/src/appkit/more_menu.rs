@@ -38,12 +38,9 @@
 //! `On`/`Off` at the row's trailing edge. It is a STATE, not a destination: a chevron would promise
 //! a page behind the row and there is none.
 //!
-//! `docs/parity-gaps.md`'s standing decision is that this app has **no full-screen menu sheets** —
-//! the reference clients put playback quality in one and we do not. Quality drills in INSIDE the
-//! popover instead, on the same [`crate::ui::page_stack::PageStack`] the Subtitles tab of
-//! [`crate::appkit::track_menu`] uses: BACK, LEFT and a click on the title band mean "up one page", and
-//! only BACK on the root dismisses. Six rungs fit; when they stop fitting, the [`TableView`]
-//! scrolls, which is what it is for.
+//! Signed Jellyfin video uses the stock fullscreen television action sheet. The same form
+//! and typed row identities support the earlier player popover and its recovery paths.
+//! The quality page and stock Back target share the existing focus engine.
 //!
 //! A rung closes the menu on commit (opening the page does not), so the read-out is never what confirms the press: the
 //! overlay appearing behind the dismissed panel — or, for a rung, the next play routing differently
@@ -122,6 +119,7 @@ impl MorePage {
 pub(crate) enum MoreRow {
     /// The root's Quality row ([`MorePage::Quality`]): reads out the current rung.
     OpenQuality,
+    OpenSubtitleOffset,
     Act(Action),
 }
 
@@ -133,6 +131,7 @@ pub(crate) enum MoreOk {
     Action(Action),
     /// A Nav row opened a page: the panel stays, with its rows replaced.
     Navigated,
+    SubtitleOffset,
 }
 
 type MoreForm = Form<MoreRow, Action, MorePage>;
@@ -157,6 +156,8 @@ pub(crate) struct MoreMenuState {
     /// rebuilt and RESIZED ([`Self::refresh`]) rather than left showing a ladder that has moved.
     rows: Vec<Action>,
     forced: bool,
+    stock: bool,
+    timing: bool,
     /// The rung the root's Quality row reads out and the Quality page checks, as of the last build.
     current: crate::route::Quality,
     /// The pages pushed above the root, outermost first (empty = the root): each remembers the row
@@ -194,6 +195,7 @@ impl FormId for MoreRow {
         match self {
             // free in `Action`'s key space (0..=2 and 10..=16)
             MoreRow::OpenQuality => RowKey(3),
+            MoreRow::OpenSubtitleOffset => RowKey(4),
             MoreRow::Act(a) => a.key(),
         }
     }
@@ -213,7 +215,23 @@ fn root_form(
     rows: &[Action],
     forced: bool,
     current: crate::route::Quality,
+    stock: bool,
 ) -> MoreForm {
+    if stock {
+        use nj_platform::i18n::msg;
+        let mut section = FormSection::new("").item_if(
+            quality_offered(rows, forced), MoreRow::OpenQuality, RowKind::Nav(MorePage::Quality),
+            Action::None, Row::new(msg::widgets_menu_quality()).value(current.label()),
+        ).item_if(
+            subtitle_offset_offered(ps), MoreRow::OpenSubtitleOffset, RowKind::Button,
+            Action::None, Row::new(msg::jellyfin_player_subtitle_offset()),
+        );
+        for a in rows.iter().copied().filter(|a| !matches!(a, Action::SetQuality(_))) {
+            let text = if a == Action::ToggleStats { msg::jellyfin_player_playback_info().into() } else { label(a).into_owned() };
+            section = section.item(MoreRow::Act(a), RowKind::Button, a, Row::new(text));
+        }
+        return Form::new().section(section);
+    }
     let mut options = FormSection::new(nj_platform::i18n::msg::widgets_menu_options());
     for a in rows.iter().copied().filter(|a| !matches!(a, Action::SetQuality(_))) {
         options = options.item(MoreRow::Act(a), RowKind::Button, a, row_for(ps, a));
@@ -228,16 +246,26 @@ fn root_form(
     Form::new().section(quality).section(options)
 }
 
+fn subtitle_offset_offered(ps: &crate::route::PlaybackSession) -> bool {
+    crate::route::client_renders_subtitle(ps) && crate::route::cur_sub_sid(ps) != 0
+}
+
 /// The Quality PAGE: one checked-rung row per rung of `rows`, the current one checked.
 fn quality_form(
     ps: &crate::route::PlaybackSession,
     rows: &[Action],
     current: crate::route::Quality,
+    stock: bool,
 ) -> MoreForm {
     let sec = rows.iter().copied().filter(|a| matches!(a, Action::SetQuality(_))).fold(
         FormSection::new(""),
         |sec, a| {
-            sec.choice(MoreRow::Act(a), a, row_for(ps, a), |id| {
+            let row = if stock {
+                let mut row = row_for(ps, a);
+                if !row.detail.is_empty() { row.label = format!("{} · {}", row.label, row.detail); row.detail.clear(); }
+                row
+            } else { row_for(ps, a) };
+            sec.choice(MoreRow::Act(a), a, row, |id| {
                 *id == MoreRow::Act(Action::SetQuality(current))
             })
         },
@@ -248,13 +276,16 @@ fn quality_form(
 impl MoreMenuState {
     fn open_focused(ps: &crate::route::PlaybackSession, quality: Option<crate::route::Quality>) -> Self {
         let forced = crate::route::forced_direct_play(ps);
+        let stock = crate::catalog::client_for(crate::route::cur_sid(ps)).is_some_and(|client| client.jf().is_some());
+        let timing = stock && subtitle_offset_offered(ps);
         let rows = rows_for(forced);
         let current = crate::route::quality();
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true; // a short action list — BODY labels, like the profile menu
         form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
-        form.set_or_open(root_form(ps, &rows, forced, current), None);
-        let mut st = MoreMenuState { form, rows, forced, current, pages: PageStack::new(), motion: PanelMotion::new() };
+        if stock { form.table.set_plain_row_height(77.0); }
+        form.set_or_open(root_form(ps, &rows, forced, current, stock), None);
+        let mut st = MoreMenuState { form, rows, forced, stock, timing, current, pages: PageStack::new(), motion: PanelMotion::new() };
         // A quality entry (the failure screen's OK) opens straight on the Quality page with the
         // active rung focused, no slide: the viewer is fixing a bad decision, not browsing. Under
         // Force Direct Play there is no ladder, so it is the ordinary root.
@@ -280,7 +311,7 @@ impl MoreMenuState {
     /// The form of a pushed page, from the panel's own read-outs.
     fn page_form(&self, ps: &crate::route::PlaybackSession, page: MorePage) -> MoreForm {
         match page {
-            MorePage::Quality => quality_form(ps, &self.rows, self.current),
+            MorePage::Quality => quality_form(ps, &self.rows, self.current, self.stock),
         }
     }
 
@@ -302,8 +333,10 @@ impl MoreMenuState {
         let form = self.page_form(ps, page);
         self.form.open(form, self.page_initial(page).as_ref());
         // after the sections: the band moves every row, so the pill is re-jumped onto the focused one
-        self.form.table.set_title(Some(page.title()));
-        self.motion.begin_slide(leaving, 1.0);
+        if !self.stock {
+            self.form.table.set_title(Some(page.title()));
+            self.motion.begin_slide(leaving, 1.0);
+        }
     }
 
     /// Pop the top page: the root comes back exactly as it was left — the opener focused by id, the
@@ -311,8 +344,8 @@ impl MoreMenuState {
     pub(crate) fn pop(&mut self, ps: &crate::route::PlaybackSession) -> bool {
         let Some(saved) = self.pages.pop() else { return false };
         let leaving = page_stack::leave_page(&mut self.form);
-        self.motion.begin_slide(leaving, -1.0);
-        let form = root_form(ps, &self.rows, self.forced, self.current);
+        if !self.stock { self.motion.begin_slide(leaving, -1.0); }
+        let form = root_form(ps, &self.rows, self.forced, self.current, self.stock);
         self.form.restore(form, Some(&saved.return_id), saved.scroll);
         self.form.table.set_title(None);
         true
@@ -361,11 +394,13 @@ impl MoreMenuState {
         rows: Vec<Action>,
         current: crate::route::Quality,
     ) -> bool {
-        if forced == self.forced && rows == self.rows && current == self.current {
+        let timing = self.stock && subtitle_offset_offered(ps);
+        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing {
             return false;
         }
         self.rows = rows;
         self.forced = forced;
+        self.timing = timing;
         self.current = current;
         if let Some(first) = self.pages.first().copied() {
             if quality_offered(&self.rows, self.forced) {
@@ -377,14 +412,14 @@ impl MoreMenuState {
                 // the ladder is gone under the viewer: back to the root, restoring the opener and
                 // scroll the stack saved at its first push
                 self.pages.clear();
-                let form = root_form(ps, &self.rows, self.forced, self.current);
+                let form = root_form(ps, &self.rows, self.forced, self.current, self.stock);
                 self.form.restore(form, Some(&first.return_id), first.scroll);
                 self.form.table.set_title(None);
                 self.motion.cancel_slide();
             }
         } else {
             let keep = self.form.selected_id().copied();
-            self.form.set_or_open(root_form(ps, &self.rows, self.forced, self.current), keep.as_ref());
+            self.form.set_or_open(root_form(ps, &self.rows, self.forced, self.current, self.stock), keep.as_ref());
         }
         true
     }
@@ -436,6 +471,9 @@ impl MoreMenuState {
     /// OK on the highlighted row: an action to perform (the container dismisses the panel
     /// afterward), or a Nav row that opened its page.
     pub(crate) fn on_ok(&mut self, ps: &crate::route::PlaybackSession) -> MoreOk {
+        if self.form.selected_id() == Some(&MoreRow::OpenSubtitleOffset) {
+            return if subtitle_offset_offered(ps) { MoreOk::SubtitleOffset } else { MoreOk::Navigated };
+        }
         match self.form.selected_id().and_then(|id| self.form.index_of(id)).and_then(|i| self.form.activate(i)) {
             Some(Activation::Action(act)) => MoreOk::Action(act),
             Some(Activation::Push(page)) => {
@@ -452,6 +490,7 @@ impl MoreMenuState {
     /// other does not make the panel hop. This is the NATURAL (layout) rect, cached against the
     /// table's `layout_rev`; [`Self::shown_rect`] is what is on screen while the card resizes.
     fn panel_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock { return self.form.table.webos_sheet_frame(measure, false, !self.pages.is_empty()); }
         self.motion.natural(self.form.table.layout_rev(), || {
             let pw = self.form.table.menu_panel_width(measure);
             let px = crate::appkit::player_hud::CTRL_RIGHT - pw;
@@ -481,19 +520,22 @@ impl MoreMenuState {
 
     /// The card as drawn this frame: top and left on their springs toward [`Self::panel_rect`].
     fn shown_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock { return self.panel_rect(measure); }
         self.motion.shown(self.panel_rect(measure))
     }
 
     /// Is the card still resizing? The player overlay holds the pointer while it is
     /// (`Screen::pointer_held`).
+    pub(crate) fn stock(&self) -> bool { self.stock }
+
     pub(crate) fn transitioning(&self) -> bool {
-        self.motion.transitioning()
+        !self.stock && self.motion.transitioning()
     }
 
     /// The opening page's strings (the root, or the Quality page for a quality entry), queued on
     /// the frame the panel mounts — see `TrackMenuState::warm_open`, which this mirrors.
     pub(crate) fn warm_open(&self, measure: &dyn nj_machine::machine::Measure) {
-        self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure);
+        if !self.stock { self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure); }
     }
 
     pub(crate) fn update(&mut self, dt: f32, measure: &dyn nj_machine::machine::Measure, ps: &crate::route::PlaybackSession) {
@@ -501,11 +543,20 @@ impl MoreMenuState {
         // `update` subtracts its own top/bottom padding now — pass the panel's raw height.
         let natural = self.panel_rect(measure);
         self.form.table.update(dt, natural.h);
-        self.motion.step(dt, natural);
-        self.motion.prewarm_text(natural, &self.form.table, measure);
+        if !self.stock {
+            self.motion.step(dt, natural);
+            self.motion.prewarm_text(natural, &self.form.table, measure);
+        }
     }
 
     pub(crate) fn draw(&mut self, appear: f32, measure: &dyn nj_machine::machine::Measure) {
+        if self.stock {
+            let p = crate::ui::Painter::root().alpha(appear);
+            theme::draw_stock_page(p);
+            crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, page_stack::STOCK_SHEET_BACK.inset(18.5), theme::stock_text());
+            self.form.table.draw_webos_sheet(p, self.panel_rect(measure), None, !self.pages.is_empty(), measure);
+            return;
+        }
         // rises INTO place from below, toward the disc that opened it. The dim under it is the
         // container's (`PlayerOverlayScreen::scrim`, `theme::underlay::DIM_SHEET`), painted at the
         // end of the player's page pass — not here.
@@ -548,6 +599,7 @@ impl PopoverPanel for MoreMenuState {
     fn motion(&self) -> &PanelMotion {
         &self.motion
     }
+    fn fullscreen(&self) -> bool { self.stock }
     fn panel_rect(&self, measure: &dyn Measure) -> Rect {
         MoreMenuState::panel_rect(self, measure)
     }
@@ -815,8 +867,8 @@ mod tests {
         let rows = rows_for(forced);
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true;
-        form.set_or_open(root_form(&ps, &rows, forced, current), None);
-        MoreMenuState { form, rows, forced, current, pages: PageStack::new(), motion: PanelMotion::new() }
+        form.set_or_open(root_form(&ps, &rows, forced, current, false), None);
+        MoreMenuState { form, rows, forced, stock: false, timing: false, current, pages: PageStack::new(), motion: PanelMotion::new() }
     }
 
     /// The same menu with the Quality page pushed (and its slide skipped).
@@ -981,11 +1033,13 @@ mod tests {
         let mut rows = rows_for(false);
         rows.reverse();
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
-        form.set(quality_form(&ps, &rows, Quality::Auto), None);
+        form.set(quality_form(&ps, &rows, Quality::Auto, false), None);
         let st = MoreMenuState {
             form,
             rows: rows.clone(),
             forced: false,
+            stock: false,
+            timing: false,
             current: Quality::Auto,
             pages: PageStack::new(),
             motion: PanelMotion::new(),
@@ -1273,6 +1327,8 @@ mod focus_tests {
             form,
             rows: Vec::new(),
             forced: false,
+            stock: false,
+            timing: false,
             current: crate::route::Quality::Auto,
             pages: PageStack::new(),
             motion: PanelMotion::new(),
@@ -1375,7 +1431,7 @@ mod focus_tests {
             let _guard = language_on_this_thread_for_test(language);
             for q in crate::route::QUALITY_LADDER {
                 let mut root = MoreMenuState::new(&ps);
-                root.form.set(root_form(&ps, &rows, false, q), None);
+                root.form.set(root_form(&ps, &rows, false, q, false), None);
                 check(language.tag(), &root.form);
                 let mut page = MoreMenuState::new(&ps);
                 page.current = q;

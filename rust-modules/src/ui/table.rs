@@ -745,24 +745,26 @@ impl TableView {
 
     /// Fullscreen television choice list, centered with its title and sized to the longest label.
     /// The 77px rows and 128px heading band are measured from the official LG TV action sheet.
-    pub(crate) fn webos_choice_frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+    pub(crate) fn webos_sheet_frame(&self, measure: &dyn nj_machine::machine::Measure, heading: bool, choices: bool) -> Rect {
         let row_width = self.sections.iter().flat_map(|section| &section.rows)
             .map(|row| {
                 let label = measure.width_str(&row.label, theme::size::BODY, false);
                 let aside = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 32.0);
-                label / fit::HEADROOM + aside + 2.0 * SIDE + 140.0
+                label / fit::HEADROOM + aside + 2.0 * SIDE + (if choices { 140.0 } else { 64.0 })
             }).fold(0.0f32, f32::max).clamp(280.0, 1640.0);
         let height = self.measured_height().min(900.0);
-        Rect::new((1920.0 - row_width) * 0.5, (1080.0 + 128.0 - height) * 0.5, row_width, height)
+        Rect::new((1920.0 - row_width) * 0.5, (1080.0 + (if heading { 128.0 } else { 0.0 }) - height) * 0.5, row_width, height)
     }
 
-    pub(crate) fn draw_webos_choices(&self, p: crate::ui::Painter, frame: Rect,
-        title: &str, measure: &dyn nj_machine::machine::Measure) {
+    pub(crate) fn draw_webos_sheet(&self, p: crate::ui::Painter, frame: Rect,
+        title: Option<&str>, choices: bool, measure: &dyn nj_machine::machine::Measure) {
         use crate::ui::{icons, label::{HAlign, Label}};
-        let title_frame = Rect::new(frame.x, frame.y - 108.0, frame.w, 128.0);
-        let heading = measure.fit_line(title, frame.w, theme::size::DISPLAY, false);
-        Label::new(heading.as_ptr(), theme::size::DISPLAY, theme::stock_text())
-            .h(HAlign::Center).draw(p, title_frame);
+        if let Some(title) = title {
+            let title_frame = Rect::new(frame.x, frame.y - 108.0, frame.w, 128.0);
+            let heading = measure.fit_line(title, frame.w, theme::size::DISPLAY, false);
+            Label::new(heading.as_ptr(), theme::size::DISPLAY, theme::stock_text())
+                .h(HAlign::Center).draw(p, title_frame);
+        }
         p.clip(frame);
         let rows: Vec<_> = self.sections.iter().flat_map(|section| &section.rows).collect();
         self.visible_row_frames(frame, |index, rect| {
@@ -773,9 +775,10 @@ impl TableView {
             if row.checked {
                 icons::draw(p, icons::Icon::Check, Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), ink);
             }
+            let leading = if choices { 114.0 } else { 30.0 };
             let aside_w = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 28.0)
-                .min(rect.w * 0.4);
-            let label_rect = Rect::new(rect.x + 114.0, rect.y, (rect.w - 132.0 - aside_w).max(0.0), rect.h);
+                .min((rect.w - leading - 98.0).max(0.0));
+            let label_rect = Rect::new(rect.x + leading, rect.y, (rect.w - leading - 18.0 - aside_w).max(0.0), rect.h);
             let label = measure.fit_line(&row.label, label_rect.w, theme::size::BODY, false);
             let ink = if row.dim && !active { theme::stock_caption() } else { ink };
             Label::new(label.as_ptr(), theme::size::BODY, ink).draw(p, label_rect);
