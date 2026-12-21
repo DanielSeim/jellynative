@@ -246,6 +246,13 @@ pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
 
 /// `/Items/{owner}/Images/{type}?…` for an item's artwork slot, without its tag or format.
 fn item_image_path(rk: i64, slot: &str, carried: Option<String>, w: i64, h: i64) -> Option<String> {
+    if let Some(editor) = slot.strip_prefix("editor-") {
+        let (kind, index) = editor.split_once('-')?;
+        let kind = super::image_editor::ImageType::parse(kind)?;
+        let index: u32 = index.parse().ok()?;
+        let owner = carried.or_else(|| ids::guid_of(rk))?;
+        return Some(format!("/Items/{owner}/Images/{}/{index}?maxWidth={w}&maxHeight={h}&quality=90", kind.wire()));
+    }
     let backdrop_index = slot.strip_prefix("art-").and_then(|index| index.parse::<u32>().ok());
     let image_type = match slot {
         "thumb" => "Primary",
