@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.subtitle_appearance_disclaimer": {
+    "value": "Following settings do not apply to the graphical subtitles mentioned above or ASS/SSA subtitles that embed their own styles.",
+    "description": "Stock subtitle appearance applicability"
+  },
   "jellyfin.user.subtitle_font": {
     "value": "Font",
     "description": "Stock subtitle appearance font category"

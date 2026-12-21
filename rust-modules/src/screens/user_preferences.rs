@@ -1,5 +1,7 @@
 //! The account page follows the stock LG NativeShell's settings navigation. Account mutations
 //! use captured identity work requests; neither a password nor a Quick Connect code is recorded.
+
+mod preview;
 use crate::catalog::session::{SubtitleBurnMode, SubtitleBurnOptions, SubtitleLinePosition, SubtitleTextAppearance};
 use crate::jf::preferences::{
     AudioPreferences, PreferenceRequest, PreferenceSnapshot, PreferenceUpdate, SubtitleMode,
@@ -200,6 +202,7 @@ pub(crate) struct PreferencesScreen {
     subtitle_draft: Option<SubtitleDraft>,
     saving_subtitles: bool,
     preview_subtitles: bool,
+    preview_raster: preview::Preview,
 }
 
 impl PreferencesScreen {
@@ -221,6 +224,7 @@ impl PreferencesScreen {
             subtitle_draft: None,
             saving_subtitles: false,
             preview_subtitles: false,
+            preview_raster: preview::Preview::default(),
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -597,15 +601,15 @@ impl PreferencesScreen {
                 Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleBurn))) => 775.0,
                 Some(Action::RenderPgs) => after_burn,
                 Some(Action::AlwaysBurnSubtitles) => after_burn + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))) => after_burn + 318.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))) => after_burn + 546.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleWeight))) => after_burn + 704.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleFont))) => after_burn + 862.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleColor))) => after_burn + 1020.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleShadow))) => after_burn + 1178.0 + pgs_height,
-                Some(Action::VerticalSubtitleLine) => after_burn + 1336.0 + pgs_height,
-                Some(Action::PreviewSubtitles) => after_burn + 1510.0 + pgs_height,
-                Some(Action::SaveSubtitles) => after_burn + 1626.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))) => after_burn + 646.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))) => after_burn + 874.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleWeight))) => after_burn + 1032.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleFont))) => after_burn + 1190.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleColor))) => after_burn + 1348.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleShadow))) => after_burn + 1506.0 + pgs_height,
+                Some(Action::VerticalSubtitleLine) => after_burn + 1664.0 + pgs_height,
+                Some(Action::PreviewSubtitles) => after_burn + 1838.0 + pgs_height,
+                Some(Action::SaveSubtitles) => after_burn + 1954.0 + pgs_height,
                 _ => 377.0,
             }
         } else {
@@ -634,6 +638,21 @@ impl PreferencesScreen {
     fn subtitle_line_row(&self) -> Option<u32> {
         if self.preferences.page != Page::Subtitles { return None; }
         self.rows().iter().position(|row| matches!(row.action, Action::VerticalSubtitleLine)).map(|index| ROW + index as u32)
+    }
+
+    fn subtitle_preview_style(&self) -> Option<crate::player::text_style::TextStyle> {
+        self.subtitle_draft.as_ref().map(|draft| crate::player::text_style::TextStyle {
+            size: draft.size, position: draft.position, appearance: draft.text,
+        })
+    }
+
+    fn preview_panel_visible(&self) -> bool {
+        self.preview_subtitles || self.rows().iter().position(|row| matches!(row.action,
+            Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))))
+            .is_some_and(|index| {
+                let top = self.form_y(index) - self.scroll as f32 - 355.0;
+                top < BODY_CLIP.y + BODY_CLIP.h && top + 175.0 > BODY_CLIP.y
+            })
     }
 
     fn subtitle_text(&self) -> SubtitleTextAppearance {
@@ -1283,7 +1302,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " subtitle_draft_language={} subtitle_draft_mode={} subtitle_draft_size={:?} subtitle_draft_position={:?} subtitle_saving={}", draft.language, draft.mode.as_str(), draft.size, draft.position, self.saving_subtitles);
             let _ = write!(out, " subtitle_burn={:?} render_pgs={} always_burn_transcoding={} can_transcode_video={}", draft.burn.mode, draft.burn.render_pgs, draft.burn.always_transcoding, self.can_transcode_video());
             let _ = write!(out, " subtitle_text_weight={:?} subtitle_text_color={:?} subtitle_styling={:?} subtitle_shadow={:?} subtitle_font={:?}", draft.text.weight, draft.text.color, draft.text.styling, draft.text.shadow, draft.text.font);
-            let _ = write!(out, " subtitle_line={} subtitle_preview={}", self.subtitle_line().value(), self.preview_subtitles);
+            let ready = self.subtitle_preview_style().is_some_and(|style| self.preview_raster.ready(style));
+            let _ = write!(out, " subtitle_line={} subtitle_preview={} subtitle_preview_ready={}", self.subtitle_line().value(), self.preview_subtitles, ready);
         }
         if self.preferences.page == Page::Display {
             let _ = write!(out, " display_language={} applied_language={}",
@@ -1375,10 +1395,16 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     self.receipt = None;
                     self.account_receipt = None;
                     self.saving_subtitles = false;
+                    self.preview_raster.reset();
                     self.request(fx, ContentReq::Back);
                     return Handled::Yes;
                 }
                 self.poll_account(fx);
+                if self.preferences.page == Page::Subtitles && self.preview_panel_visible() {
+                    if let Some(style) = self.subtitle_preview_style() {
+                        if self.preview_raster.update(style) { fx.invalidate(Provenance::Input); }
+                    }
+                }
                 if let Some(receipt) = &self.receipt {
                     let result = match receipt.try_recv() {
                         Ok(result) => result,
@@ -1414,6 +1440,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 self.close_keyboard(fx);
                 self.clear_fields();
                 self.preview_subtitles = false;
+                if !matches!(event, ScreenEvent::Cover) { self.preview_raster.reset(); }
             }
             ScreenEvent::Activate(elem) => self.activate(*elem, fx),
             ScreenEvent::FocusMoved { to, .. } => {
@@ -1656,7 +1683,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<std::borrow::Cow<'_, str>> {
         None
     }
-    fn prepare(&mut self, _: &mut crate::ui::frame::Budget, _: &Cx<'_, H>) {}
+    fn prepare(&mut self, _: &mut crate::ui::frame::Budget, _: &Cx<'_, H>) { self.preview_raster.prepare(); }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
     }
@@ -1672,11 +1699,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
             .map(|key| key.elem);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
         if self.preview_subtitles {
-            if let Some(draft) = &self.subtitle_draft {
-                let style = crate::player::text_style::TextStyle { size: draft.size, position: draft.position, appearance: draft.text };
-                let sample = format!("{}
-{}", msg::jellyfin_user_subtitle_appearance(), msg::jellyfin_user_subtitle_preview_text());
-                crate::appkit::player_hud::draw_subtitle_preview(p, &sample, style);
+            if let Some(style) = self.subtitle_preview_style() {
+                if !self.preview_raster.draw_full(p, style) {
+                    let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
+                    text(p, f.measure, Rect::new(231.0, 500.0, 1458.0, 80.0), message, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                }
             }
             return;
         }
@@ -1988,8 +2015,23 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
                         if page == Page::Subtitles && matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))) {
-                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                            text(p, f.measure, Rect::new(231.0, rect.y - 454.0, 1458.0, 62.0),
                                 msg::jellyfin_user_subtitle_appearance(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                            let sample = Rect::new(231.0, rect.y - 355.0, 1458.0, 175.0);
+                            let purple = [170.0/255.0, 92.0/255.0, 195.0/255.0, 1.0];
+                            let cyan = [0.0, 164.0/255.0, 220.0/255.0, 1.0];
+                            // CSS 140 degree gradient projected onto the measured TV sample panel.
+                            let horizontal = 0.6428*sample.w / (0.6428*sample.w + 0.7660*sample.h);
+                            let mix = |t: f32| std::array::from_fn(|i| purple[i] + (cyan[i]-purple[i])*t);
+                            p.grad4(sample, [purple, mix(horizontal), cyan, mix(1.0-horizontal)]);
+                            if let Some(style) = self.subtitle_preview_style() {
+                                if !self.preview_raster.draw_inline(p, style, Rect::new(sample.x+50.0, sample.y+16.0, sample.w-100.0, sample.h-32.0)) {
+                                    let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
+                                    text(p, f.measure, sample, message, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true);
+                                }
+                            }
+                            TextView::new(msg::jellyfin_user_subtitle_appearance_disclaimer(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                .with_measure(f.measure).max_lines(2).draw(p, Rect::new(231.0, rect.y - 146.0, 1458.0, 96.0));
                         }
                         if matches!(row.action, Action::VerticalSubtitleLine) {
                             widgets::draw_tv_form_slider(p, f.measure, rect, row.name, self.subtitle_line().fraction(), focus == Some(elem));

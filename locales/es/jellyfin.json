@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.subtitle_appearance_disclaimer": "Los siguientes ajustes no se aplicarán a los subtítulos gráficos mencionados anteriormente, ni a los subtítulos ASS/SSA que tengan incluidos sus propios estilos.",
   "jellyfin.user.subtitle_font": "Fuente",
   "jellyfin.user.subtitle_font_default": "Predeterminado",
   "jellyfin.user.subtitle_font_typewriter": "Mecanografía",

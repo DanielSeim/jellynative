@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.subtitle_appearance_disclaimer": "Следующие параметры не применимы к графическим субтитрам, упомянутым выше, или субтитрам ASS/SSA, которые внедряют собственные стили.",
   "jellyfin.user.subtitle_font": "Шрифт",
   "jellyfin.user.subtitle_font_default": "По умолчанию",
   "jellyfin.user.subtitle_font_typewriter": "Машинописный",

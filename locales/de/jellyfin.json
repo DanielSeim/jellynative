@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.subtitle_appearance_disclaimer": "Die folgenden Einstellungen gelten nicht für die oben erwähnten grafischen Untertitel oder ASS-/SSA-Untertitel, die ihre eigenen Stile einbetten.",
   "jellyfin.user.subtitle_font": "Schriftart",
   "jellyfin.user.subtitle_font_default": "Standard",
   "jellyfin.user.subtitle_font_typewriter": "Schreibmaschine",

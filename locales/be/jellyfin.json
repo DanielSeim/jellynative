@@ -1,4 +1,5 @@
 {
+  "jellyfin.user.subtitle_appearance_disclaimer": "Наступныя налады не прымяняюцца да графічных субтытраў, згаданых вышэй, або да субтытраў ASS/SSA, у якія ўбудаваны ўласныя стылі.",
   "jellyfin.user.subtitle_font": "Шрыфт",
   "jellyfin.user.subtitle_font_default": "Па змаўчанні",
   "jellyfin.user.subtitle_font_typewriter": "Машынапісны",
