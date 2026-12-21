@@ -200,8 +200,8 @@ pub struct Stored {
     pub(crate) next_up: Option<super::home_preferences::NextUp>,
     #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
     pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
-    #[serde(default, deserialize_with = "read_program_sort", skip_serializing_if="Option::is_none")]
-    pub(crate) live_program_sort: Option<[super::livetv::program_preferences::Sort;6]>,
+    #[serde(default, deserialize_with = "read_program_options", skip_serializing_if="Option::is_none")]
+    pub(crate) live_program_options: Option<[super::livetv::program_preferences::Options;6]>,
 }
 
 impl Stored {
@@ -239,7 +239,7 @@ impl Stored {
             detail_backdrops: None,
             next_up: None,
             live_guide: None,
-            live_program_sort: None,
+            live_program_options: None,
         }
     }
 
@@ -358,7 +358,7 @@ impl Roster {
             if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
             if s.next_up.is_none() { s.next_up = old.next_up; }
             if s.live_guide.is_none() { s.live_guide = old.live_guide; }
-            if s.live_program_sort.is_none() { s.live_program_sort = old.live_program_sort; }
+            if s.live_program_options.is_none() { s.live_program_options = old.live_program_options; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -757,20 +757,20 @@ pub(crate) fn set_segment_action(server: &str, user_id: &str, kind: super::video
     })
 }
 
-fn read_program_sort<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<[super::livetv::program_preferences::Sort;6]>,D::Error>{
+fn read_program_options<'de,D:serde::Deserializer<'de>>(d:D)->Result<Option<[super::livetv::program_preferences::Options;6]>,D::Error>{
     let value=serde_json::Value::deserialize(d)?;Ok(serde_json::from_value(value).ok())
 }
-pub(crate) fn current_program_sort(section:super::livetv::ProgramSection)->super::livetv::program_preferences::Sort{
+pub(crate) fn current_program_options(section:super::livetv::ProgramSection)->super::livetv::program_preferences::Options{
     let roster=ROSTER.lock().unwrap_or_else(|error|error.into_inner());
-    roster.current().and_then(|user|user.live_program_sort).map_or_else(Default::default,|sort|sort[section as usize])
+    roster.current().and_then(|user|user.live_program_options).map_or_else(Default::default,|sort|sort[section as usize])
 }
-pub(crate) fn set_program_sort(server:&str,user_id:&str,section:super::livetv::ProgramSection,sort:super::livetv::program_preferences::Sort)->bool{
+pub(crate) fn set_program_options(server:&str,user_id:&str,section:super::livetv::ProgramSection,options:super::livetv::program_preferences::Options)->bool{
     with_roster(|roster|{
         let Some(index)=roster.active else{return false};let Some(user)=roster.users.get(index)else{return false};
         if user.server!=server||user.user_id!=user_id{return false;}
-        let old=user.live_program_sort;let mut next=old.unwrap_or_default();next[section as usize]=sort;
-        if old==Some(next){return true;}roster.users[index].live_program_sort=Some(next);
-        if persist(roster){true}else{roster.users[index].live_program_sort=old;false}
+        let old=user.live_program_options;let mut next=old.unwrap_or_default();next[section as usize]=options;
+        if old==Some(next){return true;}roster.users[index].live_program_options=Some(next);
+        if persist(roster){true}else{roster.users[index].live_program_options=old;false}
     })
 }
 

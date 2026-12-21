@@ -82,7 +82,7 @@ impl ProgramSection {
             .s("UserId",user).i("Limit",if page.is_some(){PROGRAM_PAGE_SIZE as i64}else{self.limit() as i64})
             .b("EnableTotalRecordCount",page.is_some()).i("ImageTypeLimit",1)
             .s("Fields","ChannelInfo,PrimaryImageAspectRatio,Overview,Genres")
-            .s("EnableImageTypes",if now{"Primary,Thumb,Backdrop"}else{"Primary,Thumb"});
+            .s("EnableImageTypes",if page.is_some(){"Primary,Thumb,Backdrop,Banner,Disc,Logo"}else if now{"Primary,Thumb,Backdrop"}else{"Primary,Thumb"});
         let query=if let Some(start)=page {query.i("StartIndex",start as i64).b("HasAired",false)}
             else if now {query}else{query.b("HasAired",false)};
         let query=if let Some(sort)=sort{query.s("SortBy",sort.by.query()).s("SortOrder",sort.order())}else{query};
@@ -222,14 +222,26 @@ fn program_card(item:&BaseItemDto,section:ProgramSection,now_s:i64)->Option<Prog
 }
 
 /// The stock expanded category list, bound to the account that selected the heading.
-pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize,sort:program_preferences::Sort)->Result<ProgramPage,Error>{
+pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize,options:program_preferences::Options)->Result<ProgramPage,Error>{
     let session=capture(sid,binding)?;
-    let response=session.send(Method::Get,&section.request(&session.user,Some(start),Some(sort)),None)?;
+    let response=session.send(Method::Get,&section.request(&session.user,Some(start),Some(options.sort)),None)?;
     let page:Page=serde_json::from_slice(&response).map_err(|_|Error::Failed)?;
     let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs() as i64);
     let received=page.items.len().min(PROGRAM_PAGE_SIZE);
     let total=page.total_record_count.max(start.saturating_add(received));
-    let cards=page.items.iter().take(received).filter_map(|item|program_card(item,section,read_unix_s)).collect();
+    let cards=page.items.iter().take(received).filter_map(|item|{
+        let mut card=program_card(item,section,read_unix_s)?;
+        use program_preferences::Image;
+        let selected=match options.view.image{
+            Image::Primary|Image::List=>String::new(),
+            Image::Banner=>super::images::art_path(&item.id,"banner",item.image_tags.get("Banner").map(String::as_str)),
+            Image::Disc=>super::images::art_path(&item.id,"disc",item.image_tags.get("Disc").map(String::as_str)),
+            Image::Logo=>super::images::art_path(&item.id,"clearLogo",item.image_tags.get("Logo").map(String::as_str)),
+            Image::Thumb=>super::images::art_path(&item.id,"thumbLand",item.image_tags.get("Thumb").map(String::as_str)),
+        };
+        if !selected.is_empty(){card.artwork=selected;}
+        Some(card)
+    }).collect();
     Ok(ProgramPage{section,cards,start,received,total,read_unix_s})
 }
 

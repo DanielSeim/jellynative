@@ -49,17 +49,62 @@ impl Sort {
     }
 }
 
-pub(crate) fn current(sid: ServerId, binding: Option<(u32, u32)>, section: ProgramSection) -> Sort {
-    if binding.is_none() || super::super::music::binding(sid) != binding {
-        return Sort::default();
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Image {
+    #[default]
+    Primary,
+    Banner,
+    Disc,
+    Logo,
+    Thumb,
+    List,
+}
+impl Image {
+    pub(crate) const ALL: [Self; 6] = [
+        Self::Primary,
+        Self::Banner,
+        Self::Disc,
+        Self::Logo,
+        Self::Thumb,
+        Self::List,
+    ];
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct View {
+    pub image: Image,
+    pub show_title: bool,
+}
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            image: Image::Primary,
+            show_title: true,
+        }
     }
-    super::super::store::current_program_sort(section)
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Options {
+    pub sort: Sort,
+    pub view: View,
+}
+
+pub(crate) fn current(
+    sid: ServerId,
+    binding: Option<(u32, u32)>,
+    section: ProgramSection,
+) -> Options {
+    if binding.is_none() || super::super::music::binding(sid) != binding {
+        return Options::default();
+    }
+    super::super::store::current_program_options(section)
 }
 pub(crate) fn save(
     sid: ServerId,
     binding: (u32, u32),
     section: ProgramSection,
-    sort: Sort,
+    options: Options,
 ) -> bool {
     let Ok(session) = capture(sid, binding) else {
         return false;
@@ -70,10 +115,10 @@ pub(crate) fn save(
     let Some(client) = crate::catalog::client_for(sid) else {
         return false;
     };
-    super::super::store::set_program_sort(
+    super::super::store::set_program_options(
         &client.origin().server_url(),
         &session.user,
         section,
-        sort,
+        options,
     )
 }
