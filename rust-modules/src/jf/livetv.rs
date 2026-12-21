@@ -186,7 +186,7 @@ pub(crate) fn guide(sid: ServerId, binding: (u32, u32)) -> Result<Guide, Error> 
             let channel_count=channels.len() as i64;
             let schedule=nj_base::task::beside(scope,"live-guide", move || read(Q::new("/LiveTv/Programs").s("UserId",user)
                 .s("MinEndDate",&iso(now_s)).s("MaxStartDate",&iso(now_s+HORIZON_S))
-                .s("SortBy","StartDate").s("Fields","Overview,Genres").i("ImageTypeLimit",1).s("EnableImageTypes","Primary")
+                .s("SortBy","StartDate").s("Fields","Overview,Genres,IsHD").i("ImageTypeLimit",1).s("EnableImageTypes","Primary")
                 .b("EnableUserData",false).i("Limit",PER_CHANNEL*channel_count).build()).unwrap_or_default());
             let asks: Vec<_> = ProgramSection::ALL.into_iter().map(|section| {
                 let worker = nj_base::task::beside(scope,"live-programs",move || read(section.query(user)).ok());

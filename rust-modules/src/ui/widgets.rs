@@ -2554,6 +2554,22 @@ pub(crate) fn draw_tv_filter_checkbox(p: Painter, measure: &dyn nj_machine::mach
     Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, text_frame);
 }
 
+/// Stock television form checkbox, with the full-size 49px square and independent focus ink.
+pub(crate) fn draw_tv_form_checkbox(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, focused: bool, checked: bool) {
+    let square = Rect::new(frame.x, frame.cy() - 24.5, 49.0, 49.0);
+    let ink = if focused || checked { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    p.rrect(square, 3.0, 3.0, ink);
+    if checked {
+        crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, square.inset(6.0), theme::TINT_WHITE);
+    } else {
+        p.rrect(square.inset(3.0), 1.0, 1.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+    }
+    let text = measure.fit_line(label, frame.w - 64.0, theme::size::LABEL, false);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+        .draw(p, Rect::new(frame.x + 64.0, frame.y, frame.w - 64.0, frame.h));
+}
+
 /// The radio row used in the stock television library sorting panels.
 pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, selected: bool) {

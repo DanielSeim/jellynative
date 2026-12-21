@@ -1104,26 +1104,7 @@ impl Browser {
                 };
                 let (title, value) = fields[field];
                 if field == 1 {
-                    let square = Rect::new(rect.x, rect.y, 49.0, 49.0);
-                    let ink = if on || settings.skip_existing {
-                        theme::JELLYFIN_HEADER_ACTIVE
-                    } else {
-                        theme::JELLYFIN_CARD_TITLE
-                    };
-                    p.rrect(square, 3.0, 3.0, ink);
-                    if settings.skip_existing {
-                        icons::draw(p, Icon::Check, square.inset(6.0), theme::TINT_WHITE);
-                    } else {
-                        p.rrect(
-                            square.inset(3.0),
-                            1.0,
-                            1.0,
-                            theme::JELLYFIN_MOVIE_BACKGROUND,
-                        );
-                    }
-                    let label = f.measure.fit_line(title, rect.w - 64.0, size::LABEL, false);
-                    Label::new(label.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
-                        .draw(p, Rect::new(rect.x + 64.0, rect.y, rect.w - 64.0, 49.0));
+                    widgets::draw_tv_form_checkbox(p, f.measure, Rect::new(rect.x, rect.y, rect.w, 49.0), title, on, settings.skip_existing);
                     let help = f.measure.fit_line(
                         msg::jellyfin_livetv_skip_existing_help(),
                         rect.w,

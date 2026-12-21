@@ -65,7 +65,7 @@ pub(crate) fn day(sid: ServerId, binding: (u32, u32), start: i64, end: i64) -> R
             .s("MinEndDate", &iso(start))
             .s("MaxStartDate", &iso(end))
             .s("SortBy", "StartDate")
-            .s("Fields", "Overview,Genres,ChannelInfo")
+            .s("Fields", "Overview,Genres,ChannelInfo,IsHD")
             .s("EnableImageTypes", "Primary")
             .i("ImageTypeLimit", 1)
             .b("EnableUserData", false)

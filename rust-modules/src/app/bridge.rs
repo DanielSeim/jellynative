@@ -1790,6 +1790,18 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::LiveGuideSettings {sid,binding,settings,reply}=>{
+                let _=nj_base::storage_worker::submit_retained(move||{
+                    let _=reply.send(crate::jf::livetv::guide_options::save(sid,binding,settings));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::LiveGuideChannels {sid,binding,settings,categories,reply}=>{
+                nj_base::task::spawn_small("live-guide-channels",move||{
+                    let _=reply.send(crate::jf::livetv::guide_options::channels(sid,binding,settings,categories));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveGuideDay {sid,binding,start,end,reply}=>{
                 nj_base::task::spawn_small("live-guide-day",move||{
                     let _=reply.send(crate::jf::livetv::guide_dates::day(sid,binding,start,end));

@@ -85,6 +85,7 @@ pub(crate) struct Flags {
     pub live: bool,
     pub premiere: bool,
     pub repeat: bool,
+    pub series: bool,
 }
 impl Flags {
     pub(super) fn from_item(item: &crate::jf::models::BaseItemDto) -> Self {
@@ -107,6 +108,7 @@ impl Flags {
             live: item.is_live.unwrap_or(false),
             premiere: item.is_premiere.unwrap_or(false),
             repeat: item.is_repeat.unwrap_or(false),
+            series: item.is_series.unwrap_or(false),
         }
     }
 }

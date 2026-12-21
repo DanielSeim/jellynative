@@ -306,6 +306,7 @@ impl Dates {
                         .u64(programme.start_ms as u64)
                         .u64(programme.end_ms as u64)
                         .u32(programme.genres.len() as u32);
+                    super::guide_settings::write_flags(c, programme.flags);
                     for genre in &programme.genres {
                         c.str(genre);
                     }
