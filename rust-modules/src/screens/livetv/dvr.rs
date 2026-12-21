@@ -537,3 +537,59 @@ impl Dvr {
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct TestHost;
+    impl nj_machine::machine::Host for TestHost {
+        type Arg = crate::ui::fixture::FixtureArg;
+        type Fx = AppFx;
+        type Msg = crate::screens::registry::AppMsg;
+        type Elem = u32;
+        type Views<'a> = ();
+        type Init = crate::ui::fixture::FixtureArg;
+        type Memory = ();
+    }
+
+    #[test]
+    fn cancel_requires_explicit_confirmation_and_preserves_timer_identity() {
+        let mut dvr = Dvr::new();
+        dvr.context = Some(Context {
+            sid: ServerId::UNSET,
+            binding: (7, 9),
+            programme: "program".into(),
+        });
+        dvr.status = Some(ProgrammeTimers {
+            can_manage: true,
+            single: Some("timer".into()),
+            ..Default::default()
+        });
+        let mut output = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        {
+            let mut effects = Effects::<TestHost>::new(
+                &mut output,
+                nj_machine::machine::MachineId::Session,
+                &mut present,
+            );
+            assert!(dvr.activate(RECORD, &mut effects));
+            assert!(dvr.confirming());
+            assert!(dvr.activate(KEEP, &mut effects));
+            assert!(!dvr.confirming());
+        }
+        assert!(output
+            .iter()
+            .all(|effect| !matches!(&effect.fx, Fx::App(AppFx::LiveTimerChange { .. }))));
+        {
+            let mut effects = Effects::<TestHost>::new(
+                &mut output,
+                nj_machine::machine::MachineId::Session,
+                &mut present,
+            );
+            dvr.activate(RECORD, &mut effects);
+            dvr.activate(CANCEL, &mut effects);
+        }
+        assert!(output.iter().any(|effect|matches!(&effect.fx,Fx::App(AppFx::LiveTimerChange{binding:(7,9),programme,change:Change::Cancel(id),..}) if programme=="program"&&id=="timer")));
+    }
+}
