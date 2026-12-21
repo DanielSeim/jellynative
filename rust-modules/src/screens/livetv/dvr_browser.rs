@@ -6,6 +6,7 @@ use crate::jf::livetv::{
     Error,
 };
 use crate::screens::registry::{AppFx, AppLike, ContentArg, ContentReq};
+use crate::ui::text_buffer::TextBuffer;
 use crate::ui::{
     card_row, fmt,
     icons::{self, Icon},
@@ -15,7 +16,10 @@ use crate::ui::{
     widgets::{self, Art, JellyfinCard},
     Painter, Rect,
 };
-use nj_machine::machine::{Canon, Effects, EntryId, FocusKey, Fx};
+use nj_machine::machine::{
+    Canon, Delivery, Edge, Effects, EntryId, FocusKey, Fx, InputKind, InstanceId, Key, MachineId,
+    TextEdit,
+};
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -29,6 +33,8 @@ const FIELD_FIRST: u32 = FIRST - 32;
 const CANCEL: u32 = FIELD_FIRST + 9;
 const KEEP: u32 = FIELD_FIRST + 10;
 const CONFIRM: u32 = FIELD_FIRST + 11;
+const CHOICE_FIRST: u32 = FIELD_FIRST - 128;
+const CHOICE_VISIBLE: usize = 9;
 pub(super) const CLIP: Rect = Rect::new(0.0, 117.0, 1920.0, 963.0);
 
 struct Group {
@@ -51,11 +57,130 @@ struct Page {
     top: usize,
     origin: Option<u32>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ChoiceField {
+    Record,
+    Channels,
+    AirTime,
+    Keep,
+}
+
+impl ChoiceField {
+    fn from_row(row: u32) -> Option<Self> {
+        Some(match row {
+            0 => Self::Record,
+            2 => Self::Channels,
+            3 => Self::AirTime,
+            4 => Self::Keep,
+            _ => return None,
+        })
+    }
+    fn row(self) -> u32 {
+        match self {
+            Self::Record => 0,
+            Self::Channels => 2,
+            Self::AirTime => 3,
+            Self::Keep => 4,
+        }
+    }
+    fn count(self) -> usize {
+        if self == Self::Keep {
+            51
+        } else {
+            2
+        }
+    }
+    fn title(self) -> &'static str {
+        match self {
+            Self::Record => msg::jellyfin_livetv_record(),
+            Self::Channels => msg::jellyfin_livetv_channels_label(),
+            Self::AirTime => msg::jellyfin_livetv_air_time(),
+            Self::Keep => msg::jellyfin_livetv_keep_up_to(),
+        }
+    }
+    fn selected(self, settings: &Settings) -> usize {
+        match self {
+            Self::Record => usize::from(!settings.new_only),
+            Self::Channels => usize::from(settings.any_channel),
+            Self::AirTime => usize::from(settings.any_time),
+            Self::Keep => settings.keep_up_to.clamp(0, 50) as usize,
+        }
+    }
+    fn label(self, settings: &Settings, index: usize) -> String {
+        match self {
+            Self::Record => if index == 0 {
+                msg::jellyfin_livetv_new_only()
+            } else {
+                msg::jellyfin_livetv_all_episodes()
+            }
+            .to_owned(),
+            Self::Channels => {
+                if index == 1 {
+                    msg::jellyfin_livetv_all_channels().to_owned()
+                } else if settings.channel.is_empty() {
+                    msg::jellyfin_livetv_one_channel().to_owned()
+                } else {
+                    msg::jellyfin_livetv_channel_only(&settings.channel)
+                }
+            }
+            Self::AirTime => {
+                if index == 1 {
+                    msg::jellyfin_livetv_anytime().to_owned()
+                } else {
+                    settings
+                        .start
+                        .map(clock)
+                        .map(|time| msg::jellyfin_livetv_around_time(&time))
+                        .unwrap_or_default()
+                }
+            }
+            Self::Keep => match index {
+                0 => msg::jellyfin_livetv_keep_unlimited().to_owned(),
+                1 => msg::jellyfin_livetv_one_episode().to_owned(),
+                count => msg::jellyfin_livetv_episode_count(&count.to_string()),
+            },
+        }
+    }
+    fn select(self, settings: &mut Settings, index: usize) {
+        match self {
+            Self::Record => settings.new_only = index == 0,
+            Self::Channels => settings.any_channel = index == 1,
+            Self::AirTime => settings.any_time = index == 1,
+            Self::Keep => settings.keep_up_to = index as i64,
+        }
+    }
+}
+
+struct Choice {
+    field: ChoiceField,
+    top: usize,
+}
+impl Choice {
+    fn rect(&self, index: usize, drawn: bool) -> Rect {
+        let count = self.field.count().min(CHOICE_VISIBLE);
+        let top = if drawn {
+            self.top
+        } else {
+            self.top.min(index).max(index.saturating_sub(count - 1))
+        };
+        let y = (1080.0 - count as f32 * 76.0) * 0.5;
+        Rect::new(610.0, y + (index as f32 - top as f32) * 76.0, 700.0, 76.0)
+    }
+}
+
+struct PaddingInput {
+    row: u32,
+    text: TextBuffer,
+    invalid: bool,
+}
+
 struct Editor {
     kind: Kind,
     id: String,
     settings: Option<Settings>,
     draft: Option<Settings>,
+    choice: Option<Choice>,
+    padding_input: Option<PaddingInput>,
     closing: bool,
     allow_cancel: bool,
     receipt: Option<Receiver<Result<Edited, Error>>>,
@@ -65,6 +190,7 @@ struct Editor {
     origin: u32,
 }
 pub(super) struct Browser {
+    instance: InstanceId,
     sid: ServerId,
     binding: Option<(u32, u32)>,
     pages: Vec<Page>,
@@ -316,8 +442,9 @@ impl Page {
 }
 
 impl Browser {
-    pub(super) fn new(sid: ServerId, binding: Option<(u32, u32)>) -> Self {
+    pub(super) fn new(instance: InstanceId, sid: ServerId, binding: Option<(u32, u32)>) -> Self {
         Self {
+            instance,
             sid,
             binding,
             pages: Vec::new(),
@@ -335,6 +462,9 @@ impl Browser {
         self.pending = None;
         self.request(0, fx);
     }
+    pub(super) fn reset(&mut self, sid: ServerId, binding: Option<(u32, u32)>) {
+        *self = Self::new(self.instance, sid, binding);
+    }
     pub(super) fn confirming(&self) -> bool {
         self.editor.as_ref().is_some_and(|editor| editor.confirm)
     }
@@ -343,6 +473,9 @@ impl Browser {
     }
     pub(super) fn title(&self) -> Option<&str> {
         if let Some(editor) = &self.editor {
+            if let Some(choice) = &editor.choice {
+                return Some(choice.field.title());
+            }
             return Some(if editor.kind == Kind::SeriesTimer {
                 msg::jellyfin_livetv_series_options()
             } else {
@@ -480,7 +613,9 @@ impl Browser {
     }
     pub(super) fn first(&self) -> Option<u32> {
         if let Some(editor) = &self.editor {
-            return if editor.confirm {
+            return if let (Some(choice), Some(settings)) = (&editor.choice, &editor.draft) {
+                Some(CHOICE_FIRST + choice.field.selected(settings) as u32)
+            } else if editor.confirm {
                 Some(KEEP)
             } else if editor.settings.is_some() {
                 Some(FIELD_FIRST)
@@ -501,7 +636,9 @@ impl Browser {
     }
     pub(super) fn count(&self) -> usize {
         if let Some(editor) = &self.editor {
-            return if editor.confirm {
+            return if let Some(choice) = &editor.choice {
+                choice.field.count()
+            } else if editor.confirm {
                 2
             } else if editor.settings.is_some() {
                 Self::fields(editor.kind) + usize::from(editor.allow_cancel)
@@ -529,7 +666,10 @@ impl Browser {
     }
     pub(super) fn contains(&self, elem: u32) -> bool {
         if let Some(editor) = &self.editor {
-            return if editor.confirm {
+            return if let Some(choice) = &editor.choice {
+                elem.checked_sub(CHOICE_FIRST)
+                    .is_some_and(|index| (index as usize) < choice.field.count())
+            } else if editor.confirm {
                 matches!(elem, KEEP | CONFIRM)
             } else if editor.settings.is_some() {
                 elem >= FIELD_FIRST && elem < FIELD_FIRST + Self::fields(editor.kind) as u32
@@ -549,6 +689,9 @@ impl Browser {
             return None;
         }
         if let Some(editor) = &self.editor {
+            if let Some(choice) = &editor.choice {
+                return Some(choice.rect((elem - CHOICE_FIRST) as usize, drawn));
+            }
             if editor.confirm {
                 return Some(if elem == KEEP {
                     Rect::new(630.0, 578.0, 340.0, 87.0)
@@ -604,6 +747,19 @@ impl Browser {
     pub(super) fn focus(&mut self, elem: u32) {
         self.clear_pending(elem);
         if let Some(editor) = self.editor.as_mut() {
+            if let Some(choice) = &mut editor.choice {
+                if let Some(index) = elem
+                    .checked_sub(CHOICE_FIRST)
+                    .filter(|index| (*index as usize) < choice.field.count())
+                {
+                    let index = index as usize;
+                    choice.top = choice
+                        .top
+                        .min(index)
+                        .max(index.saturating_sub(CHOICE_VISIBLE - 1));
+                }
+                return;
+            }
             let row = if elem == CANCEL {
                 Self::fields(editor.kind)
             } else if elem >= FIELD_FIRST && elem < FIELD_FIRST + Self::fields(editor.kind) as u32 {
@@ -620,6 +776,15 @@ impl Browser {
     }
     pub(super) fn neighbour(&self, elem: u32, dir: Dir) -> Option<u32> {
         if let Some(editor) = &self.editor {
+            if let Some(choice) = &editor.choice {
+                let index = elem.checked_sub(CHOICE_FIRST)? as usize;
+                return match dir {
+                    Dir::Up => index.checked_sub(1),
+                    Dir::Down => (index + 1 < choice.field.count()).then_some(index + 1),
+                    _ => None,
+                }
+                .map(|index| CHOICE_FIRST + index as u32);
+            }
             if editor.confirm {
                 return match (elem, dir) {
                     (KEEP, Dir::Right) => Some(CONFIRM),
@@ -645,6 +810,15 @@ impl Browser {
     pub(super) fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
         if let Some(editor) = &mut self.editor {
             if editor.receipt.is_some() {
+                return true;
+            }
+            if let Some(choice) = editor.choice.take() {
+                self.pending = Some(FIELD_FIRST + choice.field.row());
+                fx.invalidate(Provenance::Input);
+                return true;
+            }
+            if editor.padding_input.is_some() {
+                self.close_padding(false, fx);
                 return true;
             }
             if editor.confirm {
@@ -694,6 +868,8 @@ impl Browser {
             id: id.clone(),
             settings: None,
             draft: None,
+            choice: None,
+            padding_input: None,
             closing: false,
             allow_cancel,
             receipt: None,
@@ -706,6 +882,102 @@ impl Browser {
         self.edit(Edit::Load { kind, id }, fx);
     }
 
+    fn close_padding<H: AppLike>(&mut self, commit: bool, fx: &mut Effects<'_, H>) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        let Some(input) = &mut editor.padding_input else {
+            return;
+        };
+        if commit {
+            let value = input
+                .text
+                .text()
+                .parse::<i64>()
+                .ok()
+                .and_then(|minutes| minutes.checked_mul(60))
+                .filter(|seconds| (0..=i64::from(i32::MAX)).contains(seconds));
+            let Some(seconds) = value else {
+                input.invalid = true;
+                fx.invalidate(Provenance::Input);
+                return;
+            };
+            if let Some(draft) = &mut editor.draft {
+                let field = if editor.kind == Kind::Timer {
+                    input.row + 5
+                } else {
+                    input.row
+                };
+                if field == 5 {
+                    draft.pre_seconds = seconds;
+                } else {
+                    draft.post_seconds = seconds;
+                }
+            }
+        }
+        let row = input.row;
+        editor.padding_input = None;
+        self.pending = Some(FIELD_FIRST + row);
+        fx.push(Fx::Deliver(
+            MachineId::Instance(self.instance),
+            Delivery::Keyboard { up: false },
+        ));
+        fx.invalidate(Provenance::Input);
+    }
+    pub(super) fn input<H: AppLike, K>(
+        &mut self,
+        kind: &InputKind<K>,
+        fx: &mut Effects<'_, H>,
+    ) -> bool {
+        let Some(input) = self
+            .editor
+            .as_mut()
+            .and_then(|editor| editor.padding_input.as_mut())
+        else {
+            return false;
+        };
+        match kind {
+            InputKind::SystemKeyboard(false) => {
+                self.close_padding(false, fx);
+                return true;
+            }
+            InputKind::Text(edit) => {
+                match edit {
+                    TextEdit::Commit(value)
+                        if !value.is_empty()
+                            && value.bytes().all(|byte| byte.is_ascii_digit())
+                            && input.text.text().len() + value.len() <= 8 =>
+                    {
+                        input.text.insert(value)
+                    }
+                    TextEdit::Commit(_) => {}
+                    _ => input.text.edit(edit),
+                }
+                input.invalid = false;
+            }
+            InputKind::Key { key, edge, sym, .. } if *edge != Edge::Up => {
+                if *sym == crate::ui::consts::SDLK_BACKSPACE {
+                    input.text.edit(&TextEdit::Backspace);
+                } else if *key == Key::Back {
+                    self.close_padding(false, fx);
+                    return true;
+                } else if *key == Key::Ok {
+                    self.close_padding(true, fx);
+                    return true;
+                } else if *key == Key::Left {
+                    input.text.edit(&TextEdit::Left);
+                } else if *key == Key::Right {
+                    input.text.edit(&TextEdit::Right);
+                }
+                input.invalid = false;
+            }
+            InputKind::Key { .. } | InputKind::SystemKeyboard(true) => {}
+            _ => return false,
+        }
+        fx.invalidate(Provenance::Input);
+        true
+    }
+
     pub(super) fn adjust<H: AppLike>(
         &mut self,
         elem: u32,
@@ -715,7 +987,11 @@ impl Browser {
         let Some(editor) = self.editor.as_ref() else {
             return false;
         };
-        if editor.confirm || editor.receipt.is_some() {
+        if editor.confirm
+            || editor.receipt.is_some()
+            || editor.choice.is_some()
+            || editor.padding_input.is_some()
+        {
             return false;
         }
         let Some(before) = editor.draft.clone() else {
@@ -734,11 +1010,6 @@ impl Browser {
             field
         };
         match field {
-            0 => after.new_only = !after.new_only,
-            1 => after.skip_existing = !after.skip_existing,
-            2 => after.any_channel = !after.any_channel,
-            3 => after.any_time = !after.any_time,
-            4 => after.keep_up_to = (after.keep_up_to + dir).clamp(0, 50),
             5 => after.pre_seconds = (after.pre_seconds + dir * 60).clamp(0, i64::from(i32::MAX)),
             6 => after.post_seconds = (after.post_seconds + dir * 60).clamp(0, i64::from(i32::MAX)),
             _ => return false,
@@ -784,7 +1055,78 @@ impl Browser {
                 self.edit(command, fx);
                 return;
             }
-            self.adjust(elem, 1, fx);
+            if let Some(choice) = &editor.choice {
+                let Some(index) = elem
+                    .checked_sub(CHOICE_FIRST)
+                    .filter(|index| (*index as usize) < choice.field.count())
+                else {
+                    return;
+                };
+                let field = choice.field;
+                if let Some(draft) = &mut editor.draft {
+                    field.select(draft, index as usize);
+                }
+                editor.choice = None;
+                self.pending = Some(FIELD_FIRST + field.row());
+                fx.invalidate(Provenance::Input);
+                return;
+            }
+            if editor.padding_input.is_some() {
+                self.close_padding(true, fx);
+                return;
+            }
+            let Some(row) = elem
+                .checked_sub(FIELD_FIRST)
+                .filter(|row| (*row as usize) < Self::fields(editor.kind))
+            else {
+                return;
+            };
+            let Some(draft) = &editor.draft else {
+                return;
+            };
+            if editor.kind == Kind::SeriesTimer {
+                if let Some(field) = ChoiceField::from_row(row) {
+                    let selected = field.selected(draft);
+                    editor.choice = Some(Choice {
+                        field,
+                        top: selected.saturating_sub(CHOICE_VISIBLE - 1),
+                    });
+                    self.pending = Some(CHOICE_FIRST + selected as u32);
+                    fx.invalidate(Provenance::Input);
+                    return;
+                }
+            }
+            let field = if editor.kind == Kind::Timer {
+                row + 5
+            } else {
+                row
+            };
+            if field >= 5 {
+                let minutes = if field == 5 {
+                    draft.pre_seconds
+                } else {
+                    draft.post_seconds
+                } / 60;
+                let text = minutes.to_string();
+                let caret = text.len();
+                editor.padding_input = Some(PaddingInput {
+                    row,
+                    text: TextBuffer::new(text, caret),
+                    invalid: false,
+                });
+                fx.push(Fx::Deliver(
+                    MachineId::Instance(self.instance),
+                    Delivery::Keyboard { up: true },
+                ));
+                fx.invalidate(Provenance::Input);
+                return;
+            }
+            if field == 1 {
+                if let Some(draft) = &mut editor.draft {
+                    draft.skip_existing = !draft.skip_existing;
+                    fx.invalidate(Provenance::Input);
+                }
+            }
             return;
         }
         if self.receipt.is_some() {
@@ -849,12 +1191,15 @@ impl Browser {
     pub(super) fn probe(&self, elem: u32) -> String {
         if let Some(editor) = &self.editor {
             return format!(
-                " dvr_editor={:?} timer={} pending={} confirm={} field={}",
+                " dvr_editor={:?} timer={} pending={} confirm={} field={} choice={:?} padding_edit={} padding_invalid={}",
                 editor.kind,
                 editor.id,
                 u8::from(editor.receipt.is_some()),
                 u8::from(editor.confirm),
-                elem
+                elem,
+                editor.choice.as_ref().map(|choice| choice.field),
+                u8::from(editor.padding_input.is_some()),
+                u8::from(editor.padding_input.as_ref().is_some_and(|input| input.invalid))
             );
         }
         let Some(page) = self.pages.last() else {
@@ -1024,6 +1369,26 @@ impl Browser {
             }
             return;
         };
+        if let Some(choice) = &editor.choice {
+            let selected = choice.field.selected(settings);
+            let end = (choice.top + CHOICE_VISIBLE).min(choice.field.count());
+            let _scope = f.clip(p, CLIP);
+            for index in choice.top..end {
+                let elem = CHOICE_FIRST + index as u32;
+                let rect = choice.rect(index, true);
+                let label = choice.field.label(settings, index);
+                widgets::draw_tv_view_option(
+                    p,
+                    f.measure,
+                    rect,
+                    &label,
+                    focused == Some(elem),
+                    index == selected,
+                );
+                self.stop(f, p, entry, elem, rect);
+            }
+            return;
+        }
         let row_count = Self::fields(editor.kind);
         let yes = if settings.new_only {
             msg::jellyfin_livetv_new_only()
@@ -1104,7 +1469,14 @@ impl Browser {
                 };
                 let (title, value) = fields[field];
                 if field == 1 {
-                    widgets::draw_tv_form_checkbox(p, f.measure, Rect::new(rect.x, rect.y, rect.w, 49.0), title, on, settings.skip_existing);
+                    widgets::draw_tv_form_checkbox(
+                        p,
+                        f.measure,
+                        Rect::new(rect.x, rect.y, rect.w, 49.0),
+                        title,
+                        on,
+                        settings.skip_existing,
+                    );
                     let help = f.measure.fit_line(
                         msg::jellyfin_livetv_skip_existing_help(),
                         rect.w,
@@ -1113,28 +1485,27 @@ impl Browser {
                     );
                     Label::new(help.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                         .draw(p, Rect::new(rect.x, rect.y + 55.0, rect.w, 49.0));
+                } else if field < 5 {
+                    widgets::draw_tv_form_select(p, f.measure, rect, title, value, on);
                 } else {
+                    let input = editor
+                        .padding_input
+                        .as_ref()
+                        .filter(|input| input.row as usize == row);
+                    let value = input.map_or(value, |input| input.text.text());
                     let text = f.measure.fit_line(title, rect.w, size::LABEL, false);
                     Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
                         .draw(p, Rect::new(rect.x, rect.y - 49.0, rect.w, 44.0));
-                    let visual = if on && field < 5 {
-                        Rect::new(rect.x - 29.0, rect.y, rect.w + 58.0, rect.h)
-                    } else {
-                        rect
-                    };
-                    if on {
-                        p.rrect(visual, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE);
-                    }
-                    p.rrect(
-                        if on {
-                            visual.inset(if field < 5 { 2.0 } else { 4.0 })
+                    let visual = rect;
+                    p.rrect(visual, 6.0, 6.0, theme::JELLYFIN_SEARCH_FIELD);
+                    if on || input.is_some() {
+                        let ink = if input.is_some_and(|input| input.invalid) {
+                            theme::DANGER
                         } else {
-                            rect
-                        },
-                        6.0,
-                        6.0,
-                        theme::JELLYFIN_SEARCH_FIELD,
-                    );
+                            theme::JELLYFIN_HEADER_ACTIVE
+                        };
+                        p.rring(visual, 5.0, 3.0, ink);
+                    }
                     let text = f
                         .measure
                         .fit_line(value, rect.w - 110.0, size::HEADLINE, false);
@@ -1142,26 +1513,26 @@ impl Browser {
                         p,
                         Rect::new(visual.x + 16.0, rect.y, visual.w - 110.0, rect.h),
                     );
-                    let suffix = if field == 5 {
-                        msg::jellyfin_livetv_minutes_before()
-                    } else if field == 6 {
-                        msg::jellyfin_livetv_minutes_after()
-                    } else {
-                        ""
-                    };
-                    if !suffix.is_empty() {
-                        let text = f.measure.fit_line(suffix, 270.0, size::CAPTION, false);
-                        Label::new(text.as_ptr(), size::CAPTION, theme::JELLYFIN_CARD_CAPTION)
-                            .h(HAlign::Left)
-                            .draw(p, Rect::new(rect.x + rect.w + 16.0, rect.y, 185.0, rect.h));
-                    } else {
-                        icons::draw(
-                            p,
-                            Icon::ChevronDown,
-                            Rect::new(rect.x + rect.w - 40.0, rect.cy() - 15.0, 30.0, 30.0),
+                    if let Some(input) = input {
+                        let prefix = &input.text.text()[..input.text.caret()];
+                        let x =
+                            visual.x + 16.0 + f.measure.width_str(prefix, size::HEADLINE, false);
+                        p.rrect(
+                            Rect::new(x, visual.y + 13.0, 2.0, visual.h - 26.0),
+                            0.0,
+                            0.0,
                             theme::JELLYFIN_CARD_TITLE,
                         );
                     }
+                    let suffix = if field == 5 {
+                        msg::jellyfin_livetv_minutes_before()
+                    } else {
+                        msg::jellyfin_livetv_minutes_after()
+                    };
+                    let text = f.measure.fit_line(suffix, 270.0, size::CAPTION, false);
+                    Label::new(text.as_ptr(), size::CAPTION, theme::JELLYFIN_CARD_CAPTION)
+                        .h(HAlign::Left)
+                        .draw(p, Rect::new(rect.x + rect.w + 16.0, rect.y, 185.0, rect.h));
                 }
             }
             if !editor.confirm {
@@ -1415,6 +1786,15 @@ impl Browser {
                 .bool(editor.confirm)
                 .u32(editor.first as u32)
                 .u32(editor.origin);
+            c.option(editor.choice.as_ref(), |c, choice| {
+                c.u32(choice.field.row()).u32(choice.top as u32);
+            });
+            c.option(editor.padding_input.as_ref(), |c, input| {
+                c.u32(input.row)
+                    .str(input.text.text())
+                    .u32(input.text.caret() as u32)
+                    .bool(input.invalid);
+            });
             c.option(editor.settings.as_ref(), |c, settings| {
                 c.str(&settings.id)
                     .str(&settings.name)

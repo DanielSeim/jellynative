@@ -3574,6 +3574,7 @@ pub(crate) fn text_field_owns_input(d: &Dispatcher<AppHost>) -> bool {
         || (!d.surface_up() && matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))
             if preferences.page == crate::jf::user_preferences::Page::Display))
         || (!d.surface_up() && matches!(d.top_arg(), Some(AppArg::Content(ContentArg::GlobalSearch(_)))))
+        || (!d.surface_up() && matches!(d.top_arg(), Some(AppArg::LiveTv { .. })))
         // A family page answers to the surface, which has no way to name its type from here.
         || (!d.surface_up() && matches!(d.top_arg(),
             Some(AppArg::Playlists { item: None, .. }

@@ -2259,7 +2259,7 @@ where
                 Box::new(crate::screens::playlists::PlaylistsScreen::new_audio(entry, id, *sid, *binding, intent.clone())),
             AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
-            AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
+            AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, id, *sid)),
             AppArg::NavigationSidebar { tabs, selected } => Box::new(
                 crate::screens::navigation_sidebar::NavigationSidebar::new(entry, tabs, *selected)),
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
@@ -2760,7 +2760,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Stock guide settings, signed ordering and programme indicator flags join the census.
 // Channel detail full schedule and nested programme links retain their navigation state.
 // Signed per-category sort, artwork and settings editor state joins the census.
-const SCREEN_SHAPES_PIN: u64 = 0x5a7a_c189_f567_0416;
+// DVR selector position and bounded numeric padding edit state join the census.
+const SCREEN_SHAPES_PIN: u64 = 0xaaa9_5a2b_f815_7d27;
 
 #[cfg(test)]
 mod arg_tests {
