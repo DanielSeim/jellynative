@@ -31,7 +31,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -99,6 +99,7 @@ impl Action {
             Self::RenderPgs => Some(msg::jellyfin_user_render_pgs_help()),
             Self::AlwaysBurnSubtitles => Some(msg::jellyfin_user_always_burn_subtitles_help()),
             Self::VerticalSubtitleLine => Some(msg::jellyfin_user_subtitle_vertical_position_help()),
+            Self::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)) => Some(msg::jellyfin_user_subtitle_styling_auto_help()),
             _ => None,
         }
     }
@@ -156,6 +157,8 @@ impl SubtitleDraft {
             PickerKind::SubtitleBurn => Value::SubtitleBurn(self.burn.mode),
             PickerKind::SubtitleWeight => Value::SubtitleWeight(self.text.weight),
             PickerKind::SubtitleColor => Value::SubtitleColor(self.text.color),
+            PickerKind::SubtitleStyling => Value::SubtitleStyling(self.text.styling),
+            PickerKind::SubtitleShadow => Value::SubtitleShadow(self.text.shadow),
             PickerKind::SubtitleSize => Value::SubtitleSize(self.size),
             PickerKind::SubtitlePosition => Value::SubtitlePosition(self.position),
             _ => return None,
@@ -169,6 +172,8 @@ impl SubtitleDraft {
             (PickerKind::SubtitleBurn, SubtitleChoice::Burn(value)) => self.burn.mode = *value,
             (PickerKind::SubtitleWeight, SubtitleChoice::Weight(value)) => self.text.weight = *value,
             (PickerKind::SubtitleColor, SubtitleChoice::Color(value)) => self.text.color = *value,
+            (PickerKind::SubtitleStyling, SubtitleChoice::Styling(value)) => self.text.styling = *value,
+            (PickerKind::SubtitleShadow, SubtitleChoice::Shadow(value)) => self.text.shadow = *value,
             (PickerKind::SubtitleSize, SubtitleChoice::Size(value)) => self.size = *value,
             (PickerKind::SubtitlePosition, SubtitleChoice::Position(value)) => self.position = *value,
             _ => (),
@@ -432,12 +437,16 @@ impl PreferencesScreen {
                 }
                 rows.extend([
                     row(msg::jellyfin_user_always_burn_subtitles(), Icon::Check, Action::AlwaysBurnSubtitles),
+                    row(msg::jellyfin_user_subtitle_styling(), Icon::Cc,
+                        Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))),
                     row(msg::jellyfin_user_subtitle_text_size(), Icon::Cc,
                         Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))),
                     row(msg::jellyfin_user_subtitle_text_weight(), Icon::Cc,
                         Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleWeight))),
                     row(msg::jellyfin_user_subtitle_text_color(), Icon::Cc,
                         Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleColor))),
+                    row(msg::jellyfin_user_subtitle_shadow(), Icon::Cc,
+                        Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleShadow))),
                     row(msg::jellyfin_user_subtitle_vertical_position(), Icon::Cc, Action::VerticalSubtitleLine),
                     row(msg::jellyfin_user_subtitle_preview(), Icon::Check, Action::PreviewSubtitles),
                     row(msg::jellyfin_user_save_settings(), Icon::Check, Action::SaveSubtitles),
@@ -584,12 +593,14 @@ impl PreferencesScreen {
                 Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleBurn))) => 775.0,
                 Some(Action::RenderPgs) => after_burn,
                 Some(Action::AlwaysBurnSubtitles) => after_burn + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))) => after_burn + 318.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleWeight))) => after_burn + 476.0 + pgs_height,
-                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleColor))) => after_burn + 634.0 + pgs_height,
-                Some(Action::VerticalSubtitleLine) => after_burn + 792.0 + pgs_height,
-                Some(Action::PreviewSubtitles) => after_burn + 966.0 + pgs_height,
-                Some(Action::SaveSubtitles) => after_burn + 1082.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))) => after_burn + 318.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))) => after_burn + 546.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleWeight))) => after_burn + 704.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleColor))) => after_burn + 862.0 + pgs_height,
+                Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleShadow))) => after_burn + 1020.0 + pgs_height,
+                Some(Action::VerticalSubtitleLine) => after_burn + 1178.0 + pgs_height,
+                Some(Action::PreviewSubtitles) => after_burn + 1352.0 + pgs_height,
+                Some(Action::SaveSubtitles) => after_burn + 1468.0 + pgs_height,
                 _ => 377.0,
             }
         } else {
@@ -618,6 +629,10 @@ impl PreferencesScreen {
     fn subtitle_line_row(&self) -> Option<u32> {
         if self.preferences.page != Page::Subtitles { return None; }
         self.rows().iter().position(|row| matches!(row.action, Action::VerticalSubtitleLine)).map(|index| ROW + index as u32)
+    }
+
+    fn subtitle_text(&self) -> SubtitleTextAppearance {
+        self.subtitle_draft.as_ref().map_or_else(crate::catalog::session::current_subtitle_text, |draft| draft.text)
     }
 
     fn subtitle_line(&self) -> SubtitleLinePosition {
@@ -917,8 +932,10 @@ impl PreferencesScreen {
                     enabled(crate::route::truehd_passthrough().is_on())
                 }
                 PickerKind::SubtitleBurn => self.subtitle_burn().mode.label().into(),
-                PickerKind::SubtitleWeight => self.subtitle_draft.as_ref().map_or_else(crate::catalog::session::current_subtitle_text, |draft| draft.text).weight.label().into(),
-                PickerKind::SubtitleColor => self.subtitle_draft.as_ref().map_or_else(crate::catalog::session::current_subtitle_text, |draft| draft.text).color.label().into(),
+                PickerKind::SubtitleWeight => self.subtitle_text().weight.label().into(),
+                PickerKind::SubtitleColor => self.subtitle_text().color.label().into(),
+                PickerKind::SubtitleStyling => self.subtitle_text().styling.label().into(),
+                PickerKind::SubtitleShadow => self.subtitle_text().shadow.label().into(),
                 PickerKind::SubtitleSize => {
                     crate::appkit::track_menu::subtitle_size_label(self.subtitle_draft.as_ref().map_or_else(crate::route::subtitle_size, |draft| draft.size))
                         .into()
@@ -1242,7 +1259,7 @@ impl LogicalState for PreferencesScreen {
         c.option(self.subtitle_draft.as_ref(), |c, draft| {
             c.str(&draft.language).str(draft.mode.as_str()).u8(draft.size.index()).u8(draft.position.index())
                 .u8(draft.burn.mode as u8).bool(draft.burn.render_pgs).bool(draft.burn.always_transcoding)
-                .u8(draft.text.weight as u8).u8(draft.text.color as u8);
+                .u8(draft.text.weight as u8).u8(draft.text.color as u8).u8(draft.text.styling as u8).u8(draft.text.shadow as u8);
             c.option(draft.text.line_position, |c, line| { c.u8(line.value() as u8); });
         });
         c.bool(self.preferences.page == Page::Subtitles && self.can_transcode_video()).bool(self.saving_subtitles).bool(self.preview_subtitles);
@@ -1259,7 +1276,7 @@ impl LogicalState for PreferencesScreen {
         if let Some(draft) = &self.subtitle_draft {
             let _ = write!(out, " subtitle_draft_language={} subtitle_draft_mode={} subtitle_draft_size={:?} subtitle_draft_position={:?} subtitle_saving={}", draft.language, draft.mode.as_str(), draft.size, draft.position, self.saving_subtitles);
             let _ = write!(out, " subtitle_burn={:?} render_pgs={} always_burn_transcoding={} can_transcode_video={}", draft.burn.mode, draft.burn.render_pgs, draft.burn.always_transcoding, self.can_transcode_video());
-            let _ = write!(out, " subtitle_text_weight={:?} subtitle_text_color={:?}", draft.text.weight, draft.text.color);
+            let _ = write!(out, " subtitle_text_weight={:?} subtitle_text_color={:?} subtitle_styling={:?} subtitle_shadow={:?}", draft.text.weight, draft.text.color, draft.text.styling, draft.text.shadow);
             let _ = write!(out, " subtitle_line={} subtitle_preview={}", self.subtitle_line().value(), self.preview_subtitles);
         }
         if self.preferences.page == Page::Display {
@@ -1964,7 +1981,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
-                        if page == Page::Subtitles && matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleSize))) {
+                        if page == Page::Subtitles && matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::jellyfin_user_subtitle_appearance(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
                         }
@@ -2168,6 +2185,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         );
                         let codec_help = match row.action {
                             Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleBurn)) => Some(msg::jellyfin_user_burn_subtitles_help()),
+                            Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)) => Some(self.subtitle_text().styling.help()),
                             Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoCodec)) => Some(msg::jellyfin_user_preferred_video_codec_help()),
                             Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoAudioCodec)) => Some(msg::jellyfin_user_preferred_audio_codec_help()),
                             _ => None,

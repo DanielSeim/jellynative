@@ -1,4 +1,52 @@
 {
+  "jellyfin.user.subtitle_styling": {
+    "value": "Subtitle styling",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_custom": {
+    "value": "Custom",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_native": {
+    "value": "Native",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow": {
+    "value": "Drop shadow",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow_none": {
+    "value": "None",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow_raised": {
+    "value": "Raised",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow_depressed": {
+    "value": "Depressed",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow_uniform": {
+    "value": "Uniform",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_shadow_default": {
+    "value": "Drop Shadow",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_styling_auto_help": {
+    "value": "Auto applies supported text appearance through the native renderer.",
+    "description": "Native subtitle styling mechanism"
+  },
+  "jellyfin.user.subtitle_styling_custom_help": {
+    "value": "Apply the selected text appearance with the native renderer.",
+    "description": "Native subtitle styling mechanism"
+  },
+  "jellyfin.user.subtitle_styling_native_help": {
+    "value": "Use the default native text appearance during playback.",
+    "description": "Native subtitle styling mechanism"
+  },
   "jellyfin.user.subtitle_vertical_position": {
     "value": "Vertical position",
     "description": "Native TV subtitle line position and preview"

@@ -682,6 +682,15 @@ pub(crate) fn header(style: &TextStyle) -> String {
     let [red, green, blue] = style.appearance.color.rgb();
     let color = format!("&H00{blue:02X}{green:02X}{red:02X}");
     let bold = if style.appearance.weight == crate::catalog::session::SubtitleTextWeight::Bold { -1 } else { 0 };
+    use crate::catalog::session::SubtitleTextShadow;
+    let (outline_color, shadow_color, outline, shadow) = match style.appearance.shadow {
+        SubtitleTextShadow::None => ("&HFF000000", "&HFF000000", 0.0, 0.0),
+        SubtitleTextShadow::Raised => ("&H00FFFFFF", "&H00000000", 1.4 * scale, 1.4 * scale),
+        SubtitleTextShadow::Depressed => ("&H00000000", "&H00FFFFFF", 1.4 * scale, 1.4 * scale),
+        SubtitleTextShadow::Uniform => ("&H00000000", "&HFF000000", 1.8 * scale, 0.0),
+        SubtitleTextShadow::DropShadow => ("&H26000000", "&H40000000", 2.0, 2.0),
+    };
+    let (outline, shadow) = (number(outline as f64), number(shadow as f64));
     let mut h = String::from(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 1\n\
          ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
@@ -691,8 +700,8 @@ pub(crate) fn header(style: &TextStyle) -> String {
     );
     for (name_align, align, margin_v) in style_margins(style) {
         h.push_str(&format!(
-            "Style: {name},{STYLE_FONT},{fs},{color},{color},&H26000000,&HFF000000,\
-             {bold},0,0,0,100,100,0,0,1,2,0,{align},{margin},{margin},{margin_v},-1\n",
+            "Style: {name},{STYLE_FONT},{fs},{color},{color},{outline_color},{shadow_color},\
+             {bold},0,0,0,100,100,0,0,1,{outline},{shadow},{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(name_align),
         ));
     }

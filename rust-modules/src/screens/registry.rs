@@ -47,6 +47,8 @@ pub(crate) enum SubtitleChoice {
     Burn(crate::catalog::session::SubtitleBurnMode),
     Weight(crate::catalog::session::SubtitleTextWeight),
     Color(crate::catalog::session::SubtitleTextColor),
+    Styling(crate::catalog::session::SubtitleStylingMode),
+    Shadow(crate::catalog::session::SubtitleTextShadow),
 }
 
 pub(crate) enum AppFx {

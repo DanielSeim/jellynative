@@ -1512,17 +1512,68 @@ impl<'de> Deserialize<'de> for SubtitleLinePosition {
     }
 }
 
+/// Auto and Custom use the native text appearance when supported. Native uses the default
+/// appearance independently of the stored custom choices.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleStylingMode {
+    #[default]
+    Auto,
+    Custom,
+    Native,
+}
+
+impl SubtitleStylingMode {
+    pub(crate) const OPTIONS: [Self; 3] = [Self::Auto, Self::Custom, Self::Native];
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self { Self::Auto => msg::settings_playback_auto(), Self::Custom => msg::jellyfin_user_subtitle_custom(), Self::Native => msg::jellyfin_user_subtitle_native() }
+    }
+    pub(crate) fn help(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self { Self::Auto => msg::jellyfin_user_subtitle_styling_auto_help(), Self::Custom => msg::jellyfin_user_subtitle_styling_custom_help(), Self::Native => msg::jellyfin_user_subtitle_styling_native_help() }
+    }
+}
+
+/// The stock text shadow choices. Text-origin ASS styles express the corresponding outline,
+/// shadow and colors using the native renderer; authored subtitles remain independent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleTextShadow {
+    None,
+    Raised,
+    Depressed,
+    Uniform,
+    #[default]
+    DropShadow,
+}
+
+impl SubtitleTextShadow {
+    pub(crate) const OPTIONS: [Self; 5] = [Self::None, Self::Raised, Self::Depressed, Self::Uniform, Self::DropShadow];
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::None => msg::jellyfin_user_subtitle_shadow_none(), Self::Raised => msg::jellyfin_user_subtitle_shadow_raised(),
+            Self::Depressed => msg::jellyfin_user_subtitle_shadow_depressed(), Self::Uniform => msg::jellyfin_user_subtitle_shadow_uniform(),
+            Self::DropShadow => msg::jellyfin_user_subtitle_shadow_default(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct SubtitleTextAppearance {
     pub weight: SubtitleTextWeight,
     pub color: SubtitleTextColor,
+    pub styling: SubtitleStylingMode,
+    pub shadow: SubtitleTextShadow,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_position: Option<SubtitleLinePosition>,
 }
 
 impl SubtitleTextAppearance {
-    pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White, line_position: None };
+    pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White,
+        styling: SubtitleStylingMode::Auto, shadow: SubtitleTextShadow::DropShadow, line_position: None };
     pub(crate) fn effective_line(self, legacy: SubtitlePosition) -> SubtitleLinePosition {
         self.line_position.unwrap_or_else(|| SubtitleLinePosition::from_legacy(legacy))
     }

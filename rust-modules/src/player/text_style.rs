@@ -1,6 +1,6 @@
 //! Shared caption geometry for synthesized ASS and the HUD's subtitle notices.
 //! Values preserve the existing size/position ladder on the 1920x1080 UI canvas.
-use crate::catalog::session::{SubtitlePosition, SubtitleSize, SubtitleTextAppearance};
+use crate::catalog::session::{SubtitlePosition, SubtitleSize, SubtitleStylingMode, SubtitleTextAppearance};
 
 pub(crate) const SCR_W: f32 = nj_base::surface::LOGICAL_W;
 pub(crate) const SCR_H: f32 = nj_base::surface::LOGICAL_H;
@@ -62,11 +62,9 @@ impl Default for TextStyle {
 }
 impl TextStyle {
     pub(crate) fn current() -> Self {
-        Self {
-            size: crate::route::subtitle_size(),
-            position: crate::route::subtitle_position(),
-            appearance: crate::catalog::session::current_subtitle_text(),
-        }
+        let appearance = crate::catalog::session::current_subtitle_text();
+        if appearance.styling == SubtitleStylingMode::Native { Self::default() }
+        else { Self { size: crate::route::subtitle_size(), position: crate::route::subtitle_position(), appearance } }
     }
     pub(crate) fn default_caption_top(&self) -> bool {
         self.appearance.line_position.is_some_and(|position| position.value() >= 0)
@@ -84,5 +82,28 @@ impl TextStyle {
 
     pub(crate) fn scale(&self) -> f32 {
         size_scale(self.size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::session::{self, SubtitleTextColor, SubtitleTextWeight};
+
+    #[test]
+    fn native_styling_uses_defaults_and_custom_styling_restores_selected_text_style() {
+        let _guard = nj_base::testlock::serial();
+        struct Restore(SubtitleTextAppearance);
+        impl Drop for Restore {
+            fn drop(&mut self) { session::restore_subtitle_text(self.0); }
+        }
+        let _restore = Restore(session::current_subtitle_text());
+        let mut selected = SubtitleTextAppearance { styling: SubtitleStylingMode::Native,
+            color: SubtitleTextColor::Yellow, weight: SubtitleTextWeight::Bold, ..Default::default() };
+        session::restore_subtitle_text(selected);
+        assert_eq!(TextStyle::current(), TextStyle::default());
+        selected.styling = SubtitleStylingMode::Custom;
+        session::restore_subtitle_text(selected);
+        assert_eq!(TextStyle::current().appearance, selected);
     }
 }
