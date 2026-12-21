@@ -191,6 +191,8 @@ pub struct Stored {
     pub(crate) detail_backdrops: Option<bool>,
     #[serde(default, deserialize_with = "read_next_up", skip_serializing_if = "Option::is_none")]
     pub(crate) next_up: Option<super::home_preferences::NextUp>,
+    #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
+    pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
 }
 
 impl Stored {
@@ -226,6 +228,7 @@ impl Stored {
             episode_home_images: None,
             detail_backdrops: None,
             next_up: None,
+            live_guide: None,
         }
     }
 
@@ -342,6 +345,7 @@ impl Roster {
             if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
             if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
             if s.next_up.is_none() { s.next_up = old.next_up; }
+            if s.live_guide.is_none() { s.live_guide = old.live_guide; }
         }
         self.users.retain(|u| !u.same_user(&s));
         self.recent = Some(RecentServer::of(&s));
@@ -735,6 +739,31 @@ pub(crate) fn set_segment_action(server: &str, user_id: &str, kind: super::video
         roster.users[index].segment_actions = Some(updated);
         if persist(roster) { true } else {
             roster.users[index].segment_actions = old;
+            false
+        }
+    })
+}
+
+fn read_live_guide<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::livetv::guide_options::Settings>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+pub(crate) fn current_live_guide() -> super::livetv::guide_options::Settings {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.live_guide).unwrap_or_default()
+}
+
+pub(crate) fn set_live_guide(server: &str, user_id: &str, settings: super::livetv::guide_options::Settings) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.live_guide;
+        if old == Some(settings) { return true; }
+        roster.users[index].live_guide = Some(settings);
+        if persist(roster) { true } else {
+            roster.users[index].live_guide = old;
             false
         }
     })

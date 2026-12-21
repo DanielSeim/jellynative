@@ -4,6 +4,7 @@
 //! guide also carries that moment ([`Guide::read_unix_s`]) for a reader that labels a time axis.
 pub(crate) mod dvr;
 pub(crate) mod guide_dates;
+pub(crate) mod guide_options;
 
 use super::api::Q;
 use super::models::BaseItemDto;
@@ -28,6 +29,7 @@ pub(crate) struct Programme {
     pub genres: Vec<String>,
     pub thumb: String,
     pub episode_caption: String,
+    pub flags: guide_options::Flags,
     /// When it starts and ends, in milliseconds from the moment the guide was read; a programme
     /// on air now starts at or before 0.
     pub start_ms: i64,
@@ -254,6 +256,7 @@ fn convert_programme(p: &BaseItemDto, now_s: i64) -> Option<Programme> {
             genres: p.genres.clone(),
             thumb: super::images::primary(p),
             episode_caption: episode_caption(p),
+            flags: guide_options::Flags::from_item(p),
             start_ms: (start - now_s) * 1000,
             end_ms: (end - now_s) * 1000,
         })
