@@ -571,6 +571,6 @@
   "jellyfin.media.refresh_submit": "Обновить",
   "jellyfin.media.refresh_queued": "Обновление в очереди.",
   "jellyfin.media.refresh_pending": "Запрашивается обновление метаданных…",
-  "jellyfin.media.refresh_failed": "Не удалось поставить обновление метаданных в очередь. Повторите попытку.",
-  "jellyfin.media.refresh_refused": "У вас больше нет разрешения на обновление этого элемента."
+  "jellyfin.media.refresh_failed": "Сервер не подтвердил запрос обновления метаданных. Проверьте сервер перед повторной попыткой.",
+  "jellyfin.media.refresh_refused": "Обновление метаданных для этого элемента больше не разрешено."
 }

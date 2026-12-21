@@ -571,6 +571,6 @@
   "jellyfin.media.refresh_submit": "Aktualisieren",
   "jellyfin.media.refresh_queued": "Aktualisierung eingereiht.",
   "jellyfin.media.refresh_pending": "Metadatenaktualisierung wird angefordert…",
-  "jellyfin.media.refresh_failed": "Die Metadatenaktualisierung konnte nicht eingereiht werden. Bitte erneut versuchen.",
-  "jellyfin.media.refresh_refused": "Du hast keine Berechtigung mehr, dieses Element zu aktualisieren."
+  "jellyfin.media.refresh_failed": "Der Server hat die Metadatenaktualisierung nicht bestätigt. Bitte vor einem erneuten Versuch den Server prüfen.",
+  "jellyfin.media.refresh_refused": "Die Metadatenaktualisierung ist für dieses Element nicht mehr autorisiert."
 }

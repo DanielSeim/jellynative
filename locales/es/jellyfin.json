@@ -571,6 +571,6 @@
   "jellyfin.media.refresh_submit": "Refrescar",
   "jellyfin.media.refresh_queued": "Actualización programada.",
   "jellyfin.media.refresh_pending": "Solicitando actualización de metadatos…",
-  "jellyfin.media.refresh_failed": "No se pudo programar la actualización de metadatos. Inténtalo de nuevo.",
-  "jellyfin.media.refresh_refused": "Ya no tienes permiso para actualizar este elemento."
+  "jellyfin.media.refresh_failed": "El servidor no confirmó la solicitud de actualización. Comprueba el servidor antes de reintentar.",
+  "jellyfin.media.refresh_refused": "La actualización de metadatos ya no está autorizada para este elemento."
 }

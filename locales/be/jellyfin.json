@@ -571,6 +571,6 @@
   "jellyfin.media.refresh_submit": "Абнавіць",
   "jellyfin.media.refresh_queued": "Абнавіць у чарзе.",
   "jellyfin.media.refresh_pending": "Запытваецца абнаўленне метаданых…",
-  "jellyfin.media.refresh_failed": "Не ўдалося дадаць абнаўленне метаданых у чаргу. Паўтарыце спробу.",
-  "jellyfin.media.refresh_refused": "У вас больш няма дазволу на абнаўленне гэтага элемента."
+  "jellyfin.media.refresh_failed": "Сервер не пацвердзіў запыт абнаўлення метаданых. Праверце сервер перад паўторнай спробай.",
+  "jellyfin.media.refresh_refused": "Абнаўленне метаданых для гэтага элемента больш не дазволена."
 }

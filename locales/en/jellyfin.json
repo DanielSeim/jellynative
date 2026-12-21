@@ -2363,11 +2363,11 @@
     "description": "Native stock administrator metadata refresh form"
   },
   "jellyfin.media.refresh_failed": {
-    "value": "Metadata refresh could not be queued. Please try again.",
+    "value": "The server did not confirm the metadata refresh request. Check the server before retrying.",
     "description": "Native stock administrator metadata refresh form"
   },
   "jellyfin.media.refresh_refused": {
-    "value": "You no longer have permission to refresh this item.",
+    "value": "Metadata refresh is no longer authorized for this item.",
     "description": "Native stock administrator metadata refresh form"
   }
 }
