@@ -708,6 +708,17 @@ impl Client {
         if !self.may_send() {
             return ArtFetch::NoResponse;
         }
+        if let Some((authority, path)) = crate::jf::images::remote_preview_url(path_with_token) {
+            if self.jf().is_none() { return ArtFetch::NoResponse; }
+            let Some(origin) = Origin::parse_connection(&format!("https://{authority}"), 443) else {
+                return ArtFetch::NoResponse;
+            };
+            return match http::request_image(&origin, &format!("/{path}"), Method::Get, &[], None) {
+                Some(reply) if reply.ok() => ArtFetch::Bytes(reply.body),
+                Some(reply) => ArtFetch::Status(reply.status),
+                None => ArtFetch::NoResponse,
+            };
+        }
         // NOT `body_2xx`, for the same reason this method exists at all: that helper appends the
         // token, and this path already ends in one. `request_image`, not `request_bulk`: a server
         // may answer artwork with a redirect to its public source (AIOStreams does by default),
