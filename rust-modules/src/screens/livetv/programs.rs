@@ -600,7 +600,7 @@ impl Programs {
                     if elem == LIST_PREVIOUS {
                         Icon::ChevronLeft
                     } else {
-                        Icon::ChevronRight
+                        Icon::Chevron
                     },
                     Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
                     ink,
@@ -771,7 +771,7 @@ impl Programs {
             let width = f.measure.width(&heading, size::DISPLAY, false);
             crate::ui::icons::draw(
                 clipped,
-                Icon::ChevronRight,
+                Icon::Chevron,
                 Rect::new(63.0 + width + 9.0, y + 25.0, 24.0, 24.0),
                 ink,
             );
