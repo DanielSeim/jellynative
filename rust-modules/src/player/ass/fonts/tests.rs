@@ -134,16 +134,18 @@ fn a_missing_or_hostile_manifest_is_fonts_unavailable() {
 
 #[test]
 fn the_manifest_matches_the_shipped_bytes() {
-    for f in faces() {
-        let bytes = read_sub(&f);
+    let index = manifest();
+    let mut expected = std::collections::BTreeSet::new();
+    for f in index["faces"].as_array().unwrap().iter().chain(index["appearance_faces"].as_array().unwrap()) {
+        let bytes = read_sub(f);
         assert_eq!(hex(&sha256(&bytes)), f["sha256"].as_str().unwrap(), "{}", f["file"]);
         assert_eq!(bytes.len() as u64, f["bytes"].as_u64().unwrap(), "{}", f["file"]);
+        assert!(expected.insert(f["file"].as_str().unwrap().to_owned()), "duplicate face: {}", f["file"]);
     }
-    let on_disk = std::fs::read_dir(dir().join(SUBS_DIR))
-        .unwrap()
-        .filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "ttf"))
-        .count();
-    assert_eq!(on_disk, faces().len(), "a face on disk the manifest does not list, or the reverse");
+    let on_disk = std::fs::read_dir(dir().join(SUBS_DIR)).unwrap()
+        .map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "ttf"))
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(on_disk, expected, "the manifest accounts for every shipped TrueType face");
 }
 
 /// The oldest FreeType in the fleet (webOS 3) refuses more than 65534 glyphs and a `loca` past
