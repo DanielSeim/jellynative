@@ -827,30 +827,6 @@ pub(crate) fn next_video_overlay(server: &str, token: &str) -> Option<bool> {
         .and_then(|user| user.next_video_overlay)
 }
 
-pub(crate) fn current_next_video_overlay() -> Option<bool> {
-    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
-    roster.current().and_then(|user| user.next_video_overlay)
-}
-
-/// Persist one local signed-account flag, rolling it back if the disk receipt fails.
-fn set_optional_flag(server: &str, user_id: &str, enabled: bool, field: fn(&mut Stored) -> &mut Option<bool>) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get_mut(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = *field(user);
-        if old == Some(enabled) { return true; }
-        *field(user) = Some(enabled);
-        if persist(roster) { true } else {
-            *field(&mut roster.users[index]) = old;
-            false
-        }
-    })
-}
-
-pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool) -> bool {
-    set_optional_flag(server, user_id, enabled, |user| &mut user.next_video_overlay)
-}
 
 pub(crate) fn episode_home_images(server: &str, token: &str) -> bool {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());

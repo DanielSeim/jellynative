@@ -5787,17 +5787,6 @@ pub(crate) fn set_video_resolution(resolution: crate::catalog::session::VideoRes
     saved
 }
 
-pub(crate) fn set_limit_supported_resolution(limit: bool) -> bool {
-    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_limit_supported_resolution(limit)))
-        .is_some_and(|write| matches!(write.classify(),
-            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
-    if saved {
-        crate::catalog::session::restore_limit_supported_resolution(limit);
-        nj_machine::idle::invalidate();
-    }
-    saved
-}
-
 pub(crate) fn set_preferred_video_codec(codec: crate::catalog::session::PreferredVideoCodec) -> bool {
     let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_preferred_video_codec(codec)))
         .is_some_and(|write| matches!(write.classify(),

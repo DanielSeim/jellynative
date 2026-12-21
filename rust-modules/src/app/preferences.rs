@@ -94,12 +94,6 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
-        PreferenceCmd::LimitSupportedResolution { limit, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::route::set_limit_supported_resolution(limit));
-                nj_machine::idle::invalidate();
-            });
-        }
         PreferenceCmd::PreferredVideoCodec { codec, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_preferred_video_codec(codec));
@@ -121,12 +115,6 @@ pub(super) fn execute(command: PreferenceCmd) {
         PreferenceCmd::SegmentAction { target, action, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(target.change(action));
-                nj_machine::idle::invalidate();
-            });
-        }
-        PreferenceCmd::NextVideoOverlay { sid, binding, enabled, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::jf::video_preferences::set_next_video_overlay(sid, binding, enabled));
                 nj_machine::idle::invalidate();
             });
         }

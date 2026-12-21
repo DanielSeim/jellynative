@@ -396,13 +396,6 @@ pub(crate) fn capture_segment_actions(sid: crate::catalog::ServerId) -> SegmentA
     super::store::segment_actions(&client.origin().server_url(), &client.current_token())
 }
 
-pub(crate) fn set_next_video_overlay(sid: crate::catalog::ServerId, binding: super::music::Binding, enabled: bool) -> bool {
-    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return false; };
-    if session.binding() != binding || !session.is_current() { return false; }
-    let Some(client) = crate::catalog::client_for(sid) else { return false; };
-    super::store::set_next_video_overlay(&client.origin().server_url(), &session.user, enabled)
-}
-
 pub(crate) fn capture_next_video_overlay(sid: crate::catalog::ServerId) -> Option<bool> {
     if crate::catalog::current_server() != sid { return None; }
     let client = crate::catalog::client_for(sid).filter(|client| client.jf().is_some())?;
