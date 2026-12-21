@@ -4842,7 +4842,7 @@ impl View for TransportButton {
         let r = self.frame.scaled(self.scale);
         if self.jellyfin_tv {
             let icon = match self.which { 1 => Icon::LibraryMusic, 2 => Icon::SettingsGear,
-                3 => Icon::Previous, 4 => Icon::Next, 5 => Icon::FavoriteHeart, _ => Icon::Cc };
+                3 => Icon::Previous, 4 => Icon::Next, 5 => Icon::StockFavorite, _ => Icon::StockClosedCaption };
             let ink = if self.focused { theme::stock_accent() } else if self.favorite { theme::DANGER } else { theme::TEXT_PRIMARY };
             let p = if self.enabled { p } else { p.alpha(theme::INK_DISABLED[3]) };
             let size = r.w * 0.55;

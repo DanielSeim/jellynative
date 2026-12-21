@@ -279,6 +279,8 @@ pub enum Icon {
     VerticalTop,
     VerticalBottom,
     ForwardArrow,
+    StockClosedCaption,
+    StockFavorite,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -323,6 +325,8 @@ fn src(id: Icon) -> &'static str {
     match id {
         Icon::Agreement => include_str!("../../../assets/icons/agreement.svg"),
         Icon::Cc => include_str!("../../../assets/icons/cc.svg"),
+        Icon::StockClosedCaption => include_str!("../../../assets/icons/stock-closed-caption.svg"),
+        Icon::StockFavorite => include_str!("../../../assets/icons/stock-favorite.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
         Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),
