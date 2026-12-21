@@ -4,7 +4,7 @@ use super::App;
 use crate::{
     catalog::ServerId,
     jf::{
-        music::Binding,
+        music::{Binding, Row},
         preferences::ThemeMediaPreferences,
         theme_media::{self, Media, ThemeMedia, Video},
     },
@@ -31,6 +31,7 @@ pub(super) struct State {
     target: Option<Target>,
     pending: Option<Receiver<Option<ThemeMedia>>>,
     owner: Option<String>,
+    songs: Option<Vec<Row>>,
     videos: VecDeque<Video>,
     video_started: bool,
 }
@@ -69,16 +70,23 @@ impl State {
             super::content::halt_preview_now(&mut app.player.session, &mut app.adapters.player);
         }
         self.owner = None;
+        self.songs = None;
         self.videos.clear();
         self.video_started = false;
     }
 
-    fn next_video(&mut self, app: &mut App, target: &Target, now: u32) {
-        if self.videos.is_empty()
-            || crate::player::preview::occupies()
+    fn next_media(&mut self, app: &mut App, target: &Target, now: u32) {
+        if crate::player::preview::occupies()
+            || app.adapters.player.is_live()
             || user_playback(app)
             || app.pages.nav.input_owner() != Some(InputOwner::Entry(target.entry))
         {
+            return;
+        }
+        if let Some(rows) = self.songs.take() {
+            app.bridge
+                .music
+                .start_theme(target.sid, target.binding, rows);
             return;
         }
         let Some(video) = self.videos.pop_front() else {
@@ -119,6 +127,7 @@ impl State {
         let desired = target(app);
         if desired != self.target {
             self.pending = None;
+            self.songs = None;
             let same_account_detail =
                 self.target
                     .as_ref()
@@ -180,16 +189,14 @@ impl State {
             self.owner = Some(answer.owner);
             match answer.media {
                 Media::Songs(rows) => {
-                    app.bridge
-                        .music
-                        .start_theme(target.sid, target.binding, rows);
+                    self.songs = Some(rows);
                 }
                 Media::Videos(videos) => {
                     self.videos = videos.into();
                 }
             }
         }
-        self.next_video(app, &target, now);
+        self.next_media(app, &target, now);
     }
 }
 
