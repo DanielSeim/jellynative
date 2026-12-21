@@ -1,6 +1,8 @@
 //! The stock television Programs shelves. The data layer owns the recommendations; this view
 //! owns only selection, the retained row offsets and presentation.
+use super::program_options::{self, Closed, Editor, Mode};
 use crate::catalog::ServerId;
+use crate::jf::livetv::program_preferences::{self, Image, Options};
 use crate::jf::livetv::{
     Error, ProgramCard, ProgramPage, ProgramSection, ProgramShelf, PROGRAM_PAGE_SIZE,
 };
@@ -11,7 +13,7 @@ use crate::ui::{
     label::{HAlign, Label},
     screen::{Activate, Dir, DrawFrame, Hover, Stop},
     theme::{self, size},
-    widgets::{Art, JellyfinCard},
+    widgets::{self, Art, JellyfinCard},
     Rect,
 };
 use nj_machine::machine::{Canon, Effects, EntryId, FocusKey, Fx};
@@ -26,6 +28,9 @@ const LIST_FIRST: u32 = FIRST + 512;
 const LIST_PREVIOUS: u32 = FIRST + 1024;
 const LIST_NEXT: u32 = FIRST + 1025;
 const LIST_RETRY: u32 = FIRST + 1026;
+const LIST_SORT: u32 = FIRST + 1027;
+const LIST_FILTER: u32 = FIRST + 1028;
+const LIST_VIEW: u32 = FIRST + 1029;
 const LIST_TOP: f32 = 352.0;
 pub(super) const CLIP: Rect = Rect::new(0.0, 117.0, 1920.0, 963.0);
 const TOP: f32 = 213.0;
@@ -46,6 +51,9 @@ struct Listing {
     failed: bool,
     top: usize,
     previous_starts: Vec<usize>,
+    options: Options,
+    editor: Option<Editor>,
+    return_toolbar: Option<u32>,
 }
 
 pub(super) struct Programs {
@@ -61,6 +69,16 @@ fn columns(section: ProgramSection) -> usize {
         6
     } else {
         4
+    }
+}
+
+fn listing_columns(listing: &Listing) -> usize {
+    match listing.options.view.image {
+        Image::List => 1,
+        Image::Banner => 3,
+        Image::Disc => 6,
+        Image::Logo | Image::Thumb => 4,
+        Image::Primary => columns(listing.section),
     }
 }
 
@@ -146,7 +164,7 @@ impl Programs {
             return Vec::new();
         };
         if listing.receipt.is_some() {
-            return Vec::new();
+            return listing.return_toolbar.into_iter().collect();
         }
         let mut actions = Vec::new();
         if listing.failed {
@@ -160,10 +178,22 @@ impl Programs {
                 actions.push(LIST_NEXT);
             }
         }
+        actions.extend([LIST_SORT, LIST_FILTER, LIST_VIEW]);
         actions
     }
 
+    pub(super) fn editor_title(&self) -> Option<&'static str> {
+        self.listing.as_ref()?.editor.as_ref().map(Editor::title)
+    }
+
     pub(super) fn contains(&self, elem: u32) -> bool {
+        if let Some(editor) = self
+            .listing
+            .as_ref()
+            .and_then(|listing| listing.editor.as_ref())
+        {
+            return editor.contains(elem);
+        }
         if self.listing.is_some() {
             return self.list_index(elem).is_some() || self.list_actions().contains(&elem);
         }
@@ -197,6 +227,7 @@ impl Programs {
             binding,
             section: listing.section,
             start,
+            options: listing.options,
             reply,
         }));
         fx.invalidate(Provenance::Input);
@@ -209,6 +240,15 @@ impl Programs {
         binding: Option<(u32, u32)>,
         fx: &mut Effects<'_, H>,
     ) -> bool {
+        if let Some(editor) = self
+            .listing
+            .as_mut()
+            .and_then(|listing| listing.editor.as_mut())
+        {
+            self.pending = editor.activate(elem);
+            fx.invalidate(Provenance::Input);
+            return true;
+        }
         if let Some(index) = self.heading(elem) {
             self.listing = Some(Listing {
                 section: self.shelves[index].section,
@@ -218,6 +258,9 @@ impl Programs {
                 failed: false,
                 top: 0,
                 previous_starts: Vec::new(),
+                options: program_preferences::current(sid, binding, self.shelves[index].section),
+                editor: None,
+                return_toolbar: None,
             });
             self.pending = None;
             self.request_page(sid, binding, 0, fx);
@@ -225,6 +268,26 @@ impl Programs {
         }
         if !self.list_actions().contains(&elem) {
             return false;
+        }
+        if self
+            .listing
+            .as_ref()
+            .is_some_and(|listing| listing.receipt.is_some())
+        {
+            return true;
+        }
+        if let Some(mode) = match elem {
+            LIST_SORT => Some(Mode::Sort),
+            LIST_FILTER => Some(Mode::Filters),
+            LIST_VIEW => Some(Mode::View),
+            _ => None,
+        } {
+            let listing = self.listing.as_mut().expect("available list action");
+            listing.editor = Some(Editor::new(mode, listing.options));
+            self.pending = listing.editor.as_ref().and_then(Editor::first);
+            listing.return_toolbar = Some(elem);
+            fx.invalidate(Provenance::Input);
+            return true;
         }
         let listing = self.listing.as_ref().expect("available list action");
         let start = match elem {
@@ -244,10 +307,51 @@ impl Programs {
         true
     }
 
-    pub(super) fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+    pub(super) fn back_editor<H: AppLike>(
+        &mut self,
+        sid: ServerId,
+        binding: Option<(u32, u32)>,
+        fx: &mut Effects<'_, H>,
+    ) -> bool {
+        let Some(listing) = self.listing.as_mut() else {
+            return false;
+        };
+        let Some(editor) = listing.editor.as_mut() else {
+            return false;
+        };
+        match editor.back(sid, binding, listing.section, fx) {
+            Closed::Stay(key) => {
+                self.pending = key;
+            }
+            Closed::Done(options) => {
+                listing.options = options;
+                listing.editor = None;
+                self.pending = listing.return_toolbar.take();
+            }
+        }
+        fx.invalidate(Provenance::Input);
+        true
+    }
+
+    pub(super) fn poll<H: AppLike>(
+        &mut self,
+        sid: ServerId,
+        binding: Option<(u32, u32)>,
+        fx: &mut Effects<'_, H>,
+    ) {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
+        if let Some(options) = listing.editor.as_mut().and_then(|editor| editor.poll(fx)) {
+            listing.editor = None;
+            listing.options = options;
+            listing.page = None;
+            listing.top = 0;
+            listing.previous_starts.clear();
+            self.pending = listing.return_toolbar;
+            self.request_page(sid, binding, 0, fx);
+            return;
+        }
         let Some(receipt) = &listing.receipt else {
             return;
         };
@@ -269,7 +373,7 @@ impl Programs {
                 listing.page = Some(page);
                 listing.top = 0;
                 listing.failed = false;
-                self.pending = self.first();
+                self.pending = listing.return_toolbar.take().or_else(|| self.first());
             }
             _ => listing.failed = true,
         }
@@ -323,6 +427,9 @@ impl Programs {
 
     pub(super) fn count(&self) -> usize {
         if let Some(listing) = &self.listing {
+            if let Some(editor) = listing.editor.as_ref() {
+                return editor.count();
+            }
             return listing.page.as_ref().map_or(0, |page| page.cards.len())
                 + self.list_actions().len();
         }
@@ -335,6 +442,9 @@ impl Programs {
     }
     pub(super) fn first(&self) -> Option<u32> {
         if let Some(listing) = &self.listing {
+            if let Some(editor) = listing.editor.as_ref() {
+                return editor.first();
+            }
             if listing
                 .page
                 .as_ref()
@@ -374,12 +484,19 @@ impl Programs {
 
     pub(super) fn probe(&self, elem: u32) -> String {
         if let Some(listing) = &self.listing {
+            if let Some(editor) = listing.editor.as_ref() {
+                return format!(
+                    " view=programs category={:?}{}",
+                    listing.section,
+                    editor.probe(elem)
+                );
+            }
             return format!(
-                " view=programs category={:?} index={} start={} total={}",
+                " view=programs category={:?} index={} start={} total={} sort={:?} descending={} image={:?} show_title={}",
                 listing.section,
                 self.list_index(elem).map_or(-1, |i| i as i64),
                 listing.page.as_ref().map_or(-1, |page| page.start as i64),
-                listing.page.as_ref().map_or(0, |page| page.total)
+                listing.page.as_ref().map_or(0, |page| page.total),listing.options.sort.by,u8::from(listing.options.sort.descending),listing.options.view.image,u8::from(listing.options.view.show_title)
             );
         }
         if let Some(shelf) = self.heading(elem) {
@@ -393,6 +510,9 @@ impl Programs {
 
     pub(super) fn neighbour(&self, elem: u32, dir: Dir) -> Option<u32> {
         if let Some(listing) = &self.listing {
+            if let Some(editor) = listing.editor.as_ref() {
+                return editor.neighbour(elem, dir);
+            }
             let actions = self.list_actions();
             if let Some(index) = actions.iter().position(|&action| action == elem) {
                 return match dir {
@@ -408,7 +528,7 @@ impl Programs {
             }
             let index = self.list_index(elem)?;
             let count = listing.page.as_ref()?.cards.len();
-            let columns = columns(listing.section);
+            let columns = listing_columns(listing);
             let next = match dir {
                 Dir::Left => (index % columns > 0).then(|| index - 1),
                 Dir::Right => {
@@ -458,9 +578,17 @@ impl Programs {
     }
 
     pub(super) fn focus(&mut self, elem: u32) {
+        if self.editor_title().is_some() {
+            return;
+        }
         if let Some(index) = self.list_index(elem) {
             if let Some(listing) = &mut self.listing {
-                listing.top = index / columns(listing.section);
+                let row = index / listing_columns(listing);
+                listing.top = if listing.options.view.image == Image::List {
+                    listing.top.min(row).max(row.saturating_sub(5))
+                } else {
+                    row
+                };
             }
             return;
         }
@@ -539,12 +667,27 @@ impl Programs {
     fn list_rect(&self, index: usize, top: usize) -> Rect {
         let listing = self.listing.as_ref().expect("category list");
         let count = listing.page.as_ref().expect("category page").cards.len();
-        let columns = columns(listing.section);
-        let (w, h, pitch, row_pitch) = if columns == 4 {
-            (390.0, 219.0, 448.3, 408.0)
-        } else {
-            (241.0, 362.0, 298.9, 515.0)
+        let columns = listing_columns(listing);
+        if listing.options.view.image == Image::List {
+            return Rect::new(
+                77.0,
+                335.0 + (index as f32 - top as f32) * 122.0,
+                1760.0,
+                108.0,
+            );
+        }
+        let (w, h, pitch, row_pitch) = match listing.options.view.image {
+            Image::Banner => (512.5, 94.8, 570.9, 142.4),
+            Image::Disc => (241.0, 241.0, 298.9, 399.0),
+            _ if columns == 4 => (390.0, 219.0, 448.3, 408.0),
+            _ => (241.0, 362.0, 298.9, 515.0),
         };
+        let row_pitch =
+            if !listing.options.view.show_title || listing.options.view.image == Image::Banner {
+                h + 48.0
+            } else {
+                row_pitch
+            };
         let row = index / columns;
         let in_row = (count - row * columns).min(columns);
         let x = LEFT + (columns - in_row) as f32 * pitch * 0.5;
@@ -557,6 +700,13 @@ impl Programs {
     }
 
     pub(super) fn rect(&self, elem: u32, drawn: bool) -> Option<Rect> {
+        if let Some(editor) = self
+            .listing
+            .as_ref()
+            .and_then(|listing| listing.editor.as_ref())
+        {
+            return editor.rect(elem);
+        }
         if self.listing.is_some() {
             if let Some(index) = self.list_index(elem) {
                 return Some(self.list_rect(
@@ -564,15 +714,45 @@ impl Programs {
                     if drawn {
                         self.listing.as_ref()?.top
                     } else {
-                        index / columns(self.listing.as_ref()?.section)
+                        index / listing_columns(self.listing.as_ref()?)
                     },
                 ));
             }
             if self.list_actions().contains(&elem) {
                 return Some(match elem {
-                    LIST_PREVIOUS => Rect::new(750.0, 208.0, 75.0, 75.0),
-                    LIST_NEXT => Rect::new(1095.0, 208.0, 75.0, 75.0),
-                    _ => Rect::new(1210.0, 208.0, 180.0, 75.0),
+                    LIST_PREVIOUS => Rect::new(570.0, 208.0, 75.0, 100.0),
+                    LIST_NEXT => Rect::new(785.0, 208.0, 65.0, 100.0),
+                    LIST_SORT => Rect::new(
+                        if self.list_actions().contains(&LIST_NEXT) {
+                            850.0
+                        } else {
+                            790.0
+                        },
+                        208.0,
+                        245.0,
+                        100.0,
+                    ),
+                    LIST_FILTER => Rect::new(
+                        if self.list_actions().contains(&LIST_NEXT) {
+                            1095.0
+                        } else {
+                            1035.0
+                        },
+                        208.0,
+                        115.0,
+                        100.0,
+                    ),
+                    LIST_VIEW => Rect::new(
+                        if self.list_actions().contains(&LIST_NEXT) {
+                            1210.0
+                        } else {
+                            1150.0
+                        },
+                        208.0,
+                        108.0,
+                        100.0,
+                    ),
+                    _ => Rect::new(1320.0, 208.0, 180.0, 100.0),
                 });
             }
             return None;
@@ -625,7 +805,7 @@ impl Programs {
             let count = f.measure.fit_line(&count, 270.0, size::LABEL, false);
             Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
                 .h(HAlign::Center)
-                .draw(p, Rect::new(825.0, 208.0, 270.0, 75.0));
+                .draw(p, Rect::new(650.0, 208.0, 140.0, 100.0));
         }
         for elem in self.list_actions() {
             let Some(rect) = self.rect(elem, true) else {
@@ -636,7 +816,68 @@ impl Programs {
             } else {
                 theme::JELLYFIN_CARD_TITLE
             };
-            if elem == LIST_RETRY {
+            if matches!(elem, LIST_SORT | LIST_FILTER | LIST_VIEW) && focused == Some(elem) {
+                p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+            }
+            if elem == LIST_SORT {
+                let text = msg::jellyfin_livetv_category_sort_value(program_options::sort_label(
+                    listing.options.sort.by,
+                ));
+                let label = f.measure.fit_line(&text, rect.w - 32.0, size::LABEL, true);
+                Label::new(
+                    label.as_ptr(),
+                    size::LABEL,
+                    if focused == Some(elem) {
+                        theme::TINT_WHITE
+                    } else {
+                        theme::JELLYFIN_CARD_TITLE
+                    },
+                )
+                .bold()
+                .h(HAlign::Left)
+                .draw(p, Rect::new(rect.x + 8.0, rect.y, rect.w - 32.0, rect.h));
+                crate::ui::icons::draw(
+                    p,
+                    if listing.options.sort.descending {
+                        Icon::SortDescending
+                    } else {
+                        Icon::SortAscending
+                    },
+                    Rect::new(rect.x + rect.w - 31.0, rect.cy() - 13.0, 26.0, 26.0),
+                    if focused == Some(elem) {
+                        theme::TINT_WHITE
+                    } else {
+                        ink
+                    },
+                );
+            } else if elem == LIST_FILTER {
+                let text =
+                    f.measure
+                        .fit_line(msg::browse_library_filter(), rect.w, size::LABEL, true);
+                Label::new(
+                    text.as_ptr(),
+                    size::LABEL,
+                    if focused == Some(elem) {
+                        theme::TINT_WHITE
+                    } else {
+                        ink
+                    },
+                )
+                .bold()
+                .h(HAlign::Center)
+                .draw(p, rect);
+            } else if elem == LIST_VIEW {
+                crate::ui::icons::draw(
+                    p,
+                    Icon::MoreVertical,
+                    Rect::new(rect.cx() - 17.0, rect.cy() - 17.0, 34.0, 34.0),
+                    if focused == Some(elem) {
+                        theme::TINT_WHITE
+                    } else {
+                        ink
+                    },
+                );
+            } else if elem == LIST_RETRY {
                 let text = f
                     .measure
                     .fit_line(msg::settings_retry(), rect.w, size::LABEL, false);
@@ -687,14 +928,69 @@ impl Programs {
             }
             return;
         };
-        let clip = Rect::new(0.0, LIST_TOP - 20.0, 1920.0, 1080.0 - LIST_TOP + 20.0);
+        let clip = Rect::new(0.0, LIST_TOP - 28.0, 1920.0, 1080.0 - LIST_TOP + 28.0);
         let _scope = f.clip(p, clip);
         let clipped = p.clipped(clip);
-        let columns = columns(listing.section);
+        let columns = listing_columns(listing);
         let first = listing.top * columns;
-        for (index, card) in page.cards.iter().enumerate().skip(first).take(columns * 3) {
+        let rows = match listing.options.view.image {
+            Image::List => 7,
+            Image::Banner => 6,
+            _ => 4,
+        };
+        for (index, card) in page
+            .cards
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take(columns * rows)
+        {
             let elem = LIST_FIRST + index as u32;
             let rect = self.list_rect(index, listing.top);
+            if listing.options.view.image == Image::List {
+                let active = focused == Some(elem);
+                if active {
+                    clipped.rrect(rect, 6.0, 6.0, theme::JELLYFIN_DIALOG_FOCUS);
+                }
+                let image = Rect::new(rect.x, rect.y, 108.0, 108.0);
+                card_row::draw_webos_tile(
+                    clipped,
+                    Art::Jellyfin {
+                        sid,
+                        key: &card.artwork,
+                        res: (108, 108),
+                        title: &card.programme.name,
+                        fallback: JellyfinCard::Media {
+                            icon: Some(Icon::LibraryLiveTv),
+                            watched: false,
+                        },
+                    },
+                    image,
+                    false,
+                    None,
+                );
+                let label =
+                    f.measure
+                        .fit_line(&card.programme.name, rect.w - 142.0, size::LABEL, false);
+                Label::new(label.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(
+                    clipped,
+                    Rect::new(rect.x + 128.0, rect.y, rect.w - 142.0, rect.h),
+                );
+                if f.records_stops() {
+                    f.stop(
+                        clipped,
+                        Stop {
+                            key: FocusKey { entry, elem },
+                            rect,
+                            rest_rect: rect,
+                            clip,
+                            hover: Hover::Focus,
+                            activate: Activate::Press,
+                        },
+                    );
+                }
+                continue;
+            }
             self.draw_program_card(
                 entry,
                 sid,
@@ -709,6 +1005,32 @@ impl Programs {
                 clipped,
                 f,
             );
+        }
+        if listing.options.view.image != Image::List && !page.cards.is_empty() {
+            let last = self.list_rect(page.cards.len() - 1, listing.top);
+            let captions =
+                if listing.options.view.show_title && listing.options.view.image != Image::Banner {
+                    107.0
+                } else {
+                    0.0
+                };
+            let y = last.y + last.h + captions + 38.0;
+            if y + 40.0 < 1080.0 {
+                let start = if page.received == 0 {
+                    0
+                } else {
+                    page.start + 1
+                };
+                let count = msg::music_artist_range(
+                    &start.to_string(),
+                    &page.start.saturating_add(page.received).to_string(),
+                    &page.total.to_string(),
+                );
+                let text = f.measure.fit_line(&count, 400.0, size::LABEL, false);
+                Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                    .h(HAlign::Center)
+                    .draw(clipped, Rect::new(760.0, y, 400.0, 40.0));
+            }
         }
     }
 
@@ -742,7 +1064,20 @@ impl Programs {
         let on_now = section == ProgramSection::OnNow;
         let progress = (on_now && start <= now && now < end)
             .then(|| (now - start) as f32 / (end - start).max(1) as f32);
-        card_row::draw_webos_tile(p, art, rect, focused == Some(elem), None);
+        if self
+            .listing
+            .as_ref()
+            .is_some_and(|listing| matches!(listing.options.view.image, Image::Logo | Image::Disc))
+            && !card.artwork.is_empty()
+        {
+            if focused == Some(elem) {
+                p.rrect(rect.inset(-9.0), 9.0, 9.0, theme::JELLYFIN_HEADER_ACTIVE);
+            }
+            p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER);
+            widgets::draw_contained_art(p, rect, sid, &card.artwork, 4.0);
+        } else {
+            card_row::draw_webos_tile(p, art, rect, focused == Some(elem), None);
+        }
         if let Some(frac) = progress {
             crate::ui::widgets::meter(
                 p,
@@ -751,6 +1086,24 @@ impl Programs {
                 theme::JELLYFIN_HEADER_ACTIVE,
                 theme::GUIDE_PROGRESS_TRACK,
             );
+        }
+        if self.listing.as_ref().is_some_and(|listing| {
+            !listing.options.view.show_title || listing.options.view.image == Image::Banner
+        }) {
+            if f.records_stops() {
+                f.stop(
+                    p,
+                    Stop {
+                        key: FocusKey { entry, elem },
+                        rect,
+                        rest_rect: rect,
+                        clip,
+                        hover: Hover::Focus,
+                        activate: Activate::Press,
+                    },
+                );
+            }
+            return;
         }
         let time = |ms: i64| {
             fmt::time_of_day(
@@ -808,6 +1161,14 @@ impl Programs {
         now_unix_ms: i64,
         f: &mut DrawFrame<'_, '_, H>,
     ) {
+        if let Some(editor) = self
+            .listing
+            .as_ref()
+            .and_then(|listing| listing.editor.as_ref())
+        {
+            editor.draw(entry, f);
+            return;
+        }
         if self.listing.is_some() {
             self.draw_listing(entry, sid, now_unix_ms, f);
             return;
@@ -917,6 +1278,11 @@ impl Programs {
             for previous in &listing.previous_starts {
                 c.u32(*previous as u32);
             }
+            program_options::write_options(c, listing.options);
+            c.option(listing.editor.as_ref(), |c, editor| editor.write(c));
+            c.option(listing.return_toolbar, |c, elem| {
+                c.u32(elem);
+            });
             c.option(listing.page.as_ref(), |c, page| {
                 c.u32(page.start as u32)
                     .u32(page.received as u32)

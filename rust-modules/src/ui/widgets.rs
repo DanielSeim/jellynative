@@ -842,7 +842,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                 p.rrect(r, rad, rad, theme::JELLYFIN_CARD_BACKGROUNDS[jellyfin_color_index(title)]);
                 let (icon, d) = match fallback {
                     JellyfinCard::Library(icon) => (Some(icon), r.h * 0.61),
-                    JellyfinCard::Media { icon: Some(icon @ crate::ui::icons::Icon::LibraryLiveTv), .. } => (Some(icon), 135.0 * r.h / frame.h),
+                    JellyfinCard::Media { icon: Some(icon @ crate::ui::icons::Icon::LibraryLiveTv), .. } => (Some(icon), (135.0 * r.h / frame.h).min(r.w.min(r.h) * 0.75)),
                     JellyfinCard::Media { icon, .. } => (icon, 100.0 * r.h / frame.h),
                 };
                 if let Some(icon) = icon {
@@ -2552,6 +2552,22 @@ pub(crate) fn draw_tv_filter_checkbox(p: Painter, measure: &dyn nj_machine::mach
     let text_frame = Rect::new(frame.x + 76.0, frame.y - 3.5, frame.w - 88.0, frame.h);
     let text = measure.fit_line(label, text_frame.w, theme::size::LABEL, false);
     Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, text_frame);
+}
+
+/// Stock television settings select field. Focus widens the framed field, while its label stays aligned.
+pub(crate) fn draw_tv_form_select(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, value: &str, focused: bool) {
+    let label = measure.fit_line(label, frame.w, theme::size::LABEL, false);
+    Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+        .draw(p, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
+    let rect = if focused { Rect::new(frame.x - 29.0, frame.y, frame.w + 57.0, frame.h) } else { frame };
+    p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
+    if focused { p.rring(rect, 5.0, 2.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    let value = measure.fit_line(value, rect.w - 100.0, theme::size::HEADLINE, false);
+    Label::new(value.as_ptr(), theme::size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
+        .draw(p, Rect::new(rect.x + 17.0, rect.y, rect.w - 100.0, rect.h));
+    crate::ui::icons::draw(p, crate::ui::icons::Icon::ChevronDown,
+        Rect::new(rect.x + rect.w - 71.0, rect.cy() - 13.0, 26.0, 26.0), theme::JELLYFIN_CARD_TITLE);
 }
 
 /// Stock television form checkbox, with the full-size 49px square and independent focus ink.

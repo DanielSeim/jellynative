@@ -198,6 +198,7 @@ fn item_image_path(rk: i64, slot: &str, carried: Option<String>, w: i64, h: i64)
         "clearLogo" => "Logo",
         "thumbLand" => "Thumb",
         "banner" => "Banner",
+        "disc" => "Disc",
         _ => return None,
     };
     let owner = if slot == "clearLogo" { logo_owner(rk) } else { None }

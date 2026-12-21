@@ -582,3 +582,5 @@ The multi-day Guide records signed selected-day schedule state. The screen shape
 The stock Guide settings, signed channel order and programme indicators change the screen shape to 12207884703566911952 and combined fingerprint to 14050336234567200706. All three anchors were recaptured and validated in [50733696096](https://github.com/DanielSeim/jellynative/actions/runs/50733696096).
 
 The full signed channel schedule and nested programme channel link change the screen shape to 7503392161635201478 and combined fingerprint to 7376481716744324064. All three anchors were recaptured and validated in [50736266928](https://github.com/DanielSeim/jellynative/actions/runs/50736266928).
+
+The stock programme category sort, artwork and settings editor state changes the screen shape to 6519736208844063766 and combined fingerprint to 9716907029269224212. All three anchors were recaptured and validated in [50740325630](https://github.com/DanielSeim/jellynative/actions/runs/50740325630).

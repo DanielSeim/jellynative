@@ -26,6 +26,7 @@ mod dvr;
 mod channel_filter;
 mod dvr_browser;
 mod guide_dates;
+mod program_options;
 mod channel_schedule;
 mod guide_settings;
 
@@ -54,7 +55,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],options:{sort:u32,descending:bool,image:u32,show_title:bool},editor:?{mode:u32,initial:options,draft:options,picker:?u32,busy:bool,failed:bool},return_toolbar:?u32,page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -541,7 +542,7 @@ impl LiveTvScreen {
     }
 
     fn header_keys<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Vec<u32> {
-        if self.dvr_browser.editor_open()||self.guide_settings.editing(){return vec![BACK];}
+        if self.dvr_browser.editor_open()||self.guide_settings.editing()||self.programs.editor_title().is_some(){return vec![BACK];}
         let mut keys = vec![BACK, HOME];
         if self.detail.is_none() && self.programs.listing_label().is_none() && self.dvr_browser.title().is_none() { keys.extend(TAB_KEYS); }
         if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied { keys.push(GROUP); }
@@ -567,7 +568,7 @@ impl LiveTvScreen {
     }
 
     fn header_rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
-        if self.dvr_browser.editor_open()||self.guide_settings.editing(){
+        if self.dvr_browser.editor_open()||self.guide_settings.editing()||self.programs.editor_title().is_some(){
             return (elem==BACK).then_some(Rect::new(22.0,28.0,75.0,75.0));
         }
         if let Some(index)=TAB_KEYS.iter().position(|key|*key==elem){
@@ -812,6 +813,7 @@ impl LiveTvScreen {
     /// Where focus seats in the view on show: its selection, else its first channel; the toolbar
     /// seats on the switch for that view.
     fn seat_key<H: AppLike>(&self, group: Option<GroupId>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.programs.editor_title().is_some(){return self.key(if group==Some(CHROME){BACK}else{self.programs.first().unwrap_or(BACK)});}
         if self.guide_settings.editing(){return self.key(if group==Some(CHROME){BACK}else{self.guide_settings.selected()});}
         if self.dvr_browser.editor_open(){return self.key(if group==Some(CHROME){BACK}else{self.dvr_browser.first().unwrap_or(BACK)});}
         if group==Some(GUIDE_DATES)&&self.view==Show::Guide{return self.key(self.guide_dates.selected().unwrap_or(SHOW_GUIDE));}
@@ -1021,6 +1023,7 @@ impl LiveTvScreen {
     }
 
     fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.programs.back_editor(self.sid,self.binding,fx){return;}
         if self.guide_settings.editing(){self.guide_settings.close(self.sid,self.binding,fx);if !self.guide_settings.editing(){self.restore=Some(guide_settings::MORE);self.show();}return;}
         let editing=self.dvr_browser.editor_open();
         if (self.view.dvr().is_some()||editing)&&self.dvr_browser.back(fx){
@@ -1087,6 +1090,7 @@ impl LiveTvScreen {
     }
 
     fn activate<H: AppLike>(&mut self, elem: u32, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
+        if self.programs.editor_title().is_some(){if elem==BACK{self.back(fx);}else{self.programs.activate(elem,self.sid,self.binding,fx);}return;}
         if self.guide_settings.editing(){if elem==BACK{self.back(fx);}else{self.guide_settings.activate(elem);fx.invalidate(Provenance::Input);}return;}
         if self.dvr_browser.editor_open(){if elem==BACK{self.back(fx);}else{self.dvr_browser.activate(elem,fx);}return;}
         if let Some(expanded) = self.channel_filter {
@@ -1263,9 +1267,9 @@ impl LiveTvScreen {
         let p = f.painter.alpha(f.page_alpha);
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
         let keys = self.header_keys(f.cx);
-        if self.dvr_browser.editor_open()||self.guide_settings.editing(){
+        if self.dvr_browser.editor_open()||self.guide_settings.editing()||self.programs.editor_title().is_some(){
             let frame=Rect::new(0.0,0.0,1920.0,129.0);
-            let title=if self.guide_settings.editing(){msg::jellyfin_livetv_guide_settings()}else{self.dvr_browser.title().unwrap_or_default()};
+            let title=if self.guide_settings.editing(){msg::jellyfin_livetv_guide_settings()}else if let Some(title)=self.programs.editor_title(){title}else{self.dvr_browser.title().unwrap_or_default()};
             widgets::draw_tv_page_header(p,f.measure,frame,title,Rect::new(112.0,0.0,1600.0,129.0),size::HEADLINE);
             let rect=Rect::new(22.0,28.0,75.0,75.0);
             crate::ui::icons::draw(p,Icon::BackArrow,Rect::new(40.0,47.0,38.0,38.0),if focused==Some(BACK){theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_CARD_TITLE});
@@ -1390,6 +1394,7 @@ impl LiveTvScreen {
         let p = f.painter.alpha(f.page_alpha);
         let width = SCR_W - 2.0 * MARGIN_X;
         self.draw_header(f);
+        if self.programs.editor_title().is_some(){self.programs.draw(self.entry,self.sid.raw(),self.read_unix_s*1000+self.age_ms(),f);return;}
         if self.guide_settings.editing(){self.guide_settings.draw(self.entry,f);return;}
         if self.dvr_browser.editor_open(){self.dvr_browser.draw(f,self.entry);return;}
         if self.detail.is_some() { self.draw_detail(f); return; }
@@ -1500,7 +1505,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                     if editing_guide&&!self.guide_settings.editing(){self.restore=Some(guide_settings::MORE);}
                     else if let Some((id,time))=selected_guide{self.restore=self.rows.iter().position(|row|row.channel.item.id==id).map(|row|time.map_or_else(||Self::row_elem(row),|at|self.elem(self.landing(row,at)))).or(Some(guide_settings::MORE));}
                 }
-                self.programs.poll(fx);
+                self.programs.poll(self.sid,self.binding,fx);
                 let selected_schedule=cx.focus.current.filter(|key|key.entry==self.entry).and_then(|key|self.detail_program_index(key.elem)).and_then(|index|self.detail_programmes().get(index)).map(|item|item.id.clone());
                 if self.channel_schedule.poll(self.sid,self.binding,fx)&&self.detail_programme().is_none(){if let Some(id)=selected_schedule{if let Some(index)=self.detail_programmes().iter().position(|item|item.id==id){self.restore=Some(DETAIL_PROGRAM_FIRST+index as u32);}}}
                 self.dvr.poll(t.ms,fx);
@@ -1550,14 +1555,14 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 }
                 fx.invalidate(Provenance::Input);
             }
-            ScreenEvent::PressHold(_) if self.guide_settings.editing()||self.channel_filter.is_some()||self.view.dvr().is_some()||self.dvr_browser.editor_open() => return Handled::Yes,
+            ScreenEvent::PressHold(_) if self.programs.editor_title().is_some()||self.guide_settings.editing()||self.channel_filter.is_some()||self.view.dvr().is_some()||self.dvr_browser.editor_open() => return Handled::Yes,
             ScreenEvent::PressHold(_) => match self.focused_channel(&cx.focus) {
                 Some(channel) => self.toggle_favourite(channel, fx),
                 None => return Handled::No,
             },
             ScreenEvent::Input(input) => match &input.kind {
                 InputKind::Key { key: key @ (Key::Left | Key::Right), edge:Edge::Down, .. } if self.dvr_browser.editor_open() && cx.focus.current.is_some_and(|focus|self.dvr_browser.adjust(focus.elem,if *key==Key::Left{-1}else{1},fx))=>{},
-                InputKind::Key { key, sym, edge, .. } if !self.guide_settings.editing() && self.channel_filter.is_none() && self.view.dvr().is_none() && !self.dvr_browser.editor_open() && self.number_key(*key, *sym, *edge, &cx.focus) => {
+                InputKind::Key { key, sym, edge, .. } if self.programs.editor_title().is_none() && !self.guide_settings.editing() && self.channel_filter.is_none() && self.view.dvr().is_none() && !self.dvr_browser.editor_open() && self.number_key(*key, *sym, *edge, &cx.focus) => {
                     fx.invalidate(Provenance::Input);
                 }
                 InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => {
@@ -1773,6 +1778,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         } else { None }
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.programs.editor_title().is_some(){if let Some(elem)=self.programs.pending().filter(|elem|self.programs.contains(*elem)){return self.key(elem);}return if self.group_of(&want.elem,cx).is_some(){want}else{self.key(self.programs.first().unwrap_or(BACK))};}
         if self.guide_settings.editing(){return if self.group_of(&want.elem,cx).is_some(){want}else{self.key(self.guide_settings.selected())};}
         if let Some(expanded) = self.channel_filter {
             return if channel_filter::rect(want.elem,expanded).is_some(){want}else{self.key(channel_filter::HEADING)};
