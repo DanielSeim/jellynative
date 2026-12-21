@@ -1,16 +1,7 @@
 {
-  "jellyfin.user.theme": {
-    "value": "Theme",
-    "description": "Stock Display theme choice"
-  },
-  "jellyfin.user.theme_dark": {
-    "value": "Dark",
-    "description": "Stock Display theme choice"
-  },
-  "jellyfin.user.theme_light": {
-    "value": "Light",
-    "description": "Stock Display theme choice"
-  },
+  "jellyfin.user.theme": "Theme",
+  "jellyfin.user.theme_dark": "Dark",
+  "jellyfin.user.theme_light": "Light",
   "jellyfin.user.fast_image_fade": "Schnellere Animationen",
   "jellyfin.user.fast_image_fade_help": "Benutze schnellere Animationen und Übergänge.",
   "jellyfin.user.blurhash": "Verschwommene Platzhalter für Bilder aktivieren",

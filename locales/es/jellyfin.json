@@ -1,16 +1,7 @@
 {
-  "jellyfin.user.theme": {
-    "value": "Tema",
-    "description": "Stock Display theme choice"
-  },
-  "jellyfin.user.theme_dark": {
-    "value": "Dark",
-    "description": "Stock Display theme choice"
-  },
-  "jellyfin.user.theme_light": {
-    "value": "Light",
-    "description": "Stock Display theme choice"
-  },
+  "jellyfin.user.theme": "Tema",
+  "jellyfin.user.theme_dark": "Dark",
+  "jellyfin.user.theme_light": "Light",
   "jellyfin.user.fast_image_fade": "Animaciones más rápidas",
   "jellyfin.user.fast_image_fade_help": "Las animaciones y transiciones durarán menos tiempo.",
   "jellyfin.user.blurhash": "Mostrar una representación de las imágenes mientras cargan",
