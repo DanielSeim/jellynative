@@ -462,6 +462,9 @@ impl Browser {
         self.pending = None;
         self.request(0, fx);
     }
+    pub(super) fn reset(&mut self, sid: ServerId, binding: Option<(u32, u32)>) {
+        *self = Self::new(self.instance, sid, binding);
+    }
     pub(super) fn confirming(&self) -> bool {
         self.editor.as_ref().is_some_and(|editor| editor.confirm)
     }
@@ -921,7 +924,11 @@ impl Browser {
         ));
         fx.invalidate(Provenance::Input);
     }
-    pub(super) fn input<H: AppLike>(&mut self, kind: &InputKind, fx: &mut Effects<'_, H>) -> bool {
+    pub(super) fn input<H: AppLike, K>(
+        &mut self,
+        kind: &InputKind<K>,
+        fx: &mut Effects<'_, H>,
+    ) -> bool {
         let Some(input) = self
             .editor
             .as_mut()

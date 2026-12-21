@@ -709,7 +709,7 @@ impl LiveTvScreen {
         let selected = self.selected_channel(focus).and_then(|index| self.rows.get(index)).map(|row| row.at);
         self.view = view;
         if let Some(tab)=view.dvr(){ self.dvr_browser.open(tab,fx); self.typing.cancel(); return; }
-        self.dvr_browser=dvr_browser::Browser::new(self.sid,self.binding);
+        self.dvr_browser.reset(self.sid,self.binding);
         self.show();
         if view==Show::Guide { self.guide_dates.request(self.sid,self.binding,fx); self.guide_settings.request(self.sid,self.binding,fx); }
         if self.rows.is_empty() { fx.invalidate(Provenance::Input); return; }
