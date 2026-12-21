@@ -536,7 +536,17 @@ impl<'a> Jf<'a> {
     pub fn metadata(&self, rk: &str) -> Option<Metadata> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;
-        let it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        let mut it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        // The DVR recording catalogue can expose a newly completed media item before the
+        // ordinary item response includes its source list. Ask for the same actual media
+        // sources explicitly before rendering or dispatching a native playback intent.
+        if it.media_sources.is_empty() && matches!(it.kind.as_str(), "Movie" | "Episode" | "Video" | "Recording") {
+            if let Some(full)=self.get::<BaseItemDto>(&Q::new(format!("/Items/{guid}")).s("userId",&uid).s("Fields","MediaSources,MediaStreams").build()) {
+                if super::ids::normalize(&full.id)==super::ids::normalize(&it.id) {
+                    it.media_sources=full.media_sources;
+                }
+            }
+        }
         let mut m = convert::item(&it, 0);
         if matches!(it.kind.as_str(), "Movie" | "Episode" | "Video") {
             if let Some(segs) = self.get::<QueryResult<MediaSegmentDto>>(&format!("/MediaSegments/{guid}")) {
