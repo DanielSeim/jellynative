@@ -391,5 +391,10 @@
   "jellyfin.livetv.channels_label": "Каналы",
   "jellyfin.livetv.all_recordings": "Усе запісы",
   "jellyfin.livetv.timer_settings": "Налады",
-  "jellyfin.livetv.series_settings": "Налады серыі"
+  "jellyfin.livetv.series_settings": "Налады серыі",
+  "jellyfin.livetv.skip_existing_help": "Эпізоды будуць параўноўвацца з выкарыстаннем нумароў сезонаў і серый, калі яны даступныя.",
+  "jellyfin.livetv.channel_only": "Толькі канал {name}",
+  "jellyfin.livetv.around_time": "Каля {time}",
+  "jellyfin.livetv.one_episode": "1 эпізод",
+  "jellyfin.livetv.episode_count": "{count} эпізодаў"
 }

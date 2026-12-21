@@ -1633,5 +1633,34 @@
   "jellyfin.livetv.series_settings": {
     "value": "Series settings",
     "description": "Live TV programme recording options button"
+  },
+  "jellyfin.livetv.skip_existing_help": {
+    "value": "Episodes will be compared using season and episode numbers, when available.",
+    "description": "Stock Live TV recording settings field or description"
+  },
+  "jellyfin.livetv.channel_only": {
+    "value": "Channel {name} only",
+    "description": "Stock Live TV recording settings field or description",
+    "args": {
+      "name": "str"
+    }
+  },
+  "jellyfin.livetv.around_time": {
+    "value": "Around {time}",
+    "description": "Stock Live TV recording settings field or description",
+    "args": {
+      "time": "str"
+    }
+  },
+  "jellyfin.livetv.one_episode": {
+    "value": "1 episode",
+    "description": "Stock Live TV recording settings field or description"
+  },
+  "jellyfin.livetv.episode_count": {
+    "value": "{count} episodes",
+    "description": "Stock Live TV recording settings field or description",
+    "args": {
+      "count": "str"
+    }
   }
 }

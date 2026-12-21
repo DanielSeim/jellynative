@@ -581,17 +581,14 @@ impl Browser {
             } else {
                 1430.0
             };
+            let height = if field == 1 { 110.0 } else { 65.0 };
+            let positions = [225.0, 345.0, 533.0, 692.0, 850.0, 1009.0, 1167.0, 1325.0];
             let y = if editor.kind == Kind::Timer {
-                222.0
+                222.0 + (row as f32 - top as f32) * 158.0
             } else {
-                239.0
+                225.0 + positions[row] - positions[top]
             };
-            return Some(Rect::new(
-                245.0,
-                y + (row as f32 - top as f32) * 158.0,
-                width,
-                65.0,
-            ));
+            return Some(Rect::new(245.0, y, width, height));
         }
         let page = self.pages.last()?;
         if let Some((group, index)) = page.position(elem) {
@@ -1034,28 +1031,32 @@ impl Browser {
             msg::jellyfin_livetv_all_episodes()
         };
         let channel = if settings.any_channel {
-            msg::jellyfin_livetv_all_channels()
+            msg::jellyfin_livetv_all_channels().to_owned()
         } else if settings.channel.is_empty() {
-            msg::jellyfin_livetv_one_channel()
+            msg::jellyfin_livetv_one_channel().to_owned()
         } else {
-            &settings.channel
+            msg::jellyfin_livetv_channel_only(&settings.channel)
         };
         let air = if settings.any_time {
             msg::jellyfin_livetv_anytime().to_owned()
         } else {
-            settings.start.map(clock).unwrap_or_default()
+            settings
+                .start
+                .map(clock)
+                .map(|time| msg::jellyfin_livetv_around_time(&time))
+                .unwrap_or_default()
         };
-        let keep = if settings.keep_up_to == 0 {
-            msg::jellyfin_livetv_keep_unlimited().into()
-        } else {
-            settings.keep_up_to.to_string()
+        let keep = match settings.keep_up_to {
+            0 => msg::jellyfin_livetv_keep_unlimited().to_owned(),
+            1 => msg::jellyfin_livetv_one_episode().to_owned(),
+            count => msg::jellyfin_livetv_episode_count(&count.to_string()),
         };
         let pre = (settings.pre_seconds / 60).to_string();
         let post = (settings.post_seconds / 60).to_string();
         let fields = [
             (msg::jellyfin_livetv_record(), yes),
             (msg::jellyfin_livetv_skip_existing(), ""),
-            (msg::jellyfin_livetv_channels_label(), channel),
+            (msg::jellyfin_livetv_channels_label(), channel.as_str()),
             (msg::jellyfin_livetv_air_time(), air.as_str()),
             (msg::jellyfin_livetv_keep_up_to(), keep.as_str()),
             (msg::jellyfin_livetv_start_padding(), pre.as_str()),
@@ -1103,24 +1104,52 @@ impl Browser {
                 };
                 let (title, value) = fields[field];
                 if field == 1 {
-                    widgets::draw_tv_filter_checkbox(
-                        p,
-                        f.measure,
-                        rect,
-                        title,
-                        on,
-                        settings.skip_existing,
+                    let square = Rect::new(rect.x, rect.y, 49.0, 49.0);
+                    let ink = if on || settings.skip_existing {
+                        theme::JELLYFIN_HEADER_ACTIVE
+                    } else {
+                        theme::JELLYFIN_CARD_TITLE
+                    };
+                    p.rrect(square, 3.0, 3.0, ink);
+                    if settings.skip_existing {
+                        icons::draw(p, Icon::Check, square.inset(6.0), theme::TINT_WHITE);
+                    } else {
+                        p.rrect(
+                            square.inset(3.0),
+                            1.0,
+                            1.0,
+                            theme::JELLYFIN_MOVIE_BACKGROUND,
+                        );
+                    }
+                    let label = f.measure.fit_line(title, rect.w - 64.0, size::LABEL, false);
+                    Label::new(label.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                        .draw(p, Rect::new(rect.x + 64.0, rect.y, rect.w - 64.0, 49.0));
+                    let help = f.measure.fit_line(
+                        msg::jellyfin_livetv_skip_existing_help(),
+                        rect.w,
+                        size::LABEL,
+                        false,
                     );
+                    Label::new(help.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                        .draw(p, Rect::new(rect.x, rect.y + 55.0, rect.w, 49.0));
                 } else {
                     let text = f.measure.fit_line(title, rect.w, size::LABEL, false);
                     Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
                         .draw(p, Rect::new(rect.x, rect.y - 49.0, rect.w, 44.0));
-                    let visual = rect;
+                    let visual = if on && field < 5 {
+                        Rect::new(rect.x - 29.0, rect.y, rect.w + 58.0, rect.h)
+                    } else {
+                        rect
+                    };
                     if on {
                         p.rrect(visual, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE);
                     }
                     p.rrect(
-                        if on { visual.inset(4.0) } else { rect },
+                        if on {
+                            visual.inset(if field < 5 { 2.0 } else { 4.0 })
+                        } else {
+                            rect
+                        },
                         6.0,
                         6.0,
                         theme::JELLYFIN_SEARCH_FIELD,
@@ -1128,8 +1157,10 @@ impl Browser {
                     let text = f
                         .measure
                         .fit_line(value, rect.w - 110.0, size::HEADLINE, false);
-                    Label::new(text.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
-                        .draw(p, Rect::new(rect.x + 16.0, rect.y, rect.w - 110.0, rect.h));
+                    Label::new(text.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_TITLE).draw(
+                        p,
+                        Rect::new(visual.x + 16.0, rect.y, visual.w - 110.0, rect.h),
+                    );
                     let suffix = if field == 5 {
                         msg::jellyfin_livetv_minutes_before()
                     } else if field == 6 {

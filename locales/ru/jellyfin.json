@@ -391,5 +391,10 @@
   "jellyfin.livetv.channels_label": "Каналы",
   "jellyfin.livetv.all_recordings": "Все записи",
   "jellyfin.livetv.timer_settings": "Параметры",
-  "jellyfin.livetv.series_settings": "Параметры сериала"
+  "jellyfin.livetv.series_settings": "Параметры сериала",
+  "jellyfin.livetv.skip_existing_help": "Эпизоды будут сравниваться с помощью номеров сезонов и эпизодов, когда они имеются.",
+  "jellyfin.livetv.channel_only": "Только канал {name}",
+  "jellyfin.livetv.around_time": "Около {time}",
+  "jellyfin.livetv.one_episode": "1 эпизод",
+  "jellyfin.livetv.episode_count": "{count} эпизод(а/ов)"
 }

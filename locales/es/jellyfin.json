@@ -391,5 +391,10 @@
   "jellyfin.livetv.channels_label": "Canales",
   "jellyfin.livetv.all_recordings": "Todas las grabaciones",
   "jellyfin.livetv.timer_settings": "Ajustes",
-  "jellyfin.livetv.series_settings": "Ajustes de series"
+  "jellyfin.livetv.series_settings": "Ajustes de series",
+  "jellyfin.livetv.skip_existing_help": "Los episodios serán comparados usando el número de temporada y de episodio, cuando estén disponibles.",
+  "jellyfin.livetv.channel_only": "Canal {name} solo",
+  "jellyfin.livetv.around_time": "Aproximadamente {time}",
+  "jellyfin.livetv.one_episode": "1 episodio",
+  "jellyfin.livetv.episode_count": "{count} episodios"
 }
