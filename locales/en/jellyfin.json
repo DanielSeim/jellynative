@@ -1533,5 +1533,101 @@
   "jellyfin.user.next_up_rewatch_help": {
     "value": "Enable showing already watched episodes in 'Next Up' sections.",
     "description": "Stock display preferences for the Home Next Up shelf"
+  },
+  "jellyfin.livetv.recordings": {
+    "value": "Recordings",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.schedule": {
+    "value": "Schedule",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.series": {
+    "value": "Series",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.latest_recordings": {
+    "value": "Recently Added Recordings",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.recording_folders": {
+    "value": "Folders",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.active_recordings": {
+    "value": "Active Recordings",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.recording_options": {
+    "value": "Recording Options",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.series_options": {
+    "value": "Series Options",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.new_only": {
+    "value": "New episodes only",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.all_episodes": {
+    "value": "All episodes",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.skip_existing": {
+    "value": "Don't record episodes that are already in my library",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.one_channel": {
+    "value": "One channel",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.all_channels": {
+    "value": "All channels",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.anytime": {
+    "value": "Anytime",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.keep_unlimited": {
+    "value": "As many as possible",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.keep_up_to": {
+    "value": "Keep up to",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.start_padding": {
+    "value": "Start when possible",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.stop_padding": {
+    "value": "Stop when possible",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.minutes_before": {
+    "value": "minutes before",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.minutes_after": {
+    "value": "minutes after",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.air_time": {
+    "value": "Air time",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.channels_label": {
+    "value": "Channels",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.save_settings": {
+    "value": "Save",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.all_recordings": {
+    "value": "All Recordings",
+    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
   }
 }
