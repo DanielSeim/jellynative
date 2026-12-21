@@ -47,6 +47,20 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::SavePlayback { request, base, desired, local, install, sid, binding, reply } => {
+            nj_base::task::spawn_small("Playback preferences", move || {
+                let current = || crate::jf::favorites::binding(sid) == Some(binding);
+                let outcome = if !current() { Err(PreferenceError::Stale) } else {
+                    request.save_playback(&base, desired).and_then(|saved| {
+                        if !current() { Err(PreferenceError::Stale) }
+                        else if !local.save(sid, binding) || !install.save(current) { Err(PreferenceError::Unavailable) }
+                        else { Ok(saved) }
+                    })
+                };
+                let _ = reply.send(AccountPreferenceReply { request: Some(request), outcome });
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Quality { quality, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_default_quality(quality));
@@ -80,12 +94,6 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
-        PreferenceCmd::LimitSupportedResolution { limit, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::route::set_limit_supported_resolution(limit));
-                nj_machine::idle::invalidate();
-            });
-        }
         PreferenceCmd::PreferredVideoCodec { codec, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_preferred_video_codec(codec));
@@ -107,12 +115,6 @@ pub(super) fn execute(command: PreferenceCmd) {
         PreferenceCmd::SegmentAction { target, action, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(target.change(action));
-                nj_machine::idle::invalidate();
-            });
-        }
-        PreferenceCmd::NextVideoOverlay { sid, binding, enabled, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::jf::video_preferences::set_next_video_overlay(sid, binding, enabled));
                 nj_machine::idle::invalidate();
             });
         }

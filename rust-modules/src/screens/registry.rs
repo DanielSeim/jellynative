@@ -54,6 +54,14 @@ pub(crate) enum PreferenceDraftChoice {
     DateLocale(nj_platform::i18n::DateLocale),
     Screensaver(crate::jf::preferences::ScreensaverMode),
     DisplayTheme(crate::jf::preferences::DisplayTheme),
+    VideoAudioChannels(crate::jf::video_preferences::AudioChannels),
+    NetworkBitrate(crate::jf::video_preferences::VideoBitrate),
+    PlaybackSkip(crate::jf::video_preferences::SkipLength),
+    SegmentAction(crate::jf::video_preferences::SegmentAction),
+    DirectPlay(crate::catalog::session::DirectPlayMode),
+    VideoResolution(crate::catalog::session::VideoResolutionLimit),
+    PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec),
+    PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec),
     HomeOrientation(crate::jf::home_preferences::Orientation),
     HomeSection(crate::jf::home_preferences::Section),
     LibraryLanding(crate::jf::home_preferences::Landing),
@@ -358,6 +366,16 @@ pub(crate) enum PreferenceCmd {
         binding: crate::jf::music::Binding,
         reply: std::sync::mpsc::Sender<AccountPreferenceReply>,
     },
+    SavePlayback {
+        request: crate::jf::preferences::PreferenceRequest,
+        base: crate::jf::preferences::PreferenceSnapshot,
+        desired: crate::jf::preferences::PreferenceSnapshot,
+        local: crate::jf::video_preferences::AccountPlaybackDraft,
+        install: crate::route::InstallPlaybackDraft,
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        reply: std::sync::mpsc::Sender<AccountPreferenceReply>,
+    },
     Quality { quality: crate::catalog::session::PlaybackQuality, reply: std::sync::mpsc::Sender<bool> },
     DirectPlay { mode: crate::catalog::session::DirectPlayMode, reply: std::sync::mpsc::Sender<bool> },
     NextEpisode { mode: crate::catalog::session::NextEpisodeMode, reply: std::sync::mpsc::Sender<bool> },
@@ -383,11 +401,9 @@ pub(crate) enum PreferenceCmd {
     DateLocale { target: crate::jf::preferences::DateLocaleTarget, choice: nj_platform::i18n::DateLocale, reply: std::sync::mpsc::Sender<bool> },
     NetworkBitrate { target: crate::jf::video_preferences::BitrateTarget, choice: crate::jf::video_preferences::VideoBitrate, reply: std::sync::mpsc::Sender<bool> },
     SegmentAction { target: crate::jf::video_preferences::SegmentTarget, action: crate::jf::video_preferences::SegmentAction, reply: std::sync::mpsc::Sender<bool> },
-    NextVideoOverlay { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
     VideoResolution { resolution: crate::catalog::session::VideoResolutionLimit, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoCodec { codec: crate::catalog::session::PreferredVideoCodec, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoAudioCodec { codec: crate::catalog::session::PreferredVideoAudioCodec, reply: std::sync::mpsc::Sender<bool> },
-    LimitSupportedResolution { limit: bool, reply: std::sync::mpsc::Sender<bool> },
     VideoBrowse { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, preferences: crate::jf::video_library::BrowsePreferences, reply: std::sync::mpsc::Sender<bool> },
 }
 
@@ -2807,7 +2823,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x2000_9f20_7bca_53f8;
+const SCREEN_SHAPES_PIN: u64 = 0x7ecb_0ddf_47d5_3507;
 
 #[cfg(test)]
 mod arg_tests {

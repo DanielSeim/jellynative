@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,home_layout:opt<[u8;10]>,saving_home:bool,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,home_layout:opt<[u8;10]>,saving_home:bool,saving_playback:bool,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,playback_account_local:opt<(u8,opt<bool>)>,direct_play_draft:opt<u8>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -84,6 +84,7 @@ enum Action {
     SaveSubtitles,
     SaveDisplay,
     SaveHome,
+    SavePlayback,
     RenderPgs,
     AlwaysBurnSubtitles,
     VerticalSubtitleLine,
@@ -130,15 +131,56 @@ enum PendingHomeFocus {
     Group { id: String },
 }
 
-fn next_video_overlay_enabled() -> bool {
-    crate::jf::store::current_next_video_overlay()
-        .unwrap_or(crate::route::next_episode_mode() == crate::route::NextEpisodeMode::Countdown)
-}
-
 struct MenuRow {
     name: &'static str,
     icon: Icon,
     action: Action,
+}
+
+#[derive(Clone, Copy)]
+struct PlaybackDraft {
+    local: crate::jf::video_preferences::AccountPlaybackDraft,
+    install: crate::route::InstallPlaybackDraft,
+}
+
+impl PlaybackDraft {
+    fn current() -> Self {
+        Self { local: crate::jf::video_preferences::AccountPlaybackDraft::current(), install: crate::route::InstallPlaybackDraft::current() }
+    }
+
+    fn overlay(self) -> bool {
+        self.local.next_overlay.unwrap_or(crate::route::next_episode_mode() == crate::route::NextEpisodeMode::Countdown)
+    }
+
+    fn value(self, field: PickerKind, account: Option<&AudioPreferences>) -> Option<super::preferences::Value> {
+        use super::preferences::Value;
+        Some(match field {
+            PickerKind::AudioLanguage => Value::Language(account?.audio_language.clone().unwrap_or_default()),
+            PickerKind::VideoAudioChannels => Value::VideoAudioChannels(self.local.channels),
+            PickerKind::NetworkBitrate(target) => Value::NetworkBitrate(target, self.local.bitrates.get(target.network).unwrap_or_default()),
+            PickerKind::PlaybackSkip(target) => Value::PlaybackSkip(target, self.local.skips.get(target.direction)),
+            PickerKind::SegmentAction(target) => Value::SegmentAction(target, self.local.segments.get(target.kind)),
+            PickerKind::DirectPlay => Value::DirectPlay(self.install.direct_play),
+            PickerKind::VideoResolution => Value::VideoResolution(self.install.resolution),
+            PickerKind::PreferredVideoCodec => Value::PreferredVideoCodec(self.install.codecs.video),
+            PickerKind::PreferredVideoAudioCodec => Value::PreferredVideoAudioCodec(self.install.codecs.audio),
+            _ => return None,
+        })
+    }
+
+    fn apply(&mut self, field: PickerKind, choice: &PreferenceDraftChoice) {
+        match (field, choice) {
+            (PickerKind::VideoAudioChannels, PreferenceDraftChoice::VideoAudioChannels(value)) => self.local.channels = *value,
+            (PickerKind::NetworkBitrate(target), PreferenceDraftChoice::NetworkBitrate(value)) => self.local.bitrates = self.local.bitrates.with(target.network, *value),
+            (PickerKind::PlaybackSkip(target), PreferenceDraftChoice::PlaybackSkip(value)) => self.local.skips = self.local.skips.with(target.direction, *value),
+            (PickerKind::SegmentAction(target), PreferenceDraftChoice::SegmentAction(value)) => self.local.segments = self.local.segments.with(target.kind, *value),
+            (PickerKind::DirectPlay, PreferenceDraftChoice::DirectPlay(value)) => self.install.direct_play = *value,
+            (PickerKind::VideoResolution, PreferenceDraftChoice::VideoResolution(value)) => self.install.resolution = *value,
+            (PickerKind::PreferredVideoCodec, PreferenceDraftChoice::PreferredVideoCodec(value)) => self.install.codecs.video = *value,
+            (PickerKind::PreferredVideoAudioCodec, PreferenceDraftChoice::PreferredVideoAudioCodec(value)) => self.install.codecs.audio = *value,
+            _ => (),
+        }
+    }
 }
 
 struct SubtitleDraft {
@@ -290,8 +332,10 @@ pub(crate) struct PreferencesScreen {
     subtitle_draft: Option<SubtitleDraft>,
     display_draft: Option<DisplayDraft>,
     home_draft: Option<crate::jf::home_preferences::HomeLocalDraft>,
-    home_preview: Option<crate::jf::preferences::PreferenceSnapshot>,
+    account_preview: Option<crate::jf::preferences::PreferenceSnapshot>,
     saving_home: bool,
+    playback_draft: Option<PlaybackDraft>,
+    saving_playback: bool,
     saving_subtitles: bool,
     preview_subtitles: bool,
     preview_raster: preview::Preview,
@@ -301,6 +345,7 @@ impl PreferencesScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, preferences: Preferences) -> Self {
         let display_draft = (preferences.page == Page::Display).then(DisplayDraft::current);
         let home_draft = (preferences.page == Page::Home).then(crate::jf::home_preferences::HomeLocalDraft::current);
+        let playback_draft = (preferences.page == Page::Playback).then(PlaybackDraft::current);
         Self {
             entry,
             instance,
@@ -318,8 +363,10 @@ impl PreferencesScreen {
             subtitle_draft: None,
             display_draft,
             home_draft,
-            home_preview: None,
+            account_preview: None,
             saving_home: false,
+            playback_draft,
+            saving_playback: false,
             saving_subtitles: false,
             preview_subtitles: false,
             preview_raster: preview::Preview::default(),
@@ -532,6 +579,7 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoCodec))),
                 row(msg::jellyfin_user_preferred_audio_codec(), Icon::LibraryMusic,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::PreferredVideoAudioCodec))),
+                row(msg::jellyfin_user_save_settings(), Icon::Check, Action::SavePlayback),
             ]).collect(),
             Page::Subtitles => {
                 let mut rows = vec![
@@ -614,11 +662,11 @@ impl PreferencesScreen {
                 return Some(Rect::new(x, HOME_ORDER_TOP + HOME_ORDER_ROW * index as f32 + 7.8 - self.scroll as f32, 75.0, 75.0));
             }
         }
-        if matches!(self.preferences.page, Page::Subtitles | Page::Display) {
+        if matches!(self.preferences.page, Page::Subtitles | Page::Display | Page::Playback) {
             let index = (elem - ROW) as usize;
             let action = self.rows().get(index)?.action;
             let height = match action {
-                Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome => 85.0,
+                Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome | Action::SavePlayback => 85.0,
                 Action::RenderPgs | Action::AlwaysBurnSubtitles | Action::PreviewSubtitles => 76.0,
                 _ => 68.0,
             };
@@ -742,8 +790,10 @@ impl PreferencesScreen {
         matches!(self.preferences.page, Page::Playback | Page::Subtitles | Page::Home)
     }
 
+    fn playback(&self) -> PlaybackDraft { self.playback_draft.unwrap_or_else(PlaybackDraft::current) }
+
     fn effective_account(&self) -> Option<&crate::jf::preferences::PreferenceSnapshot> {
-        self.home_preview.as_ref().or_else(|| self.account.as_ref().map(|(_, snapshot)| snapshot))
+        self.account_preview.as_ref().or_else(|| self.account.as_ref().map(|(_, snapshot)| snapshot))
     }
 
     fn account_prefs(&self) -> Option<&AudioPreferences> {
@@ -854,10 +904,11 @@ impl PreferencesScreen {
     }
 
     fn open_draft_picker<H: SyncPlayLike>(&self, field: PickerKind, fx: &mut Effects<'_, H>) {
-        if self.saving_subtitles || self.saving_home || self.receipt.is_some() { return; }
+        if self.saving_subtitles || self.saving_home || self.saving_playback || self.receipt.is_some() { return; }
         let value = self.subtitle_draft.as_ref().and_then(|draft| draft.value(field))
             .or_else(|| self.display_draft.and_then(|draft| draft.value(field)))
-            .or_else(|| self.home_picker_value(field));
+            .or_else(|| self.home_picker_value(field))
+            .or_else(|| self.playback_draft.and_then(|draft| draft.value(field, self.account_prefs())));
         let Some(value) = value else { return; };
         let options = super::preferences::native_options(field, crate::route::quality(), crate::route::direct_play_mode(), self.account_prefs());
         let selected = match options.iter().position(|(_, option)| *option == value) {
@@ -990,13 +1041,21 @@ impl PreferencesScreen {
                                 crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                         }
                         if self.preferences.page == Page::Home {
-                            self.home_preview = Some(snapshot.clone());
+                            self.account_preview = Some(snapshot.clone());
                             if self.saving_home {
                                 self.home_draft = Some(crate::jf::home_preferences::HomeLocalDraft::current());
                                 self.saving_home = false;
                                 self.result = Some(true);
                                 fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
                                     crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
+                            }
+                        }
+                        if self.preferences.page == Page::Playback {
+                            self.account_preview = Some(snapshot.clone());
+                            if self.saving_playback {
+                                self.playback_draft = Some(PlaybackDraft::current());
+                                self.saving_playback = false;
+                                self.result = Some(true);
                             }
                         }
                         if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_none() {
@@ -1010,11 +1069,16 @@ impl PreferencesScreen {
                     (_, Err(crate::jf::preferences::PreferenceError::Stale)) => {
                         self.pending_home_focus = None;
                         self.account = None;
-                        self.home_preview = None;
+                        self.account_preview = None;
                         if self.saving_home {
                             self.saving_home = false;
                             self.result = Some(false);
                             self.home_draft = Some(crate::jf::home_preferences::HomeLocalDraft::current());
+                        }
+                        if self.saving_playback {
+                            self.saving_playback = false;
+                            self.result = Some(false);
+                            self.playback_draft = Some(PlaybackDraft::current());
                         }
                         if self.saving_subtitles {
                             self.saving_subtitles = false;
@@ -1025,7 +1089,7 @@ impl PreferencesScreen {
                     _ => {
                         self.pending_home_focus = None;
                         self.account_failed = true;
-                        if std::mem::take(&mut self.saving_home) { self.result = Some(false); }
+                        if std::mem::take(&mut self.saving_home) || std::mem::take(&mut self.saving_playback) { self.result = Some(false); }
                         self.saving_subtitles = false;
                     }
                 }
@@ -1034,7 +1098,7 @@ impl PreferencesScreen {
                 self.account_receipt = None;
                 self.pending_home_focus = None;
                 self.account_failed = true;
-                if std::mem::take(&mut self.saving_home) { self.result = Some(false); }
+                if std::mem::take(&mut self.saving_home) || std::mem::take(&mut self.saving_playback) { self.result = Some(false); }
                 self.saving_subtitles = false;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -1060,7 +1124,7 @@ impl PreferencesScreen {
 
     fn save_home<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.account_receipt.is_some() || self.saving_home || crate::jf::favorites::binding(self.preferences.sid) != Some(self.preferences.binding) { return; }
-        let (Some((request, base)), Some(desired), Some(local)) = (&self.account, &self.home_preview, &self.home_draft) else {
+        let (Some((request, base)), Some(desired), Some(local)) = (&self.account, &self.account_preview, &self.home_draft) else {
             self.load_account(fx);
             return;
         };
@@ -1076,6 +1140,35 @@ impl PreferencesScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    fn save_playback<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.account_receipt.is_some() || self.saving_playback || crate::jf::favorites::binding(self.preferences.sid) != Some(self.preferences.binding) { return; }
+        let (Some((request, base)), Some(desired), Some(draft)) = (&self.account, &self.account_preview, self.playback_draft) else {
+            self.load_account(fx);
+            return;
+        };
+        let (reply, receiver) = std::sync::mpsc::channel();
+        self.account_receipt = Some(receiver);
+        self.account_failed = false;
+        self.result = None;
+        self.saving_playback = true;
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::SavePlayback {
+            request: request.clone(), base: base.clone(), desired: desired.clone(), local: draft.local, install: draft.install,
+            sid: self.preferences.sid, binding: self.preferences.binding, reply,
+        })));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn apply_playback_choice(&mut self, field: PickerKind, choice: &PreferenceDraftChoice) {
+        let Some(draft) = &mut self.playback_draft else { return; };
+        if let (PickerKind::AudioLanguage, PreferenceDraftChoice::Language(language)) = (field, choice) {
+            if let (Some((request, _)), Some(preview)) = (&self.account, &self.account_preview) {
+                let update = PreferenceUpdate { audio_language: Some(language.clone()), ..Default::default() };
+                if let Ok(next) = request.preview_update(preview, update) { self.account_preview = Some(next); }
+                else { self.account_failed = true; }
+            }
+        } else { draft.apply(field, choice); }
+    }
+
     fn save_account_action<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
         if self.account_receipt.is_some() {
             return;
@@ -1085,7 +1178,7 @@ impl PreferencesScreen {
             return;
         };
         let request = request.clone();
-        let base = self.home_preview.as_ref().unwrap_or(saved).clone();
+        let base = self.account_preview.as_ref().unwrap_or(saved).clone();
         let update = match action {
             Action::RememberAudio => PreferenceUpdate { remember_audio: Some(!base.preferences.remember_audio), ..Default::default() },
             Action::AutoNextEpisode => PreferenceUpdate { auto_next_episode: Some(!base.preferences.auto_next_episode), ..Default::default() },
@@ -1113,10 +1206,10 @@ impl PreferencesScreen {
             },
             _ => return,
         };
-        if self.preferences.page == Page::Home {
+        if matches!(self.preferences.page, Page::Home | Page::Playback) {
             match request.preview_update(&base, update) {
                 Ok(next) => {
-                    self.home_preview = Some(next);
+                    self.account_preview = Some(next);
                     self.result = None;
                     self.account_failed = false;
                     self.restore_home_focus(fx);
@@ -1183,13 +1276,13 @@ impl PreferencesScreen {
                 PickerKind::Screensaver => self.display().choices.screensaver.mode.label().into(),
                 PickerKind::DisplayTheme => self.display().choices.theme.label().into(),
                 PickerKind::DateTimeLocale(_) => self.display().choices.date_locale.label().into(),
-                PickerKind::NetworkBitrate(target) => target.current().label(),
-                PickerKind::SegmentAction(target) => target.current().label().into(),
-                PickerKind::VideoResolution => crate::catalog::session::current_video_resolution().label().into(),
-                PickerKind::PreferredVideoCodec => crate::catalog::session::current_transcode_codecs().video.label().into(),
-                PickerKind::PreferredVideoAudioCodec => crate::catalog::session::current_transcode_codecs().audio.label().into(),
-                PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
-                PickerKind::PlaybackSkip(target) => target.current().label(),
+                PickerKind::NetworkBitrate(target) => self.playback().local.bitrates.get(target.network).unwrap_or_default().label(),
+                PickerKind::SegmentAction(target) => self.playback().local.segments.get(target.kind).label().into(),
+                PickerKind::VideoResolution => self.playback().install.resolution.label().into(),
+                PickerKind::PreferredVideoCodec => self.playback().install.codecs.video.label().into(),
+                PickerKind::PreferredVideoAudioCodec => self.playback().install.codecs.audio.label().into(),
+                PickerKind::VideoAudioChannels => self.playback().local.channels.label().into(),
+                PickerKind::PlaybackSkip(target) => self.playback().local.skips.get(target.direction).label(),
                 PickerKind::HomeOrientation =>
                     self.home_draft.as_ref().and_then(|draft| draft.orientation).map_or_else(String::new, |value| value.label().into()),
                 PickerKind::LibraryLanding(target) => self.home_landing(target).label().into(),
@@ -1210,7 +1303,7 @@ impl PreferencesScreen {
                     })
                 }
                 PickerKind::Quality => crate::route::quality().label(),
-                PickerKind::DirectPlay => match crate::route::direct_play_mode() {
+                PickerKind::DirectPlay => match self.playback().install.direct_play {
                     DirectPlayMode::Auto => msg::settings_playback_auto(),
                     DirectPlayMode::Forced => msg::settings_playback_forced_short(),
                     DirectPlayMode::Disabled => msg::settings_playback_disabled(),
@@ -1258,7 +1351,7 @@ impl PreferencesScreen {
     }
 
     fn request<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) {
-        if !self.saving_subtitles && !self.saving_home { fx.push(Fx::App(AppFx::Content(req))); }
+        if !self.saving_subtitles && !self.saving_home && !self.saving_playback { fx.push(Fx::App(AppFx::Content(req))); }
     }
     fn close_keyboard<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.editing.take().is_some() {
@@ -1330,32 +1423,23 @@ impl PreferencesScreen {
         }));
         fx.invalidate(Provenance::Input);
     }
-    fn save_install_toggle<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
+    fn stage_playback_toggle<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
         use crate::catalog::session::DtsPassthrough;
-        if self.receipt.is_some() { return; }
-        let (reply, receipt) = std::sync::mpsc::channel();
+        let Some(draft) = &mut self.playback_draft else { return; };
         let toggle = |current: DtsPassthrough| if current.is_on() { DtsPassthrough::Off } else { DtsPassthrough::On };
-        let command = match action {
-            Action::LimitSupportedResolution => PreferenceCmd::LimitSupportedResolution {
-                limit: !crate::catalog::session::current_limit_supported_resolution(), reply,
-            },
-            Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
-                sid: self.preferences.sid, binding: self.preferences.binding,
-                enabled: !next_video_overlay_enabled(), reply,
-            },
-            Action::DtsToggle => PreferenceCmd::DtsPassthrough { value: toggle(crate::route::dts_passthrough()), reply },
-            Action::TruehdToggle => PreferenceCmd::TruehdPassthrough { value: toggle(crate::route::truehd_passthrough()), reply },
+        match action {
+            Action::LimitSupportedResolution => draft.install.limit_resolution = !draft.install.limit_resolution,
+            Action::NextVideoOverlay => draft.local.next_overlay = Some(!draft.overlay()),
+            Action::DtsToggle => draft.install.dts = toggle(draft.install.dts),
+            Action::TruehdToggle => draft.install.truehd = toggle(draft.install.truehd),
             _ => return,
-        };
-        self.receipt = Some(receipt);
-        self.refresh_home_on_receipt = false;
+        }
         self.result = None;
-        fx.push(Fx::App(AppFx::Preferences(command)));
         fx.invalidate(Provenance::Input);
     }
 
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
-        if self.saving_subtitles || self.saving_home || self.preferences.page == Page::Display && self.receipt.is_some() { return; }
+        if self.saving_subtitles || self.saving_home || self.saving_playback || self.preferences.page == Page::Display && self.receipt.is_some() { return; }
         if self.editing.is_some() && self.editing != Some(elem) {
             if self.editing_display_number().is_some() {
                 if !self.finish_display_number(fx) { return; }
@@ -1378,13 +1462,14 @@ impl PreferencesScreen {
                             target.page = page;
                             self.request(fx, ContentReq::Push(ContentArg::UserPreferences(target)));
                         }
-                        Action::Settings(SettingsPage::NativePicker(field)) if matches!(self.preferences.page, Page::Subtitles | Page::Display | Page::Home) => self.open_draft_picker(field, fx),
+                        Action::Settings(SettingsPage::NativePicker(field)) if matches!(self.preferences.page, Page::Subtitles | Page::Display | Page::Home | Page::Playback) => self.open_draft_picker(field, fx),
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
                         Action::SaveSubtitles => self.save_subtitles(fx),
                         Action::SaveDisplay => self.save_display(fx),
                         Action::SaveHome => self.save_home(fx),
+                        Action::SavePlayback => self.save_playback(fx),
                         Action::VerticalSubtitleLine => (),
                         Action::PreviewSubtitles => {
                             self.preview_subtitles = self.subtitle_draft.is_some() && !self.preview_subtitles;
@@ -1401,7 +1486,7 @@ impl PreferencesScreen {
                         Action::HomeLanding(_, target) => self.open_draft_picker(PickerKind::LibraryLanding(target), fx),
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
-                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.save_install_toggle(row.action, fx),
+                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.stage_playback_toggle(row.action, fx),
                         Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::FastImageFade | Action::BlurHash => {
                             if let Some(draft) = &mut self.display_draft {
                                 match row.action {
@@ -1516,7 +1601,7 @@ impl LogicalState for PreferencesScreen {
         let orientation = self.home_draft.as_ref().and_then(|draft| draft.orientation);
         c.option(orientation, |c, value| { c.u8(value as u8); });
         c.option(self.home_draft.as_ref(), |c, draft| { for section in draft.layout.0 { c.u8(section as u8); } });
-        c.bool(self.saving_home);
+        c.bool(self.saving_home).bool(self.saving_playback);
         c.seq(self.home_libraries().len());
         for library in self.home_libraries() { c.u64(library.key as u64); }
         c.seq(self.grouping_options().len());
@@ -1527,9 +1612,13 @@ impl LogicalState for PreferencesScreen {
                 PendingHomeFocus::Group { id } => { c.u8(1).str(id); }
             }
         });
-        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_skip_lengths), |c, lengths| {
+        c.option(self.playback_draft.map(|draft| draft.local.skips), |c, lengths| {
             c.u8(lengths.forward as u8).u8(lengths.back as u8);
         });
+        c.option(self.playback_draft.map(|draft| draft.local), |c, local| {
+            c.u8(local.channels as u8).option(local.next_overlay, |c, enabled| { c.bool(enabled); });
+        });
+        c.option(self.playback_draft.map(|draft| draft.install.direct_play), |c, mode| { c.u8(mode as u8); });
         c.option(self.display_draft.map(|draft| draft.language), |c, language| {
             c.str(language.tag());
         });
@@ -1543,20 +1632,19 @@ impl LogicalState for PreferencesScreen {
         c.option(self.display_draft.map(|draft| draft.choices.episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
-        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_video_bitrates), |c, choices| {
+        c.option(self.playback_draft.map(|draft| draft.local.bitrates), |c, choices| {
             use crate::jf::video_preferences::VideoNetwork;
             for network in [VideoNetwork::Home, VideoNetwork::Internet] {
                 c.option(choices.get(network), |c, choice| { c.u64(choice.max_kbps().unwrap_or(0) as u64); });
             }
         });
-        c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_segment_actions), |c, actions| {
+        c.option(self.playback_draft.map(|draft| draft.local.segments), |c, actions| {
             for kind in crate::jf::video_preferences::SegmentKind::ALL { c.u8(actions.get(kind) as u8); }
         });
-        c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_video_resolution),
-            |c, resolution| { c.u8(resolution as u8).bool(crate::catalog::session::current_limit_supported_resolution()); });
-        c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_transcode_codecs),
-            |c, choices| { c.u8(choices.video as u8).u8(choices.audio as u8)
-                .bool(crate::route::dts_passthrough().is_on()).bool(crate::route::truehd_passthrough().is_on()); });
+        c.option(self.playback_draft.map(|draft| draft.install), |c, install| { c.u8(install.resolution as u8).bool(install.limit_resolution); });
+        c.option(self.playback_draft.map(|draft| draft.install),
+            |c, install| { c.u8(install.codecs.video as u8).u8(install.codecs.audio as u8)
+                .bool(install.dts.is_on()).bool(install.truehd.is_on()); });
         c.option(self.subtitle_draft.as_ref(), |c, draft| {
             c.str(&draft.language).str(draft.mode.as_str()).u8(draft.size.index()).u8(draft.position.index())
                 .u8(draft.burn.mode as u8).bool(draft.burn.render_pgs).bool(draft.burn.always_transcoding)
@@ -1596,23 +1684,24 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " next_up_days={} next_up_rewatch={} library_page_size={}", next_up.days, next_up.rewatch, self.display().choices.library_page_size);
         }
         if self.preferences.page == Page::Playback {
-            let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
-            let skip = crate::jf::store::current_skip_lengths();
+            let draft = self.playback();
+            let _ = write!(out, " video_channels={:?} playback_saving={}", draft.local.channels, self.saving_playback);
+            let skip = draft.local.skips;
             let _ = write!(out, " skip_forward={} skip_back={}", skip.forward.seconds(), skip.back.seconds());
-            let bitrates = crate::jf::store::current_video_bitrates();
+            let bitrates = draft.local.bitrates;
             use crate::jf::video_preferences::VideoNetwork;
             let _ = write!(out, " home_bitrate={} internet_bitrate={}",
                 bitrates.get(VideoNetwork::Home).and_then(|choice| choice.max_kbps()).unwrap_or(0),
                 bitrates.get(VideoNetwork::Internet).and_then(|choice| choice.max_kbps()).unwrap_or(0));
             let _ = write!(out, " max_video_resolution={:?} effective_video_width={} limit_supported_resolution={}",
-                crate::catalog::session::current_video_resolution(), crate::catalog::session::current_video_width_limit().unwrap_or(0),
-                crate::catalog::session::current_limit_supported_resolution());
+                draft.install.resolution, crate::catalog::session::current_video_width_limit().unwrap_or(0),
+                draft.install.limit_resolution);
             let _ = write!(out, " dts_passthrough={} truehd_passthrough={}",
-                crate::route::dts_passthrough().is_on(), crate::route::truehd_passthrough().is_on());
-            let _ = write!(out, " next_video_overlay={}", next_video_overlay_enabled());
-            let codecs = crate::catalog::session::current_transcode_codecs();
+                draft.install.dts.is_on(), draft.install.truehd.is_on());
+            let _ = write!(out, " next_video_overlay={} direct_play={:?}", draft.overlay(), draft.install.direct_play);
+            let codecs = draft.install.codecs;
             let _ = write!(out, " preferred_video_codec={:?} preferred_video_audio_codec={:?}", codecs.video, codecs.audio);
-            let actions = crate::jf::store::current_segment_actions();
+            let actions = draft.local.segments;
             for kind in crate::jf::video_preferences::SegmentKind::ALL {
                 let _ = write!(out, " segment_{:?}={:?}", kind, actions.get(kind));
             }
@@ -1635,6 +1724,9 @@ impl LogicalState for PreferencesScreen {
                     prefs.auto_next_episode,
                     prefs.subtitle_mode.as_str(), prefs.hide_played_in_latest
                 );
+                if self.preferences.page == Page::Playback {
+                    let _ = write!(out, " audio_language={}", prefs.audio_language.as_deref().unwrap_or(""));
+                }
                 if self.preferences.page == Page::Home {
                     let libraries = self.home_libraries();
                     let visible = libraries.iter().filter(|library| library.supports_latest && prefs.library_in_home(&library.id)).count();
@@ -1678,6 +1770,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     self.account_receipt = None;
                     self.saving_subtitles = false;
                     self.saving_home = false;
+                    self.saving_playback = false;
                     self.preview_raster.reset();
                     self.request(fx, ContentReq::Back);
                     return Handled::Yes;
@@ -1706,13 +1799,15 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
             }
             ScreenEvent::Uncover if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_some() => (),
             ScreenEvent::Uncover if self.preferences.page == Page::Home && self.home_draft.is_some() => (),
+            ScreenEvent::Uncover if self.preferences.page == Page::Playback && self.playback_draft.is_some() => (),
             ScreenEvent::Uncover => self.load_account(fx),
             ScreenEvent::App(AppMsg::PreferenceDraftPick { target, choice }) => {
                 if target.owner == self.instance && target.sid == self.preferences.sid && target.binding == self.preferences.binding
-                    && !self.saving_subtitles && self.receipt.is_none() && crate::jf::favorites::binding(target.sid) == Some(target.binding) {
+                    && !self.saving_subtitles && !self.saving_home && !self.saving_playback && self.receipt.is_none() && crate::jf::favorites::binding(target.sid) == Some(target.binding) {
                     if let Some(draft) = &mut self.subtitle_draft { draft.apply(target.field, choice); }
                     if let Some(draft) = &mut self.display_draft { draft.apply(target.field, choice); }
                     self.apply_home_choice(target.field, choice);
+                    self.apply_playback_choice(target.field, choice);
                     self.result = None;
                     fx.invalidate(Provenance::Input);
                 }
@@ -1743,7 +1838,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         let rows = self.rows();
                         let action = rows.get((to.elem - ROW) as usize).map(|row| row.action);
                         let help_height = if action.is_some_and(|action| action.form_help().is_some()) { 68.0 } else { 0.0 };
-                        let limit = if matches!(action, Some(Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome)) { 939.0 } else { 990.0 };
+                        let limit = if matches!(action, Some(Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome | Action::SavePlayback)) { 939.0 } else { 990.0 };
                         let upper = if matches!(action, Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)))) {
                             // Present the gradient sample when returning from lower appearance
                             // controls, instead of scrolling the styling selector alone to the top.
@@ -2402,15 +2497,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                     msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::stock_text(), false);
                             }
                             let checked = match row.action {
-                                Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
-                                Action::NextVideoOverlay => next_video_overlay_enabled(),
+                                Action::LimitSupportedResolution => self.playback().install.limit_resolution,
+                                Action::NextVideoOverlay => self.playback().overlay(),
                                 Action::EpisodeHomeImages => self.display().choices.episode_home_images,
                                 Action::FastImageFade => self.display().choices.artwork.fast_fade,
                                 Action::BlurHash => self.display().choices.artwork.blurhash,
                                 Action::DetailBackdrops => self.display().choices.detail_backdrops,
                                 Action::NextUpRewatch => self.display().choices.next_up.rewatch,
-                                Action::DtsToggle => crate::route::dts_passthrough().is_on(),
-                                Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
+                                Action::DtsToggle => self.playback().install.dts.is_on(),
+                                Action::TruehdToggle => self.playback().install.truehd.is_on(),
                                 Action::RenderPgs => self.subtitle_burn().render_pgs,
                                 Action::AlwaysBurnSubtitles => self.subtitle_burn().always_transcoding,
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {
@@ -2453,10 +2548,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             }
                             continue;
                         }
-                        if matches!(row.action, Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome) {
+                        if matches!(row.action, Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome | Action::SavePlayback) {
                             let button = if selected { rect.scaled(1.2) } else { rect };
                             p.rrect(button, 5.0, 5.0, theme::stock_accent());
-                            let label = if self.saving_subtitles || self.saving_home || self.receipt.is_some() { msg::jellyfin_user_working() } else { row.name };
+                            let label = if self.saving_subtitles || self.saving_home || self.saving_playback || self.receipt.is_some() { msg::jellyfin_user_working() } else { row.name };
                             let size = if selected { 32 } else { theme::size::LABEL };
                             let label = f.measure.fit_line(label, button.w, size, true);
                             Label::new(label.as_ptr(), size, theme::TINT_WHITE).bold().h(HAlign::Center).draw(p, button);
@@ -2578,6 +2673,28 @@ mod subtitle_draft_tests {
         assert_ne!(saved.choices.date_locale, draft.choices.date_locale);
         draft.apply(PickerKind::SubtitleMode, &PreferenceDraftChoice::DateLocale(Default::default()));
         assert_eq!(draft.choices.date_locale, locale);
+    }
+
+    #[test]
+    fn playback_picker_stages_local_and_install_fields() {
+        use crate::jf::video_preferences::{AudioChannels, SkipDirection, SkipLength, SkipTarget};
+        use crate::catalog::session::{DirectPlayMode, VideoResolutionLimit};
+        let saved = PlaybackDraft { local: Default::default(), install: crate::route::InstallPlaybackDraft {
+            direct_play: DirectPlayMode::Auto, resolution: VideoResolutionLimit::Auto, limit_resolution: false,
+            codecs: Default::default(), dts: crate::catalog::session::DtsPassthrough::Off,
+            truehd: crate::catalog::session::DtsPassthrough::Off,
+        }};
+        let mut draft = saved;
+        draft.apply(PickerKind::VideoAudioChannels, &PreferenceDraftChoice::VideoAudioChannels(AudioChannels::Stereo));
+        let target = SkipTarget { sid: crate::catalog::ServerId::from_raw(1), binding: (1,1), direction: SkipDirection::Back };
+        draft.apply(PickerKind::PlaybackSkip(target), &PreferenceDraftChoice::PlaybackSkip(SkipLength::Seconds25));
+        draft.apply(PickerKind::DirectPlay, &PreferenceDraftChoice::DirectPlay(DirectPlayMode::Disabled));
+        assert_eq!(draft.local.channels, AudioChannels::Stereo);
+        assert_eq!(draft.local.skips.back, SkipLength::Seconds25);
+        assert_eq!(draft.install.direct_play, DirectPlayMode::Disabled);
+        assert_eq!(saved.local.channels, AudioChannels::Auto);
+        assert_eq!(saved.local.skips.back, SkipLength::Seconds10);
+        assert_eq!(saved.install.direct_play, DirectPlayMode::Auto);
     }
 
     #[test]

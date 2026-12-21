@@ -5787,17 +5787,6 @@ pub(crate) fn set_video_resolution(resolution: crate::catalog::session::VideoRes
     saved
 }
 
-pub(crate) fn set_limit_supported_resolution(limit: bool) -> bool {
-    let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_limit_supported_resolution(limit)))
-        .is_some_and(|write| matches!(write.classify(),
-            crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
-    if saved {
-        crate::catalog::session::restore_limit_supported_resolution(limit);
-        nj_machine::idle::invalidate();
-    }
-    saved
-}
-
 pub(crate) fn set_preferred_video_codec(codec: crate::catalog::session::PreferredVideoCodec) -> bool {
     let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_preferred_video_codec(codec)))
         .is_some_and(|write| matches!(write.classify(),
@@ -5818,6 +5807,47 @@ pub(crate) fn set_preferred_video_audio_codec(codec: crate::catalog::session::Pr
         nj_machine::idle::invalidate();
     }
     saved
+}
+
+/// Install-wide Playback form choices, captured from the published preferences and committed
+/// through one durable session update before publishing the new live capability settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct InstallPlaybackDraft {
+    pub(crate) direct_play: DirectPlayMode,
+    pub(crate) resolution: crate::catalog::session::VideoResolutionLimit,
+    pub(crate) limit_resolution: bool,
+    pub(crate) codecs: crate::catalog::session::TranscodeCodecPreferences,
+    pub(crate) dts: DtsPassthrough,
+    pub(crate) truehd: DtsPassthrough,
+}
+
+impl InstallPlaybackDraft {
+    pub(crate) fn current() -> Self {
+        use crate::catalog::session;
+        Self { direct_play: direct_play_mode(), resolution: session::current_video_resolution(),
+            limit_resolution: session::current_limit_supported_resolution(), codecs: session::current_transcode_codecs(),
+            dts: dts_passthrough(), truehd: truehd_passthrough() }
+    }
+
+    pub(crate) fn save(self, may_write: impl Fn() -> bool) -> bool {
+        use crate::catalog::session;
+        if !may_write() { return false; }
+        let saved = session::update_guarded_with_outcome(|s| Some(s.with_direct_play_mode(self.direct_play)
+            .with_video_resolution(self.resolution).with_limit_supported_resolution(self.limit_resolution)
+            .with_preferred_video_codec(self.codecs.video).with_preferred_video_audio_codec(self.codecs.audio)
+            .with_truehd_passthrough(self.truehd).with_dts_passthrough(self.dts)), &may_write)
+            .is_some_and(|write| matches!(write.classify(), session::async_persistence::CompletionOutcome::Durable(_)));
+        if saved {
+            restore_direct_play_mode(self.direct_play);
+            session::restore_video_resolution(self.resolution);
+            session::restore_limit_supported_resolution(self.limit_resolution);
+            session::restore_transcode_codecs(self.codecs);
+            restore_dts_passthrough(self.dts);
+            restore_truehd_passthrough(self.truehd);
+            nj_machine::idle::invalidate();
+        }
+        saved
+    }
 }
 
 /// The client-rendered subtitle caption's text size — install-wide, like [`DIRECT_PLAY_MODE`].

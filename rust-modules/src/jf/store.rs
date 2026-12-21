@@ -827,30 +827,6 @@ pub(crate) fn next_video_overlay(server: &str, token: &str) -> Option<bool> {
         .and_then(|user| user.next_video_overlay)
 }
 
-pub(crate) fn current_next_video_overlay() -> Option<bool> {
-    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
-    roster.current().and_then(|user| user.next_video_overlay)
-}
-
-/// Persist one local signed-account flag, rolling it back if the disk receipt fails.
-fn set_optional_flag(server: &str, user_id: &str, enabled: bool, field: fn(&mut Stored) -> &mut Option<bool>) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get_mut(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = *field(user);
-        if old == Some(enabled) { return true; }
-        *field(user) = Some(enabled);
-        if persist(roster) { true } else {
-            *field(&mut roster.users[index]) = old;
-            false
-        }
-    })
-}
-
-pub(crate) fn set_next_video_overlay(server: &str, user_id: &str, enabled: bool) -> bool {
-    set_optional_flag(server, user_id, enabled, |user| &mut user.next_video_overlay)
-}
 
 pub(crate) fn episode_home_images(server: &str, token: &str) -> bool {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
@@ -1079,6 +1055,35 @@ pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
         roster.users[index].home_layout = Some(layout);
         if persist(roster) { true } else {
             roster.users[index].home_layout = old;
+            false
+        }
+    })
+}
+
+/// The Playback form reads the five independent account-local choices under one roster lock.
+pub(crate) fn current_account_playback_preferences() -> super::video_preferences::AccountPlaybackDraft {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().map_or_else(Default::default, |user| super::video_preferences::AccountPlaybackDraft {
+        channels: user.video_audio_channels.unwrap_or_default(),
+        skips: user.playback_skip_lengths.unwrap_or_default(),
+        bitrates: user.video_bitrates.unwrap_or_default(),
+        segments: user.segment_actions.unwrap_or_default(),
+        next_overlay: user.next_video_overlay,
+    })
+}
+
+pub(crate) fn set_account_playback_preferences(server: &str, user_id: &str, choices: super::video_preferences::AccountPlaybackDraft) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get_mut(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay);
+        let next = (Some(choices.channels), Some(choices.skips), Some(choices.bitrates), Some(choices.segments), choices.next_overlay);
+        if old == next { return true; }
+        (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay) = next;
+        if persist(roster) { true } else {
+            let user = &mut roster.users[index];
+            (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay) = old;
             false
         }
     })

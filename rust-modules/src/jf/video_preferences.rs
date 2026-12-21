@@ -396,13 +396,6 @@ pub(crate) fn capture_segment_actions(sid: crate::catalog::ServerId) -> SegmentA
     super::store::segment_actions(&client.origin().server_url(), &client.current_token())
 }
 
-pub(crate) fn set_next_video_overlay(sid: crate::catalog::ServerId, binding: super::music::Binding, enabled: bool) -> bool {
-    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return false; };
-    if session.binding() != binding || !session.is_current() { return false; }
-    let Some(client) = crate::catalog::client_for(sid) else { return false; };
-    super::store::set_next_video_overlay(&client.origin().server_url(), &session.user, enabled)
-}
-
 pub(crate) fn capture_next_video_overlay(sid: crate::catalog::ServerId) -> Option<bool> {
     if crate::catalog::current_server() != sid { return None; }
     let client = crate::catalog::client_for(sid).filter(|client| client.jf().is_some())?;
@@ -445,5 +438,28 @@ mod bitrate_tests {
         assert_eq!((cap.max_kbps, cap.max_w, cap.max_h), (20000,3840,2160));
         assert!(limit_video_bitrate(None, Some(VideoBitrate::default()), 3840, 2160).is_none());
         assert_eq!(serde_json::from_str::<VideoBitrate>("999").unwrap(), VideoBitrate::default());
+    }
+}
+
+/// The independent signed-account-local choices displayed on the native Playback form.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AccountPlaybackDraft {
+    pub(crate) channels: AudioChannels,
+    pub(crate) skips: SkipLengths,
+    pub(crate) bitrates: VideoBitrates,
+    pub(crate) segments: SegmentActions,
+    pub(crate) next_overlay: Option<bool>,
+}
+
+impl AccountPlaybackDraft {
+    pub(crate) fn current() -> Self {
+        super::store::current_account_playback_preferences()
+    }
+
+    pub(crate) fn save(self, sid: crate::catalog::ServerId, binding: super::music::Binding) -> bool {
+        let Ok(seat) = super::signed_in::SignedIn::capture(sid) else { return false; };
+        if seat.binding() != binding || !seat.is_current() { return false; }
+        let Some(client) = crate::catalog::client_for(sid) else { return false; };
+        super::store::set_account_playback_preferences(&client.origin().server_url(), &seat.user, self)
     }
 }
