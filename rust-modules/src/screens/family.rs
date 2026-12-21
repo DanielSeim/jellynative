@@ -105,8 +105,8 @@ pub(crate) struct SubtitleDraftTarget {
     pub selected: u32,
 }
 
-impl LogicalState for SubtitleDraftTarget {
-    fn write(&self, c: &mut Canon) {
+impl SubtitleDraftTarget {
+    pub(crate) fn write(&self, c: &mut Canon) {
         c.u32(self.owner.0).u32(self.sid.raw().into()).u32(self.binding.0)
             .u32(self.binding.1).u8(self.field.code()).u32(self.selected);
     }
