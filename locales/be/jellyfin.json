@@ -558,5 +558,6 @@
   "jellyfin.player.info_reason_video_codec": "Відэакодэк не падтрымліваецца",
   "jellyfin.player.info_reason_container": "Кантэйнер не падтрымліваецца",
   "jellyfin.player.info_reason_video_bitrate": "Бітрэйт відэа не падтрымліваецца",
-  "jellyfin.player.info_reason_direct_error": "Узнікла памылка пры запуску прамога прайгравання"
+  "jellyfin.player.info_reason_direct_error": "Узнікла памылка пры запуску прамога прайгравання",
+  "jellyfin.player.secondary_subtitles": "Дадатковыя субтытры"
 }

@@ -898,6 +898,11 @@ impl Stream {
             )
     }
 
+    /// The stock secondary selector supports externally delivered text pairs without ASS/SSA.
+    pub(crate) fn secondary_renderable(&self) -> bool {
+        self.sidecar_renderable() && !matches!(self.codec.to_ascii_lowercase().as_str(), "ass" | "ssa")
+    }
+
     /// Does this audio track carry **Dolby Atmos**?
     ///
     /// **The answer is in `profile`, and only there** — probed live against the dev server

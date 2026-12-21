@@ -44,6 +44,7 @@ struct Selection {
     stream_id: i64,
     key: String,
     codec: String,
+    binding: Option<(u32, u32)>,
 }
 
 enum Content {
@@ -61,15 +62,14 @@ struct State {
     failed: Option<(Selection, Failure, Instant)>,
 }
 
-static STATE: Mutex<State> = Mutex::new(State {
-    want: None,
-    generation: 0,
-    pending: None,
-    running: false,
-    restyling: false,
-    loaded: None,
-    failed: None,
-});
+impl State {
+    const fn new() -> Self { Self { want:None, generation:0, pending:None, running:false, restyling:false, loaded:None, failed:None } }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slot { Primary, Secondary }
+static STATE: Mutex<State> = Mutex::new(State::new());
+static SECONDARY: Mutex<State> = Mutex::new(State::new());
 
 /// How long a [`Failure`] stays on screen.
 const FAILURE_SHOWN: Duration = Duration::from_secs(6);
@@ -77,8 +77,10 @@ const FAILURE_SHOWN: Duration = Duration::from_secs(6);
 #[cfg(test)]
 const MAX_CUES: usize = 20_000;
 
-fn state() -> std::sync::MutexGuard<'static, State> {
-    STATE.lock().unwrap_or_else(|e| e.into_inner())
+fn state() -> std::sync::MutexGuard<'static, State> { state_for(Slot::Primary) }
+fn state_for(slot: Slot) -> std::sync::MutexGuard<'static, State> {
+    let state = match slot { Slot::Primary => &STATE, Slot::Secondary => &SECONDARY };
+    state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Select the sidecar `stream_id`, fetching `key` from `server` unless that file is already
@@ -93,13 +95,29 @@ fn select_with_fetch(
     server: crate::catalog::ServerId, stream_id: i64, key: String, codec: String,
     fetch: impl Fn(crate::catalog::ServerId, &str, &str) -> Option<Vec<u8>> + Send + 'static,
 ) {
-    if stream_id <= 0 || key.is_empty() {
-        deselect();
-        return;
-    }
-    let selection = Selection { server, stream_id, key, codec: codec.to_ascii_lowercase() };
+    if stream_id <= 0 || key.is_empty() { deselect(); return; }
+    if !pairable(&codec) { deselect_secondary(); }
+    let selection = Selection { server, stream_id, key, codec:codec.to_ascii_lowercase(),binding:None };
+    select_slot(Slot::Primary, selection, move |selection| fetch(selection.server,&selection.key,&selection.codec));
+}
+
+fn slot_name(slot: Slot) -> &'static str { match slot {Slot::Primary=>"sidecar",Slot::Secondary=>"secondary sidecar"} }
+fn pairable(codec: &str) -> bool { !matches!(codec.to_ascii_lowercase().as_str(),"ass"|"ssa") }
+
+pub(crate) fn primary_pairable() -> bool { state().want.as_ref().is_some_and(|selection| pairable(&selection.codec)) }
+
+pub(crate) fn select_secondary(target: crate::jf::subtitles::SecondaryTarget) {
+    if !primary_pairable() { deselect_secondary(); return; }
+    let Some(key)=target.path() else { return; };
+    let selection=Selection{server:target.sid,stream_id:target.stream_id,key,codec:"srt".into(),binding:Some(target.binding)};
+    select_slot(Slot::Secondary,selection,|selection| crate::jf::subtitles::read_secondary(selection.server,selection.binding?,&selection.key));
+}
+
+pub(crate) fn secondary_selected() -> i64 { state_for(Slot::Secondary).want.as_ref().map_or(0,|selection|selection.stream_id) }
+
+fn select_slot(slot:Slot, selection:Selection, fetch:impl Fn(&Selection)->Option<Vec<u8>>+Send+'static) {
     {
-        let mut st = state();
+        let mut st = state_for(slot);
         st.generation = st.generation.wrapping_add(1);
         st.want = Some(selection.clone());
         st.failed = None;
@@ -112,9 +130,9 @@ fn select_with_fetch(
         if st.running { return; }
         st.running = true;
     }
-    let spawned = nj_base::task::spawn_small("sidecar", move || loop {
+    let spawned = nj_base::task::spawn_small(slot_name(slot), move || loop {
         let (gen, selection) = {
-            let mut st = state();
+            let mut st = state_for(slot);
             let Some(request) = st.pending.take() else {
                 st.running = false;
                 return;
@@ -122,30 +140,32 @@ fn select_with_fetch(
             request
         };
         let stream_id = selection.stream_id;
-        super::log(&format!("sidecar: fetching stream {stream_id}"));
-        let body = fetch(selection.server, &selection.key, &selection.codec);
+        super::log(&format!("{}: fetching stream {stream_id}", slot_name(slot)));
+        let body = fetch(&selection);
         let outcome = match body {
             None => Err(Failure::Fetch),
-            Some(bytes) => decode(bytes, &selection.codec),
+            Some(bytes) => decode(bytes, &selection.codec).and_then(|content| {
+                if slot == Slot::Secondary && matches!(&content, Content::Ass { source, .. } if !matches!(source.origin, super::ass::Origin::Text(_))) { Err(Failure::Empty) } else { Ok(content) }
+            }),
         };
-        let mut st = state();
+        let mut st = state_for(slot);
         if st.generation != gen {
             continue; // check and publication share the selection/reset lock
         }
         match outcome {
             Ok(content) => {
-                super::log(&format!("sidecar: stream {stream_id} ready, native text renderer"));
+                super::log(&format!("{}: stream {stream_id} ready, native text renderer", slot_name(slot)));
                 st.loaded = Some((selection, content));
             }
             Err(why) => {
-                super::log(&format!("sidecar: stream {stream_id} FAILED ({why:?})"));
+                super::log(&format!("{}: stream {stream_id} FAILED ({why:?})", slot_name(slot)));
                 st.failed = Some((selection, why, Instant::now()));
             }
         }
         nj_machine::present::wake_from_worker();
     });
     if !spawned {
-        let mut st = state();
+        let mut st = state_for(slot);
         st.running = false;
         st.pending = None;
         st.failed = Some((selection, Failure::Fetch, Instant::now()));
@@ -154,8 +174,10 @@ fn select_with_fetch(
 
 /// Stop drawing a sidecar (Off, or an embedded track was picked). The loaded file is KEPT, so
 /// turning the same one back on is instant. MAIN THREAD.
-pub(crate) fn deselect() {
-    let mut st = state();
+pub(crate) fn deselect() { deselect_slot(Slot::Primary); deselect_secondary(); }
+pub(crate) fn deselect_secondary() { deselect_slot(Slot::Secondary); }
+fn deselect_slot(slot: Slot) {
+    let mut st = state_for(slot);
     st.generation = st.generation.wrapping_add(1);
     st.pending = None;
     st.want = None;
@@ -177,14 +199,15 @@ pub(crate) fn select_without_fetch_for_test(stream_id: i64) {
     st.generation = st.generation.wrapping_add(1);
     st.pending = None;
     st.want = Some(Selection {
-        server: crate::catalog::ServerId::UNSET, stream_id, key: String::new(), codec: String::new(),
+        server: crate::catalog::ServerId::UNSET, stream_id, key: String::new(), codec: String::new(), binding:None,
     });
     st.failed = None;
 }
 
 /// A new item is starting: nothing of the previous one's may survive. MAIN THREAD.
-pub(crate) fn reset() {
-    let mut st = state();
+pub(crate) fn reset() { reset_slot(Slot::Primary); reset_slot(Slot::Secondary); }
+fn reset_slot(slot: Slot) {
+    let mut st = state_for(slot);
     st.generation = st.generation.wrapping_add(1);
     st.pending = None;
     st.want = None;
@@ -209,8 +232,10 @@ pub(crate) fn restore_server_selection(server: crate::catalog::ServerId, meta: c
 
 /// A temporary failure notice if a sidecar is selected and the playing route has not burned
 /// the selection into the picture (`suppressed`).
-pub(crate) fn active(_now_ns: i64, suppressed: bool) -> Option<String> {
-    let st = state();
+pub(crate) fn active(_now_ns: i64, suppressed: bool) -> Option<String> { active_for(Slot::Primary,suppressed) }
+pub(crate) fn secondary_active(suppressed:bool) -> Option<String> { active_for(Slot::Secondary,suppressed || !primary_pairable()) }
+fn active_for(slot:Slot,suppressed:bool) -> Option<String> {
+    let st = state_for(slot);
     if suppressed {
         return None; // the conversion BURNS the selection; drawing it too would double the line
     }
@@ -226,10 +251,14 @@ pub(crate) fn active(_now_ns: i64, suppressed: bool) -> Option<String> {
 /// The selected styled script, unless the playing route burned it (`suppressed`). It is the same
 /// immutable source through seeks and Off→On; render requests carry the current clock, so no cue
 /// is lost on a backward seek.
-pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
+pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> { ass_source_for(Slot::Primary,suppressed) }
+pub(crate) fn secondary_ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
+    ass_source_for(Slot::Secondary,suppressed || !primary_pairable())
+}
+fn ass_source_for(slot:Slot,suppressed:bool) -> Option<Arc<super::ass::Source>> {
     if suppressed { return None; }
-    restyle_if_needed();
-    let mut st = state();
+    restyle_if_needed(slot);
+    let mut st = state_for(slot);
     let State { want, loaded, .. } = &mut *st;
     let want = want.as_ref()?;
     match loaded {
@@ -255,9 +284,9 @@ pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
 
 /// Joining a multi-megabyte sidecar is worker work. Keep the previous look until
 /// publication; a generation and selection check fence Off, repicks and new items.
-fn restyle_if_needed() {
+fn restyle_if_needed(slot:Slot) {
     let style = super::text_style::TextStyle::current();
-    let mut st = state();
+    let mut st = state_for(slot);
     if st.restyling { return; }
     let Some((selection, Content::Ass {source, text_header: Some(header_len), ..})) = &st.loaded else { return };
     if st.want.as_ref() != Some(selection) || source.origin == super::ass::Origin::Text(style) { return; }
@@ -271,7 +300,7 @@ fn restyle_if_needed() {
         let header_len = next.len();
         next.extend_from_slice(&bytes[old_header..]);
         let next: Arc<[u8]> = next.into();
-        let mut st = state();
+        let mut st = state_for(slot);
         st.restyling = false;
         if st.generation != generation || st.want.as_ref() != Some(&selection) { return; }
         let Some((loaded, Content::Ass {source, text_header, ..})) = &mut st.loaded else { return };
@@ -282,7 +311,7 @@ fn restyle_if_needed() {
         *text_header = Some(header_len);
         drop(st);
         nj_machine::present::wake_from_worker();
-    }).is_none() { state().restyling = false; }
+    }).is_none() { state_for(slot).restyling = false; }
 }
 
 fn is_ass_script(text: &str) -> bool {

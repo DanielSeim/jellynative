@@ -4559,6 +4559,17 @@ pub(crate) fn set_subtitle(ps: &mut PlaybackSession, sid: i64) {
 pub(crate) fn cur_sub_sid(ps: &PlaybackSession) -> i64 {
     ps.cur_sub_sid
 }
+/// A secondary pick may only read from the exact current signed negotiated source.
+pub(crate) fn secondary_target_is_current(ps:&PlaybackSession,target:&crate::jf::subtitles::SecondaryTarget)->bool {
+    if target.sid!=cur_sid(ps) || target.rk!=cur_rk(ps) || crate::jf::favorites::binding(target.sid)!=Some(target.binding)
+        || !client_renders_subtitle(ps) || cur_sub_sid(ps)==0 || !crate::player::sidecar::primary_pairable() {return false;}
+    let key=if is_transcoding(ps){transcode_session(ps)}else{sess(ps)};
+    crate::jf::playback::information_identity(&key).is_some_and(|(source,_)| {
+        let valid = |id:&str| id.chars().all(|c|c.is_ascii_hexdigit() || matches!(c,'-'|'{'|'}')) && crate::jf::ids::normalize(id).len()==32;
+        valid(&source) && valid(&target.source) && crate::jf::ids::normalize(&source)==crate::jf::ids::normalize(&target.source)
+    })
+}
+
 /// Whether the client renderer may draw the selected subtitle: always on direct play, and on a
 /// conversion only when the server delivers it softly — muxed in or as its own file. A burned
 /// subtitle is already in the picture, and drawing it again would double the line.

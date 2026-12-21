@@ -2313,5 +2313,9 @@
   "jellyfin.player.info_reason_direct_error": {
     "value": "There was an error starting direct playback",
     "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.secondary_subtitles": {
+    "value": "Secondary Subtitles",
+    "description": "Stock Jellyfin television secondary external subtitle selector."
   }
 }

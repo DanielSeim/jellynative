@@ -113,6 +113,9 @@ pub(crate) enum TrackRow {
     Loudness,
     /// The Subtitles tab's Off row.
     SubOff,
+    OpenSecondary,
+    SecondaryOff,
+    Secondary(usize),
     DownloadSubtitles,
     /// A Subtitles-tab track row — the index into the playing item's subs list.
     Sub(usize),
@@ -201,6 +204,7 @@ pub(crate) enum TrackPage {
     /// One row per language the viewer has not marked as theirs, A-Z: a single-track language is a
     /// direct pick row, a multi-track one a drill-in to its [`Self::Language`] page.
     OtherLanguages,
+    Secondary,
     /// One multi-track language's tracks (ranked), a pick row each; the payload is the language's
     /// [`LangId::stream`].
     Language(i64),
@@ -214,6 +218,7 @@ impl TrackPage {
             Self::Style => nj_platform::i18n::msg::widgets_tracks_style().to_string(),
             Self::Picker(field) => field.label().to_string(),
             Self::OtherLanguages => nj_platform::i18n::msg::widgets_tracks_other_languages().to_string(),
+            Self::Secondary => nj_platform::i18n::msg::jellyfin_player_secondary_subtitles().into(),
             Self::Language(stream) => {
                 other.iter().find(|o| o.id.stream == stream).map(|o| o.name.clone()).unwrap_or_default()
             }
@@ -226,6 +231,7 @@ impl TrackPage {
             Self::Style => 1,
             Self::Picker(field) => 0x10 + field.ordinal(),
             Self::OtherLanguages => 0x20,
+            Self::Secondary => 0x21,
             Self::Language(stream) => 0x2000_0000 | (stream as u32 & 0x00FF_FFFF),
         }
     }
@@ -245,6 +251,9 @@ impl FormId for TrackRow {
             TrackRow::Boost => 0x0002_0000,
             TrackRow::Loudness => 0x0002_0001,
             TrackRow::SubOff => 0x0003_0000,
+            TrackRow::OpenSecondary => 0x0005_0003,
+            TrackRow::SecondaryOff => 0x000A_0000,
+            TrackRow::Secondary(i) => 0x000B_0000 + i as u32,
             TrackRow::Sub(i) => 0x0004_0000 + i as u32,
             TrackRow::Timing => 0x0005_0000,
             TrackRow::Style => 0x0005_0001,
@@ -334,6 +343,8 @@ impl SubRenderer {
 #[derive(Clone, Debug, PartialEq)]
 struct SubSig {
     subs: Vec<(i64, bool)>,
+    secondary: Vec<(usize, i64, String)>,
+    secondary_active: i64,
     active: c_int,
     renderer: SubRenderer,
     /// The playing route burns the subtitle into the picture (`!route::client_renders_subtitle`)
@@ -350,8 +361,8 @@ impl SubSig {
     /// only text), whether the app's own burn locks Style, and whether an ordinary server burn
     /// omits it (`burned && !own_burn`, the gate [`TrackMenuState::layout`] shows Style by).
     /// A page is popped when this changes and refreshed in place otherwise.
-    fn page_availability(&self) -> (SubRenderer, bool, bool) {
-        (self.renderer, self.own_burn, self.burned && !self.own_burn)
+    fn page_availability(&self) -> (SubRenderer, bool, bool, bool) {
+        (self.renderer, self.own_burn, self.burned && !self.own_burn, !self.secondary.is_empty())
     }
 }
 
@@ -470,6 +481,7 @@ pub(crate) enum TrackCommit {
     /// route commit. `sidecar_codec` preserves ASS/SSA on download; a key need not have an
     /// extension. `None` — Off, or an embedded track — deselects any sidecar.
     Subtitle { render_ordinal: c_int, stream_id: i64, sidecar_key: Option<String>, sidecar_codec: String },
+    Secondary(Option<crate::jf::subtitles::SecondaryTarget>),
     /// The caption's tone. Not a track at all, but it is picked in this panel and it is the
     /// loop that performs it (`player::set_subtitle_tone` writes the session), like the two above.
     SubtitleTone(SubtitleTone),
@@ -776,6 +788,7 @@ impl TrackMenuState {
         self.pages.iter().all(|saved| match saved.page {
             TrackPage::OtherLanguages => !self.other.is_empty(),
             TrackPage::Language(stream) => self.other_lang(stream).is_some(),
+            TrackPage::Secondary => self.sub_sig.as_ref().is_some_and(|sig|!sig.secondary.is_empty()),
             TrackPage::Style | TrackPage::Picker(_) => true,
         })
     }
@@ -792,8 +805,16 @@ impl TrackMenuState {
             .and_then(|t| t.subs.get(usize::try_from(active).ok()?))
             .map_or(SubRenderer::Text, |s| SubRenderer::of_codec(&s.codec));
         let (_, enhancement, _, effect) = Self::enh_state(ps);
+        let secondary = if self.stock && crate::route::client_renders_subtitle(ps) {
+            item.filter(|item| item.subs.get(active.max(0) as usize).is_some_and(|stream| active>=0 && stream.secondary_renderable()))
+                .map(|item| item.subs.iter().enumerate().filter(|(_,stream)|stream.secondary_renderable())
+                    .map(|(index,stream)|(index,stream.id,stock_track_label(stream,true))).collect()).unwrap_or_default()
+        } else { Vec::new() };
+        let secondary_active=if secondary.is_empty(){0}else{crate::player::sidecar::secondary_selected()};
         SubSig {
             subs,
+            secondary,
+            secondary_active,
             active,
             renderer,
             burned: !crate::route::client_renders_subtitle(ps),
@@ -988,6 +1009,8 @@ impl TrackMenuState {
             TrackRow::Timing => TrackOk::Inert, // dim and inert while subtitles are Off
             TrackRow::SubOff => self.commit_sub(-1, meta),
             TrackRow::Sub(i) => self.commit_sub(i as c_int, meta),
+            TrackRow::SecondaryOff => TrackOk::Commit {commit:TrackCommit::Secondary(None),keep_open:false},
+            TrackRow::Secondary(i) => self.commit_secondary(i,meta),
             _ => TrackOk::Inert,
         }
     }
@@ -998,6 +1021,15 @@ impl TrackMenuState {
     /// to be on the current page.
     pub(crate) fn commit_sub_track(&mut self, i: usize, meta: metadata::MetadataView<'_>) -> TrackOk {
         self.commit_sub(i as c_int, meta)
+    }
+
+    fn commit_secondary(&self,index:usize,meta:metadata::MetadataView<'_>)->TrackOk {
+        let Some(item)=tracks(meta) else{return TrackOk::Inert;};
+        let Some(stream)=item.subs.get(index).filter(|stream|stream.secondary_renderable()) else{return TrackOk::Inert;};
+        let Some(binding)=crate::jf::favorites::binding(item.sid) else{return TrackOk::Inert;};
+        let Some(source)=crate::jf::convert::media_source_id(&item.part) else{return TrackOk::Inert;};
+        let target=crate::jf::subtitles::SecondaryTarget{sid:item.sid,binding,rk:item.rk.clone(),source:source.into(),stream_id:stream.id};
+        TrackOk::Commit{commit:TrackCommit::Secondary(Some(target)),keep_open:false}
     }
 
     /// The subtitle commit behind OK on Off (`-1`) or on a track row: records the pick, and answers
@@ -1070,8 +1102,18 @@ impl TrackMenuState {
             TrackPage::Style => self.style_form(),
             TrackPage::Picker(field) => self.picker_form(field),
             TrackPage::OtherLanguages => self.other_form(),
+            TrackPage::Secondary => self.secondary_form(),
             TrackPage::Language(stream) => self.language_form(stream),
         }
+    }
+
+    fn secondary_form(&self)->TrackForm {
+        let active=self.sub_sig.as_ref().map_or(0,|sig|sig.secondary_active);
+        let mut section=FormSection::new("").item(TrackRow::SecondaryOff,RowKind::Choice,(),Row::new(nj_platform::i18n::msg::widgets_tracks_off()).checked(active==0));
+        if let Some(sig)=&self.sub_sig {
+            for (index,id,label) in &sig.secondary { section=section.item(TrackRow::Secondary(*index),RowKind::Choice,(),Row::new(label.clone()).server_label().checked(*id==active)); }
+        }
+        Form::new().section(section)
     }
 
     /// The Other languages page: one row per language, A-Z. A single-track language is a direct
@@ -1158,6 +1200,7 @@ impl TrackMenuState {
         match page {
             TrackPage::Style => Some(TrackRow::OpenField(StyleField::Size)),
             TrackPage::Picker(field) => Some(TrackRow::Choice(field, self.current_rung(field))),
+            TrackPage::Secondary => Some(self.sub_sig.as_ref().and_then(|sig|sig.secondary.iter().find(|(_,id,_)|*id==sig.secondary_active)).map_or(TrackRow::SecondaryOff,|(index,_,_)|TrackRow::Secondary(*index))),
             TrackPage::OtherLanguages => {
                 self.other.iter().find(|o| holds_active(o)).or(self.other.first()).map(Self::other_lang_row)
             }
@@ -1184,8 +1227,8 @@ impl TrackMenuState {
         let form = self.page_form(page);
         self.form.open(form, self.page_initial(page).as_ref());
         // after the sections: the band moves every row, so the pill is re-jumped onto the focused one
-        self.form.table.set_title(Some(self.page_title(page)));
-        self.motion.begin_slide(leaving, 1.0);
+        if self.stock && page==TrackPage::Secondary { self.form.table.set_title(None); self.motion.cancel_slide(); }
+        else { self.form.table.set_title(Some(self.page_title(page))); self.motion.begin_slide(leaving,1.0); }
     }
 
     /// Pop the top page: the page beneath comes back exactly as it was left — the opener focused
@@ -1193,7 +1236,8 @@ impl TrackMenuState {
     pub(crate) fn pop(&mut self, ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>) -> bool {
         let Some(saved) = self.pages.pop() else { return false };
         let leaving = page_stack::leave_page(&mut self.form);
-        self.motion.begin_slide(leaving, -1.0);
+        if self.stock && saved.page==TrackPage::Secondary { self.motion.cancel_slide(); }
+        else { self.motion.begin_slide(leaving,-1.0); }
         match self.pages.top() {
             None => {
                 let form = self.layout(ps, meta);
@@ -1415,8 +1459,11 @@ impl TrackMenuState {
 
     fn stock_subtitle_form(&self, ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>, show_timing: bool, locked: bool) -> TrackForm {
         use nj_platform::i18n::msg;
-        let mut section = FormSection::new("").item(TrackRow::SubOff, RowKind::Choice, (),
-            Row::new(msg::widgets_tracks_off()).checked(self.active_sub < 0));
+        let mut section = FormSection::new("");
+        if self.sub_sig.as_ref().is_some_and(|sig|!sig.secondary.is_empty()) {
+            section=section.item(TrackRow::OpenSecondary,RowKind::Nav(TrackPage::Secondary),(),Row::new(msg::jellyfin_player_secondary_subtitles()));
+        }
+        section=section.item(TrackRow::SubOff, RowKind::Choice, (),Row::new(msg::widgets_tracks_off()).checked(self.active_sub < 0));
         if let Some(item) = tracks(meta) {
             for index in visible_subs(ps, meta) {
                 section = section.item(TrackRow::Sub(index), RowKind::Choice, (),
@@ -1551,24 +1598,24 @@ impl TrackMenuState {
     /// [`TableView::layout_rev`]: text is measured when the table changed, not once per caller per
     /// frame. What is on screen is [`Self::shown_rect`], which springs toward this.
     fn panel_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
-        if self.stock_root() { return self.form.table.webos_sheet_frame(measure, true, true); }
+        if self.stock_sheet() { return self.form.table.webos_sheet_frame(measure, true, true); }
         self.motion.natural(self.form.table.layout_rev(), || table_natural(&self.form.table, measure))
     }
 
     /// The card as it is drawn this frame: its top and left edges on their springs toward
     /// [`Self::panel_rect`], the bottom and right on the anchor.
     fn shown_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
-        if self.stock_root() { return self.panel_rect(measure); }
+        if self.stock_sheet() { return self.panel_rect(measure); }
         self.motion.shown(self.panel_rect(measure))
     }
 
     /// **Is the panel mid-transition** — resizing to a new layout or sliding a page? The player
     /// overlay holds the pointer while this is true (`Screen::pointer_held`): hover and clicks are
     /// swallowed rather than resolved against pages in motion.
-    pub(crate) fn stock_root(&self) -> bool { self.stock && self.pages.is_empty() }
+    pub(crate) fn stock_sheet(&self) -> bool { self.stock && (self.pages.is_empty() || self.pages.top()==Some(TrackPage::Secondary)) }
 
     pub(crate) fn transitioning(&self) -> bool {
-        !self.stock_root() && self.motion.transitioning()
+        !self.stock_sheet() && self.motion.transitioning()
     }
 
     /// `ps`/`meta` are read only for the Audio tab, and only to notice a LIVE change: a request
@@ -1601,7 +1648,7 @@ impl TrackMenuState {
         // `update` subtracts its own top/bottom padding now — pass the panel's raw height.
         let natural = self.panel_rect(measure);
         self.form.table.update(dt, natural.h);
-        if !self.stock_root() {
+        if !self.stock_sheet() {
             self.motion.step(dt, natural);
             self.motion.prewarm_text(natural, &self.form.table, measure);
             self.warm_other_tab(ps, meta, measure);
@@ -1616,7 +1663,7 @@ impl TrackMenuState {
     /// (`app::run::prepare_window`), so the strings are resident before the draw. Idempotent per
     /// table layout, like `update`'s own walk; queues only, uploads nothing.
     pub(crate) fn warm_open(&self, measure: &dyn nj_machine::machine::Measure) {
-        if !self.stock_root() { self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure); }
+        if !self.stock_sheet() { self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure); }
     }
 
     /// **Queue the OTHER tab's root strings once the panel is idle**, so a tab switch does not
@@ -1662,11 +1709,12 @@ impl TrackMenuState {
     }
 
     pub(crate) fn draw(&mut self, appear: f32, measure: &dyn nj_machine::machine::Measure) {
-        if self.stock_root() {
+        if self.stock_sheet() {
             let p = Painter::root().alpha(appear);
             theme::draw_stock_page(p);
             crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, page_stack::STOCK_SHEET_BACK.inset(18.5), theme::stock_text());
-            let title = if self.tab == 0 { nj_platform::i18n::msg::widgets_tracks_audio() } else { nj_platform::i18n::msg::widgets_tracks_subtitles() };
+            let title = if self.pages.top()==Some(TrackPage::Secondary) { nj_platform::i18n::msg::jellyfin_player_secondary_subtitles() }
+                else if self.tab == 0 { nj_platform::i18n::msg::widgets_tracks_audio() } else { nj_platform::i18n::msg::widgets_tracks_subtitles() };
             self.form.table.draw_webos_sheet(p, self.panel_rect(measure), Some(title), true, measure);
             return;
         }
@@ -1717,7 +1765,7 @@ impl PopoverPanel for TrackMenuState {
     fn motion(&self) -> &PanelMotion {
         &self.motion
     }
-    fn fullscreen(&self) -> bool { self.stock_root() }
+    fn fullscreen(&self) -> bool { self.stock_sheet() }
     fn panel_rect(&self, measure: &dyn Measure) -> Rect {
         TrackMenuState::panel_rect(self, measure)
     }

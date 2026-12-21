@@ -21,11 +21,13 @@ pub(crate) struct AssSubtitles {
 }
 
 impl AssSubtitles {
-    pub(crate) fn update(&mut self, ps: &crate::route::PlaybackSession, now: u32) {
+    pub(crate) fn update(&mut self, ps: &crate::route::PlaybackSession, now: u32) { self.update_lane(ps,now,false); }
+    pub(crate) fn update_secondary(&mut self, ps: &crate::route::PlaybackSession, now: u32) { self.update_lane(ps,now,true); }
+    fn update_lane(&mut self, ps: &crate::route::PlaybackSession, now: u32, secondary:bool) {
         let renderable = crate::route::client_renders_subtitle(ps);
         if renderable && crate::player::loading(ps) {
             if self.source != 0 {
-                ass::suspend();
+                if secondary { ass::suspend_secondary(); } else { ass::suspend(); }
             }
             self.source = 0;
             self.frame = None;
@@ -33,6 +35,8 @@ impl AssSubtitles {
         }
         let source = if !renderable {
             None
+        } else if secondary {
+            sidecar::secondary_ass_source(false)
         } else {
             sidecar::ass_source(false)
                 .or_else(|| ass_source::selected(crate::player::desired_sub_idx()))
@@ -40,7 +44,7 @@ impl AssSubtitles {
         let Some(source) = source else {
             // A preceding busy interval may already have cleared self.source while keeping
             // native resources. A real Off/no-source transition must release those too.
-            ass::clear();
+            if secondary { ass::clear_secondary(); } else { ass::clear(); }
             self.source = 0;
             self.frame = None;
             return;
@@ -68,9 +72,9 @@ impl AssSubtitles {
             self.viewport = viewport;
             self.frame = None;
         }
-        if let Some(frame) =
-            ass::request(source, clock, viewport.width, viewport.height, coded_w, coded_h)
-        {
+        let frame = if secondary { ass::request_secondary(source,clock,viewport.width,viewport.height) }
+            else { ass::request(source,clock,viewport.width,viewport.height,coded_w,coded_h) };
+        if let Some(frame) = frame {
             self.frame = Some(frame);
         }
     }
@@ -79,7 +83,17 @@ impl AssSubtitles {
         self.frame.as_ref().map_or(0, |f| f.serial)
     }
 
-    pub(crate) fn draw(&mut self, lift: bool) {
+    pub(crate) fn visible_regions(&self) -> usize { self.frame.as_ref().map_or(0,|frame|frame.rects.len()) }
+
+    pub(crate) fn draw(&mut self, lift: bool) { self.draw_lane(lift,0.0,false); }
+    pub(crate) fn draw_secondary(&mut self, primary:&Self,lift:bool) {
+        let shift = match (&primary.frame,&self.frame) {
+            (Some(first),Some(second)) => paired_shift(first,second),
+            _ => 0.0,
+        };
+        self.draw_lane(lift,shift,true);
+    }
+    fn draw_lane(&mut self, lift:bool, shift:f32, secondary:bool) {
         let Some(frame) = &self.frame else {
             if self.source == 0 {
                 clear_textures(&mut self.textures);
@@ -109,7 +123,7 @@ impl AssSubtitles {
                         rect.rgba.as_ptr(),
                     ));
                     if id != 0 {
-                        crate::player::ass_perf::note_upload(rect.rgba.len());
+                        if !secondary { crate::player::ass_perf::note_upload(rect.rgba.len()); }
                     }
                     *slot = Some(CachedTexture {
                         id,
@@ -134,7 +148,7 @@ impl AssSubtitles {
                 texture.id,
                 Rect::new(
                     (self.viewport.x + rect.x) as f32,
-                    (self.viewport.y + rect.y) as f32 + dy,
+                    (self.viewport.y + rect.y) as f32 + dy + shift,
                     rect.width as f32,
                     rect.height as f32,
                 ),
@@ -148,12 +162,14 @@ impl AssSubtitles {
         self.frame.as_ref().and_then(|f| f.error).map(crate::player::ass::Fault::message)
     }
 
-    pub(crate) fn release(&mut self) {
+    pub(crate) fn release(&mut self) { self.release_lane(false); }
+    pub(crate) fn release_secondary(&mut self) { self.release_lane(true); }
+    fn release_lane(&mut self, secondary:bool) {
         clear_textures(&mut self.textures);
         self.uploaded = 0;
         self.frame = None;
         self.source = 0;
-        ass::clear();
+        if secondary { ass::clear_secondary(); } else { ass::clear(); }
     }
 
     pub(crate) fn render_report(&self) -> crate::ui::frame::RenderReport {
@@ -162,6 +178,24 @@ impl AssSubtitles {
             bytes: self.textures.iter().map(|t| t.pixels.len()).sum(),
         }
     }
+}
+
+/// Stock TV lays the secondary text block adjacent to the primary on its opposite inward side.
+/// The measured single-line pitch is 115.5px at the default size. Actual raster bounds also
+/// protect multi-line captions, so independently timed cues never overlap on the same edge.
+fn paired_shift(primary:&ass::Frame, secondary:&ass::Frame) -> f32 {
+    let (ass::Origin::Text(style),ass::Origin::Text(_))=(primary.origin,secondary.origin) else{return 0.0;};
+    let spans=|frame:&ass::Frame| -> Option<(f32,f32)> {
+        let first=frame.rects.first()?;
+        Some(frame.rects.iter().fold((first.y as f32,(first.y+first.height) as f32),|(lo,hi),rect|{
+            (lo.min(rect.y as f32),hi.max((rect.y+rect.height) as f32))
+        }))
+    };
+    let (Some((p0,p1)),Some((s0,s1)))=(spans(primary),spans(secondary)) else{return 0.0;};
+    let pitch=115.5*style.scale(); let gap=31.2*style.scale();
+    if p1+pitch<s0 || s1+pitch<p0 {return 0.0;} // explicit cues already occupy distinct edges
+    let shift=if style.default_caption_top(){ (p1+gap-s0).max(pitch) } else { (p0-gap-s1).min(-pitch) };
+    shift.clamp(-s0,SCR_H-s1)
 }
 
 fn lift_dys(
@@ -259,6 +293,19 @@ fn retained_regions(textures: &[CachedTexture], rects: &[ass::Rect]) -> Vec<Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_captions_stack_on_the_inward_side_only_while_both_are_visible() {
+        let frame=|y| ass::Frame{source_id:1,serial:1,width:1920,height:1080,
+            rects:vec![ass::Rect{x:900,y,width:120,height:40,rgba:Arc::from([])}],error:None,
+            origin:ass::Origin::Text(text_style::TextStyle::default()),aligns:Default::default()};
+        let primary=frame(900);let secondary=frame(900);
+        assert_eq!(paired_shift(&primary,&secondary),-115.5);
+        let mut empty=frame(900);empty.rects.clear();
+        assert_eq!(paired_shift(&empty,&secondary),0.0);
+        assert_eq!(paired_shift(&frame(20),&secondary),0.0);
+    }
+
 
     #[test]
     fn transport_lifts_bottom_text_without_moving_authored_or_top_cues() {

@@ -558,5 +558,6 @@
   "jellyfin.player.info_reason_video_codec": "Видеокодек не поддерживается",
   "jellyfin.player.info_reason_container": "Контейнер не поддерживается",
   "jellyfin.player.info_reason_video_bitrate": "Потоковая скорость видео не поддерживается",
-  "jellyfin.player.info_reason_direct_error": "При запуске прямого воспроизведения произошла ошибка"
+  "jellyfin.player.info_reason_direct_error": "При запуске прямого воспроизведения произошла ошибка",
+  "jellyfin.player.secondary_subtitles": "Дополнительные субтитры"
 }
