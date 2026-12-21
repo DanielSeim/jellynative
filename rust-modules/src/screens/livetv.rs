@@ -127,7 +127,6 @@ const CELL_PAD:f32=20.0;
 const MARK_W:f32=160.0;
 
 /// A favourite channel's star, in the list and the guide's channel column.
-const STAR: f32 = 28.0;
 const MINUTE_MS: i64 = 60_000;
 const HALF_HOUR_MS: i64 = 30 * MINUTE_MS;
 /// How much time the timeline spans across the screen.
