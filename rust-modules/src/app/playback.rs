@@ -948,7 +948,7 @@ pub(crate) fn play_up_next(
     };
     // Leaving for the next episode is finishing this one (`route::scrobble_stop` takes the flag).
     ps.finished = true;
-    play_queue_episode(ps, pa, hud_ms, pages, bridge, u)
+    play_queue_episode(ps, pa, hud_ms, pages, bridge, u, None)
 }
 
 /// Shared hand-off for automatic Up Next and explicit episode navigation. The owned descriptor
@@ -960,6 +960,7 @@ fn play_queue_episode(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
     u: crate::route::UpNext,
+    direction: Option<bool>,
 ) -> bool {
     // The ratingKey, not the episode title: `rk` is the handle every other line and every harness
     // assertion already uses, and the title is LG's "Content Viewing Information" — the one
@@ -968,14 +969,16 @@ fn play_queue_episode(
     log(&format!("up next: S{}E{} rk={}", u.season, u.index, u.rk));
     let (rk, resume) = (
         u.rk.clone(),
-        crate::metadata::resume_ns(u.resume_ms, u.dur_ms),
+        if direction == Some(false) || crate::route::explicit_queue_active(ps) { 0 } else { crate::metadata::resume_ns(u.resume_ms, u.dur_ms) },
     );
     close_player_overlays(pages);
     crate::player::stop_bufferfeed(ps, pa);
     let ctx = if u.show_title.is_empty() { String::new() } else { crate::ui::fmt::episode_kicker(u.season, u.index, &u.ep_title) };
-    if !crate::route::request_play_up_next(ps, bridge.metadata_mut(), u, &ctx, resume) {
-        return false;
-    }
+    let requested = match direction {
+        Some(forward) => crate::route::request_play_video_neighbour(ps, bridge.metadata_mut(), u, &ctx, resume, forward),
+        None => crate::route::request_play_up_next(ps, bridge.metadata_mut(), u, &ctx, resume),
+    };
+    if !requested { return false; }
     // Same ritual as `play_item_now`: retire the finished episode's descriptor so the HUD
     // caption and Info card don't label the new playback with the old one's title for the
     // whole pre-roll, and fetch the new leaf off the loop.
@@ -1158,6 +1161,7 @@ pub(crate) unsafe fn activate_player_row(
     pa: &mut crate::player::adapter::PlayerAdapter,
     ctrl: crate::appkit::player_hud::ControlSlot,
     now: u32,
+    repause_at: &mut i64,
     refresh_hubs_at: &mut u32,
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
@@ -1187,12 +1191,29 @@ pub(crate) unsafe fn activate_player_row(
         // Recheck at activation: a queued press must not navigate an outgoing item's neighbour.
         let current = crate::appkit::player_hud::slot(ps, bridge.metadata_view());
         if !current.is_discs() || !current.enabled(btn) { return; }
-        if !forward && crate::player::intended_pos_ns(ps) >= 5_000_000_000 {
+        let stock = crate::appkit::player_hud::stock_transport(ps);
+        if !stock && !forward && crate::player::intended_pos_ns(ps) >= 5_000_000_000 {
             if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(0)) { request_seek(0); resume_if_paused(pa); }
         } else if bridge.syncplay.advance(!forward) {
             return;
-        } else if let Some(u) = crate::route::adjacent_episode(ps, forward) {
-            let _ = play_queue_episode(ps, pa, HUD_LINGER_MS, pages, bridge, u);
+        } else if let Some(u) = crate::route::adjacent_video(ps, forward) {
+            let _ = play_queue_episode(ps, pa, HUD_LINGER_MS, pages, bridge, u, stock.then_some(forward));
+        }
+    } else if matches!(btn, crate::appkit::player_hud::BTN_PREVIOUS_CHAPTER | crate::appkit::player_hud::BTN_NEXT_CHAPTER) {
+        let meta = bridge.metadata_view();
+        if !crate::appkit::player_hud::stock_chapters(ps, meta) { return; }
+        let forward = btn == crate::appkit::player_hud::BTN_NEXT_CHAPTER;
+        let position = super::bridge::player(pages).map_or_else(|| crate::player::intended_pos_ns(ps), |player| player.jump_position(ps));
+        let target = crate::appkit::player_hud::chapter_target(meta.playing_chapters(), position, forward, crate::route::video_neighbours(ps).0);
+        if let Some(target) = target {
+            if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(target))
+                && !super::bridge::player_mut(pages).is_some_and(|player| player.defer_jump_if_busy(ps, target)) {
+                commit_seek(target, repause_at);
+            }
+        } else if !bridge.syncplay.advance(!forward) {
+            if let Some(u) = crate::route::adjacent_video(ps, forward) {
+                let _ = play_queue_episode(ps, pa, HUD_LINGER_MS, pages, bridge, u, Some(forward));
+            }
         }
     } else if btn == crate::appkit::player_hud::BTN_FAVORITE {
         // Recheck the playing leaf against the current session when the deferred press lands.

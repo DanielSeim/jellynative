@@ -483,6 +483,16 @@ pub(crate) const ELEM_TV_REWIND: u32 = ELEM_TV_PLAY + 2;
 pub(crate) const ELEM_TV_FORWARD: u32 = ELEM_TV_PLAY + 3;
 pub(crate) const TV_REWIND_BUTTON: Rect = Rect::new(29.4, 957.7, 75.1, 75.1);
 pub(crate) const TV_FORWARD_BUTTON: Rect = Rect::new(225.9, 957.7, 75.1, 75.1);
+pub(crate) fn tv_action_rect(elem: u32, chaptered: bool) -> Option<Rect> {
+    let frame = match elem {
+        ELEM_TV_PLAY => TV_PLAY_BUTTON,
+        ELEM_TV_BACK => return Some(TV_BACK_BUTTON),
+        ELEM_TV_REWIND => TV_REWIND_BUTTON,
+        ELEM_TV_FORWARD => TV_FORWARD_BUTTON,
+        _ => return None,
+    };
+    Some(Rect::new(frame.x + if chaptered { 98.25 } else { 0.0 }, frame.y, frame.w, frame.h))
+}
 const TV_TITLE_LEFT: f32 = 128.0;
 const TV_TITLE_RIGHT: f32 = 1640.0;
 const TV_TAB_LEFT: f32 = 366.0;
@@ -683,19 +693,21 @@ fn ctrl_slot_measure(label: &str, measure: &dyn nj_machine::machine::Measure) ->
 /// Independent episode navigation state, sampled with the row once per frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Controls { pub(crate) visible: bool, pub(crate) previous: bool,
-    pub(crate) next: bool, pub(crate) restart: bool, pub(crate) favorite: Option<bool> }
+    pub(crate) next: bool, pub(crate) restart: bool, pub(crate) favorite: Option<bool>, pub(crate) chapters: bool }
 impl Controls {
-    pub(crate) const NONE: Self = Self { visible: false, previous: false, next: false, restart: false, favorite: None };
+    pub(crate) const NONE: Self = Self { visible: false, previous: false, next: false, restart: false, favorite: None, chapters: false };
     pub(crate) fn for_item(enabled: bool, previous: bool, next: bool, restart: bool) -> Self {
         let visible = enabled && (previous || next);
         Self { visible, previous: visible && (previous || restart), next: visible && next,
-            restart: visible && restart, favorite: None }
+            restart: visible && restart, favorite: None, chapters: false }
     }
     pub(crate) fn live(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> Self {
-        let (previous, next) = crate::route::episode_neighbours(ps);
-        let mut controls = Self::for_item(crate::route::episode_navigation() == crate::route::EpisodeNavigation::On,
-            previous, next, crate::player::intended_pos_ns(ps) >= 5_000_000_000);
-        if stock_transport(ps) {
+        let stock = stock_transport(ps);
+        let (previous, next) = if stock { crate::route::video_neighbours(ps) } else { crate::route::episode_neighbours(ps) };
+        let mut controls = Self::for_item(stock || crate::route::episode_navigation() == crate::route::EpisodeNavigation::On,
+            previous, next, !stock && crate::player::intended_pos_ns(ps) >= 5_000_000_000);
+        if stock {
+            controls.chapters = stock_chapters(ps, meta);
             let sid = crate::route::cur_sid(ps);
             let rk = crate::route::cur_rk(ps);
             controls.favorite = meta.playing().filter(|item| item.sid == sid && item.rk == rk)
@@ -704,16 +716,19 @@ impl Controls {
         controls
     }
     pub(crate) fn enabled(self, index: i32) -> bool {
-        match index { 0..=2 => true, BTN_PREVIOUS => self.previous, BTN_NEXT => self.next, BTN_FAVORITE => self.favorite.is_some(), _ => false }
+        match index { 0..=2 => true, BTN_PREVIOUS => self.previous, BTN_NEXT => self.next, BTN_FAVORITE => self.favorite.is_some(), BTN_PREVIOUS_CHAPTER | BTN_NEXT_CHAPTER => self.chapters, _ => false }
     }
     pub(crate) fn fingerprint(self) -> u64 {
         u64::from(self.visible) | u64::from(self.previous) << 1 | u64::from(self.next) << 2 | u64::from(self.restart) << 3
             | u64::from(self.favorite.is_some()) << 4 | u64::from(self.favorite == Some(true)) << 5
+            | u64::from(self.chapters) << 6
     }
 }
 pub(crate) const BTN_PREVIOUS: i32 = 3;
 pub(crate) const BTN_NEXT: i32 = 4;
 pub(crate) const BTN_FAVORITE: i32 = 5;
+pub(crate) const BTN_PREVIOUS_CHAPTER: i32 = 6;
+pub(crate) const BTN_NEXT_CHAPTER: i32 = 7;
 
 /// The signed Jellyfin controller uses the stock television transport.
 pub(crate) fn stock_transport(ps: &crate::route::PlaybackSession) -> bool {
@@ -721,9 +736,22 @@ pub(crate) fn stock_transport(ps: &crate::route::PlaybackSession) -> bool {
         && !crate::route::preview_request(ps)
 }
 
-/// The chapter strip stays reachable on chaptered items until the stock chapter controls replace it.
-pub(crate) fn uses_end_time(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> bool {
-    stock_transport(ps) && !crate::appkit::chapters_panel::has_chapters(meta)
+pub(crate) fn stock_chapters(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> bool {
+    stock_transport(ps) && meta.playing().is_some_and(|item| item.sid == crate::route::cur_sid(ps)
+        && item.rk == crate::route::cur_rk(ps) && item.chapters.len() > 1)
+}
+
+/// Chapter navigation uses the stock ten-second previous-chapter threshold.
+/// None delegates to the preceding/following queue occurrence, when available.
+pub(crate) fn chapter_target(chapters: &[crate::metadata::Chapter], position: i64, forward: bool, has_previous: bool) -> Option<i64> {
+    let pos_ms = position.max(0) / 1_000_000;
+    let previous_cutoff = if has_previous { pos_ms - 10_000 } else { (pos_ms - 10_000).max(0) };
+    let start = if forward {
+        chapters.iter().find(|chapter| chapter.start_ms > pos_ms)
+    } else {
+        chapters.iter().rev().find(|chapter| chapter.start_ms <= previous_cutoff)
+    }?;
+    Some(start.start_ms.saturating_mul(1_000_000))
 }
 
 /// What currently occupies the transport's right-hand control row.
@@ -749,7 +777,7 @@ impl ControlSlot {
     /// `enabled` is the common focus/hit eligibility predicate.
     pub(crate) fn items(self) -> c_int {
         match self {
-            ControlSlot::Discs(c) => if c.favorite.is_some() { 6 } else if c.visible { 5 } else { BTN_N },
+            ControlSlot::Discs(c) => if c.chapters { 8 } else if c.favorite.is_some() { 6 } else if c.visible { 5 } else { BTN_N },
             // Watch Credits + Next Episode — the one stand-in with a pair
             ControlSlot::UpNext(_) | ControlSlot::StockUpNext(_) => 2,
             ControlSlot::Skip(_) => 1,
@@ -772,7 +800,7 @@ impl ControlSlot {
     }
     /// Physical order preserves the identity and placement of Subtitles/Audio/More.
     pub(crate) fn neighbour(self, from: i32, forward: bool) -> i32 {
-        let order: &[i32] = if self.is_discs() { &[BTN_PREVIOUS, BTN_NEXT, BTN_FAVORITE, 0, 1, 2] } else { &[0, 1] };
+        let order: &[i32] = if self.is_discs() { &[BTN_PREVIOUS_CHAPTER, BTN_NEXT_CHAPTER, BTN_PREVIOUS, BTN_NEXT, BTN_FAVORITE, 0, 1, 2] } else { &[0, 1] };
         let Some(at) = order.iter().position(|&i| i == from) else { return self.primary_btn(); };
         let next = if forward { order[at + 1..].iter().copied().find(|&i| self.enabled(i)) }
             else { order[..at].iter().rev().copied().find(|&i| self.enabled(i)) };
@@ -1457,6 +1485,8 @@ fn btn_x(idx: i32) -> f32 {
         BTN_PREVIOUS => 1140.0,
         BTN_NEXT => 1230.7,
         BTN_FAVORITE => 1417.8,
+        BTN_PREVIOUS_CHAPTER => 29.4,
+        BTN_NEXT_CHAPTER => 422.4,
         0 => 1508.5,
         1 => 1599.2,
         _ => 1724.8,
@@ -1495,8 +1525,9 @@ pub(crate) fn scrub_frac_x(mx: f32) -> f32 {
     ((mx - TV_RAIL.x) / TV_RAIL.w).clamp(0.0, 1.0)
 }
 
-// ---- the rail carries NO marks ------------------------------------------------------------
-// Nothing is drawn on the scrubber but the track, the watched fill and the playhead. Two kinds of
+// ---- Legacy rail without markers --------------------------------------------------------
+// The legacy scrubber draws the track, watched fill and playhead. The signed Jellyfin TV
+// transport has its own measured chapter marks in draw_tv_playbar. Two kinds of
 // mark have been tried here and both were removed, for the same reason and by the same judgement:
 //
 //   * chapter-boundary ticks — the rail reads cleaner as one continuous bar. The chapter LIST is
@@ -1962,7 +1993,7 @@ pub(crate) fn draw_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::m
 
 /// Native video OSD style. Geometry is also the pointer's seek mapping, while the
 /// shared Playbar value supplies all transport timing and seek previews.
-fn draw_tv_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::machine::Measure) {
+fn draw_tv_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::machine::Measure, chapters: &[crate::metadata::Chapter]) {
     use crate::ui::label::{HAlign, Label, VAlign};
     let rail = TV_RAIL;
     let fraction = if bar.live_edge { 1.0 } else if bar.dur_ns > 0 {
@@ -1973,6 +2004,14 @@ fn draw_tv_playbar(p: Painter, bar: Playbar, measure: &dyn nj_machine::machine::
     p.rrect(rail, 0.0, 0.0, theme::RAIL_TRACK);
     if filled > 0.0 {
         p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, accent);
+    }
+    if bar.dur_ns > 0 {
+        for chapter in chapters {
+            let at = chapter.start_ms.saturating_mul(1_000_000);
+            if at <= 0 || at >= bar.dur_ns { continue; }
+            let x = rail.x + rail.w * (at as f64 / bar.dur_ns as f64) as f32;
+            p.rrect(Rect::new(x - 1.5, rail.y - 12.0, 3.0, 12.0), 0.0, 0.0, theme::RAIL_TRACK);
+        }
     }
     let knob = Rect::new(rail.x + filled - 14.5, rail.cy() - 14.5, 29.0, 29.0);
     if bar.knob == Knob::Focused {
@@ -2056,14 +2095,17 @@ pub(crate) fn draw_hud(
         let back = TV_BACK_BUTTON;
         crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow,
             Rect::new(back.cx()-19.0, back.cy()-19.0, 38.0, 38.0), theme::TEXT_PRIMARY);
-        let play = TV_PLAY_BUTTON;
+        let chaptered = stock_chapters(ps, meta);
+        let play = tv_action_rect(ELEM_TV_PLAY, chaptered).unwrap_or(TV_PLAY_BUTTON);
         let paused = crate::player::TX.paused.load(Relaxed);
         let icon = if paused { crate::ui::icons::Icon::Play } else { crate::ui::icons::Icon::Pause };
         let ink = if focus == 0 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
         crate::ui::icons::draw(p, icon, Rect::new(play.cx()-24.0, play.cy()-24.0, 48.0, 48.0), ink);
         if crate::player::duration_ns() > 0 {
-            for (frame, icon) in [(TV_REWIND_BUTTON, crate::ui::icons::Icon::Rewind), (TV_FORWARD_BUTTON, crate::ui::icons::Icon::FastForward)] {
-                crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-22.0, frame.cy()-22.0, 44.0, 44.0), theme::TEXT_PRIMARY);
+            for (elem, icon) in [(ELEM_TV_REWIND, crate::ui::icons::Icon::Rewind), (ELEM_TV_FORWARD, crate::ui::icons::Icon::FastForward)] {
+                if let Some(frame) = tv_action_rect(elem, chaptered) {
+                    crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-22.0, frame.cy()-22.0, 44.0, 44.0), theme::TEXT_PRIMARY);
+                }
             }
         }
         if let Some(clock) = local_clock {
@@ -2117,7 +2159,8 @@ pub(crate) fn draw_hud(
             }
             ControlSlot::Discs(controls) => {
                 for i in 0..slot.items() {
-                    if !controls.visible && matches!(i, BTN_PREVIOUS | BTN_NEXT) { continue; }
+                    if (!controls.visible && matches!(i, BTN_PREVIOUS | BTN_NEXT))
+                        || (i == BTN_FAVORITE && controls.favorite.is_none()) { continue; }
                     let pop = row.scale(i);
                     TransportButton::new(i, Rect::new(btn_x(i), BTN_Y, BTN_S, BTN_S))
                         .jellyfin_tv()
@@ -2136,18 +2179,18 @@ pub(crate) fn draw_hud(
         }
 
         let bar=Playbar::live(ps,busy,focus,row.since_play_ms(now),now);
-        draw_tv_playbar(p,bar,measure);
+        draw_tv_playbar(p,bar,measure, if chaptered { meta.playing_chapters() } else { &[] });
         let scrub=crate::player::TX.scrub_ns.load(Relaxed);
         if scrub>=0 {
             preview.draw(ps,scrub,bar.dur_ns,now,TV_RAIL,BTN_Y-theme::size::TITLE as f32);
         } else {preview.release();}
     } // end `if transport`
 
-    if transport && uses_end_time(ps, meta) {
+    if transport && stock_transport(ps) {
         if let Some(end) = stock_end_time {
             if let Ok(text) = CString::new(nj_platform::i18n::msg::jellyfin_detail_ends_at(end)) {
                 crate::ui::label::Label::new(text.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY)
-                    .draw(p, Rect::new(TV_TAB_LEFT, TV_TAB_Y, 450.0, BTN_S));
+                    .draw(p, Rect::new(TV_TAB_LEFT + if stock_chapters(ps, meta) { 196.5 } else { 0.0 }, TV_TAB_Y, 450.0, BTN_S));
             }
         }
         return;
@@ -2405,6 +2448,26 @@ mod tests {
         assert_eq!(icon_hit(slot, btn_x(BTN_NEXT) + BTN_S * 0.5, cy), None);
         let absent = ControlSlot::Discs(Controls::NONE);
         assert_eq!(icon_hit(absent, btn_x(BTN_FAVORITE) + BTN_S * 0.5, cy), None);
+    }
+
+    #[test]
+    fn stock_chapter_geometry_and_previous_threshold() {
+        let chapters: Vec<_> = [0, 14_000, 28_000].into_iter().enumerate().map(|(i, start_ms)| crate::metadata::Chapter {
+            index: i as i64 + 1, start_ms, title: String::new(), thumb: String::new(),
+        }).collect();
+        let ns = |ms: i64| ms * 1_000_000;
+        assert_eq!(chapter_target(&chapters, ns(14_000), true, false), Some(ns(28_000)));
+        assert_eq!(chapter_target(&chapters, ns(28_000), false, false), Some(ns(14_000)));
+        assert_eq!(chapter_target(&chapters, ns(14_000), false, false), Some(0));
+        assert_eq!(chapter_target(&chapters, ns(1_000), false, true), None);
+        assert_eq!(chapter_target(&chapters, ns(28_000), true, false), None);
+        let slot = ControlSlot::Discs(Controls { chapters: true, favorite: Some(false), ..Controls::NONE });
+        assert_eq!(slot.items(), 8);
+        assert_eq!(slot.neighbour(BTN_FAVORITE, false), BTN_NEXT_CHAPTER);
+        assert_eq!(slot.neighbour(BTN_NEXT_CHAPTER, false), BTN_PREVIOUS_CHAPTER);
+        assert_eq!(icon_hit(slot, 460.0, 995.0), Some(BTN_NEXT_CHAPTER));
+        assert_eq!(icon_hit(slot, 66.0, 995.0), Some(BTN_PREVIOUS_CHAPTER));
+        assert!((tv_action_rect(ELEM_TV_PLAY, true).unwrap().x - 214.65).abs() < 0.01);
     }
 
     /// While a stand-in owns the row the discs are not on screen, so nothing in that band may

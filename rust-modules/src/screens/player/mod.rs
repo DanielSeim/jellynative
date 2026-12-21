@@ -262,8 +262,8 @@ impl PlayerScreen {
         self.publish();
     }
 
-    fn tabs_available(&self, ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> bool {
-        !self.transport || !player_hud::uses_end_time(ps, meta)
+    fn tabs_available(&self, ps: &crate::route::PlaybackSession) -> bool {
+        !self.transport || !player_hud::stock_transport(ps)
     }
 
     /// Draw the image-subtitle display set — the render half this screen owns.
@@ -969,7 +969,7 @@ impl PlayerScreen {
         meta: crate::metadata::MetadataView<'_>,
     ) -> Handled {
         use consts::Key;
-        let tabs_available = self.tabs_available(ps, meta);
+        let tabs_available = self.tabs_available(ps);
         if !tabs_available && self.hud.nav.focus == 2 { self.hud.nav.focus = 0; }
         // **A terminal failure owns the whole frame, so almost nothing may be driven on it.**
         // `draw_hud` returns before painting anything under a `Failed` read-out, and a control
@@ -1384,7 +1384,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         out.push(GroupSpec {
             id: GROUP_TV_ACTIONS, kind: GroupKind::Free, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Screen; 4],
-            extent: player_hud::TV_PLAY_BUTTON.union(player_hud::TV_BACK_BUTTON).union(player_hud::TV_FORWARD_BUTTON),
+            extent: player_hud::TV_BACK_BUTTON.union(player_hud::tv_action_rect(player_hud::ELEM_TV_FORWARD,
+                player_hud::stock_chapters(H::session(cx), H::metadata(cx))).unwrap_or(player_hud::TV_FORWARD_BUTTON)),
             len: if crate::player::duration_ns() > 0 { 4 } else { 2 }, elem: crate::ui::screen::ElemKind::Control,
         });
         // Every item of whatever occupies the row — the Up Next PAIR included, which is two
@@ -1396,13 +1397,15 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             seat: Seat::First,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Screen; 4],
-            extent: if self.slot.enabled(player_hud::BTN_FAVORITE) && self.slot.is_discs() {
-                player_hud::ctrl_row_hit_rect().union(player_hud::disc_hit_rect(player_hud::BTN_FAVORITE))
+            extent: if self.slot.is_discs() && (self.slot.enabled(player_hud::BTN_FAVORITE)
+                    || self.slot.enabled(player_hud::BTN_PREVIOUS_CHAPTER)) {
+                (0..self.slot.items()).filter(|&idx| self.slot.enabled(idx))
+                    .map(player_hud::disc_hit_rect).fold(player_hud::ctrl_row_hit_rect(), Rect::union)
             } else { player_hud::ctrl_row_hit_rect() },
             len: row_len,
             elem: crate::ui::screen::ElemKind::Control,
         });
-        if self.tabs_available(H::session(cx), H::metadata(cx)) {
+        if self.tabs_available(H::session(cx)) {
             let has_ch = crate::appkit::chapters_panel::has_chapters(H::metadata(cx));
             out.push(GroupSpec {
                 id: GROUP_TABS,
@@ -1468,15 +1471,15 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         let rect = match *key {
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
-            player_hud::ELEM_TV_PLAY => player_hud::TV_PLAY_BUTTON,
-            player_hud::ELEM_TV_BACK => player_hud::TV_BACK_BUTTON,
-            player_hud::ELEM_TV_REWIND if crate::player::duration_ns() > 0 => player_hud::TV_REWIND_BUTTON,
-            player_hud::ELEM_TV_FORWARD if crate::player::duration_ns() > 0 => player_hud::TV_FORWARD_BUTTON,
+            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK => player_hud::tv_action_rect(*key,
+                player_hud::stock_chapters(H::session(cx), H::metadata(cx)))?,
+            player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD if crate::player::duration_ns() > 0 =>
+                player_hud::tv_action_rect(*key, player_hud::stock_chapters(H::session(cx), H::metadata(cx)))?,
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => {
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect(&self.row, (e - ELEM_ROW_BASE) as i32, cx.measure)?
             }
-            e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) && self.tabs_available(H::session(cx), H::metadata(cx)) => player_hud::tab_hit_rect(
+            e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) && self.tabs_available(H::session(cx)) => player_hud::tab_hit_rect(
                 (e - ELEM_TAB_BASE) as i32,
                 crate::appkit::chapters_panel::has_chapters(H::metadata(cx)),
                 cx.measure,
@@ -1493,7 +1496,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         if (base..player_hud::ELEM_TAB_BASE).contains(&want.elem) && !self.slot.enabled((want.elem - base) as i32) {
             FocusKey { entry: self.entry, elem: base + self.slot.primary_btn() as u32 }
         } else if (player_hud::ELEM_TAB_BASE..player_hud::ELEM_FAILURE_BASE).contains(&want.elem)
-            && !self.tabs_available(H::session(cx), H::metadata(cx)) {
+            && !self.tabs_available(H::session(cx)) {
             FocusKey { entry: self.entry, elem: player_hud::ELEM_SCRUB }
         } else { want }
     }
@@ -1613,7 +1616,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
             let stock_end_time = if matches!(self.slot, ControlSlot::StockUpNext(_)) {
                 crate::route::up_next(ps).and_then(|next| H::detail_end_time(f.cx, next.dur_ms
                     .saturating_add(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)))
-            } else if player_hud::uses_end_time(ps, H::metadata(f.cx)) && crate::player::duration_ns() > 0 {
+            } else if player_hud::stock_transport(ps) && crate::player::duration_ns() > 0 {
                 H::detail_end_time(f.cx, crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)
             } else { None };
             self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock), stock_end_time.as_deref());
