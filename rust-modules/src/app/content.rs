@@ -784,6 +784,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
             }
             ContentReq::MusicShow => {
+                if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Playing(_), .. }) { continue; }
                 let binding = match app.route() {
                     AppArg::Music { sid, binding: Some(binding), .. } => Some((sid, binding)),
                     AppArg::Content(ContentArg::GlobalSearch(scope)) => Some((scope.sid, scope.binding)),
@@ -1123,6 +1124,9 @@ fn open_syncplay(app: &mut App, ret: ReturnState<u32, PageMemory>) {
     if matches!(app.route(), AppArg::Player) && (!crate::appkit::player_hud::stock_transport(&app.player.session)
         || crate::route::cur_sid(&app.player.session) != crate::catalog::current_server()
         || crate::route::is_live_channel(&app.player.session)) { return; }
+    if let AppArg::Music { sid, binding, .. } = app.route() {
+        if sid != crate::catalog::current_server() || binding != crate::jf::music::binding(sid) { return; }
+    }
     halt_preview(app);
     app.bridge.syncplay.open(crate::catalog::current_server());
     bridge::open_syncplay_menu(&mut app.pages, ret);

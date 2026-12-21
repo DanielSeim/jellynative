@@ -290,7 +290,7 @@ impl LogicalState for Page {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Item(usize), More, Back, Play, PlayTrackList, AlbumMix, AlbumShuffle, TrackListFavorite, AlbumMore, Pause, Stop, OpenPlayer,
-    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Lyrics, SaveQueue, QueueMore, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount,
+    Previous, Next, SeekBack, SeekForward, Shuffle, Repeat, SongFavorite, Lyrics, SaveQueue, QueueMore, Append, AddPlaylist, Home, HeaderSearch, HeaderAccount, HeaderGroup,
 }
 
 type MusicForm = Form<Action, (), Infallible>;
@@ -677,7 +677,7 @@ impl MusicScreen {
     }
 
     fn controls(&self) -> controls::MusicControls<'_> {
-        controls::MusicControls::new(&self.form, self.entry, self.playing, &self.queue_panel, self.song_favorite, self.song_favorite_read.is_some() || self.song_favorite_write.is_some())
+        controls::MusicControls::new(&self.form, self.entry, self.playing, &self.queue_panel, self.song_favorite, self.song_favorite_read.is_some() || self.song_favorite_write.is_some(), self.group_member)
     }
 
     fn rows(&self) -> MusicForm {
@@ -782,6 +782,8 @@ impl MusicScreen {
         } else {
             if self.now_playing().is_some() {
                 section = button(section, Action::Home, HOME, Row::new(msg::browse_chrome_home()));
+                if self.group_access { section = button(section, Action::HeaderGroup, library_tabs::SYNCPLAY, Row::new(msg::jellyfin_syncplay_join())); }
+                if self.player_available { section = button(section, Action::OpenPlayer, library_tabs::PLAYER, Row::new(msg::music_now_playing())); }
                 section = button(section, Action::HeaderSearch, library_tabs::SEARCH, Row::new(msg::browse_chrome_search()));
                 section = button(section, Action::HeaderAccount, library_tabs::ACCOUNT, Row::new(msg::settings_account_title()));
             }
@@ -1266,6 +1268,7 @@ impl MusicScreen {
                 Some(Action::Home) => ContentReq::MainTab(HomeTab::Home),
                 Some(Action::HeaderSearch) => ContentReq::MainTab(HomeTab::Search),
                 Some(Action::HeaderAccount) => ContentReq::Account,
+                Some(Action::HeaderGroup) => ContentReq::SyncPlayOpen,
                 Some(Action::Back) => ContentReq::Back,
                 None => return,
             }
@@ -1279,7 +1282,17 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
 
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         let (access,member)=H::music_group(cx);
-        if (self.group_access,self.group_member)!=(access,member) { self.group_access=access; self.group_member=member; fx.invalidate(Provenance::Input); }
+        if (self.group_access,self.group_member)!=(access,member) {
+            let access_changed = self.group_access != access;
+            self.group_access=access;
+            self.group_member=member;
+            if access_changed && self.now_playing().is_some() {
+                let selected = self.form.selected_id().copied();
+                let rows = self.rows();
+                self.form.refresh_with(rows, selected.as_ref(), Some(&Action::Play));
+            }
+            fx.invalidate(Provenance::Input);
+        }
         match ev {
             ScreenEvent::Mount => {
                 self.sync_player(cx, fx);

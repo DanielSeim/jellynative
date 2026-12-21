@@ -3,11 +3,11 @@
 use super::{AudioPhase, EntryId, FocusKey, GroupId, Icon, Infallible, AppLike, PlayerLike, Rect,
     Repeat, RowKey, Snapshot, BACK, HOME, NEXT, PREVIOUS, REPEAT, SHUFFLE, STOP, TRANSPORT, SONG_FAVORITE, SEEK_BACK, SEEK_FORWARD, SAVE_QUEUE, LYRICS, QUEUE_MORE};
 use super::queue_panel::QueuePanel;
-use super::library_tabs::{ACCOUNT, SEARCH};
+use super::library_tabs::{ACCOUNT, PLAYER, SEARCH, SYNCPLAY};
 use crate::ui::form::FormTable;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Link, Placed, Seat, Step, Stop};
-use crate::ui::{icons, theme, widgets, Env, Painter, View};
+use crate::ui::{icons, theme, widgets, Painter};
 use nj_machine::machine::Cx;
 
 const GROUP_TRANSPORT: GroupId = GroupId(0);
@@ -22,13 +22,15 @@ const ROW: [(u32, f32); 10] = [
 ];
 const BACK_BUTTON: Rect = Rect::new(29.4, 21.6, BUTTON, BUTTON);
 const HOME_BUTTON: Rect = Rect::new(120.1, 21.6, BUTTON, BUTTON);
+const GROUP_BUTTON: Rect = Rect::new(1401.1, 21.6, BUTTON, BUTTON);
+const PLAYER_BUTTON: Rect = Rect::new(1491.8, 21.6, BUTTON, BUTTON);
 const SEARCH_BUTTON: Rect = Rect::new(1582.5, 21.6, BUTTON, BUTTON);
 const ACCOUNT_BUTTON: Rect = Rect::new(1673.3, 21.6, BUTTON, BUTTON);
 const CLOCK: Rect = Rect::new(1760.0, 21.6, 140.0, BUTTON);
 const SAVE_BUTTON: Rect = Rect::new(1683.0, 646.4, BUTTON, BUTTON);
 const MORE_BUTTON: Rect = Rect::new(1773.8, 646.4, BUTTON, BUTTON);
 const TOOLS: [u32; 2] = [SAVE_QUEUE, QUEUE_MORE];
-const HEADER: [u32; 4] = [BACK, HOME, SEARCH, ACCOUNT];
+const HEADER: [u32; 6] = [BACK, HOME, SYNCPLAY, PLAYER, SEARCH, ACCOUNT];
 
 pub(super) struct MusicControls<'a> {
     form: &'a FormTable<super::Action, (), Infallible>,
@@ -37,12 +39,13 @@ pub(super) struct MusicControls<'a> {
     queue: &'a QueuePanel,
     favorite: Option<bool>,
     favorite_pending: bool,
+    group_member: bool,
 }
 
 impl<'a> MusicControls<'a> {
     pub(super) fn new(form: &'a FormTable<super::Action, (), Infallible>, entry: EntryId,
-        state: Option<Snapshot>, queue: &'a QueuePanel, favorite: Option<bool>, favorite_pending: bool) -> Self {
-        Self { form, entry, state, queue, favorite, favorite_pending }
+        state: Option<Snapshot>, queue: &'a QueuePanel, favorite: Option<bool>, favorite_pending: bool, group_member: bool) -> Self {
+        Self { form, entry, state, queue, favorite, favorite_pending, group_member }
     }
 
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: self.entry, elem } }
@@ -55,6 +58,9 @@ impl<'a> MusicControls<'a> {
         match elem {
             BACK => return Some(BACK_BUTTON),
             HOME => return Some(HOME_BUTTON),
+            SYNCPLAY => return Some(GROUP_BUTTON),
+            PLAYER => return Some(PLAYER_BUTTON),
+            TRANSPORT => return Some(Rect::new(567.6, 476.5, 90.2, 90.2)),
             SEARCH => return Some(SEARCH_BUTTON),
             ACCOUNT => return Some(ACCOUNT_BUTTON),
             SAVE_QUEUE => return Some(SAVE_BUTTON),
@@ -68,22 +74,24 @@ impl<'a> MusicControls<'a> {
     fn presentation(&self, elem: u32) -> (Icon, bool) {
         let queue = self.state.map(|state| state.queue).unwrap_or_default();
         match elem {
-            SEEK_BACK => (Icon::SeekBack10, false),
-            SEEK_FORWARD => (Icon::SeekForward30, false),
-            PREVIOUS => (Icon::Previous, false),
+            SEEK_BACK => (Icon::StockMusicRewind, false),
+            SEEK_FORWARD => (Icon::StockMusicForward, false),
+            PREVIOUS => (Icon::StockPreviousTrack, false),
             TRANSPORT if self.state.is_some_and(|state| !state.paused
-                && matches!(state.phase, AudioPhase::Opening | AudioPhase::Active(_))) => (Icon::Pause, false),
-            TRANSPORT => (Icon::Play, false),
-            STOP => (Icon::Stop, false),
-            NEXT => (Icon::Next, false),
-            SONG_FAVORITE => (Icon::FavoriteHeart, self.favorite == Some(true)),
-            SAVE_QUEUE => (Icon::Save, false),
-            QUEUE_MORE => (Icon::MoreVertical, false),
-            LYRICS => (Icon::Lyrics, false),
+                && matches!(state.phase, AudioPhase::Opening | AudioPhase::Active(_))) => (Icon::StockMusicPause, false),
+            TRANSPORT => (Icon::StockMusicPlay, false),
+            STOP => (Icon::StockStop, false),
+            NEXT => (Icon::StockNextTrack, false),
+            SONG_FAVORITE => (Icon::StockFavorite, self.favorite == Some(true)),
+            SAVE_QUEUE => (Icon::StockSave, false),
+            QUEUE_MORE => (Icon::StockMoreVertical, false),
+            LYRICS => (Icon::StockLyrics, false),
             SHUFFLE => (Icon::Shuffle, queue.shuffle),
-            REPEAT => (Icon::Repeat, queue.repeat != Repeat::Off),
-            HOME => (Icon::Home, false),
-            _ => (Icon::BackArrow, false),
+            REPEAT => (if queue.repeat == Repeat::One { Icon::StockRepeatOne } else { Icon::StockRepeat }, queue.repeat != Repeat::Off),
+            HOME => (Icon::StockHome, false),
+            SYNCPLAY => (Icon::StockGroups, self.group_member),
+            PLAYER => (Icon::LibraryMusic, false),
+            _ => (Icon::StockBack, false),
         }
     }
 
@@ -105,22 +113,20 @@ impl<'a> MusicControls<'a> {
 
     pub(super) fn draw<H: PlayerLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
-        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME, SAVE_QUEUE, QUEUE_MORE]) {
+        for elem in ROW.iter().map(|(key, _)| *key).chain([BACK, HOME, SYNCPLAY, PLAYER, SAVE_QUEUE, QUEUE_MORE]) {
             let Some(frame) = Self::rect(elem) else { continue; };
             let (icon, active) = self.presentation(elem);
             let enabled = self.enabled(elem);
-            if TOOLS.contains(&elem) && !enabled { continue; }
+            if (TOOLS.contains(&elem) || matches!(elem, SYNCPLAY | PLAYER)) && !enabled { continue; }
             let focused = enabled && focus == Some(elem);
-            let ink = if elem == SONG_FAVORITE && active { theme::DANGER } else if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            if focused && !HEADER.contains(&elem) {
-                widgets::CircleButton::new(c"".as_ptr()).frame(frame).icon(icon)
-                    .style(widgets::ControlStyle::Custom { fill: theme::JELLYFIN_CARD_TITLE, ink: if elem == SONG_FAVORITE && active { theme::DANGER } else { theme::SURFACE_APP } })
-                    .focused(true).draw(&Env::inert(), p);
-            } else {
-                icons::draw(p.alpha(if enabled && !(elem == SONG_FAVORITE && self.favorite_pending) { 1.0 } else { 0.35 }), icon,
-                    Rect::new(frame.cx() - 21.5, frame.cy() - 21.5, 43.0, 43.0),
-                    if focused && HEADER.contains(&elem) { theme::JELLYFIN_HEADER_ACTIVE } else { ink });
-            }
+            let ink = if focused { theme::stock_accent() }
+                else if elem == SONG_FAVORITE && active { theme::JELLYFIN_FAVORITE }
+                else if active { theme::stock_accent() }
+                else { theme::JELLYFIN_TRANSPORT_INK };
+            let icon_size = if elem == TRANSPORT { 90.1565 } else { 45.0783 };
+            let size = icon_size * if focused { 1.3 } else { 1.0 };
+            icons::draw(p.alpha(if enabled && !(elem == SONG_FAVORITE && self.favorite_pending) { 1.0 } else { 0.35 }), icon,
+                Rect::new(frame.cx() - size * 0.5, frame.cy() - size * 0.5, size, size), ink);
             if enabled {
                 f.stop(p, Stop { key: self.key(elem), rect: frame, rest_rect: frame, clip: Rect::FULL,
                     hover: Hover::Focus, activate: Activate::Direct });
@@ -128,7 +134,7 @@ impl<'a> MusicControls<'a> {
         }
         let chrome = H::music_chrome(f.cx);
         widgets::TvLibraryChrome::draw_with_ink(chrome, p, [SEARCH_BUTTON, ACCOUNT_BUTTON, CLOCK],
-            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 38.0, super::PLAYER_TYPE, theme::JELLYFIN_CARD_TITLE);
+            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 45.0, super::PLAYER_TYPE, theme::JELLYFIN_TRANSPORT_INK);
         for elem in [SEARCH, ACCOUNT] {
             if self.enabled(elem) {
                 let frame = Self::rect(elem).expect("player header control");
