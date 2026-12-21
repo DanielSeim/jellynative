@@ -94,8 +94,9 @@ pub struct Ask<'a> {
     pub ceiling: Option<Ceiling>,
     /// `EnableDirectPlay` — offer the file's own bytes.
     pub direct_play: bool,
-    /// A Live TV channel ([`convert::is_live_part`]): the ask names no media source, so the server
-    /// takes the channel's one source rather than the item id (which a channel's source is not).
+    /// A Live TV channel or growing recording ([`convert::is_live_part`]): the ask names no media
+    /// source so the server selects the actual tuner or recorder source, whose ID differs from the
+    /// catalogue item ID.
     pub live: bool,
     /// Direct play was withheld ONLY for want of facts: the source states no codec for its video
     /// or for any of its audio tracks, and nothing else — the user's Direct Play setting, the link,

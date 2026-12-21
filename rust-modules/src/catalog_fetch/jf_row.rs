@@ -315,7 +315,8 @@ mod tests {
         assert_eq!(row.title, "Fixture News");
         assert_eq!(row.show_title, "Fixture Series");
         assert_eq!((row.season_index, row.ep_index), (2, 3));
-        assert!(row.still.is_empty() && row.part.is_empty());
+        assert!(row.still.is_empty());
+        assert!(convert::is_live_part(&row.part) && !convert::is_live_channel_part(&row.part));
     }
 
     #[test]

@@ -1366,10 +1366,10 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         .map(|p| p.bitrate)
         .filter(|&v| v > 0)
         .unwrap_or(env.src_kbps);
-    // A Live TV channel's row knows nothing of its stream until the server opens the tuner, so the
-    // local gates have no codecs or container to judge: offer direct play wherever the user's
-    // policy allows it, and the server decides from the DeviceProfile, which states what the panel
-    // decodes. The answer's own codecs then describe the Load (`build_stream`'s direct arm).
+    // Live channels and growing recordings use a signed source resolved by the server, not the
+    // catalogue placeholder. Offer direct play wherever the user's policy allows it and let the
+    // server choose its actual source and delivery from the device profile. The returned codecs
+    // describe the native Load.
     let live = crate::jf::convert::is_live_part(part);
     // An observed source above the explicit account limit must not be copied.
     // Unknown rates still go to PlaybackInfo, whose static and streaming limits let the server

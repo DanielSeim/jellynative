@@ -1047,6 +1047,7 @@ fn project_jf(
                 let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |time| time.as_secs() as i64);
                 item.recording_progress = jf_row::recording_progress(it, now);
+                item.part = crate::jf::convert::active_recording_part(&it.id);
                 // The in-progress endpoint can return virtual recordings with no artwork or tracks.
                 (!item.title.is_empty() && !item.rk.is_empty()).then_some(item)
             }).collect()
