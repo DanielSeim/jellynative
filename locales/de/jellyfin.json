@@ -520,16 +520,8 @@
   "jellyfin.media.delete_failed": "Fehler beim Löschen des Objekts vom Server. Bitte stelle sicher, dass Jellyfin Schreibzugriff auf den Medienordner hat und versuche es erneut.",
   "jellyfin.player.playback_info": "Wiedergabeinformationen",
   "jellyfin.player.subtitle_offset": "Untertitel-Zeitversatz",
-  "jellyfin.player.repeat_mode": {
-    "value": "Wiederholungsmodus"
-  },
-  "jellyfin.player.repeat_all": {
-    "value": "Alles wiederholen"
-  },
-  "jellyfin.player.repeat_one": {
-    "value": "Dieses wiederholen"
-  },
-  "jellyfin.player.repeat_off": {
-    "value": "Keine"
-  }
+  "jellyfin.player.repeat_mode": "Wiederholungsmodus",
+  "jellyfin.player.repeat_all": "Alles wiederholen",
+  "jellyfin.player.repeat_one": "Dieses wiederholen",
+  "jellyfin.player.repeat_off": "Keine"
 }
