@@ -608,3 +608,5 @@ The generic scoped account draft picker changes the screen shape to 156728747427
 The stock library page size and native movie and series page navigation change the screen shape to 15473900073404420267 and combined fingerprint to 15877224396428172909. The three anchors were recaptured and validated in [50778982350](https://github.com/DanielSeim/jellynative/actions/runs/50778982350).
 
 The stock music page window changes the screen shape to 548916080270458374 and combined fingerprint to 14448539281921407456. The three anchors were recaptured and validated in [50781818720](https://github.com/DanielSeim/jellynative/actions/runs/50781818720).
+
+The Live TV channel page window changes the screen shape to 3737694917391118152 and combined fingerprint to 15360915311525226534. The three anchors were recaptured and validated in [50785557554](https://github.com/DanielSeim/jellynative/actions/runs/50785557554).
