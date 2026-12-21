@@ -12,26 +12,27 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use super::stock_leaf::{MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM};
+pub(crate) const MENU_DELETE_CANCEL: u32 = 28;
+pub(crate) const MENU_DELETE_CONFIRM: u32 = 29;
 
-pub(super) struct Dialog {
+pub(crate) struct Dialog {
     pub binding: Binding,
     receipt: Option<Receiver<Outcome>>,
     failed: bool,
 }
 
 impl Dialog {
-    pub(super) fn new(binding: Binding) -> Self {
+    pub(crate) fn new(binding: Binding) -> Self {
         Self {
             binding,
             receipt: None,
             failed: false,
         }
     }
-    pub(super) fn pending(&self) -> bool {
+    pub(crate) fn pending(&self) -> bool {
         self.receipt.is_some()
     }
-    pub(super) fn submit<H: AppLike>(
+    pub(crate) fn submit<H: AppLike>(
         &mut self,
         sid: ServerId,
         key: String,
@@ -51,7 +52,7 @@ impl Dialog {
         }));
         fx.invalidate(Provenance::Input);
     }
-    pub(super) fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) -> Option<Outcome> {
+    pub(crate) fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) -> Option<Outcome> {
         let result = match self.receipt.as_ref()?.try_recv() {
             Ok(result) => result,
             Err(TryRecvError::Disconnected) => Outcome::Unavailable,
@@ -62,13 +63,13 @@ impl Dialog {
         fx.invalidate(Provenance::Input);
         Some(result)
     }
-    pub(super) fn write(&self, c: &mut Canon) {
+    pub(crate) fn write(&self, c: &mut Canon) {
         c.u32(self.binding.0)
             .u32(self.binding.1)
             .bool(self.pending())
             .bool(self.failed);
     }
-    pub(super) fn rect(elem: u32, focused: bool) -> Rect {
+    pub(crate) fn rect(elem: u32, focused: bool) -> Rect {
         let base = if elem == MENU_DELETE_CANCEL {
             Rect::new(754.0, 633.0, 197.0, 85.0)
         } else {
@@ -80,7 +81,7 @@ impl Dialog {
             base
         }
     }
-    pub(super) fn draw(&self, p: Painter, measure: &dyn Measure, focus: Option<u32>) {
+    pub(crate) fn draw(&self, p: Painter, measure: &dyn Measure, focus: Option<u32>) {
         theme::draw_stock_page(p);
         let title = measure.fit_line(msg::jellyfin_media_delete_title(), 1000.0, 46, false);
         Label::new(title.as_ptr(), 46, theme::stock_text())

@@ -27,7 +27,7 @@ use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-pub(crate) const SHAPE: &str = "SubtitleEditor{sid:u32,rk:str,part:str,binding:(u32,u32),focus:u32,rows:[{index:i64,title:str,path:?str,external:bool}],media:str,languages:[{code:str,name:str}],language:u32,picker:bool,results:[{id:?str,title:?str,provider:?str,format:?str,language:?str,forced:?bool,match:?bool,sdh:?bool}],confirm:?u32,pending:?u32,receipt:bool,notice:str,unconfirmed:bool,scroll:f32}";
+pub(crate) const SHAPE: &str = "SubtitleEditor{sid:u32,rk:str,part:str,binding:(u32,u32),focus:u32,rows:[{index:i64,title:str,path:?str,external:bool}],media:str,languages:[{code:str,name:str}],language:u32,picker:bool,results:[{id:?str,title:?str,provider:?str,format:?str,language:?str,forced:?bool,match:?bool,sdh:?bool}],confirm:?u32,pending:?u32,receipt:bool,notice:str,unconfirmed:bool,scroll:f32,changed:bool}";
 const BACK: u32 = 1;
 const LANGUAGE: u32 = 2;
 const SEARCH: u32 = 3;
@@ -71,6 +71,7 @@ pub(crate) struct SubtitleEditor {
     unconfirmed: bool,
     selected: u32,
     scroll: f32,
+    changed: bool,
 }
 
 impl SubtitleEditor {
@@ -99,6 +100,7 @@ impl SubtitleEditor {
             unconfirmed: false,
             selected: BACK,
             scroll: 0.0,
+            changed: false,
         }
     }
 
@@ -285,7 +287,16 @@ impl SubtitleEditor {
             self.picker = false;
             self.focus(LANGUAGE, fx);
         } else {
-            fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+            let request = if self.changed {
+                ContentReq::AdminPanelChanged {
+                    sid: self.target.sid,
+                    key: self.target.rk.clone(),
+                    binding: self.binding,
+                }
+            } else {
+                ContentReq::Back
+            };
+            fx.push(Fx::App(AppFx::Content(request)));
         }
     }
     fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
@@ -408,6 +419,7 @@ impl SubtitleEditor {
                 self.rows = rows;
                 self.unconfirmed = false;
                 if kind == Pending::Delete {
+                    self.changed = true;
                     let previous = self.confirm.take().unwrap_or(0);
                     self.notice = Some(msg::jellyfin_subtitles_editor_deleted());
                     let next = if self.rows.is_empty() {
@@ -429,6 +441,7 @@ impl SubtitleEditor {
                 }
             }
             Ok(Outcome::Available { .. } | Outcome::TracksChanged) => {
+                self.changed = true;
                 self.receipt = None;
                 self.notice = Some(msg::jellyfin_subtitles_ready());
                 self.read(fx);
@@ -941,7 +954,8 @@ impl LogicalState for SubtitleEditor {
         .bool(self.receipt.is_some())
         .str(self.notice.unwrap_or(""))
         .bool(self.unconfirmed)
-        .f32(self.scroll);
+        .f32(self.scroll)
+        .bool(self.changed);
     }
     fn probe(&self, out: &mut String) {
         out.push_str("subtitle_editor");

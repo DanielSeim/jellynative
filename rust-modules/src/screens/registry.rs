@@ -1311,6 +1311,7 @@ pub(crate) enum ContentReq {
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     LiveChannelMenu { key: String, binding: crate::jf::music::Binding },
+    AdminPanelChanged { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     MediaMetadataEdited { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     Music(crate::screens::music::Page),
@@ -1658,6 +1659,7 @@ pub(crate) enum AppMsg {
     Library(LibraryCmd),
     LibraryEdit { target: crate::stores::browse::SectionAddress, edit: crate::stores::browse::QueryEdit },
     LibrarySelect(crate::stores::browse::SectionAddress),
+    AdminMediaUpdated { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     DetailRestore {
         spot: crate::metadata::Spot,
@@ -2945,7 +2947,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The signed detail theme media switches join the Display draft.
 // The signed administrator metadata refresh form and its argument join the screen census.
 // The administrator subtitle editor and its exact item argument join the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x29b9890d6c229267;
+const SCREEN_SHAPES_PIN: u64 = 0xd3cd6ebea47ef0b2;
 
 #[cfg(test)]
 mod arg_tests {

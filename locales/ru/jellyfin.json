@@ -696,5 +696,6 @@
   "jellyfin.identify.search": "Поиск",
   "jellyfin.identify.submit": "Ок",
   "jellyfin.identify.required": "Введите название или внешний ID.",
-  "jellyfin.identify.collection": "Collection"
+  "jellyfin.identify.collection": "Collection",
+  "jellyfin.artwork.action": "Править изображения"
 }

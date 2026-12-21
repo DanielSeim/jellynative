@@ -262,6 +262,12 @@ pub(crate) const PERSON_TYPES: &[&str] = &[
 ];
 
 impl Document {
+    pub(crate) fn is_movie(&self) -> bool {
+        self.item.get("Type").and_then(Value::as_str) == Some("Movie")
+    }
+    pub(crate) fn can_delete(&self) -> bool {
+        self.item.get("CanDelete").and_then(Value::as_bool) == Some(true)
+    }
     pub(crate) fn path(&self) -> String {
         string(self.item.get("Path"))
     }

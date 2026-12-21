@@ -696,5 +696,6 @@
   "jellyfin.identify.search": "Пошук",
   "jellyfin.identify.submit": "ОК",
   "jellyfin.identify.required": "Увядзіце імя або знешні ідэнтыфікатар.",
-  "jellyfin.identify.collection": "Collection"
+  "jellyfin.identify.collection": "Collection",
+  "jellyfin.artwork.action": "Рэдагаваць выявы"
 }
