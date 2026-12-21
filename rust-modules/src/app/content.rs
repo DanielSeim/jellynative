@@ -1495,7 +1495,7 @@ mod library_publication_tests {
         let missing = crate::catalog_fetch::PmsMovie { sec: 99, ..tile };
         assert!(home_library_target(&mut rig, &missing).is_none());
         let live = crate::catalog_fetch::PmsMovie { sid: a, kind: crate::catalog_fetch::KIND_LIVE_TV_LIBRARY, ..Default::default() };
-        assert_eq!(home_library_target(&mut rig, &live), Some(AppArg::LiveTv { sid: a }));
+        assert!(matches!(home_library_target(&mut rig, &live), Some(AppArg::LiveTv { sid }) if sid == a));
     }
 
     fn seed_detail_return(
