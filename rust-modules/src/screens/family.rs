@@ -146,6 +146,8 @@ pub(crate) enum PickerKind {
     PreferredVideoCodec,
     PreferredVideoAudioCodec,
     SubtitleBurn,
+    SubtitleWeight,
+    SubtitleColor,
 }
 
 impl SettingsPage {
@@ -181,12 +183,14 @@ impl PickerKind {
             Self::PreferredVideoCodec=>34,
             Self::PreferredVideoAudioCodec=>35,
             Self::SubtitleBurn=>36,
+            Self::SubtitleWeight=>37,
+            Self::SubtitleColor=>38,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleBurn | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution | PickerKind::PreferredVideoCodec | PickerKind::PreferredVideoAudioCodec => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleBurn | PickerKind::SubtitleWeight | PickerKind::SubtitleColor | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution | PickerKind::PreferredVideoCodec | PickerKind::PreferredVideoAudioCodec => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
             PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) => SettingsPage::Language,

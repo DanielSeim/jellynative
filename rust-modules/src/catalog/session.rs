@@ -623,6 +623,8 @@ pub struct Session {
     pub(crate) subtitle_position: SubtitlePosition,
     #[serde(default, deserialize_with = "de_soft_subtitle_burn", skip_serializing_if = "SubtitleBurnOptions::is_default")]
     pub(crate) subtitle_burn: SubtitleBurnOptions,
+    #[serde(default, deserialize_with = "de_soft_subtitle_text", skip_serializing_if = "SubtitleTextAppearance::is_default")]
+    pub(crate) subtitle_text: SubtitleTextAppearance,
     /// **What the player does when an episode with a successor reaches its credits** — see
     /// [`NextEpisodeMode`]. Install-wide like [`Session::playback_quality`]. Absence is
     /// Countdown, which is what every build before the field did. Skipped at the default so a
@@ -775,6 +777,8 @@ struct CanonicalSessionPreferences {
     subtitle_position: SubtitlePosition,
     #[serde(default, deserialize_with = "de_soft_subtitle_burn", skip_serializing_if = "SubtitleBurnOptions::is_default")]
     subtitle_burn: SubtitleBurnOptions,
+    #[serde(default, deserialize_with = "de_soft_subtitle_text", skip_serializing_if = "SubtitleTextAppearance::is_default")]
+    subtitle_text: SubtitleTextAppearance,
     #[serde(default, deserialize_with = "de_soft_next_episode_mode", skip_serializing_if = "is_default_next_episode_mode")]
     next_episode_mode: NextEpisodeMode,
     #[serde(default, deserialize_with = "de_soft_skip_interval", skip_serializing_if = "is_default_skip_interval")]
@@ -830,6 +834,7 @@ impl Default for CanonicalSessionPreferences {
             subtitle_size: SubtitleSize::Medium,
             subtitle_position: SubtitlePosition::Low,
             subtitle_burn: SubtitleBurnOptions::DEFAULT,
+            subtitle_text: SubtitleTextAppearance::DEFAULT,
             next_episode_mode: NextEpisodeMode::Countdown,
             skip_interval: SkipInterval::Seconds10,
             root_back: RootBack::PlatformHome,
@@ -901,6 +906,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         subtitle_size: session.subtitle_size,
         subtitle_position: session.subtitle_position,
         subtitle_burn: session.subtitle_burn,
+        subtitle_text: session.subtitle_text,
         next_episode_mode: session.next_episode_mode,
         skip_interval: session.skip_interval,
         root_back: session.root_back.clone(),
@@ -984,6 +990,7 @@ pub(crate) fn join_canonical(
         subtitle_size: preferences.subtitle_size,
         subtitle_position: preferences.subtitle_position,
         subtitle_burn: preferences.subtitle_burn,
+        subtitle_text: preferences.subtitle_text,
         next_episode_mode: preferences.next_episode_mode,
         skip_interval: preferences.skip_interval,
         root_back: preferences.root_back,
@@ -1026,6 +1033,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         subtitle_size: preferences.subtitle_size,
         subtitle_position: preferences.subtitle_position,
         subtitle_burn: preferences.subtitle_burn,
+        subtitle_text: preferences.subtitle_text,
         next_episode_mode: preferences.next_episode_mode,
         skip_interval: preferences.skip_interval,
         root_back: preferences.root_back,
@@ -1423,6 +1431,77 @@ pub(crate) fn restore_subtitle_burn(options: SubtitleBurnOptions) {
     *CURRENT_SUBTITLE_BURN.lock().unwrap_or_else(|error| error.into_inner()) = options;
 }
 
+/// Text-only subtitle weight. Authored ASS/SSA and bitmap subtitles retain their own styling.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleTextWeight {
+    #[default]
+    Normal,
+    Bold,
+}
+
+impl SubtitleTextWeight {
+    pub(crate) const OPTIONS: [Self; 2] = [Self::Normal, Self::Bold];
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self { Self::Normal => msg::jellyfin_user_subtitle_normal(), Self::Bold => msg::jellyfin_user_subtitle_bold() }
+    }
+}
+
+/// The stock TV client's ten selectable text colors, in display order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleTextColor {
+    #[default]
+    White, LightGray, Gray, Yellow, Green, Cyan, Blue, Magenta, Red, Black,
+}
+
+impl SubtitleTextColor {
+    pub(crate) const OPTIONS: [Self; 10] = [Self::White, Self::LightGray, Self::Gray, Self::Yellow,
+        Self::Green, Self::Cyan, Self::Blue, Self::Magenta, Self::Red, Self::Black];
+
+    pub(crate) fn rgb(self) -> [u8; 3] {
+        match self {
+            Self::White => [255, 255, 255], Self::LightGray => [211, 211, 211], Self::Gray => [128, 128, 128],
+            Self::Yellow => [255, 255, 0], Self::Green => [0, 128, 0], Self::Cyan => [0, 255, 255],
+            Self::Blue => [0, 0, 255], Self::Magenta => [255, 0, 255], Self::Red => [255, 0, 0], Self::Black => [0, 0, 0],
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::White => msg::jellyfin_user_subtitle_white(), Self::LightGray => msg::jellyfin_user_subtitle_light_gray(),
+            Self::Gray => msg::jellyfin_user_subtitle_gray(), Self::Yellow => msg::jellyfin_user_subtitle_yellow(),
+            Self::Green => msg::jellyfin_user_subtitle_green(), Self::Cyan => msg::jellyfin_user_subtitle_cyan(),
+            Self::Blue => msg::jellyfin_user_subtitle_blue(), Self::Magenta => msg::jellyfin_user_subtitle_magenta(),
+            Self::Red => msg::jellyfin_user_subtitle_red(), Self::Black => msg::jellyfin_user_subtitle_black(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct SubtitleTextAppearance {
+    pub weight: SubtitleTextWeight,
+    pub color: SubtitleTextColor,
+}
+
+impl SubtitleTextAppearance {
+    pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White };
+    fn is_default(&self) -> bool { *self == Self::DEFAULT }
+}
+
+static CURRENT_SUBTITLE_TEXT: std::sync::Mutex<SubtitleTextAppearance> = std::sync::Mutex::new(SubtitleTextAppearance::DEFAULT);
+
+pub(crate) fn current_subtitle_text() -> SubtitleTextAppearance {
+    *CURRENT_SUBTITLE_TEXT.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub(crate) fn restore_subtitle_text(appearance: SubtitleTextAppearance) {
+    *CURRENT_SUBTITLE_TEXT.lock().unwrap_or_else(|error| error.into_inner()) = appearance;
+}
+
 /// Persisted quality names are a file-format contract and must survive refactors.
 #[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PlaybackQuality {
@@ -1529,6 +1608,8 @@ impl SubtitleTone {
 /// every other persisted ladder here.
 #[derive(Serialize, Deserialize, Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SubtitleSize {
+    #[serde(rename = "smaller")]
+    Smaller,
     #[serde(rename = "small")]
     Small,
     #[default]
@@ -1536,16 +1617,20 @@ pub(crate) enum SubtitleSize {
     Medium,
     #[serde(rename = "large")]
     Large,
+    #[serde(rename = "larger")]
+    Larger,
     #[serde(rename = "extra_large")]
     ExtraLarge,
 }
 
 impl SubtitleSize {
     /// Every rung, smallest first — the order the picker lists them in.
-    pub(crate) const LADDER: [SubtitleSize; 4] = [
+    pub(crate) const LADDER: [SubtitleSize; 6] = [
+        SubtitleSize::Smaller,
         SubtitleSize::Small,
         SubtitleSize::Medium,
         SubtitleSize::Large,
+        SubtitleSize::Larger,
         SubtitleSize::ExtraLarge,
     ];
 
@@ -1556,7 +1641,7 @@ impl SubtitleSize {
     }
 
     pub(crate) fn index(self) -> u8 {
-        Self::LADDER.iter().position(|&s| s == self).unwrap_or(1) as u8
+        Self::LADDER.iter().position(|&s| s == self).unwrap_or(2) as u8
     }
 }
 
@@ -2603,6 +2688,12 @@ where D: Deserializer<'de> {
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+fn de_soft_subtitle_text<'de, D>(d: D) -> Result<SubtitleTextAppearance, D::Error>
+where D: Deserializer<'de> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 fn de_soft_subtitle_burn<'de, D>(d: D) -> Result<SubtitleBurnOptions, D::Error>
 where D: Deserializer<'de> {
     let value = serde_json::Value::deserialize(d)?;
@@ -2997,6 +3088,14 @@ impl Session {
     pub(crate) fn with_subtitle_size(&self, size: SubtitleSize) -> Self {
         let mut next = self.clone();
         next.subtitle_size = size;
+        next
+    }
+
+    pub(crate) fn subtitle_text(&self) -> SubtitleTextAppearance { self.subtitle_text }
+
+    pub(crate) fn with_subtitle_text(&self, appearance: SubtitleTextAppearance) -> Self {
+        let mut next = self.clone();
+        next.subtitle_text = appearance;
         next
     }
 

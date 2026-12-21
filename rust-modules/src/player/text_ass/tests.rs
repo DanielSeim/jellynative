@@ -583,9 +583,9 @@ fn header_matches_the_plan() {
     assert_eq!(lines.len(), 9);
     assert_eq!(
         lines[0],
-        "Style: Default,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,-1,0,0,0,100,100,0,0,1,2,0,2,580,580,97,-1"
+        "Style: Default,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,0,0,0,0,100,100,0,0,1,2,0,2,580,580,97,-1"
     );
-    assert!(h.contains("Style: An8,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,-1,0,0,0,100,100,0,0,1,2,0,8,580,580,100,-1"));
+    assert!(h.contains("Style: An8,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,0,0,0,0,100,100,0,0,1,2,0,8,580,580,100,-1"));
     assert!(
         h.contains(",0,0,1,2,0,5,580,580,0,-1\n"),
         "Middle ignores MarginV"
@@ -599,6 +599,7 @@ fn every_style_name_a_cue_can_name_exists_in_the_header() {
         TextStyle {
             size: SubtitleSize::ExtraLarge,
             position: SubtitlePosition::High,
+            ..TextStyle::default()
         },
     ] {
         let h = header(&style);
@@ -627,38 +628,40 @@ fn header_follows_the_viewers_size_and_position() {
     let h = header(&TextStyle {
         size: SubtitleSize::ExtraLarge,
         position: SubtitlePosition::High,
+        ..TextStyle::default()
     });
     let default = style_lines(&h)[0]
         .trim_start_matches("Style: ")
         .split(',')
         .map(str::to_string)
         .collect::<Vec<_>>();
-    assert_eq!(default[2], "77.23", "36 * 1.5 * 1.4302");
+    assert_eq!(default[2], "83.29", "36 * (2.2 / 1.36) * 1.4302");
     assert_eq!(
         (
             default[19].as_str(),
             default[20].as_str(),
             default[21].as_str()
         ),
-        ("390", "390", "417")
+        ("345", "345", "417")
     );
     let an8 = h.lines().find(|l| l.starts_with("Style: An8,")).unwrap();
     assert!(
-        an8.contains(",8,390,390,100,-1"),
+        an8.contains(",8,345,345,100,-1"),
         "the top margin is independent of Position: {an8}"
     );
     let an1 = h.lines().find(|l| l.starts_with("Style: An1,")).unwrap();
-    assert!(an1.contains(",1,390,390,417,-1"), "{an1}");
+    assert!(an1.contains(",1,345,345,417,-1"), "{an1}");
     let small = header(&TextStyle {
         size: SubtitleSize::Small,
         position: SubtitlePosition::Middle,
+        ..TextStyle::default()
     });
     assert!(
-        style_lines(&small)[0].contains(",40.16,"),
+        style_lines(&small)[0].contains(",37.86,"),
         "{}",
         style_lines(&small)[0]
     );
-    assert!(style_lines(&small)[0].contains(",2,664,664,257,-1"));
+    assert!(style_lines(&small)[0].contains(",2,681,681,257,-1"));
 }
 
 #[test]
@@ -953,6 +956,7 @@ fn assemble_is_header_then_events_and_follows_the_picks() {
     let large = script.assemble(&TextStyle {
         size: SubtitleSize::Large,
         position: SubtitlePosition::High,
+        ..TextStyle::default()
     });
     assert_ne!(medium, large);
     assert!(
@@ -1070,4 +1074,13 @@ fn malformed_braces_and_nul_padding_are_tolerated_without_quadratic_scans() {
     let braces = "{".repeat(16_384);
     assert_eq!(plain(&braces), "\\{".repeat(16_384));
     assert_eq!(body("a\0b\0", TextDialect::Srt), "ab");
+}
+
+#[test]
+fn header_applies_selected_text_weight_and_color() {
+    use crate::catalog::session::{SubtitleTextAppearance, SubtitleTextWeight, SubtitleTextColor};
+    let style = TextStyle { appearance: SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow }, ..TextStyle::default() };
+    let h = header(&style);
+    let first = style_lines(&h)[0];
+    assert!(first.contains(",&H0000FFFF,&H0000FFFF,&H26000000,&HFF000000,-1,"), "{first}");
 }

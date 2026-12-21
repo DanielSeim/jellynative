@@ -181,7 +181,11 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
     let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y })
         - subtitle_position_lift(crate::route::subtitle_position());
     let block_top = baseline - n * lh;
-    let ink = subtitle_ink(); // white unless the viewer picked a dimmer tone (track menu)
+    let appearance = crate::catalog::session::current_subtitle_text();
+    let [red, green, blue] = appearance.color.rgb();
+    let tone = subtitle_ink();
+    let ink = [f32::from(red) / 255.0 * tone[0], f32::from(green) / 255.0 * tone[1], f32::from(blue) / 255.0 * tone[2], tone[3]];
+    let bold = i32::from(appearance.weight == crate::catalog::session::SubtitleTextWeight::Bold);
     let outline = theme::scrim_black(0.85);
     let p = Painter::root();
     for (i, ln) in lines.iter().enumerate() {
@@ -189,9 +193,9 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
         if let Ok(cs) = CString::new(ln.as_str()) {
             // dark outline (4 offsets) then the bold caption in its tone — legible over any scene
             for (dx, dy) in [(-2.0f32, 0.0f32), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
-                p.text(cs.as_ptr(), cx + dx, top + 4.0 + dy, sz, outline, 1, 1);
+                p.text(cs.as_ptr(), cx + dx, top + 4.0 + dy, sz, outline, 1, bold);
             }
-            p.text(cs.as_ptr(), cx, top + 4.0, sz, ink, 1, 1);
+            p.text(cs.as_ptr(), cx, top + 4.0, sz, ink, 1, bold);
         }
     }
 }

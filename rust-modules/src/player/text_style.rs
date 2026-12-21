@@ -1,6 +1,6 @@
 //! Shared caption geometry for synthesized ASS and the HUD's subtitle notices.
 //! Values preserve the existing size/position ladder on the 1920x1080 UI canvas.
-use crate::catalog::session::{SubtitlePosition, SubtitleSize};
+use crate::catalog::session::{SubtitlePosition, SubtitleSize, SubtitleTextAppearance};
 
 pub(crate) const SCR_W: f32 = nj_base::surface::LOGICAL_W;
 pub(crate) const SCR_H: f32 = nj_base::surface::LOGICAL_H;
@@ -18,10 +18,12 @@ const INTER_BOLD_WIN_EM: f64 = 2929.0 / 2048.0;
 
 pub(crate) fn size_scale(size: SubtitleSize) -> f32 {
     match size {
-        SubtitleSize::Small => 0.78,
+        SubtitleSize::Smaller => 0.8 / 1.36,
+        SubtitleSize::Small => 1.0 / 1.36,
         SubtitleSize::Medium => 1.0,
-        SubtitleSize::Large => 1.25,
-        SubtitleSize::ExtraLarge => 1.5,
+        SubtitleSize::Large => 1.72 / 1.36,
+        SubtitleSize::Larger => 2.0 / 1.36,
+        SubtitleSize::ExtraLarge => 2.2 / 1.36,
     }
 }
 pub(crate) fn position_lift(position: SubtitlePosition) -> f32 {
@@ -50,12 +52,14 @@ pub(crate) fn line_spacing(scale: f32) -> f64 {
 pub(crate) struct TextStyle {
     pub size: SubtitleSize,
     pub position: SubtitlePosition,
+    pub appearance: SubtitleTextAppearance,
 }
 impl Default for TextStyle {
     fn default() -> Self {
         Self {
             size: SubtitleSize::Medium,
             position: SubtitlePosition::Low,
+            appearance: SubtitleTextAppearance::DEFAULT,
         }
     }
 }
@@ -64,6 +68,7 @@ impl TextStyle {
         Self {
             size: crate::route::subtitle_size(),
             position: crate::route::subtitle_position(),
+            appearance: crate::catalog::session::current_subtitle_text(),
         }
     }
     pub(crate) fn scale(&self) -> f32 {
