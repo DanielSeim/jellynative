@@ -1,6 +1,7 @@
 //! Signed Live TV recording actions. The server owns timer identity, settings and recording
 //! policy. Defaults are passed back intact as the official client does.
 use super::{capture, Error};
+pub(crate) mod browse;
 use crate::catalog::ServerId;
 use crate::http::Method;
 use crate::jf::{
