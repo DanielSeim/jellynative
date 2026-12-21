@@ -362,9 +362,11 @@ impl Programs {
     pub(super) fn probe(&self, elem: u32) -> String {
         if let Some(listing) = &self.listing {
             return format!(
-                " view=programs category={:?} index={}",
+                " view=programs category={:?} index={} start={} total={}",
                 listing.section,
-                self.list_index(elem).map_or(-1, |i| i as i64)
+                self.list_index(elem).map_or(-1, |i| i as i64),
+                listing.page.as_ref().map_or(-1, |page| page.start as i64),
+                listing.page.as_ref().map_or(0, |page| page.total)
             );
         }
         if let Some(shelf) = self.heading(elem) {
