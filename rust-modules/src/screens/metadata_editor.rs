@@ -27,6 +27,7 @@ use serde_json::{json, Value};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 pub(crate) const SHAPE: &str = "MetadataEditor{sid:u32,rk:str,binding:(u32,u32),focus:u32,mode:str,fields:[{field:str,value:str}],draft:[{field:str,value:str}],edit:?(str,str,u32),pending:bool,saving:bool,failed:bool,invalid:bool,scroll:f32}";
+pub(crate) const NAME: &str = "metadata_editor";
 const BACK: u32 = 1;
 const FIRST: u32 = 100;
 const GROUP: GroupId = GroupId(0);
@@ -761,6 +762,14 @@ impl<H: AppLike> Machine<H> for MetadataEditor {
                 }));
                 self.focus(BACK, fx);
             }
+            ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover => {
+                if self.edit.take().is_some() {
+                    fx.push(Fx::Deliver(
+                        MachineId::Instance(self.instance),
+                        Delivery::Keyboard { up: false },
+                    ));
+                }
+            }
             ScreenEvent::FocusMoved { to, .. } => {
                 self.selected = to.elem;
                 self.scroll_to(to.elem);
@@ -770,6 +779,17 @@ impl<H: AppLike> Machine<H> for MetadataEditor {
             ScreenEvent::Tick(_) => self.tick(fx),
             ScreenEvent::Input(input) => match &input.kind {
                 InputKind::SystemKeyboard(false) => self.finish_text(fx, false),
+                InputKind::Wheel { dy } if self.edit.is_none() => {
+                    let end = self
+                        .offsets
+                        .last()
+                        .zip(self.rows.last())
+                        .map_or(0.0, |(y, row)| {
+                            (y + row.height() - (VIEW.y + VIEW.h - 80.0)).max(0.0)
+                        });
+                    self.scroll = (self.scroll - *dy * 108.0).clamp(0.0, end);
+                    fx.invalidate(Provenance::Input);
+                }
                 InputKind::Text(edit) if self.edit.is_some() => {
                     if let Some((_, buffer)) = &mut self.edit {
                         buffer.edit(edit);
@@ -780,6 +800,8 @@ impl<H: AppLike> Machine<H> for MetadataEditor {
                     if let Some((_, buffer)) = &mut self.edit {
                         if *sym == crate::ui::consts::SDLK_BACKSPACE {
                             buffer.edit(&TextEdit::Backspace);
+                        } else if *sym == crate::ui::consts::SDLK_CLEAR {
+                            buffer.edit(&TextEdit::Clear);
                         } else {
                             match key {
                                 Key::Back | Key::Ok => self.finish_text(fx, true),
@@ -860,7 +882,7 @@ impl<H: AppLike> Focusable<H> for MetadataEditor {
 }
 impl<H: AppLike> Screen<H> for MetadataEditor {
     fn name(&self) -> &'static str {
-        "metadata_editor"
+        NAME
     }
     fn state(&self) -> &dyn LogicalState {
         self

@@ -3602,7 +3602,8 @@ pub(crate) fn search_owns_input(d: &Dispatcher<AppHost>) -> bool {
 /// the legacy queue.
 /// Credentials and one-time codes are never part of a diagnostic input recording.
 pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
-    !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
+    matches!(d.top_surface_name(), Some(crate::screens::metadata_editor::NAME))
+    || !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
         .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>())
         || matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))
             if matches!(preferences.page, crate::jf::user_preferences::Page::Profile
