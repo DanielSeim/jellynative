@@ -1299,8 +1299,9 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         let help_height = self.rows().get((to.elem - ROW) as usize)
                             .is_some_and(|row| row.action.form_help().is_some());
                         let bottom = rect.y + rect.h + if help_height { 68.0 } else { 0.0 };
-                        if bottom > 990.0 {
-                            self.scroll = self.scroll.saturating_add((bottom - 990.0) as u32);
+                        let limit = if self.preferences.page == Page::Subtitles && to.elem == ROW + 4 { 939.0 } else { 990.0 };
+                        if bottom > limit {
+                            self.scroll = self.scroll.saturating_add((bottom - limit) as u32);
                         }
                     }
                 } else if self.header_keys(cx).contains(&to.elem) {
@@ -1942,10 +1943,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         if matches!(row.action, Action::SaveSubtitles) {
                             let button = if selected { rect.scaled(1.2) } else { rect };
                             p.rrect(button, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
-                            let label = if self.saving_subtitles { msg::jellyfin_user_working() }
-                                else if self.result == Some(true) { msg::jellyfin_user_success() }
-                                else { row.name };
+                            let label = if self.saving_subtitles { msg::jellyfin_user_working() } else { row.name };
                             text(p, f.measure, button, label, theme::size::LABEL, theme::TINT_WHITE, true);
+                            if self.result == Some(true) {
+                                text(p, f.measure, Rect::new(rect.x, button.y + button.h + 12.0, rect.w, 44.0),
+                                    msg::jellyfin_user_success(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                            }
                             continue;
                         }
                         let home_section;
