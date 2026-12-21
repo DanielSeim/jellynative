@@ -935,12 +935,7 @@ pub(super) fn write_persisted(w: &mut Canon, s: &PersistedSession) {
     w.option(s.last_hero_blur, |w, blur| {
         for corner in blur { for channel in corner { w.f32(channel); } }
     });
-    w.option(s.playback_quality, |w, quality| {
-        use crate::catalog::session::PlaybackQuality;
-        w.u8(match quality { PlaybackQuality::Auto => 0, PlaybackQuality::Original => 1,
-            PlaybackQuality::P1080High => 2, PlaybackQuality::P1080 => 3,
-            PlaybackQuality::P720 => 4, PlaybackQuality::P720Low => 5, PlaybackQuality::P480 => 6 });
-    });
+    w.option(s.playback_quality, |w, quality| { w.u8(quality.code()); });
 }
 
 impl LogicalState for SessionInit {

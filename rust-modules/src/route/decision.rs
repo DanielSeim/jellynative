@@ -5589,6 +5589,7 @@ impl Quality {
             Quality::P720 => (4000, 1280, 720),
             Quality::P720Low => (2000, 1280, 720),
             Quality::P480 => (720, 854, 480),
+            Quality::Stock(rate) => return rate.max_kbps().map(|max_kbps| crate::catalog::Ceiling { max_kbps, ..crate::catalog::Ceiling::NATIVE_4K }),
         };
         Some(crate::catalog::Ceiling {
             max_kbps,
@@ -5613,6 +5614,7 @@ impl Quality {
             Quality::P720 => (720, 4_000),
             Quality::P720Low => (720, 2_000),
             Quality::P480 => (480, 720),
+            Quality::Stock(rate) => return rate.label(),
         };
         let rate = if kbps >= 1000 {
             msg::widgets_tracks_mbps(&current().number(kbps / 1000))
@@ -5625,16 +5627,10 @@ impl Quality {
 
     /// An in-memory index back to a rung — out of range is `Original`, never a neighbouring rung,
     /// for the same reason the more menu resolves a press by row identity rather than position: the ladder can grow or shrink.
-    fn from_index(i: u8) -> Quality {
-        QUALITY_LADDER
-            .get(i as usize)
-            .copied()
-            .unwrap_or(Quality::Original)
-    }
+    fn from_index(i: u8) -> Quality { Quality::from_code(i) }
 
-    fn index(self) -> u8 {
-        QUALITY_LADDER.iter().position(|&r| r == self).unwrap_or(1) as u8
-    }
+    fn index(self) -> u8 { self.code() }
+
 }
 
 /// Install-wide preference; each resolve captures its own immutable mode.
@@ -6145,13 +6141,23 @@ fn apply_quality_choice(ps: &mut PlaybackSession, q: Quality) {
     let ceiling = starting_rung
         .map(crate::abr::Rung::ceiling)
         .or_else(|| q.ceiling());
+    let stock_limit = if matches!(q, Quality::Stock(_)) {
+        crate::catalog::client_for(cur_sid(ps)).filter(|client| client.jf().is_some()).and_then(|_| {
+            crate::jf::video_preferences::capture_video_bitrates(cur_sid(ps))
+                .get(crate::jf::video_preferences::VideoNetwork::for_location(location))
+        })
+    } else { None };
+    let caps = attempt_caps(ps);
+    let ceiling = crate::jf::video_preferences::limit_video_bitrate(ceiling, stock_limit, caps.hevc_max.0, caps.hevc_max.1);
     if cur_rk(ps).is_empty() {
         return;
     }
     let route_unchanged = cur_ceiling(ps) == ceiling && cur_delivery(ps) == delivery;
     let watched_before = ps.cur_auto_original_watched;
     let (kbps, w, h) = ps.cur_src;
-    let admits = quality_policy(q, auto_original, kbps, w, h).direct_play;
+    let admits = quality_policy(q, auto_original, kbps, w, h).direct_play
+        && (!matches!(q, Quality::Stock(_)) || ceiling.is_none_or(|cap|
+            ps.cur_transport_kbps > 0 && ps.cur_transport_kbps <= cap.max_kbps));
     { let s = &mut *ps; {
         s.cur_contract.ceiling = ceiling;
         s.cur_contract.delivery = delivery;

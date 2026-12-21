@@ -158,6 +158,7 @@ pub(crate) struct MoreMenuState {
     forced: bool,
     stock: bool,
     timing: bool,
+    source_kbps: i64,
     /// The rung the root's Quality row reads out and the Quality page checks, as of the last build.
     current: crate::route::Quality,
     /// The pages pushed above the root, outermost first (empty = the root): each remembers the row
@@ -186,6 +187,7 @@ impl FormId for Action {
             Action::SetQuality(Quality::P720) => 14,
             Action::SetQuality(Quality::P720Low) => 15,
             Action::SetQuality(Quality::P480) => 16,
+            Action::SetQuality(Quality::Stock(rate)) => 100 + u32::from(rate.slot()),
         })
     }
 }
@@ -219,6 +221,7 @@ fn root_form(
 ) -> MoreForm {
     if stock {
         use nj_platform::i18n::msg;
+        let current = stock_checked(rows, current);
         let mut section = FormSection::new("").item_if(
             quality_offered(rows, forced), MoreRow::OpenQuality, RowKind::Nav(MorePage::Quality),
             Action::None, Row::new(msg::widgets_menu_quality()).value(current.label()),
@@ -257,6 +260,7 @@ fn quality_form(
     current: crate::route::Quality,
     stock: bool,
 ) -> MoreForm {
+    let current = if stock { stock_checked(rows, current) } else { current };
     let sec = rows.iter().copied().filter(|a| matches!(a, Action::SetQuality(_))).fold(
         FormSection::new(""),
         |sec, a| {
@@ -274,18 +278,18 @@ fn quality_form(
 }
 
 impl MoreMenuState {
-    fn open_focused(ps: &crate::route::PlaybackSession, quality: Option<crate::route::Quality>) -> Self {
+    fn open_focused(ps: &crate::route::PlaybackSession, quality: Option<crate::route::Quality>, source_kbps: i64) -> Self {
         let forced = crate::route::forced_direct_play(ps);
         let stock = crate::catalog::client_for(crate::route::cur_sid(ps)).is_some_and(|client| client.jf().is_some());
         let timing = stock && subtitle_offset_offered(ps);
-        let rows = rows_for(forced);
         let current = crate::route::quality();
+        let rows = if stock { stock_rows_for(ps, forced, source_kbps, current) } else { rows_for(forced) };
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true; // a short action list — BODY labels, like the profile menu
         form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
         if stock { form.table.set_plain_row_height(77.0); }
         form.set_or_open(root_form(ps, &rows, forced, current, stock), None);
-        let mut st = MoreMenuState { form, rows, forced, stock, timing, current, pages: PageStack::new(), motion: PanelMotion::new() };
+        let mut st = MoreMenuState { form, rows, forced, stock, timing, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
         // A quality entry (the failure screen's OK) opens straight on the Quality page with the
         // active rung focused, no slide: the viewer is fixing a bad decision, not browsing. Under
         // Force Direct Play there is no ladder, so it is the ordinary root.
@@ -319,7 +323,7 @@ impl MoreMenuState {
     /// (else the first row, [`FormTable::open`]'s fallback).
     fn page_initial(&self, page: MorePage) -> Option<MoreRow> {
         match page {
-            MorePage::Quality => Some(MoreRow::Act(Action::SetQuality(self.current))),
+            MorePage::Quality => Some(MoreRow::Act(Action::SetQuality(if self.stock { stock_checked(&self.rows, self.current) } else { self.current }))),
         }
     }
 
@@ -382,7 +386,9 @@ impl MoreMenuState {
     /// follows, and the card animates to it ([`Self::update`]). Returns whether it rebuilt.
     pub(crate) fn refresh(&mut self, ps: &crate::route::PlaybackSession) -> bool {
         let forced = crate::route::forced_direct_play(ps);
-        self.refresh_to(ps, forced, rows_for(forced), crate::route::quality())
+        let current = crate::route::quality();
+        let rows = if self.stock { stock_rows_for(ps, forced, self.source_kbps, current) } else { rows_for(forced) };
+        self.refresh_to(ps, forced, rows, current)
     }
 
     /// [`Self::refresh`] against explicit answers (what a test or a probe supplies in place of the
@@ -424,8 +430,17 @@ impl MoreMenuState {
         true
     }
 
+    #[cfg(test)]
     pub(crate) fn new(ps: &crate::route::PlaybackSession) -> Self {
-        Self::open_focused(ps, None)
+        Self::open_focused(ps, None, 0)
+    }
+
+    pub(crate) fn new_for_item(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>, quality: bool) -> Self {
+        Self::open_focused(ps, quality.then(crate::route::quality), meta.playing().map_or(0, |item| item.video_bitrate))
+    }
+
+    pub(crate) fn set_source_bitrate(&mut self, meta: crate::metadata::MetadataView<'_>) {
+        self.source_kbps = meta.playing().map_or(0, |item| item.video_bitrate);
     }
 
     /// The existing overflow menu, opened on the Quality page with the ACTIVE rung focused.
@@ -437,8 +452,9 @@ impl MoreMenuState {
     ///
     /// Under Force Direct Play the menu has no Quality section (see [`rows_for`]), and this is the
     /// same menu as [`Self::new`]; `screens::player::overlay` does not route here then.
+    #[cfg(test)]
     pub(crate) fn new_quality(ps: &crate::route::PlaybackSession) -> Self {
-        Self::open_focused(ps, Some(crate::route::quality()))
+        Self::open_focused(ps, Some(crate::route::quality()), 0)
     }
 
     /// Every row's focus key, in drawn order (for a test that walks the rows).
@@ -473,6 +489,9 @@ impl MoreMenuState {
     pub(crate) fn on_ok(&mut self, ps: &crate::route::PlaybackSession) -> MoreOk {
         if self.form.selected_id() == Some(&MoreRow::OpenSubtitleOffset) {
             return if subtitle_offset_offered(ps) { MoreOk::SubtitleOffset } else { MoreOk::Navigated };
+        }
+        if self.stock && !self.pages.is_empty() && self.form.selected_id() == Some(&MoreRow::Act(Action::SetQuality(stock_checked(&self.rows, self.current)))) {
+            return MoreOk::Action(Action::None);
         }
         match self.form.selected_id().and_then(|id| self.form.index_of(id)).and_then(|i| self.form.activate(i)) {
             Some(Activation::Action(act)) => MoreOk::Action(act),
@@ -685,6 +704,40 @@ fn rows_for(forced: bool) -> Vec<Action> {
     v
 }
 
+/// The signed Jellyfin menu filters its 14 fixed caps by the selected video stream's
+/// bitrate. A legacy installation-wide resolution rung remains visible only while selected,
+/// so a migrated setting is never silently relabelled as a different cap.
+fn stock_rows_for(ps: &crate::route::PlaybackSession, forced: bool, source_kbps: i64, current: crate::route::Quality) -> Vec<Action> {
+    use crate::{jf::video_preferences::VideoBitrate, route::Quality};
+    let mut rows = Vec::new();
+    if !forced {
+        for rate in VideoBitrate::playback_options(source_kbps, &crate::route::source_vcodec(ps).to_ascii_lowercase()) {
+            let quality = if rate.max_kbps().is_none() {
+                if !crate::route::available_quality_ladder().contains(&Quality::Auto) { continue; }
+                Quality::Auto
+            } else { Quality::Stock(rate) };
+            rows.push(Action::SetQuality(quality));
+        }
+        if !matches!(current, Quality::Auto | Quality::Stock(_)) {
+            rows.insert(usize::from(rows.first() == Some(&Action::SetQuality(Quality::Auto))), Action::SetQuality(current));
+        }
+    }
+    rows.extend(rows_for(true));
+    rows
+}
+
+/// Stock marks the first offered cap at or below the current fixed limit. A limit above the
+/// source therefore marks the highest visible option without rewriting the actual preference.
+fn stock_checked(rows: &[Action], current: crate::route::Quality) -> crate::route::Quality {
+    use crate::route::Quality;
+    let Quality::Stock(rate) = current else { return current; };
+    let limit = rate.max_kbps().unwrap_or(0);
+    rows.iter().find_map(|row| match row {
+        Action::SetQuality(Quality::Stock(candidate)) if candidate.max_kbps().is_some_and(|cap| cap <= limit) => Some(Quality::Stock(*candidate)),
+        _ => None,
+    }).unwrap_or(current)
+}
+
 fn label(a: Action) -> std::borrow::Cow<'static, str> {
     match a {
         Action::ToggleStats => nj_platform::i18n::msg::widgets_menu_stats().into(),
@@ -868,7 +921,7 @@ mod tests {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true;
         form.set_or_open(root_form(&ps, &rows, forced, current, false), None);
-        MoreMenuState { form, rows, forced, stock: false, timing: false, current, pages: PageStack::new(), motion: PanelMotion::new() }
+        MoreMenuState { form, rows, forced, stock: false, timing: false, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
     }
 
     /// The same menu with the Quality page pushed (and its slide skipped).
@@ -1040,6 +1093,7 @@ mod tests {
             forced: false,
             stock: false,
             timing: false,
+            source_kbps: 0,
             current: Quality::Auto,
             pages: PageStack::new(),
             motion: PanelMotion::new(),
@@ -1329,6 +1383,7 @@ mod focus_tests {
             forced: false,
             stock: false,
             timing: false,
+            source_kbps: 0,
             current: crate::route::Quality::Auto,
             pages: PageStack::new(),
             motion: PanelMotion::new(),

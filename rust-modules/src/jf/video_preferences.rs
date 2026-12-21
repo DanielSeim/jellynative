@@ -175,6 +175,35 @@ impl VideoBitrate {
         (self.0 > 0).then_some(i64::from(self.0))
     }
 
+    pub(crate) fn from_kbps(kbps: u32) -> Option<Self> {
+        let value = Self(kbps);
+        Self::OPTIONS.contains(&value).then_some(value)
+    }
+
+    /// The stock source-relative playback menu retains Auto, the lowest cap above the source
+    /// and every lower cap. HEVC, AV1 and VP9 receive the stock 1.5x conversion allowance.
+    pub(crate) fn playback_options(video_kbps: i64, codec: &str) -> Vec<Self> {
+        let mut options = vec![Self::default()];
+        let reference = if video_kbps > 0 && video_kbps <= 20_000
+            && matches!(codec, "hevc" | "av1" | "vp9") {
+            video_kbps * 3 / 2
+        } else { video_kbps };
+        let fixed = &Self::OPTIONS[1..];
+        if reference > 0 {
+            if let Some(above) = fixed.iter().rev().find(|rate| i64::from(rate.0) > reference) {
+                options.push(*above);
+            }
+        }
+        options.extend(fixed.iter().copied().filter(|rate| reference <= 0 || i64::from(rate.0) <= reference));
+        options
+    }
+
+    pub(crate) fn slot(self) -> u8 {
+        Self::OPTIONS.iter().position(|choice| *choice == self).unwrap_or(0) as u8
+    }
+
+    pub(crate) fn from_slot(slot: u8) -> Option<Self> { Self::OPTIONS.get(usize::from(slot)).copied() }
+
     pub(crate) fn label(self) -> String {
         use nj_platform::i18n::{current, msg};
         match self.0 {
@@ -418,6 +447,28 @@ pub(crate) fn limit_video_bitrate(ceiling: Option<crate::catalog::Ceiling>, qual
 mod bitrate_tests {
     use super::*;
     use crate::catalog::{Ceiling, probe::Location};
+
+    #[test]
+    fn stock_playback_rate_list_is_filtered_by_the_exact_video_stream() {
+        let rates = |kbps, codec| VideoBitrate::playback_options(kbps, codec)
+            .into_iter().map(|rate| rate.0).collect::<Vec<_>>();
+        assert_eq!(rates(2_000, "h264"), [0, 3_000, 1_500, 720, 420]);
+        assert_eq!(rates(10_000, "hevc"), [0, 20_000, 15_000, 10_000, 8_000, 6_000, 4_000, 3_000, 1_500, 720, 420]);
+        assert_eq!(rates(0, "h264"), VideoBitrate::OPTIONS.map(|rate| rate.0));
+    }
+
+    #[test]
+    fn exact_stock_caps_keep_stable_codes_and_round_trip_the_quality_preference() {
+        use crate::catalog::session::PlaybackQuality;
+        for rate in VideoBitrate::OPTIONS[1..].iter().copied() {
+            let quality = PlaybackQuality::Stock(rate);
+            assert_eq!(PlaybackQuality::from_code(quality.code()), quality);
+            assert_eq!(serde_json::from_str::<PlaybackQuality>(&serde_json::to_string(&quality).unwrap()).unwrap(), quality);
+        }
+        assert_eq!(PlaybackQuality::Original.code(), 1);
+        assert_eq!(PlaybackQuality::P480.code(), 6);
+        assert_eq!(PlaybackQuality::from_code(255), PlaybackQuality::Original);
+    }
 
     #[test]
     fn stock_network_bitrate_choices_are_distinct_and_only_reduce_the_native_ceiling() {
