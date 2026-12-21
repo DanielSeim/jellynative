@@ -610,3 +610,5 @@ The stock library page size and native movie and series page navigation change t
 The stock music page window changes the screen shape to 548916080270458374 and combined fingerprint to 14448539281921407456. The three anchors were recaptured and validated in [50781818720](https://github.com/DanielSeim/jellynative/actions/runs/50781818720).
 
 The Live TV channel page window changes the screen shape to 3737694917391118152 and combined fingerprint to 15360915311525226534. The three anchors were recaptured and validated in [50785557554](https://github.com/DanielSeim/jellynative/actions/runs/50785557554).
+
+The native screensaver Display preferences change the screen shape to 17150488508355562185 and combined fingerprint to 9419653192016300043. The three anchors were recaptured and validated in [50790010702](https://github.com/DanielSeim/jellynative/actions/runs/50790010702).
