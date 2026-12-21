@@ -7,7 +7,6 @@ use crate::jf::livetv::{
 };
 use crate::screens::registry::{AppFx, AppLike};
 use crate::ui::{
-    icons::{self, Icon},
     label::{HAlign, Label},
     screen::{Activate, Dir, DrawFrame, Hover, Stop},
     theme::{self, size},
