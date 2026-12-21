@@ -621,6 +621,8 @@ pub struct Session {
     /// the default for the same reason as [`Session::subtitle_size`].
     #[serde(default, deserialize_with = "de_soft_subtitle_position", skip_serializing_if = "is_default_subtitle_position")]
     pub(crate) subtitle_position: SubtitlePosition,
+    #[serde(default, deserialize_with = "de_soft_subtitle_burn", skip_serializing_if = "SubtitleBurnOptions::is_default")]
+    pub(crate) subtitle_burn: SubtitleBurnOptions,
     /// **What the player does when an episode with a successor reaches its credits** — see
     /// [`NextEpisodeMode`]. Install-wide like [`Session::playback_quality`]. Absence is
     /// Countdown, which is what every build before the field did. Skipped at the default so a
@@ -771,6 +773,8 @@ struct CanonicalSessionPreferences {
     subtitle_size: SubtitleSize,
     #[serde(default, deserialize_with = "de_soft_subtitle_position", skip_serializing_if = "is_default_subtitle_position")]
     subtitle_position: SubtitlePosition,
+    #[serde(default, deserialize_with = "de_soft_subtitle_burn", skip_serializing_if = "SubtitleBurnOptions::is_default")]
+    subtitle_burn: SubtitleBurnOptions,
     #[serde(default, deserialize_with = "de_soft_next_episode_mode", skip_serializing_if = "is_default_next_episode_mode")]
     next_episode_mode: NextEpisodeMode,
     #[serde(default, deserialize_with = "de_soft_skip_interval", skip_serializing_if = "is_default_skip_interval")]
@@ -825,6 +829,7 @@ impl Default for CanonicalSessionPreferences {
             subtitle_tone: SubtitleTone::White,
             subtitle_size: SubtitleSize::Medium,
             subtitle_position: SubtitlePosition::Low,
+            subtitle_burn: SubtitleBurnOptions::DEFAULT,
             next_episode_mode: NextEpisodeMode::Countdown,
             skip_interval: SkipInterval::Seconds10,
             root_back: RootBack::PlatformHome,
@@ -895,6 +900,7 @@ fn split_public(session: &Session) -> Result<nj_platform::storage::state::Public
         subtitle_tone: session.subtitle_tone,
         subtitle_size: session.subtitle_size,
         subtitle_position: session.subtitle_position,
+        subtitle_burn: session.subtitle_burn,
         next_episode_mode: session.next_episode_mode,
         skip_interval: session.skip_interval,
         root_back: session.root_back.clone(),
@@ -977,6 +983,7 @@ pub(crate) fn join_canonical(
         subtitle_tone: preferences.subtitle_tone,
         subtitle_size: preferences.subtitle_size,
         subtitle_position: preferences.subtitle_position,
+        subtitle_burn: preferences.subtitle_burn,
         next_episode_mode: preferences.next_episode_mode,
         skip_interval: preferences.skip_interval,
         root_back: preferences.root_back,
@@ -1018,6 +1025,7 @@ fn public_session(public: &nj_platform::storage::state::PublicPayload) -> Sessio
         subtitle_tone: preferences.subtitle_tone,
         subtitle_size: preferences.subtitle_size,
         subtitle_position: preferences.subtitle_position,
+        subtitle_burn: preferences.subtitle_burn,
         next_episode_mode: preferences.next_episode_mode,
         skip_interval: preferences.skip_interval,
         root_back: preferences.root_back,
@@ -1360,6 +1368,59 @@ pub(crate) fn current_transcode_codecs() -> TranscodeCodecPreferences {
 
 pub(crate) fn restore_transcode_codecs(preferences: TranscodeCodecPreferences) {
     *CURRENT_TRANSCODE_CODECS.lock().unwrap_or_else(|error| error.into_inner()) = preferences;
+}
+
+/// The stock TV choices control which subtitle formats a server may deliver separately.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleBurnMode {
+    #[default]
+    Auto,
+    Images,
+    Complex,
+    All,
+}
+
+impl SubtitleBurnMode {
+    pub(crate) const OPTIONS: [Self; 4] = [Self::Auto, Self::Images, Self::Complex, Self::All];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Auto => msg::settings_playback_auto(),
+            Self::Images => msg::jellyfin_user_burn_images(),
+            Self::Complex => msg::jellyfin_user_burn_complex(),
+            Self::All => msg::jellyfin_user_burn_all(),
+        }
+    }
+}
+
+/// These choices are install-wide, as they govern the local renderer and conversion capability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct SubtitleBurnOptions {
+    pub mode: SubtitleBurnMode,
+    pub render_pgs: bool,
+    pub always_transcoding: bool,
+}
+
+impl SubtitleBurnOptions {
+    pub(crate) const DEFAULT: Self = Self { mode: SubtitleBurnMode::Auto, render_pgs: true, always_transcoding: false };
+    fn is_default(&self) -> bool { *self == Self::DEFAULT }
+}
+
+impl Default for SubtitleBurnOptions {
+    fn default() -> Self { Self::DEFAULT }
+}
+
+static CURRENT_SUBTITLE_BURN: std::sync::Mutex<SubtitleBurnOptions> = std::sync::Mutex::new(SubtitleBurnOptions::DEFAULT);
+
+pub(crate) fn current_subtitle_burn() -> SubtitleBurnOptions {
+    *CURRENT_SUBTITLE_BURN.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+pub(crate) fn restore_subtitle_burn(options: SubtitleBurnOptions) {
+    *CURRENT_SUBTITLE_BURN.lock().unwrap_or_else(|error| error.into_inner()) = options;
 }
 
 /// Persisted quality names are a file-format contract and must survive refactors.
@@ -2542,6 +2603,12 @@ where D: Deserializer<'de> {
     Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
+fn de_soft_subtitle_burn<'de, D>(d: D) -> Result<SubtitleBurnOptions, D::Error>
+where D: Deserializer<'de> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 fn de_soft_transcode_codecs<'de, D>(d: D) -> Result<TranscodeCodecPreferences, D::Error>
 where D: Deserializer<'de> {
     let value = serde_json::Value::deserialize(d)?;
@@ -2930,6 +2997,14 @@ impl Session {
     pub(crate) fn with_subtitle_size(&self, size: SubtitleSize) -> Self {
         let mut next = self.clone();
         next.subtitle_size = size;
+        next
+    }
+
+    pub(crate) fn subtitle_burn(&self) -> SubtitleBurnOptions { self.subtitle_burn }
+
+    pub(crate) fn with_subtitle_burn(&self, options: SubtitleBurnOptions) -> Self {
+        let mut next = self.clone();
+        next.subtitle_burn = options;
         next
     }
 

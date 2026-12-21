@@ -149,6 +149,11 @@ impl PickerPage {
         let y=(412.0-(count-5.0)*38.5_f32).max(266.0);
         let width=match self.state.field {
             PickerKind::SubtitleMode=>294.0,
+            PickerKind::SubtitleBurn => match nj_platform::i18n::current().language() {
+                nj_platform::i18n::Language::En => 901.125,
+                nj_platform::i18n::Language::De => 1060.0,
+                _ => 1100.0,
+            },
             PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::DisplayLanguage=>310.0,
             PickerKind::DateTimeLocale(_)=>550.0,
@@ -245,6 +250,7 @@ impl PickerPage {
             let choice = match (target.field, value) {
                 (PickerKind::SubtitleLanguage, Value::Language(value)) => SubtitleChoice::Language(value),
                 (PickerKind::SubtitleMode, Value::Mode(value)) => SubtitleChoice::Mode(value),
+                (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => SubtitleChoice::Burn(value),
                 (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => SubtitleChoice::Size(value),
                 (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => SubtitleChoice::Position(value),
                 _ => return,
