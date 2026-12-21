@@ -32,6 +32,21 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::SaveHome { request, base, desired, local, sid, binding, reply } => {
+            nj_base::task::spawn_small("Home preferences", move || {
+                let outcome = if crate::jf::favorites::binding(sid) != Some(binding) {
+                    Err(PreferenceError::Stale)
+                } else {
+                    request.save_home(&base, desired).and_then(|saved| {
+                        if crate::jf::favorites::binding(sid) != Some(binding) { Err(PreferenceError::Stale) }
+                        else if !local.save(sid, binding) { Err(PreferenceError::Unavailable) }
+                        else { Ok(saved) }
+                    })
+                };
+                let _ = reply.send(AccountPreferenceReply { request: Some(request), outcome });
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::Quality { quality, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(crate::route::set_default_quality(quality));

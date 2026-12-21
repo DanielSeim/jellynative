@@ -54,6 +54,9 @@ pub(crate) enum PreferenceDraftChoice {
     DateLocale(nj_platform::i18n::DateLocale),
     Screensaver(crate::jf::preferences::ScreensaverMode),
     DisplayTheme(crate::jf::preferences::DisplayTheme),
+    HomeOrientation(crate::jf::home_preferences::Orientation),
+    HomeSection(crate::jf::home_preferences::Section),
+    LibraryLanding(crate::jf::home_preferences::Landing),
 }
 
 pub(crate) enum AppFx {
@@ -344,6 +347,15 @@ pub(crate) enum PreferenceCmd {
         request: crate::jf::preferences::PreferenceRequest,
         base: crate::jf::preferences::PreferenceSnapshot,
         update: crate::jf::preferences::PreferenceUpdate,
+        reply: std::sync::mpsc::Sender<AccountPreferenceReply>,
+    },
+    SaveHome {
+        request: crate::jf::preferences::PreferenceRequest,
+        base: crate::jf::preferences::PreferenceSnapshot,
+        desired: crate::jf::preferences::PreferenceSnapshot,
+        local: crate::jf::home_preferences::HomeLocalDraft,
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
         reply: std::sync::mpsc::Sender<AccountPreferenceReply>,
     },
     Quality { quality: crate::catalog::session::PlaybackQuality, reply: std::sync::mpsc::Sender<bool> },
@@ -2795,7 +2807,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x17f3_3381_5482_e658;
+const SCREEN_SHAPES_PIN: u64 = 0x2000_9f20_7bca_53f8;
 
 #[cfg(test)]
 mod arg_tests {

@@ -345,8 +345,7 @@ impl PreferenceRequest {
         Ok(self.snapshot(AudioPreferences::read(&Value::Object(config), cultures), can_transcode_video))
     }
 
-    fn save_with(&self, base: &PreferenceSnapshot, update: PreferenceUpdate,
-        send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
+    pub(crate) fn preview_update(&self, base: &PreferenceSnapshot, update: PreferenceUpdate)
         -> Result<PreferenceSnapshot, PreferenceError>
     {
         if base.owner != *self { return Err(PreferenceError::Stale); }
@@ -381,12 +380,43 @@ impl PreferenceRequest {
                 }
             }
         }
+        Ok(PreferenceSnapshot { preferences: next, home_libraries: Arc::new(libraries),
+            grouping_options: base.grouping_options.clone(), can_transcode_video: base.can_transcode_video, owner: self.clone() })
+    }
+
+    fn save_with(&self, base: &PreferenceSnapshot, update: PreferenceUpdate,
+        send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
+        -> Result<PreferenceSnapshot, PreferenceError>
+    {
+        let desired = self.preview_update(base, update)?;
+        self.save_prepared(base, desired, false, send)
+    }
+
+    /// Commit a previously validated Home draft in one account configuration update. Re-reading
+    /// a desired state also makes retries safe after the remote receipt or local write was lost.
+    pub(crate) fn save_home(&self, base: &PreferenceSnapshot, desired: PreferenceSnapshot)
+        -> Result<PreferenceSnapshot, PreferenceError>
+    {
+        let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
+        self.with_server(|send| {
+            let saved = self.save_prepared(base, desired, true, send)?;
+            let observed = self.load_home_with(send)?;
+            if !observed.preferences.same_fields(&saved.preferences) { return Err(PreferenceError::Stale); }
+            Ok(observed)
+        })
+    }
+
+    fn save_prepared(&self, base: &PreferenceSnapshot, mut desired: PreferenceSnapshot, idempotent: bool,
+        send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
+        -> Result<PreferenceSnapshot, PreferenceError>
+    {
+        if base.owner != *self || desired.owner != *self { return Err(PreferenceError::Stale); }
+        let next = &desired.preferences;
         let (mut config, can_transcode_video) = self.configuration(send)?;
         let now = AudioPreferences::read(&Value::Object(config.clone()), base.preferences.cultures.clone());
-        if !now.same_fields(&base.preferences) { return Err(PreferenceError::Stale); }
-        let snapshot = PreferenceSnapshot { preferences: next.clone(), home_libraries: Arc::new(libraries),
-            grouping_options: base.grouping_options.clone(), can_transcode_video, owner: self.clone() };
-        if next.same_fields(&now) { return Ok(snapshot); }
+        if !now.same_fields(&base.preferences) && !(idempotent && now.same_fields(next)) { return Err(PreferenceError::Stale); }
+        desired.can_transcode_video = can_transcode_video;
+        if next.same_fields(&now) { return Ok(desired); }
         next.write(&mut config);
         if next.latest_items_excludes != now.latest_items_excludes {
             config.insert("LatestItemsExcludes".into(), serde_json::json!(next.latest_items_excludes));
@@ -403,7 +433,7 @@ impl PreferenceRequest {
         let body = serde_json::to_vec(&Value::Object(config)).map_err(|_| PreferenceError::InvalidPreference)?;
         let path = format!("/Users/Configuration?userId={}", self.user_id);
         accepted(send(Method::Post, &path, Some(&body)))?;
-        Ok(snapshot)
+        Ok(desired)
     }
 
     /// `/Users/Me`'s `Configuration`, after proving the server's answer is this request's user.
