@@ -17,17 +17,15 @@ struct Request {
 }
 
 fn rasterize(style: TextStyle, title: &str, body: &str) -> Rasters {
-    let input = format!("00:00:00,000 --> 00:00:02,000
-{body}
-
-00:00:02,000 --> 00:00:04,000
-{title}
-{body}
-");
+    let inline = text_ass::script_from_srt(&format!("00:00:00,000 --> 00:00:02,000\n{body}\n"));
+    let full = text_ass::script_from_srt(&format!("00:00:02,000 --> 00:00:04,000\n{title}\n{body}\n"));
+    let mut script = text_ass::preview_header(&style);
+    script.push_str(&inline.events.replace(",Default,", ",PreviewInline,"));
+    script.push_str(&full.events.replace(",Default,", ",PreviewFull,"));
     let source = Arc::new(Source {
         id: super::next_source_id(), revision: 1, origin: Origin::Text(style),
         content: Content::Script {
-            bytes: text_ass::script_from_srt(&input).assemble(&style).into_bytes().into(),
+            bytes: script.into_bytes().into(),
             fonts: Arc::from([]),
         },
     });

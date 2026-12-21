@@ -647,12 +647,15 @@ impl PreferencesScreen {
     }
 
     fn preview_panel_visible(&self) -> bool {
-        self.preview_subtitles || self.rows().iter().position(|row| matches!(row.action,
-            Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling))))
-            .is_some_and(|index| {
-                let top = self.form_y(index) - self.scroll as f32 - 355.0;
-                top < BODY_CLIP.y + BODY_CLIP.h && top + 175.0 > BODY_CLIP.y
-            })
+        self.preview_subtitles || self.rows().iter().enumerate().any(|(index, row)| {
+            let y = self.form_y(index) - self.scroll as f32;
+            let rect = match row.action {
+                Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)) => Rect::new(231.0, y-355.0, 1458.0, 175.0),
+                Action::VerticalSubtitleLine => Rect::new(231.0, y, 1458.0, 76.0),
+                _ => return false,
+            };
+            rect.intersect(BODY_CLIP).h > 0.0
+        })
     }
 
     fn subtitle_text(&self) -> SubtitleTextAppearance {
@@ -1096,11 +1099,6 @@ impl PreferencesScreen {
     }
 
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
-        if self.preview_subtitles {
-            self.preview_subtitles = false;
-            fx.invalidate(Provenance::Input);
-            return;
-        }
         if self.saving_subtitles { return; }
         if self.editing.is_some() && self.editing != Some(elem) {
             self.close_keyboard(fx);
@@ -1129,7 +1127,7 @@ impl PreferencesScreen {
                         Action::SaveSubtitles => self.save_subtitles(fx),
                         Action::VerticalSubtitleLine => (),
                         Action::PreviewSubtitles => {
-                            self.preview_subtitles = self.subtitle_draft.is_some();
+                            self.preview_subtitles = self.subtitle_draft.is_some() && !self.preview_subtitles;
                             fx.invalidate(Provenance::Input);
                         }
                         Action::RenderPgs | Action::AlwaysBurnSubtitles => {
@@ -1439,8 +1437,10 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
             | ScreenEvent::Suspend => {
                 self.close_keyboard(fx);
                 self.clear_fields();
-                self.preview_subtitles = false;
-                if !matches!(event, ScreenEvent::Cover) { self.preview_raster.reset(); }
+                if !matches!(event, ScreenEvent::Cover) {
+                    self.preview_subtitles = false;
+                    self.preview_raster.reset();
+                }
             }
             ScreenEvent::Activate(elem) => self.activate(*elem, fx),
             ScreenEvent::FocusMoved { to, .. } => {
@@ -1470,12 +1470,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 fx.invalidate(Provenance::Input);
             }
             ScreenEvent::Input(input) => match &input.kind {
-                InputKind::Click { .. } if self.preview_subtitles => {
-                    self.preview_subtitles = false;
-                    fx.invalidate(Provenance::Input);
-                }
-                InputKind::Drag { .. } if self.preview_subtitles => (),
-                InputKind::Click { x, y, .. } | InputKind::Drag { x, y, .. } if !self.preview_subtitles && self.subtitle_line_row()
+                InputKind::Click { x, y, .. } | InputKind::Drag { x, y, .. } if self.subtitle_line_row()
                     .and_then(|elem| self.rect(elem, cx)).is_some_and(|rect| rect.contains(*x, *y) && BODY_CLIP.contains(*x, *y)) => {
                     if let Some(elem) = self.subtitle_line_row() {
                         if let Some(rect) = self.rect(elem, cx) {
@@ -1494,12 +1489,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 }
                 InputKind::Text(edit) if self.editing.is_some() => self.edit(edit, fx),
                 InputKind::Key { key, edge, sym, .. } if *edge != Edge::Up => {
-                    if self.preview_subtitles {
-                        if matches!(key, Key::Back | Key::Ok) {
-                            self.preview_subtitles = false;
-                            fx.invalidate(Provenance::Input);
-                        }
-                    } else if matches!(key, Key::Left | Key::Right) && cx.focus.current.is_some_and(|focus|
+                    if matches!(key, Key::Left | Key::Right) && cx.focus.current.is_some_and(|focus|
                         focus.entry == self.entry && Some(focus.elem) == self.subtitle_line_row()) {
                         let step = if *key == Key::Left { -1 } else { 1 };
                         self.set_subtitle_line(self.subtitle_line().step(step), fx);
@@ -1698,15 +1688,6 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
             .filter(|key| key.entry == self.entry)
             .map(|key| key.elem);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
-        if self.preview_subtitles {
-            if let Some(style) = self.subtitle_preview_style() {
-                if !self.preview_raster.draw_full(p, style) {
-                    let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
-                    text(p, f.measure, Rect::new(231.0, 500.0, 1458.0, 80.0), message, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
-                }
-            }
-            return;
-        }
         widgets::draw_tv_page_header(
             p,
             f.measure,
@@ -2262,6 +2243,16 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         activate: Activate::Direct,
                     },
                 );
+            }
+        }
+        // The stock preview is a non-modal overlay above the settings form. Focusing the line
+        // slider shows it temporarily; the checkbox pins it while the user moves to other rows.
+        if self.preview_subtitles || focus.is_some_and(|elem| Some(elem) == self.subtitle_line_row()) {
+            if let Some(style) = self.subtitle_preview_style() {
+                if !self.preview_raster.draw_full(p, style) {
+                    let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
+                    text(p, f.measure, Rect::new(231.0, 500.0, 1458.0, 80.0), message, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                }
             }
         }
     }
