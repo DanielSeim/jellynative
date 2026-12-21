@@ -362,16 +362,17 @@ impl Dvr {
                     theme::JELLYFIN_CARD_TITLE
                 };
                 let side = 24.0 * s;
-                let dot = Rect::new(drawn.x + 33.0 * s, drawn.cy() - side / 2.0, side, side);
+                let icon_left = if elem == SERIES { 28.0 } else { 33.0 };
+                let dot = Rect::new(drawn.x + icon_left * s, drawn.cy() - side / 2.0, side, side);
                 if elem == SERIES {
-                    let rim = Rect::new(dot.x + 11.0 * s, dot.y, side, side);
+                    let rim = Rect::new(dot.x + 10.0 * s, dot.y, side, side);
                     p.rrect(rim, side / 2.0, side / 2.0, ink);
-                    p.rrect(
-                        rim.inset(3.0 * s),
-                        side / 2.0,
-                        side / 2.0,
-                        theme::JELLYFIN_RECORDING_BUTTON,
-                    );
+                    let background = if focused == Some(elem) {
+                        theme::JELLYFIN_DIALOG_FOCUS
+                    } else {
+                        theme::JELLYFIN_RECORDING_BUTTON
+                    };
+                    p.rrect(rim.inset(3.0 * s), side / 2.0, side / 2.0, background);
                 }
                 p.rrect(dot, side / 2.0, side / 2.0, ink);
                 let font = (size::LABEL as f32 * s) as i32;
