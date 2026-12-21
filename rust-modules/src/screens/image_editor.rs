@@ -127,20 +127,7 @@ fn line(
     }
     label.draw(p, frame);
 }
-fn contained(frame: Rect, w: Option<u32>, h: Option<u32>) -> Rect {
-    let Some((w, h)) = w.zip(h).filter(|(w, h)| *w > 0 && *h > 0) else {
-        return frame;
-    };
-    let aspect = w as f32 / h as f32;
-    let width = frame.w.min(frame.h * aspect);
-    let height = frame.h.min(frame.w / aspect);
-    Rect::new(
-        frame.cx() - width / 2.0,
-        frame.cy() - height / 2.0,
-        width,
-        height,
-    )
-}
+
 impl ImageEditor {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, target: Target) -> Self {
         Self {
@@ -765,6 +752,11 @@ impl<H: AppLike> Screen<H> for ImageEditor {
             for elem in [FIND, BACKDROP_FIND] {
                 if self.keys().contains(&elem) {
                     if let Some(rect) = self.placed_frame(elem) {
+                        let rect = if selected == Some(elem) {
+                            rect.scaled(1.2)
+                        } else {
+                            rect
+                        };
                         body.rrect(
                             rect,
                             rect.w / 2.0,
@@ -796,8 +788,6 @@ impl<H: AppLike> Screen<H> for ImageEditor {
                     self.target.sid.raw(),
                     type_label(image.image_type),
                     &dimensions(image.width, image.height),
-                    image.width,
-                    image.height,
                     selected == Some(elem),
                 );
             }
@@ -818,11 +808,11 @@ impl<H: AppLike> Screen<H> for ImageEditor {
                 line(
                     body,
                     f.measure,
-                    rect,
+                    Rect::new(rect.x + 30.0, rect.y, rect.w - 30.0, rect.h),
                     title,
                     theme::size::LABEL,
                     theme::stock_text(),
-                    true,
+                    false,
                 );
             }
         } else if self.mode == Mode::Remote {
@@ -908,8 +898,6 @@ impl<H: AppLike> Screen<H> for ImageEditor {
                         self.target.sid.raw(),
                         &image.provider_name,
                         &detail,
-                        image.width,
-                        image.height,
                         selected == Some(elem),
                     );
                 }
@@ -982,8 +970,6 @@ fn draw_card(
     sid: u16,
     title: &str,
     detail: &str,
-    width: Option<u32>,
-    height: Option<u32>,
     focused: bool,
 ) {
     let outer = Rect::new(frame.x, frame.y + 11.0, frame.w - 32.0, frame.h - 22.0);
@@ -997,42 +983,22 @@ fn draw_card(
             theme::stock_panel()
         },
     );
-    let image = contained(
-        Rect::new(outer.x + 12.0, outer.y + 12.0, outer.w - 24.0, 172.0),
-        width,
-        height,
-    );
-    widgets::card(
-        p,
-        image,
-        widgets::Art::Jellyfin {
-            sid,
-            key: art,
-            res: (image.w as i32, image.h as i32),
-            title,
-            fallback: widgets::JellyfinCard::Media {
-                icon: None,
-                watched: false,
-            },
-        },
-        0.0,
-        false,
-        1.0,
-        0.0,
-    );
+    let image = Rect::new(outer.x + 12.0, outer.y + 12.0, outer.w - 24.0, 172.0);
+    widgets::draw_contained_art(p, image, sid, art, 4.0);
+
     line(
         p,
         measure,
         Rect::new(outer.x, frame.y + 202.9, outer.w, 40.8),
         title,
-        theme::size::LABEL,
+        theme::size::HEADLINE,
         theme::stock_text(),
         true,
     );
     line(
         p,
         measure,
-        Rect::new(outer.x, frame.y + 244.0, outer.w, 40.0),
+        Rect::new(outer.x, frame.y + 236.0, outer.w, 40.0),
         detail,
         theme::size::CAPTION,
         theme::stock_caption(),
