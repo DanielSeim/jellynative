@@ -2586,7 +2586,7 @@ pub(crate) fn draw_tv_form_select(p: Painter, measure: &dyn nj_machine::machine:
         .draw(p, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
     let rect = if focused { Rect::new(frame.x - 29.0, frame.y, frame.w + 57.0, frame.h) } else { frame };
     p.rrect(rect, 5.0, 5.0, theme::stock_field());
-    if focused { p.rring(rect, 5.0, 2.0, theme::stock_accent()); }
+    if focused { p.rring(rect, 5.0, 2.0, theme::stock_select_focus()); }
     let value = measure.fit_line(value, rect.w - 100.0, theme::size::HEADLINE, false);
     Label::new(value.as_ptr(), theme::size::HEADLINE, theme::stock_text())
         .draw(p, Rect::new(rect.x + 17.0, rect.y, rect.w - 100.0, rect.h));

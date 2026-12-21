@@ -684,7 +684,7 @@ impl StockTheme {
             Self::AppleTv | Self::Light => with_a(BLACK, 0.87),
             Self::PurpleHaze => with_a(rgb8(248, 248, 254), 0.973),
             Self::Wmc => with_a(WHITE, 0.90),
-            _ => JELLYFIN_CARD_TITLE,
+            _ => with_a(WHITE, 0.80),
         }
     }
 
@@ -692,7 +692,6 @@ impl StockTheme {
         match self {
             Self::AppleTv => with_a(BLACK, 0.50),
             Self::Light => rgb8(0x88, 0x88, 0x88),
-            Self::Dark => JELLYFIN_CARD_CAPTION,
             _ => with_a(WHITE, 0.50),
         }
     }
@@ -732,23 +731,34 @@ pub(crate) fn stock_panel() -> [f32; 4] { StockTheme::current().panel() }
 pub(crate) fn stock_page() -> [f32; 4] { StockTheme::current().page() }
 pub(crate) fn stock_field() -> [f32; 4] {
     match StockTheme::current() {
-        StockTheme::AppleTv | StockTheme::Light => with_a(WHITE, 0.90),
-        StockTheme::Dark => JELLYFIN_SEARCH_FIELD,
-        theme => theme.panel(),
+        StockTheme::AppleTv => with_a(WHITE, 0.90),
+        StockTheme::Light => WHITE,
+        StockTheme::Dark => rgb8(0x29, 0x29, 0x29),
+        StockTheme::BlueRadiance | StockTheme::PurpleHaze => with_a(BLACK, 0.50),
+        StockTheme::Wmc => with_a(WHITE, 0.20),
     }
 }
 pub(crate) fn stock_button() -> [f32; 4] {
     match StockTheme::current() {
         StockTheme::Dark => JELLYFIN_LIBRARY_BUTTON,
-        theme => theme.panel(),
+        StockTheme::Light => rgb8(0xd8, 0xd8, 0xd8),
+        StockTheme::AppleTv => with_a(BLACK, 0.14),
+        StockTheme::BlueRadiance | StockTheme::PurpleHaze => with_a(BLACK, 0.50),
+        StockTheme::Wmc => rgb8(8, 0x28, 0x45),
+    }
+}
+pub(crate) fn stock_select_focus() -> [f32; 4] {
+    match StockTheme::current() {
+        StockTheme::PurpleHaze => rgb8(0xff, 0x77, 0xf1),
+        _ => JELLYFIN_HEADER_ACTIVE,
     }
 }
 pub(crate) fn stock_header_ink() -> [f32; 4] { StockTheme::current().header_ink() }
-pub(crate) fn stock_header_caption() -> [f32; 4] {
+pub(crate) fn stock_header_caption() -> [f32; 4] { JELLYFIN_CARD_CAPTION }
+pub(crate) fn stock_heading() -> [f32; 4] {
     match StockTheme::current() {
-        StockTheme::AppleTv => with_a(BLACK, 0.50),
-        StockTheme::Light => with_a(WHITE, 0.50),
-        theme => theme.caption(),
+        StockTheme::PurpleHaze => rgb8(241, 247, 238),
+        theme => theme.text(),
     }
 }
 pub(crate) fn stock_selected_tab() -> [f32; 4] {

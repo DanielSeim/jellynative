@@ -2049,7 +2049,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         );
                         p.rrect(rect, 5.0, 5.0, theme::stock_field());
                         if selected {
-                            p.rring(rect, 5.0, 3.0, theme::stock_accent());
+                            p.rring(rect, 5.0, 3.0, theme::stock_select_focus());
                         }
                         let value = if profile {
                             std::iter::repeat_n('•', self.fields[index].text().chars().count())
@@ -2371,7 +2371,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         );
                         p.rrect(rect, 5.0, 5.0, theme::stock_field());
                         if selected {
-                            p.rring(rect, 5.0, 2.0, theme::stock_accent());
+                            p.rring(rect, 5.0, 2.0, theme::stock_select_focus());
                         }
                         if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))) {
                             text(p, f.measure, Rect::new(rect.x + 4.0, rect.y + rect.h + 4.0, rect.w, 44.0),

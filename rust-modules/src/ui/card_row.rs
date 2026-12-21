@@ -560,7 +560,7 @@ impl HeadingStyle {
     fn ink(self) -> [f32; 4] {
         match self {
             Self::Standard => theme::TEXT_HEADING,
-            Self::Jellyfin | Self::WebOs => theme::stock_text(),
+            Self::Jellyfin | Self::WebOs => theme::stock_heading(),
         }
     }
 }

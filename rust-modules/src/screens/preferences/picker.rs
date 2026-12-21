@@ -379,7 +379,7 @@ impl PickerPage {
                 let Some(row)=self.form.table.sections.iter().flat_map(|section|&section.rows).nth(index) else{return};
                 let Some(key)=self.form.key_at(index) else{return};
                 let active=focus==Some(key.0);
-                if active{p.rrect(rect,5.0,5.0,theme::stock_accent());}
+                if active{p.rrect(rect,5.0,5.0,theme::stock_select_focus());}
                 let ink=if active{theme::TINT_WHITE}else{theme::stock_text()};
                 if row.checked{icons::draw(p,Icon::Check,Rect::new(rect.x+30.0,rect.cy()-16.0,32.0,32.0),ink);}
                 let label_rect=Rect::new(rect.x+115.0,rect.y,rect.w-132.0,rect.h);
