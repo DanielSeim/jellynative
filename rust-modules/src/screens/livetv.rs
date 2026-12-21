@@ -1799,7 +1799,7 @@ mod tests {
         assert_eq!(LiveTvScreen::new(EntryId(1),ServerId::UNSET).view,Show::Programs);
         let screen = guide(1_765_092_600, vec![channel(), channel()]);
         assert_eq!(screen.view, Show::Channels);
-        assert!(screen.tools().is_empty());
+        assert_eq!(screen.tools(), &[SHOW_FAVOURITES]);
         assert!(screen.tool_checked(SHOW_CHANNELS) && !screen.tool_checked(SHOW_GUIDE));
         assert_eq!(screen.group(LiveTvScreen::row_elem(1)), Some(LIST));
         let cell = screen.landing(1, 0);
