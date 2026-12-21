@@ -310,11 +310,18 @@ fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
 impl LiveTvScreen {
     pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
+        use crate::jf::home_preferences::{Landing, LandingKind, LandingTarget};
         let binding=crate::jf::favorites::binding(sid);
+        let landing=binding.map(|binding|LandingTarget{sid,binding,library:0,kind:LandingKind::LiveTv}.current());
+        let view=match landing{
+            Some(Landing::LiveGuide)=>Show::Guide,Some(Landing::LiveChannels)=>Show::Channels,
+            Some(Landing::LiveRecordings)=>Show::Recordings,Some(Landing::LiveSchedule)=>Show::Schedule,
+            Some(Landing::LiveSeries)=>Show::Series,_=>Show::Programs,
+        };
         Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view: Show::Programs, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
             list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
@@ -1423,7 +1430,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
-            ScreenEvent::Mount => self.request(fx),
+            ScreenEvent::Mount => {self.request(fx);if let Some(tab)=self.view.dvr(){self.dvr_browser.open(tab,fx);}},
             ScreenEvent::Tick(t) => {
                 let minute = self.age_ms() / MINUTE_MS;
                 self.now = t.ms;

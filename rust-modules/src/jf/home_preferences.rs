@@ -205,6 +205,12 @@ pub(crate) enum Landing {
     Artists,
     Playlists,
     Songs,
+    LivePrograms,
+    LiveGuide,
+    LiveChannels,
+    LiveRecordings,
+    LiveSchedule,
+    LiveSeries,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,6 +218,7 @@ pub(crate) enum LandingKind {
     Movies,
     Series,
     Music,
+    LiveTv,
 }
 
 impl LandingKind {
@@ -220,6 +227,7 @@ impl LandingKind {
             "movies" => Some(Self::Movies),
             "tvshows" => Some(Self::Series),
             "music" => Some(Self::Music),
+            "livetv" => Some(Self::LiveTv),
             _ => None,
         }
     }
@@ -230,6 +238,7 @@ impl LandingKind {
             Self::Movies => &[Movies, Suggestions, Favorites, Collections, Genres],
             Self::Series => &[Shows, Suggestions, Upcoming, Genres, Networks, Episodes],
             Self::Music => &[Albums, Suggestions, AlbumArtists, Artists, Playlists, Songs, Genres],
+            Self::LiveTv => &[LivePrograms, LiveGuide, LiveChannels, LiveRecordings, LiveSchedule, LiveSeries],
         }
     }
 }
@@ -252,6 +261,12 @@ impl Landing {
             Self::Artists => msg::music_artists(),
             Self::Playlists => msg::music_playlists(),
             Self::Songs => msg::music_tracks(),
+            Self::LivePrograms => msg::jellyfin_livetv_programs(),
+            Self::LiveGuide => msg::jellyfin_livetv_guide(),
+            Self::LiveChannels => msg::jellyfin_livetv_channels(),
+            Self::LiveRecordings => msg::jellyfin_livetv_recordings(),
+            Self::LiveSchedule => msg::jellyfin_livetv_schedule(),
+            Self::LiveSeries => msg::jellyfin_livetv_series(),
         }
     }
 
@@ -305,6 +320,7 @@ impl LandingTarget {
         if super::music::binding(self.sid) != Some(self.binding) {
             return options[0];
         }
+        if self.kind==LandingKind::LiveTv { return super::store::current_live_tv_landing().unwrap_or(options[0]); }
         super::ids::guid_of(self.library)
             .and_then(|id| super::store::current_library_landing(&id))
             .filter(|choice| options.contains(choice))
@@ -317,8 +333,9 @@ pub(crate) fn change_landing(target: LandingTarget, landing: Landing) -> bool {
     let Ok(seat) = super::signed_in::SignedIn::capture(target.sid) else { return false; };
     if seat.binding() != target.binding || !seat.is_current() { return false; }
     let Some(client) = crate::catalog::client_for(target.sid) else { return false; };
-    let Some(guid) = super::ids::guid_of(target.library) else { return false; };
     let choice = (landing != target.kind.options()[0]).then_some(landing);
+    if target.kind==LandingKind::LiveTv { return super::store::set_live_tv_landing(&client.origin().server_url(), &seat.user, choice); }
+    let Some(guid) = super::ids::guid_of(target.library) else { return false; };
     super::store::set_library_landing(&client.origin().server_url(), &seat.user, &guid, choice)
 }
 
