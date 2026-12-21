@@ -2753,7 +2753,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The stock shared Search replaces the retired music-library search state.
 // The native multi-day Live TV guide records its signed day selection and schedule state.
 // Stock guide settings, signed ordering and programme indicator flags join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xa96b_1e75_2f07_d9d0;
+// Channel detail full schedule and nested programme links retain their navigation state.
+const SCREEN_SHAPES_PIN: u64 = 0x6821_676a_94b7_71c6;
 
 #[cfg(test)]
 mod arg_tests {
