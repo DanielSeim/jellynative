@@ -413,9 +413,10 @@ impl Machine<InnerHost> for PickerPage {
                             self.form.table.sel = self.form.index_of_key(RowKey(RETRY_KEY)).unwrap_or(0) as i32;
                             self.state.selected = RETRY_KEY;
                             self.focus(fx, GroupId(0));
-                        } else if self.state.draft.is_some() && self.txn.snapshot.is_some() {
+                        } else if (self.state.draft.is_some() && self.txn.snapshot.is_some())
+                            || (!had_rows && cx.focus.current.is_none()) {
                             self.focus(fx, GroupId(0));
-                        } else if !had_rows && cx.focus.current.is_none() { self.focus(fx, GroupId(0)); }
+                        }
                         fx.invalidate(nj_machine::present::Provenance::Landing(MachineId::Session));
                     }
                     // an optimistic Size/Position pick published its value: move the checkmark now
