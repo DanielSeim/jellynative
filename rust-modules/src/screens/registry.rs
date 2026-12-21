@@ -2759,7 +2759,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The native multi-day Live TV guide records its signed day selection and schedule state.
 // Stock guide settings, signed ordering and programme indicator flags join the census.
 // Channel detail full schedule and nested programme links retain their navigation state.
-const SCREEN_SHAPES_PIN: u64 = 0x6821_676a_94b7_71c6;
+// Signed per-category sort, artwork and settings editor state joins the census.
+const SCREEN_SHAPES_PIN: u64 = 0x5a7a_c189_f567_0416;
 
 #[cfg(test)]
 mod arg_tests {
