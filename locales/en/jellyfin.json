@@ -1199,6 +1199,58 @@
     "value": "Guide",
     "description": "Live TV tab: the control that shows the programme guide, every channel's programmes along a time axis"
   },
+  "jellyfin.livetv.record": {
+    "value": "Record",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.record_series": {
+    "value": "Record series",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.do_not_record": {
+    "value": "Do not record",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.cancel_series": {
+    "value": "Cancel series",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.stop_recording": {
+    "value": "Stop recording",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.cancel_recording": {
+    "value": "Cancel Recording",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.keep_recording": {
+    "value": "Keep Recording",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.confirm_recording": {
+    "value": "Cancel recording?",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.recorded": {
+    "value": "Recording scheduled.",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.series_recorded": {
+    "value": "Series recording scheduled.",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.recording_cancelled": {
+    "value": "Recording cancelled.",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.series_cancelled": {
+    "value": "Series cancelled.",
+    "description": "Native Live TV recording control or confirmation"
+  },
+  "jellyfin.livetv.recording_failed": {
+    "value": "Jellyfin could not change the recording.",
+    "description": "Native Live TV recording control or confirmation"
+  },
   "jellyfin.livetv.programs": {
     "value": "Programs",
     "description": "Live TV Programs tab or programme shelf"

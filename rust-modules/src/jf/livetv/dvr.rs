@@ -15,6 +15,9 @@ use serde::Deserialize;
 pub(crate) struct ProgrammeTimers {
     pub can_manage: bool,
     pub is_series: bool,
+    pub episode_title: Option<String>,
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
     pub single: Option<String>,
     pub series: Option<String>,
     pub in_progress: bool,
@@ -34,7 +37,10 @@ pub(crate) enum Change {
 struct ProgrammeDto {
     id: String,
     channel_id: Option<String>,
-    is_series: bool,
+    is_series: Option<bool>,
+    episode_title: Option<String>,
+    parent_index_number: Option<i64>,
+    index_number: Option<i64>,
     timer_id: Option<String>,
     series_timer_id: Option<String>,
     status: Option<String>,
@@ -93,7 +99,10 @@ fn state(
     }
     let mut result = ProgrammeTimers {
         can_manage: managed,
-        is_series: item.is_series,
+        is_series: item.is_series.unwrap_or(false),
+        episode_title: item.episode_title.clone(),
+        season: item.parent_index_number,
+        episode: item.index_number,
         single: item.timer_id.clone().filter(|id| !id.is_empty()),
         series: item.series_timer_id.clone().filter(|id| !id.is_empty()),
         in_progress: item.status.as_deref() == Some("InProgress"),
@@ -120,7 +129,7 @@ fn state(
             result.single = None;
             result.in_progress = false;
         }
-        if item.is_series {
+        if item.is_series.unwrap_or(false) {
             let series: QueryResult<TimerDto> = get(session, "/LiveTv/SeriesTimers")?;
             result.series = series
                 .items

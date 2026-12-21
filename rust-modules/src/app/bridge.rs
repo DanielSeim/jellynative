@@ -1802,6 +1802,18 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::LiveProgrammeTimers {sid,binding,programme,reply} => {
+                nj_base::task::spawn_small("live-recording-state",move||{
+                    let _=reply.send(crate::jf::livetv::dvr::programme(sid,binding,&programme));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::LiveTimerChange {sid,binding,programme,change,reply} => {
+                nj_base::task::spawn_small("live-recording-change",move||{
+                    let _=reply.send(crate::jf::livetv::dvr::change(sid,binding,&programme,change));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveFavourite { sid, channel, on, reply } => {
                 nj_base::task::spawn_small("live-favourite", move || {
                     let taken = crate::jf::livetv::set_favourite(sid, &channel, on).is_ok();

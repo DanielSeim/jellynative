@@ -25,6 +25,7 @@
 //! list, so a refresh that drops the programmes that have ended keeps the selection where it was.
 use std::borrow::Cow;
 mod programs;
+mod dvr;
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -52,7 +53,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>}}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>}}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -64,6 +65,8 @@ const CHROME: GroupId = GroupId(4);
 const PROGRAMS: GroupId = GroupId(7);
 const DETAIL_ACTIONS: GroupId = GroupId(5);
 const DETAIL_PROGRAMS: GroupId = GroupId(6);
+const DVR_ACTIONS:GroupId=GroupId(8);
+const DVR_CONFIRM:GroupId=GroupId(9);
 const DETAIL_PLAY: u32 = 20;
 const DETAIL_FAVORITE: u32 = 21;
 const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 4096;
@@ -217,6 +220,7 @@ pub(crate) struct LiveTvScreen {
     ground_ready: bool,
     view: Show,
     programs: programs::Programs,
+    dvr:dvr::Dvr,
     detail: Option<DetailSelection>,
     restore: Option<u32>,
     detail_top: usize,
@@ -292,7 +296,7 @@ impl LiveTvScreen {
         Self { entry, sid, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view: Show::Programs, programs: programs::Programs::new(), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            view: Show::Programs, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
             list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
@@ -407,8 +411,8 @@ impl LiveTvScreen {
     pub(crate) fn focus_word(&self, focus: Option<FocusKey<u32>>) -> String {
         let view = match self.view { Show::Programs => "programs", Show::Channels => "channels", Show::Guide => "guide" };
         if let Some(detail) = &self.detail {
-            return format!(" view={view} detail={} channel={} programme={}", if detail.programme.is_some() { "programme" } else { "channel" }, detail.channel_id,
-                detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()));
+            return format!(" view={view} detail={} channel={} programme={}{}", if detail.programme.is_some() { "programme" } else { "channel" }, detail.channel_id,
+                detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()),self.dvr.probe());
         }
         if self.view==Show::Programs {
             return self.programs.probe(focus.filter(|key|key.entry==self.entry).map_or(0,|key|key.elem));
@@ -707,7 +711,9 @@ impl LiveTvScreen {
     fn has_retry(&self) -> bool { self.rows.is_empty() && self.landed.is_some() }
 
     fn group(&self, elem: u32) -> Option<GroupId> {
+        if self.dvr.confirming(){return matches!(elem,dvr::KEEP|dvr::CANCEL).then_some(DVR_CONFIRM);}
         if self.detail.is_some() {
+            if self.dvr.actions().contains(&elem){return Some(DVR_ACTIONS);}
             if self.detail_actions().contains(&elem) { return Some(DETAIL_ACTIONS); }
             return self.detail_program_index(elem).map(|_| DETAIL_PROGRAMS);
         }
@@ -722,12 +728,15 @@ impl LiveTvScreen {
     /// Where focus seats in the view on show: its selection, else its first channel; the toolbar
     /// seats on the switch for that view.
     fn seat_key<H: AppLike>(&self, group: Option<GroupId>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.dvr.confirming(){return self.key(dvr::KEEP);}
         if self.detail.is_some() {
+            if group==Some(DVR_ACTIONS){if let Some(&elem)=self.dvr.actions().first(){return self.key(elem);}}
             if group == Some(DETAIL_PROGRAMS) && !self.detail_programmes().is_empty() {
                 return self.key(DETAIL_PROGRAM_FIRST + self.detail_top.min(self.detail_programmes().len()-1) as u32);
             }
             if group != Some(CHROME) {
                 if let Some(&elem) = self.detail_actions().first() { return self.key(elem); }
+                if let Some(&elem)=self.dvr.actions().first(){return self.key(elem);}
             }
             return self.key(BACK);
         }
@@ -829,9 +838,14 @@ impl LiveTvScreen {
 
     fn detail_action_rect(&self, elem: u32) -> Option<Rect> {
         if !self.detail_actions().contains(&elem) { return None; }
-        let y=if self.detail_programme().is_some() { 236.0 } else { 199.0 };
+        let y=if self.detail_programme().is_some() { 236.0+if self.dvr.episode_line().is_some(){54.0}else{0.0} } else { 199.0 };
         Some(if elem==DETAIL_PLAY { Rect::new(614.0,y,114.0,105.0) }
             else { Rect::new(730.0,y,75.0,105.0) })
+    }
+
+    fn refresh_recording<H:AppLike>(&mut self,fx:&mut Effects<'_,H>){
+        if let Some(id)=self.detail_programme().map(|detail|detail.programme.id.clone()) { self.dvr.open(self.sid,&id,fx); }
+        else {self.dvr.close();}
     }
 
     fn open_detail<H: AppLike>(&mut self, channel: usize, programme: Option<usize>, fx: &mut Effects<'_, H>) {
@@ -845,6 +859,7 @@ impl LiveTvScreen {
         self.detail_top = 0;
         self.restore = None;
         self.jump = None;
+        self.refresh_recording(fx);
         fx.invalidate(Provenance::Input);
     }
 
@@ -856,6 +871,7 @@ impl LiveTvScreen {
         self.detail_top=0;
         self.restore=None;
         self.jump=None;
+        self.refresh_recording(fx);
         fx.invalidate(Provenance::Input);
     }
 
@@ -866,10 +882,12 @@ impl LiveTvScreen {
         detail.returning_to_channel = true;
         detail.programme_index = index;
         self.restore = None;
+        self.refresh_recording(fx);
         fx.invalidate(Provenance::Input);
     }
 
     fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if let Some(origin)=self.dvr.confirm_origin(){self.dvr.back(fx);self.restore=Some(origin);return;}
         let Some(detail) = self.detail.as_mut() else {
             if self.view==Show::Programs {
                 if let Some(origin)=self.programs.close(){self.restore=Some(origin);fx.invalidate(Provenance::Input);return;}
@@ -877,6 +895,7 @@ impl LiveTvScreen {
             fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
             return;
         };
+        self.dvr.close();
         if detail.returning_to_channel {
             let previous = detail.programme.take().map(|detail| detail.programme.id);
             let index = detail.programme_index;
@@ -917,6 +936,7 @@ impl LiveTvScreen {
     }
 
     fn activate<H: AppLike>(&mut self, elem: u32, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
+        if let Some(origin)=self.dvr.confirm_origin(){self.dvr.activate(elem,fx);if !self.dvr.confirming(){self.restore=Some(origin);}return;}
         if elem == BACK { self.back(fx); return; }
         let request = match elem {
             HOME => Some(ContentReq::MainTab(HomeTab::Home)),
@@ -930,7 +950,7 @@ impl LiveTvScreen {
             fx.push(Fx::App(AppFx::Content(request)));
             return;
         }
-        if self.detail.is_some() { self.activate_detail(elem, fx); return; }
+        if self.detail.is_some() { if !self.dvr.activate(elem,fx){self.activate_detail(elem,fx);} return; }
         match elem {
             RETRY => return self.request(fx),
             SHOW_PROGRAMS => return self.switch(Show::Programs, focus, fx),
@@ -1075,7 +1095,7 @@ impl LiveTvScreen {
         }
         if let Some(frame) = self.header_rect(PLAYER, f.cx) { widgets::TvLibraryChrome::draw_audio_player(p, frame, focused == Some(PLAYER)); }
         widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME, widgets::TvLibraryChrome::CLOCK_FRAME], [focused == Some(SEARCH), focused == Some(ACCOUNT)], 38.0, size::LABEL);
-        if f.records_stops() {
+        if f.records_stops() && !self.dvr.confirming() {
             for elem in keys {
                 let rect = self.header_rect(elem, f.cx).expect("available header control");
                 let clip = if matches!(elem, SHOW_PROGRAMS | SHOW_GUIDE | SHOW_CHANNELS) { Self::header_track(f.cx) } else { HEADER_FRAME };
@@ -1099,9 +1119,10 @@ impl LiveTvScreen {
         let art_key = programme.map_or(row.movie.thumb.as_str(), |detail| detail.programme.thumb.as_str());
         p.rrect(art, 7.0, 7.0, theme::JELLYFIN_DETAIL_PLACEHOLDER);
         widgets::draw_contained_art(p, art, row.movie.sid.raw(), art_key, 7.0);
-        let title = f.measure.fit_line(&name, 1200.0, size::DISPLAY, true);
-        Label::new(title.as_ptr(), size::DISPLAY, theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left)
-            .draw(p, Rect::new(623.0,113.0,1200.0,65.0));
+        let title_bold=programme.is_none()||!self.dvr.is_series();
+        let title=f.measure.fit_line(&name,1200.0,size::DISPLAY,title_bold);
+        let title=Label::new(title.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left);
+        if title_bold{title.bold().draw(p,Rect::new(623.0,113.0,1200.0,65.0));}else{title.draw(p,Rect::new(623.0,113.0,1200.0,65.0));}
         for &elem in self.detail_actions() {
             let rect = self.detail_action_rect(elem).expect("available detail action");
             let active = focused == Some(elem);
@@ -1115,24 +1136,32 @@ impl LiveTvScreen {
                 else if row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
             let side = if active { 47.0 } else { 40.0 };
             crate::ui::icons::draw(p, icon, Rect::new(rect.cx()-side/2.0,rect.cy()-side/2.0,side,side),ink);
-            if f.records_stops() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
+            if f.records_stops() && !self.dvr.confirming() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
         }
         if let Some(detail) = programme {
             let item=&detail.programme;
+            let episode=self.dvr.episode_line();
+            let shift=if let Some(episode)=episode.as_ref(){
+                let title=f.measure.fit_line(episode,1200.0,size::HEADLINE,true);
+                Label::new(title.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(623.0,183.0,1200.0,45.0));54.0
+            }else{0.0};
+            let overview_y=self.dvr.overview_y(self.detail_playable()).max(453.0+shift);
             let start=detail.read_unix_s + item.start_ms.div_euclid(1000);
             let end=detail.read_unix_s + item.end_ms.div_euclid(1000);
             let offset=crate::ui::fmt::local_offset_s(start);
             let text = format!("{} {} - {}    {} {}",crate::ui::fmt::date_of_day(start,false),crate::ui::fmt::time_of_day(start,offset),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)),row.channel.number,row.movie.title);
             let text=f.measure.fit_line(&text,1200.0,size::LABEL,false);
-            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0,1200.0,48.0));
+            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,1200.0,48.0));
             TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
-                .draw(p,Rect::new(623.0,453.0,1200.0,130.0));
+                .draw(p,Rect::new(623.0,overview_y,1200.0,130.0));
             if !item.genres.is_empty() {
                 let genre = f.measure.fit_line(msg::browse_library_genre(),180.0,size::LABEL,false);
-                Label::new(genre.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,582.0,180.0,48.0));
+                Label::new(genre.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,overview_y+129.0,180.0,48.0));
                 let value=f.measure.fit_line(&item.genres.join(", "),1030.0,size::LABEL,true);
-                Label::new(value.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(807.0,582.0,1030.0,48.0));
+                Label::new(value.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(807.0,overview_y+129.0,1030.0,48.0));
             }
+            self.dvr.draw(self.entry,self.detail_playable(),f);
+            self.dvr.draw_confirmation(self.entry,f);
             return;
         }
         let programmes=self.detail_programmes();
@@ -1270,6 +1299,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 self.now = t.ms;
                 self.poll(fx);
                 self.programs.poll(fx);
+                self.dvr.poll(t.ms,fx);
                 if self.view==Show::Programs && self.detail.is_none(){
                     if let Some(key)=cx.focus.current.filter(|key|key.entry==self.entry){self.programs.acknowledge(key.elem);}
                 }
@@ -1331,6 +1361,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
 
 impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        if self.dvr.confirming(){out.push(GroupSpec{id:DVR_CONFIRM,kind:GroupKind::Row{wrap:false},seat:Seat::Projected,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:dvr::CONFIRM_FRAME,len:2,elem:ElemKind::Control});return;}
         out.push(GroupSpec { id: CHROME, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: HEADER_FRAME,
             len: self.header_keys(cx).len(), elem: ElemKind::Control });
@@ -1340,6 +1371,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                     reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(614.0,199.0,192.0,142.0),
                     len: self.detail_actions().len(), elem: ElemKind::Control });
             }
+            if !self.dvr.actions().is_empty(){out.push(GroupSpec{id:DVR_ACTIONS,kind:GroupKind::Free,seat:Seat::Projected,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:dvr::ACTION_FRAME,len:self.dvr.actions().len(),elem:ElemKind::Control});}
             if !self.detail_programmes().is_empty() {
                 out.push(GroupSpec { id: DETAIL_PROGRAMS, kind: GroupKind::Free, seat: Seat::Remembered,
                     reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: DETAIL_PROGRAM_CLIP,
@@ -1367,15 +1399,22 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        if self.dvr.confirming(){return self.group(*key);}
         if self.header_rect(*key, cx).is_some() { Some(CHROME) } else { self.group(*key) }
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
+        if self.dvr.confirming(){return match (key.elem,dir){(dvr::KEEP,Dir::Right)=>Step::Move(self.key(dvr::CANCEL)),(dvr::CANCEL,Dir::Left)=>Step::Move(self.key(dvr::KEEP)),_=>Step::Edge};}
         let header = self.header_keys(cx);
         if let Some(index) = header.iter().position(|&elem| elem == key.elem) {
             let next = match dir { Dir::Left => index.checked_sub(1), Dir::Right => (index + 1 < header.len()).then_some(index + 1), _ => None };
             return next.map_or(Step::Edge, |index| Step::Move(self.key(header[index])));
         }
         if self.detail.is_some() {
+            let recording=self.dvr.actions();
+            if let Some(index)=recording.iter().position(|&elem|elem==key.elem){
+                let next=match dir{Dir::Up=>index.checked_sub(1),Dir::Down=>(index+1<recording.len()).then_some(index+1),_=>None};
+                return next.map_or(Step::Edge,|index|Step::Move(self.key(recording[index])));
+            }
             let actions = self.detail_actions();
             if let Some(index) = actions.iter().position(|&elem| elem == key.elem) {
                 let other = match dir { Dir::Left => index.checked_sub(1), Dir::Right => (index+1<actions.len()).then_some(index+1), _=>None };
@@ -1422,6 +1461,8 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         next.map_or(Step::Edge, |c| Step::Move(self.key(self.elem(c))))
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
+        if let Some(rect)=self.dvr.rect(*key,self.detail_playable()){return Some(Placed{rect,rest_rect:rect,clip:Rect::FULL,index:None});}
+        if self.dvr.confirming(){return None;}
         if let Some(rect) = self.header_rect(*key, cx) {
             let clip = if matches!(*key, SHOW_PROGRAMS | SHOW_GUIDE | SHOW_CHANNELS) { Self::header_track(cx) } else { HEADER_FRAME };
             let index = self.header_keys(cx).iter().position(|elem| elem == key).map(|index| index as u32);
@@ -1461,6 +1502,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         } else { None }
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.dvr.confirming(){return if matches!(want.elem,dvr::KEEP|dvr::CANCEL){want}else{self.key(dvr::KEEP)};}
         if let Some(elem) = self.restore.filter(|elem| self.group_of(elem,cx).is_some()) { return self.key(elem); }
         if self.detail.is_some() {
             return if self.group_of(&want.elem,cx).is_some() { want } else { self.seat_key(Some(DETAIL_ACTIONS),cx) };
@@ -1490,6 +1532,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn strip_reachable(&self) -> bool { false }
     fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }
     fn links(&self, out: &mut Vec<Link>) {
+        if self.dvr.confirming(){return;}
         if self.detail.is_some() {
             let mut above = CHROME;
             if !self.detail_actions().is_empty() {
@@ -1497,6 +1540,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
                 out.push(Link { from: DETAIL_ACTIONS, dir: Dir::Up, to: CHROME });
                 above = DETAIL_ACTIONS;
             }
+            if !self.dvr.actions().is_empty(){out.push(Link{from:above,dir:Dir::Down,to:DVR_ACTIONS});out.push(Link{from:DVR_ACTIONS,dir:Dir::Up,to:above});above=DVR_ACTIONS;}
             if !self.detail_programmes().is_empty() {
                 out.push(Link { from: above, dir: Dir::Down, to: DETAIL_PROGRAMS });
                 out.push(Link { from: DETAIL_PROGRAMS, dir: Dir::Up, to: above });
@@ -1560,6 +1604,7 @@ impl LogicalState for LiveTvScreen {
             c.bool(detail.returning_to_channel).option(detail.return_time, |c, at| { c.u64(at as u64); }).u32(detail.programme_index as u32).option(detail.return_program,|c,elem|{c.u32(elem);});
         }).option(self.restore, |c, elem| { c.u32(elem); }).u32(self.detail_top as u32);
         self.programs.write(c);
+        self.dvr.write(c);
     }
     fn probe(&self, out: &mut String) {
         let programmes: usize = self.rows.iter().map(|r| r.channel.programmes.len()).sum();

@@ -164,6 +164,19 @@ pub(crate) enum AppFx {
         start: usize,
         reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::ProgramPage,crate::jf::livetv::Error>>,
     },
+    LiveProgrammeTimers {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        programme: String,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::dvr::ProgrammeTimers,crate::jf::livetv::Error>>,
+    },
+    LiveTimerChange {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        programme: String,
+        change: crate::jf::livetv::dvr::Change,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::dvr::ProgrammeTimers,crate::jf::livetv::Error>>,
+    },
     LiveFavourite {
         sid: crate::catalog::ServerId,
         channel: String,

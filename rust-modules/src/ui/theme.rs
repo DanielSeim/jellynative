@@ -623,6 +623,8 @@ pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;
 pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
 /// Divider below a collapsible Jellyfin TV filter group.
 pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
+/// The stock raised recording control uses the same dark neutral surface.
+pub const JELLYFIN_RECORDING_BUTTON: [f32; 4] = JELLYFIN_DIALOG_DIVIDER;
 /// Flat Dark TV movie detail surface.
 pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x12, 0x12, 0x12);
 pub const JELLYFIN_ACTION_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
