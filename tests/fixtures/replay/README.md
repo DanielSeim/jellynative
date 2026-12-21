@@ -560,3 +560,8 @@ check in isolated Linux run 50681454920.
 The stock global Search entry from music libraries retires the duplicate scoped music search state.
 The combined fingerprint changes from 12235495017722954782 to 3197670036731293563. All three
 anchors passed the recording vocabulary check in isolated Linux run 50698122887.
+
+
+### Live TV channel and programme detail state
+
+The native Live TV page now retains its channel identity, selected programme with guide clock origin, detail focus restoration and scroll position. Its screen shape changes from 594499478549241405 to 18164666601189561179 and the combined fingerprint changes from 3197670036731293563 to 1086703935678711849. The three controlled synthetic input recordings were recaptured and validated in [50710515284](https://github.com/DanielSeim/jellynative/actions/runs/50710515284).

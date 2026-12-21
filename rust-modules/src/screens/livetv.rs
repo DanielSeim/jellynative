@@ -1,11 +1,8 @@
 //! The Live TV page: the channels of the signed-in Jellyfin server, in two views selected using
 //! its television header tabs ([`Show`]).
 //!
-//! * **Channels**, the one the tab opens on: a list of every channel in the server's order — its logo,
-//!   number and name, the programme on now with how far it has aired and how long is left — beside a
-//!   panel for the selected channel: a large logo, the programme on now with its times and what it is
-//!   about, and the programmes after it. A channel the server has no programme information for says
-//!   so rather than showing an empty row, so a playlist tuner without a guide still lists by name.
+//! * **Channels**: a six-column television card grid with the channel logo, number, name and
+//!   current programme. Moving focus does not start a tuner.
 //! * **Guide**: the programme guide as a timeline — one row a channel, its logo, name and number at
 //!   the left and its programmes laid along a time axis two hours wide — under a readout of the
 //!   selected programme: its name, its channel, its times, how long is left in it (or until it
@@ -53,7 +50,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,guide:bool,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{name:str,start:i64,end:i64}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,guide:bool,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32}>,restore:Option<u32>,detail_top:u32}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -62,6 +59,15 @@ const TOOLS: GroupId = GroupId(1);
 const GUIDE: GroupId = GroupId(2);
 const LIST: GroupId = GroupId(3);
 const CHROME: GroupId = GroupId(4);
+const DETAIL_ACTIONS: GroupId = GroupId(5);
+const DETAIL_PROGRAMS: GroupId = GroupId(6);
+const DETAIL_PLAY: u32 = 20;
+const DETAIL_FAVORITE: u32 = 21;
+const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 4096;
+const DETAIL_PROGRAM_TOP: f32 = 546.0;
+const DETAIL_PROGRAM_PITCH: f32 = 105.0;
+const DETAIL_PROGRAM_ROWS: usize = 5;
+const DETAIL_PROGRAM_CLIP: Rect = Rect::new(623.0, 546.0, 1297.0, SCR_H-546.0);
 const BACK: u32 = 1;
 const HOME: u32 = 2;
 const GROUP: u32 = 3;
@@ -118,9 +124,6 @@ const MARK_W: f32 = 160.0;
 
 /// A favourite channel's star, in the list and the guide's channel column.
 const STAR: f32 = 28.0;
-/// Where the detail panel's content stops: the favourite hint sits under it.
-const PANEL_BOTTOM: f32 = SCR_H - MARGIN_Y - 48.0;
-
 const MINUTE_MS: i64 = 60_000;
 const HALF_HOUR_MS: i64 = 30 * MINUTE_MS;
 /// How much time the timeline spans across the screen.
@@ -129,34 +132,18 @@ const WINDOW_MS: i64 = 4 * HALF_HOUR_MS;
 const LEAD_MS: i64 = WINDOW_MS - 2 * HALF_HOUR_MS;
 const PX_PER_MS: f32 = TIMELINE_W / WINDOW_MS as f32;
 
-/// The channel list: rows down the left of the page under the toolbar, the selected channel's
-/// panel to their right.
-const LIST_TOP: f32 = HEADER + TOOLS_H + space::MD;
-const LIST_W: f32 = 1000.0;
-const LIST_ROW_H: f32 = 104.0;
-const LIST_PITCH: f32 = LIST_ROW_H + space::XS;
-/// How many list rows fit whole above the bottom margin.
-const LIST_ROWS: usize = ((SCR_H - MARGIN_Y - LIST_TOP + space::XS) / LIST_PITCH) as usize;
-/// The list's clip leaves room for the focused row's pop.
-const LIST_CLIP: Rect = Rect::new(0.0, LIST_TOP - space::SM, MARGIN_X + LIST_W + space::LG,
-    SCR_H - LIST_TOP + space::SM);
-const LIST_RADIUS: f32 = 14.0;
-/// A row's logo card (16:9 in the row's height less its inset) and the text column after it.
-const LIST_LOGO_H: f32 = LIST_ROW_H - 2.0 * space::XS;
-const LIST_LOGO_W: f32 = LIST_LOGO_H * 16.0 / 9.0;
-const LIST_TEXT_X: f32 = MARGIN_X + space::XS + LIST_LOGO_W + space::MD;
-const LIST_TEXT_W: f32 = MARGIN_X + LIST_W - space::MD - LIST_TEXT_X;
-const METER_H: f32 = 6.0;
-/// The selected channel's panel.
-const PANEL_X: f32 = MARGIN_X + LIST_W + space::XL;
-const PANEL_W: f32 = SCR_W - MARGIN_X - PANEL_X;
-const PANEL_LOGO_W: f32 = 304.0;
-const PANEL_LOGO_H: f32 = PANEL_LOGO_W * 9.0 / 16.0;
-/// The preview window at the panel's head, 16:9 across the panel: the selected channel plays here
-/// once the selection has rested on it ([`crate::player::preview::DWELL_S`]), as on a set-top box.
-const VIDEO: Rect = Rect::new(PANEL_X, LIST_TOP, PANEL_W, (PANEL_W * 9.0 / 16.0) as i32 as f32);
-/// At most this many programmes under the panel's "Later".
-const LATER: usize = 3;
+/// Stock television channel grid: six square-art cards per row, with the current programme
+/// and its time beneath the station name. An artwork slot contains the whole channel logo.
+const LIST_TOP: f32 = 321.0;
+const LIST_X: f32 = 63.0;
+const LIST_W: f32 = 266.0;
+const LIST_ROW_H: f32 = 387.0;
+const LIST_PITCH: f32 = 419.0;
+const LIST_X_PITCH: f32 = 299.0;
+const LIST_COLUMNS: usize = 6;
+const LIST_ROWS: usize = 1;
+const LIST_CLIP: Rect = Rect::new(0.0, LIST_TOP - 16.0, SCR_W, SCR_H - LIST_TOP + 16.0);
+const LIST_RADIUS: f32 = 19.0;
 
 /// Which of its two views the tab shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +166,23 @@ struct Row {
 struct Cell {
     channel: usize,
     programme: Option<usize>,
+}
+
+/// A programme keeps the guide's clock origin at the moment it was selected, so a refresh cannot
+/// move its times while the detail page is open.
+#[derive(Clone)]
+struct ProgrammeDetail {
+    programme: Programme,
+    read_unix_s: i64,
+}
+
+/// The channel ID remains the selection even when the channel order or favourite filter changes.
+struct DetailSelection {
+    channel_id: String,
+    programme: Option<ProgrammeDetail>,
+    returning_to_channel: bool,
+    return_time: Option<i64>,
+    programme_index: usize,
 }
 
 pub(crate) struct LiveTvScreen {
@@ -206,19 +210,15 @@ pub(crate) struct LiveTvScreen {
     ground: RouteGround,
     ground_ready: bool,
     view: Show,
+    detail: Option<DetailSelection>,
+    restore: Option<u32>,
+    detail_top: usize,
     /// The guide rows' vertical scroll (px), and the window's left edge (minutes after the axis
     /// origin).
     scroll: crate::ui::Spring,
     pan: crate::ui::Spring,
     /// The channel list's vertical scroll (px).
     list_scroll: crate::ui::Spring,
-    /// How long the selection has rested on one channel, toward its preview.
-    rest: Rest,
-    /// The channel this page asked to preview ([`ContentReq::LivePreview`]), while that preview
-    /// lasts.
-    previewing: Option<String>,
-    /// Whether the last draw cut the window for a picture, so the page redraws when that changes.
-    hole: bool,
     /// A channel number being typed on the remote's number keys.
     typing: NumberEntry,
     /// The channel the number typed reached: [`Focusable::reconcile`] moves the selection to it,
@@ -280,93 +280,13 @@ fn programme_at(programmes: &[Programme], at: i64, after: i64) -> Option<usize> 
 
 fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
-/// The most one tick adds to a rest (s). The loop sleeps while nothing on the page moves, so the
-/// first tick after a key press carries the whole idle stretch before it: counted whole, it would
-/// tune the channel the press only passed through (seen on the TV, 2026-12-08). Once a rest is
-/// counting, [`crate::ui::dwell::accumulate`] keeps the ticks coming at the frame rate.
-const REST_STEP: f32 = 0.1;
-
-/// **A rest on one channel.** Moving to another starts it again: three channels passed in a
-/// second each are three short rests, not one long one (seen on the TV, 2026-12-08).
-#[derive(Default)]
-struct Rest {
-    on: Option<String>,
-    secs: f32,
-}
-
-impl Rest {
-    /// The rest on `channel` with this tick's `dt` added, without counting it.
-    fn with(&self, channel: Option<&str>, dt: f32) -> f32 {
-        if self.on.as_deref() == channel { self.secs + rest_step(dt) } else { rest_step(dt) }
-    }
-
-    /// Count this tick toward the rest on `channel`; `note` keeps the ticks coming while it lasts.
-    fn count(&mut self, channel: Option<&str>, dt: f32, note: &mut dyn FnMut(PresentEvent)) {
-        if self.on.as_deref() != channel {
-            self.on = channel.map(str::to_owned);
-            self.secs = 0.0;
-        }
-        crate::ui::dwell::accumulate(&mut self.secs, rest_step(dt), note);
-    }
-
-    fn clear(&mut self) {
-        self.on = None;
-        self.secs = 0.0;
-    }
-}
-
-fn rest_step(dt: f32) -> f32 { dt.clamp(0.0, REST_STEP) }
-
-/// What the preview window does this tick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PreviewStep {
-    /// Nothing to do, and no rest to count: the preview is the selection's already, or none can
-    /// start (no channel, the engine is busy, the machine refuses this one).
-    Hold,
-    /// The preview playing is no longer the selection's.
-    Stop,
-    /// The selection is resting on a channel that can play: keep counting.
-    Rest,
-    /// The selection has rested long enough: ask for its preview.
-    Start,
-}
-
-/// **The preview window's rule.** `previewing` is the channel this page asked to preview (cleared
-/// once the machine is idle again, so a preview that ended on its own is asked for again after a
-/// rest), `want` the selection's, `occupied` whether a preview holds the engine, `blocked` whether
-/// the machine would refuse `want` (a channel that failed, the budget spent), and `rested` the rest
-/// with this tick's added. As on a set-top box, the window follows the selection, but only once it
-/// has stopped on a channel ([`crate::player::preview::DWELL_S`]): scrolling past channels tunes none.
-fn preview_step(previewing: Option<&str>, want: Option<&str>, occupied: bool, blocked: bool, rested: f32)
-    -> PreviewStep {
-    match (previewing, want) {
-        (Some(on), Some(want)) if on == want => PreviewStep::Hold,
-        (Some(_), _) => PreviewStep::Stop,
-        (None, Some(_)) if occupied || blocked => PreviewStep::Hold,
-        (None, Some(_)) if rested >= crate::player::preview::DWELL_S => PreviewStep::Start,
-        (None, Some(_)) => PreviewStep::Rest,
-        (None, None) => PreviewStep::Hold,
-    }
-}
-
-/// The screen less `hole`: the bands above and below it, and those either side of it.
-fn around(hole: Rect) -> impl Iterator<Item = Rect> {
-    let (x1, y1) = (hole.x + hole.w, hole.y + hole.h);
-    [
-        Rect::new(0.0, 0.0, SCR_W, hole.y),
-        Rect::new(0.0, y1, SCR_W, SCR_H - y1),
-        Rect::new(0.0, hole.y, hole.x, hole.h),
-        Rect::new(x1, hole.y, SCR_W - x1, hole.h),
-    ].into_iter().filter(|r| r.w > 0.0 && r.h > 0.0)
-}
-
 impl LiveTvScreen {
     pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
         Self { entry, sid, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view: Show::Channels, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
-            list_scroll: crate::ui::Spring::at(0.0), rest: Rest::default(), previewing: None, hole: false,
+            view: Show::Channels, detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
 
@@ -420,6 +340,7 @@ impl LiveTvScreen {
     /// The cell `channel` lands on at `at`.
     /// The channel the focus is on, in either view.
     fn focused_channel(&self, focus: &FocusRead<u32>) -> Option<usize> {
+        if self.detail.is_some() { return None; }
         match self.view {
             Show::Channels => self.list_selection(focus),
             Show::Guide => self.selection(focus).map(|cell| cell.channel),
@@ -473,6 +394,10 @@ impl LiveTvScreen {
     /// while focus is off the channels.
     pub(crate) fn focus_word(&self, focus: Option<FocusKey<u32>>) -> String {
         let view = match self.view { Show::Channels => "channels", Show::Guide => "guide" };
+        if let Some(detail) = &self.detail {
+            return format!(" view={view} detail={} channel={} programme={}", if detail.programme.is_some() { "programme" } else { "channel" }, detail.channel_id,
+                detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()));
+        }
         let row = focus.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
         match (row, self.focused(focus)) {
             (Some(channel), _) => format!(" view={view} ch={channel} prog=row"),
@@ -528,15 +453,6 @@ impl LiveTvScreen {
         }
     }
 
-    /// `channel`'s programme on air now, and the ones after it (all of them still to come, when
-    /// none is on).
-    fn now_and_later(&self, channel: usize) -> (Option<&Programme>, impl Iterator<Item = &Programme>) {
-        let age = self.age_ms();
-        let ch = &self.rows[channel].channel;
-        let now = ch.on_at(age);
-        (now, ch.programmes.iter().filter(move |p| p.start_ms > age))
-    }
-
     /// The content controls: Retry while there are no channels, or the favourites filter.
     fn tools(&self) -> &'static [u32] {
         if self.has_retry() { &[RETRY] } else if self.rows.is_empty() { &[] }
@@ -545,8 +461,9 @@ impl LiveTvScreen {
         } else { &[] }
     }
 
-    fn header_keys<H: SyncPlayLike>(cx: &Cx<'_, H>) -> Vec<u32> {
-        let mut keys = vec![BACK, HOME, SHOW_GUIDE, SHOW_CHANNELS];
+    fn header_keys<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Vec<u32> {
+        let mut keys = vec![BACK, HOME];
+        if self.detail.is_none() { keys.extend([SHOW_GUIDE, SHOW_CHANNELS]); }
         if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied { keys.push(GROUP); }
         if H::music_player_available(cx) { keys.push(PLAYER); }
         keys.extend([SEARCH, ACCOUNT]);
@@ -573,8 +490,8 @@ impl LiveTvScreen {
         Some(match elem {
             BACK => Rect::new(29.0, 22.0, 75.0, 75.0),
             HOME => Rect::new(120.0, 22.0, 75.0, 75.0),
-            SHOW_GUIDE => self.header_tabs(cx)[0].1,
-            SHOW_CHANNELS => self.header_tabs(cx)[1].1,
+            SHOW_GUIDE if self.detail.is_none() => self.header_tabs(cx)[0].1,
+            SHOW_CHANNELS if self.detail.is_none() => self.header_tabs(cx)[1].1,
             GROUP if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1 + u32::from(H::music_player_available(cx))),
             PLAYER if H::music_player_available(cx) => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1),
             SEARCH => widgets::TvLibraryChrome::SEARCH_FRAME,
@@ -659,8 +576,13 @@ impl LiveTvScreen {
 
     /// Holding OK on a channel marks it a favourite, or unmarks one.
     fn toggle_favourite<H: AppLike>(&mut self, channel: usize, fx: &mut Effects<'_, H>) {
-        let Some(row) = self.rows.get(channel) else { return };
-        let (at, on, id) = (row.at, !row.channel.favourite, row.channel.item.id.clone());
+        let Some(at) = self.rows.get(channel).map(|row| row.at) else { return };
+        self.toggle_lineup_favourite(at, fx);
+    }
+
+    fn toggle_lineup_favourite<H: AppLike>(&mut self, at: usize, fx: &mut Effects<'_, H>) {
+        let Some(row) = self.lineup.get(at) else { return };
+        let (on, id) = (!row.channel.favourite, row.channel.item.id.clone());
         self.set_mark(at, on);
         fx.push(Fx::App(AppFx::LiveFavourite { sid: self.sid, channel: id, on, reply: self.marks.0.clone() }));
         fx.invalidate(Provenance::Input);
@@ -760,6 +682,10 @@ impl LiveTvScreen {
     fn has_retry(&self) -> bool { self.rows.is_empty() && self.landed.is_some() }
 
     fn group(&self, elem: u32) -> Option<GroupId> {
+        if self.detail.is_some() {
+            if self.detail_actions().contains(&elem) { return Some(DETAIL_ACTIONS); }
+            return self.detail_program_index(elem).map(|_| DETAIL_PROGRAMS);
+        }
         if self.tools().contains(&elem) { return Some(TOOLS); }
         match self.view {
             Show::Channels => self.row_of(elem).map(|_| LIST),
@@ -770,6 +696,15 @@ impl LiveTvScreen {
     /// Where focus seats in the view on show: its selection, else its first channel; the toolbar
     /// seats on the switch for that view.
     fn seat_key<H: AppLike>(&self, group: Option<GroupId>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if self.detail.is_some() {
+            if group == Some(DETAIL_PROGRAMS) && !self.detail_programmes().is_empty() {
+                return self.key(DETAIL_PROGRAM_FIRST + self.detail_top.min(self.detail_programmes().len()-1) as u32);
+            }
+            if group != Some(CHROME) {
+                if let Some(&elem) = self.detail_actions().first() { return self.key(elem); }
+            }
+            return self.key(BACK);
+        }
         if group == Some(CHROME) || (self.rows.is_empty() && self.tools().is_empty()) {
             return self.key(if self.view == Show::Channels { SHOW_CHANNELS } else { SHOW_GUIDE });
         }
@@ -786,13 +721,15 @@ impl LiveTvScreen {
     /// Where the list's scroll comes to rest with `channel` selected: its row second from the top.
     fn list_target(&self, channel: Option<usize>) -> f32 {
         let Some(channel) = channel else { return 0.0 };
-        channel.saturating_sub(1).min(self.rows.len().saturating_sub(LIST_ROWS)) as f32 * LIST_PITCH
+        let row = channel / LIST_COLUMNS;
+        let rows = self.rows.len().div_ceil(LIST_COLUMNS);
+        row.min(rows.saturating_sub(LIST_ROWS)) as f32 * LIST_PITCH
     }
 
-    fn list_row_y(&self, channel: usize, scroll: f32) -> f32 { LIST_TOP + channel as f32 * LIST_PITCH - scroll }
-
     fn list_rect(&self, channel: usize, scroll: f32) -> Rect {
-        Rect::new(MARGIN_X, self.list_row_y(channel, scroll), LIST_W, LIST_ROW_H)
+        let x = LIST_X + (channel % LIST_COLUMNS) as f32 * LIST_X_PITCH;
+        let y = LIST_TOP + (channel / LIST_COLUMNS) as f32 * LIST_PITCH - scroll;
+        Rect::new(x, y, LIST_W, LIST_ROW_H)
     }
 
     /// Where the rows' scroll (px) and the window's pan (minutes) come to rest with `cell`
@@ -823,51 +760,118 @@ impl LiveTvScreen {
         (w > 0.0).then(|| Rect::new(x0, self.row_y(cell.channel, scroll), w, ROW_H))
     }
 
-    /// The channel the preview window is for: the list's selection, else its first channel, in the
-    /// Channels view; none in the guide, which has no window.
-    fn preview_channel(&self, focus: &FocusRead<u32>) -> Option<usize> {
-        if self.view != Show::Channels || self.rows.is_empty() { return None; }
-        Some(self.list_selection(focus).unwrap_or(0))
+    fn detail_row(&self) -> Option<&Row> {
+        let detail = self.detail.as_ref()?;
+        self.lineup.iter().find(|row| row.channel.item.id == detail.channel_id)
     }
 
-    /// **The preview window's clock, each tick** — [`preview_step`] decides, this performs it.
-    fn preview_tick<H: AppLike>(&mut self, dt: f32, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
-        let occupied = crate::player::preview::occupies();
-        if !occupied { self.previewing = None; }
-        let want = self.preview_channel(focus).and_then(|c| self.rows.get(c))
-            .filter(|row| !row.movie.part.is_empty());
-        let blocked = want.is_some_and(|row|
-            crate::player::preview::live_blocked(crate::route::item_sid(row.movie.sid), &row.movie.rk));
-        let want_rk = want.map(|row| row.movie.rk.as_str());
-        let rested = self.rest.with(want_rk, dt);
-        match preview_step(self.previewing.as_deref(), want_rk, occupied, blocked, rested) {
-            PreviewStep::Hold => self.rest.clear(),
-            PreviewStep::Stop => {
-                fx.push(Fx::App(AppFx::Content(ContentReq::PreviewStop)));
-                self.previewing = None;
-                self.rest.clear();
+    fn detail_programme(&self) -> Option<&ProgrammeDetail> {
+        self.detail.as_ref()?.programme.as_ref()
+    }
+
+    fn detail_playable(&self) -> bool {
+        if self.detail_row().is_none_or(|row| row.movie.part.is_empty()) { return false; }
+        let Some(programme) = self.detail_programme() else { return true };
+        let now = self.read_unix_s * 1000 + self.age_ms();
+        let start = programme.read_unix_s * 1000 + programme.programme.start_ms;
+        let end = programme.read_unix_s * 1000 + programme.programme.end_ms;
+        start <= now && now < end
+    }
+
+    fn detail_actions(&self) -> &[u32] {
+        if self.detail_row().is_none() { &[] }
+        else if self.detail_programme().is_some() {
+            if self.detail_playable() { &[DETAIL_PLAY] } else { &[] }
+        } else if self.detail_playable() { &[DETAIL_PLAY, DETAIL_FAVORITE] }
+        else { &[DETAIL_FAVORITE] }
+    }
+
+    fn detail_programmes(&self) -> &[Programme] {
+        if self.detail_programme().is_some() { return &[]; }
+        self.detail_row().map_or(&[], |row| row.channel.programmes.as_slice())
+    }
+
+    fn detail_program_index(&self, elem: u32) -> Option<usize> {
+        let index = elem.checked_sub(DETAIL_PROGRAM_FIRST)? as usize;
+        (index < self.detail_programmes().len()).then_some(index)
+    }
+
+    fn detail_program_rect(&self, index: usize, top: usize) -> Rect {
+        Rect::new(663.0, DETAIL_PROGRAM_TOP+(index as f32-top as f32)*DETAIL_PROGRAM_PITCH, 1190.0, 100.0)
+    }
+
+    fn detail_action_rect(&self, elem: u32) -> Option<Rect> {
+        if !self.detail_actions().contains(&elem) { return None; }
+        let y=if self.detail_programme().is_some() { 236.0 } else { 199.0 };
+        Some(if elem==DETAIL_PLAY { Rect::new(614.0,y,114.0,105.0) }
+            else { Rect::new(730.0,y,75.0,105.0) })
+    }
+
+    fn open_detail<H: AppLike>(&mut self, channel: usize, programme: Option<usize>, fx: &mut Effects<'_, H>) {
+        let Some(row) = self.rows.get(channel) else { return };
+        let programme = programme.and_then(|index| row.channel.programmes.get(index)).map(|programme| ProgrammeDetail {
+            programme: programme.clone(), read_unix_s: self.read_unix_s,
+        });
+        let return_time = programme.as_ref().map(|detail| detail.read_unix_s * 1000 + detail.programme.start_ms);
+        self.detail = Some(DetailSelection { channel_id: row.channel.item.id.clone(), programme,
+            returning_to_channel: false, return_time, programme_index: 0 });
+        self.detail_top = 0;
+        self.restore = None;
+        self.jump = None;
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn open_detail_programme<H: AppLike>(&mut self, index: usize, fx: &mut Effects<'_, H>) {
+        let Some(programme) = self.detail_programmes().get(index).cloned() else { return };
+        let Some(detail) = self.detail.as_mut() else { return };
+        detail.programme = Some(ProgrammeDetail { programme, read_unix_s: self.read_unix_s });
+        detail.returning_to_channel = true;
+        detail.programme_index = index;
+        self.restore = None;
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some(detail) = self.detail.as_mut() else {
+            fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+            return;
+        };
+        if detail.returning_to_channel {
+            let previous = detail.programme.take().map(|detail| detail.programme.id);
+            let index = detail.programme_index;
+            detail.returning_to_channel = false;
+            let programmes = self.detail_programmes();
+            let actual = previous.as_deref().filter(|id| !id.is_empty()).and_then(|id| programmes.iter().position(|programme| programme.id == id));
+            self.restore = (!programmes.is_empty()).then(|| DETAIL_PROGRAM_FIRST + actual.unwrap_or(index.min(programmes.len()-1)) as u32);
+        } else {
+            let detail = self.detail.take().expect("detail is open");
+            if let Some(channel) = self.rows.iter().position(|row| row.channel.item.id == detail.channel_id) {
+                self.restore = Some(match self.view {
+                    Show::Channels => Self::row_elem(channel),
+                    Show::Guide => self.elem(self.landing(channel, detail.return_time.map_or(self.age_ms(), |at| at-self.read_unix_s*1000))),
+                });
             }
-            PreviewStep::Rest => self.rest.count(want_rk, dt, &mut |event| fx.note(event)),
-            PreviewStep::Start => {
-                let Some(row) = want else { return };
-                self.rest.clear();
-                self.previewing = Some(row.movie.rk.clone());
-                let window = crate::player::preview::Window {
-                    x: VIDEO.x as i32, y: VIDEO.y as i32, w: VIDEO.w as i32, h: VIDEO.h as i32,
-                };
-                fx.push(Fx::App(AppFx::Content(ContentReq::LivePreview { channel: row.movie.clone(), window })));
+        }
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn activate_detail<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        match elem {
+            DETAIL_PLAY if self.detail_playable() => {
+                if let Some(row) = self.detail_row() {
+                    fx.push(Fx::App(AppFx::Content(ContentReq::Play { play: PlayIntent::Movie(row.movie.clone()), resume_ns: 0, tracks: None })));
+                }
             }
+            DETAIL_FAVORITE if self.detail_programme().is_none() => {
+                if let Some(at) = self.detail_row().map(|row| row.at) { self.toggle_lineup_favourite(at, fx); }
+            }
+            _ => if let Some(index) = self.detail_program_index(elem) { self.open_detail_programme(index, fx); },
         }
     }
 
-    /// Whether the window shows this page's preview picture, so the page must leave it clear.
-    fn picture(&self) -> bool {
-        self.view == Show::Channels && self.previewing.is_some() && crate::player::preview::view().picture
-    }
-
     fn activate<H: AppLike>(&mut self, elem: u32, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
+        if elem == BACK { self.back(fx); return; }
         let request = match elem {
-            BACK => Some(ContentReq::Back),
             HOME => Some(ContentReq::MainTab(HomeTab::Home)),
             SEARCH => Some(ContentReq::MainTab(HomeTab::Search)),
             ACCOUNT => Some(ContentReq::Account),
@@ -879,6 +883,7 @@ impl LiveTvScreen {
             fx.push(Fx::App(AppFx::Content(request)));
             return;
         }
+        if self.detail.is_some() { self.activate_detail(elem, fx); return; }
         match elem {
             RETRY => return self.request(fx),
             SHOW_CHANNELS => return self.switch(Show::Channels, focus, fx),
@@ -886,15 +891,10 @@ impl LiveTvScreen {
             SHOW_FAVOURITES => return self.filter(!self.favourites_only, fx),
             _ => {}
         }
-        let channel = match self.view {
-            Show::Channels => self.row_of(elem),
-            Show::Guide => self.cell(elem).map(|c| c.channel),
-        };
-        let Some(row) = channel.and_then(|c| self.rows.get(c)) else { return };
-        if row.movie.part.is_empty() { return; }
-        fx.push(Fx::App(AppFx::Content(ContentReq::Play {
-            play: PlayIntent::Movie(row.movie.clone()), resume_ns: 0, tracks: None,
-        })));
+        match self.view {
+            Show::Channels => if let Some(channel) = self.row_of(elem) { self.open_detail(channel, None, fx); },
+            Show::Guide => if let Some(cell) = self.cell(elem) { self.open_detail(cell.channel, cell.programme, fx); },
+        }
     }
 
     /// The guide's channel column: the logo, then the channel's name over its number.
@@ -923,151 +923,34 @@ impl LiveTvScreen {
 
     /// A channel list row: the logo, the number and name, then the programme on now with the time
     /// left in it over a meter of how far it has aired — or the next one, or that there is no
-    /// programme information. Answers where it drew.
-    fn draw_list_row(&self, p: Painter, channel: usize, focused: bool, press: f32, measure: &dyn Measure) -> Rect {
+    /// The stock square station art is contained within a rounded card, above three caption lines.
+    fn draw_channel_card(&self, p: Painter, channel: usize, focused: bool, measure: &dyn Measure) -> Rect {
         let row = &self.rows[channel];
-        let rest = self.list_rect(channel, self.list_scroll.pos);
-        let drawn = if focused { rest.scaled(press) } else { rest };
-        let (fill, ink, sub, meter, track) = if focused {
-            (theme::ACCENT, theme::INK_ON_ACCENT, theme::INK_ON_ACCENT, theme::GUIDE_PROGRESS_ON_ACCENT,
-                theme::GUIDE_PROGRESS_TRACK_ON_ACCENT)
-        } else {
-            (theme::GUIDE_CELL, theme::TEXT_PRIMARY, theme::TEXT_SECONDARY, theme::GUIDE_PROGRESS,
-                theme::GUIDE_PROGRESS_TRACK)
-        };
-        p.rrect(drawn, LIST_RADIUS, LIST_RADIUS, fill);
-        let y = rest.y;
-        let logo = Rect::new(MARGIN_X + space::XS, y + space::XS, LIST_LOGO_W, LIST_LOGO_H);
-        card_row::draw_tile(p, Art::Poster(Some(tile_facts::of(&row.movie))), logo, 1.0, &STYLE, None);
-
-        // The number and name on the upper line.
-        let line_h = (LIST_ROW_H - 2.0 * space::XS - METER_H) / 2.0;
-        let mut x = LIST_TEXT_X;
-        if !row.channel.number.is_empty() {
-            let number = measure.fit_line(&row.channel.number, LIST_TEXT_W / 4.0, size::LABEL, true);
-            let w = Label::new(number.as_ptr(), size::LABEL, sub).bold().h(HAlign::Left)
-                .draw(p, Rect::new(x, y + space::XS, LIST_TEXT_W / 4.0, line_h));
-            x += w + space::SM;
+        let rect = self.list_rect(channel, self.list_scroll.pos);
+        if focused {
+            p.rrect(rect.inset(-7.0), LIST_RADIUS + 7.0, LIST_RADIUS + 7.0, theme::JELLYFIN_HEADER_ACTIVE);
         }
-        let mut name_w = LIST_TEXT_X + LIST_TEXT_W - x;
-        if row.channel.favourite {
-            name_w -= STAR + space::SM;
-            let star = Rect::new(LIST_TEXT_X + LIST_TEXT_W - STAR, y + space::XS + (line_h - STAR) / 2.0, STAR, STAR);
-            crate::ui::icons::draw(p, Icon::Star, star, sub);
+        p.rrect(rect, LIST_RADIUS, LIST_RADIUS, theme::JELLYFIN_HEADER);
+        let art = Rect::new(rect.x + 13.0, rect.y + 13.0, 240.0, 240.0);
+        if !widgets::draw_contained_art(p, art, row.movie.sid.raw(), &row.movie.thumb, 0.0) {
+            crate::ui::icons::draw(p, Icon::LibraryTv, Rect::new(art.cx()-50.0,art.cy()-50.0,100.0,100.0), theme::JELLYFIN_CARD_ICON);
         }
-        let name = measure.fit_line(&row.movie.title, name_w, size::LABEL, true);
-        Label::new(name.as_ptr(), size::LABEL, ink).bold().h(HAlign::Left)
-            .draw(p, Rect::new(x, y + space::XS, name_w, line_h));
-
-        // What is on, on the lower line, with how long is left (or until it starts) at its end.
-        let lower = Rect::new(LIST_TEXT_X, y + space::XS + line_h, LIST_TEXT_W, line_h);
-        let age = self.age_ms();
-        let (now, mut later) = self.now_and_later(channel);
-        let (what, when) = match (now, later.next()) {
-            (Some(p), _) => (p.name.clone(), crate::ui::fmt::time_left(p.end_ms - age)),
-            (None, Some(next)) => (format!("{}  {}", self.clock(next.start_ms), next.name),
-                msg::jellyfin_livetv_starts_in(((next.start_ms - age + MINUTE_MS - 1) / MINUTE_MS).max(1))),
-            (None, None) => (msg::jellyfin_livetv_nothing_on().to_owned(), String::new()),
-        };
-        let when_w = if when.is_empty() { 0.0 } else { measure.width_str(&when, size::CAPTION, false) };
-        if !when.is_empty() {
-            let text = measure.fit_line(&when, when_w, size::CAPTION, false);
-            Label::new(text.as_ptr(), size::CAPTION, sub).h(HAlign::Right).draw(p, lower);
-        }
-        let what_w = (lower.w - when_w - if when.is_empty() { 0.0 } else { space::MD }).max(0.0);
-        let text = measure.fit_line(&what, what_w, size::CAPTION, false);
-        Label::new(text.as_ptr(), size::CAPTION, if now.is_some() { ink } else { sub }).h(HAlign::Left)
-            .draw(p, Rect::new(lower.x, lower.y, what_w, lower.h));
-        if let Some(on) = now {
-            let frac = (age - on.start_ms) as f32 / (on.end_ms - on.start_ms).max(1) as f32;
-            widgets::meter(p, Rect::new(LIST_TEXT_X, y + LIST_ROW_H - space::XS - METER_H - space::XS / 2.0,
-                LIST_TEXT_W, METER_H), frac, meter, track);
-        }
-        drawn
-    }
-
-    /// The selected channel's panel: its logo, number and name; the programme on now with its
-    /// times, the time left, a meter and what it is about; then the programmes after it.
-    fn draw_panel(&self, p: Painter, channel: usize, measure: &dyn Measure) {
-        let row = &self.rows[channel];
-        // The window: the channel's logo on a plain box until its picture is up, then a hole the
-        // video plane shows through (`draw`).
-        if !self.hole {
-            p.rrect(VIDEO, LIST_RADIUS, LIST_RADIUS, theme::GUIDE_CELL);
-            let logo = Rect::new(VIDEO.x + (VIDEO.w - PANEL_LOGO_W) / 2.0, VIDEO.y + (VIDEO.h - PANEL_LOGO_H) / 2.0,
-                PANEL_LOGO_W, PANEL_LOGO_H);
-            card_row::draw_tile(p, Art::Poster(Some(tile_facts::of(&row.movie))), logo, 1.0, &STYLE, None);
-        }
-        let mut y = VIDEO.y + VIDEO.h + space::MD;
         let name = if row.channel.number.is_empty() { row.movie.title.clone() }
-            else { format!("{}  ·  {}", row.channel.number, row.movie.title) };
-        let text = measure.fit_line(&name, PANEL_W, size::HEADLINE, true);
-        Label::new(text.as_ptr(), size::HEADLINE, theme::TEXT_PRIMARY).bold().h(HAlign::Left).v(VAlign::CapTop)
-            .draw(p, Rect::new(PANEL_X, y, PANEL_W, 0.0));
-        y += 64.0;
-        let age = self.age_ms();
-        let (now, later) = self.now_and_later(channel);
-        let later: Vec<&Programme> = later.take(LATER).collect();
-        let eyebrow = |p: Painter, y: f32, text: &str| {
-            let text = measure.fit_line(text, PANEL_W, size::LABEL, true);
-            Label::new(text.as_ptr(), size::LABEL, theme::TEXT_SECONDARY).bold().h(HAlign::Left).v(VAlign::CapTop)
-                .draw(p, Rect::new(PANEL_X, y, PANEL_W, 0.0));
-        };
-        match now {
-            Some(on) => {
-                eyebrow(p, y, msg::jellyfin_livetv_on_now());
-                y += 44.0;
-                let title = measure.fit_line(&on.name, PANEL_W, size::TITLE, true);
-                Label::new(title.as_ptr(), size::TITLE, theme::TEXT_PRIMARY).bold().h(HAlign::Left).v(VAlign::CapTop)
-                    .draw(p, Rect::new(PANEL_X, y, PANEL_W, 0.0));
-                y += 60.0;
-                let times = format!("{} – {}  ·  {}", self.clock(on.start_ms), self.clock(on.end_ms),
-                    crate::ui::fmt::time_left(on.end_ms - age));
-                let text = measure.fit_line(&times, PANEL_W, size::LABEL, false);
-                Label::new(text.as_ptr(), size::LABEL, theme::TEXT_SECONDARY).h(HAlign::Left).v(VAlign::CapTop)
-                    .draw(p, Rect::new(PANEL_X, y, PANEL_W, 0.0));
-                y += 40.0;
-                let frac = (age - on.start_ms) as f32 / (on.end_ms - on.start_ms).max(1) as f32;
-                widgets::meter(p, Rect::new(PANEL_X, y, PANEL_W, METER_H), frac, theme::GUIDE_PROGRESS,
-                    theme::GUIDE_PROGRESS_TRACK);
-                y += METER_H + space::MD;
-                if !on.overview.is_empty() {
-                    let about = TextView::new(&on.overview, size::LABEL, theme::TEXT_READING).with_measure(measure)
-                        .leading(36.0).max_lines(3);
-                    let h = about.measure_h(PANEL_W);
-                    about.draw(p, Rect::new(PANEL_X, y, PANEL_W, h));
-                    y += h + space::MD;
-                }
-            }
-            None => {
-                let text = if later.is_empty() { msg::jellyfin_livetv_nothing_on() } else { "" };
-                if !text.is_empty() {
-                    let text = measure.fit_line(text, PANEL_W, size::BODY, false);
-                    Label::new(text.as_ptr(), size::BODY, theme::TEXT_READING).h(HAlign::Left).v(VAlign::CapTop)
-                        .draw(p, Rect::new(PANEL_X, y, PANEL_W, 0.0));
-                }
-            }
+            else { format!("{} {}", row.channel.number, row.movie.title) };
+        let current = row.channel.on_at(self.age_ms());
+        let times = current.map_or_else(String::new, |programme| format!("{} - {}", self.clock(programme.start_ms), self.clock(programme.end_ms)));
+        let mut title_width = rect.w - 64.0;
+        if row.channel.favourite {
+            title_width -= 24.0;
+            crate::ui::icons::draw(p, Icon::Star, Rect::new(rect.x+rect.w-43.0,rect.y+273.0,24.0,24.0), theme::JELLYFIN_CARD_TITLE);
         }
-        let hint = if row.channel.favourite { msg::jellyfin_livetv_hold_to_remove() } else { msg::jellyfin_livetv_hold_to_add() };
-        let text = measure.fit_line(hint, PANEL_W, size::CAPTION, false);
-        Label::new(text.as_ptr(), size::CAPTION, theme::TEXT_TERTIARY).h(HAlign::Left).v(VAlign::CapTop)
-            .draw(p, Rect::new(PANEL_X, PANEL_BOTTOM + space::SM, PANEL_W, 0.0));
-        if later.is_empty() || y + 44.0 + 40.0 > PANEL_BOTTOM { return; }
-        eyebrow(p, y, msg::jellyfin_livetv_later());
-        y += 44.0;
-        let time_w = later.iter().map(|pr| measure.width_str(&self.clock(pr.start_ms), size::BODY, false))
-            .fold(0.0, f32::max);
-        for pr in later {
-            if y + 40.0 > PANEL_BOTTOM { break; }
-            let at = measure.fit_line(&self.clock(pr.start_ms), time_w, size::BODY, false);
-            Label::new(at.as_ptr(), size::BODY, theme::TEXT_SECONDARY).h(HAlign::Left).v(VAlign::CapTop)
-                .draw(p, Rect::new(PANEL_X, y, time_w, 0.0));
-            let x = PANEL_X + time_w + space::MD;
-            let name = measure.fit_line(&pr.name, PANEL_X + PANEL_W - x, size::BODY, false);
-            Label::new(name.as_ptr(), size::BODY, theme::TEXT_READING).h(HAlign::Left).v(VAlign::CapTop)
-                .draw(p, Rect::new(x, y, PANEL_X + PANEL_W - x, 0.0));
-            y += 44.0;
+        for (index, (text, width)) in [(name.as_str(), title_width), (current.map_or("", |p| p.name.as_str()), rect.w-64.0), (times.as_str(), rect.w-64.0)].into_iter().enumerate() {
+            let size = if index == 0 { size::LABEL } else { size::CAPTION };
+            let text = measure.fit_line(text, width, size, false);
+            Label::new(text.as_ptr(), size, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION }).h(HAlign::Left)
+                .draw(p, Rect::new(rect.x+32.0,rect.y+262.0+index as f32*31.0,width,42.0));
         }
+        rect
     }
 
     /// Draws `cell`, and answers where it landed; nothing when it is off the window.
@@ -1124,10 +1007,12 @@ impl LiveTvScreen {
     fn draw_header<H: MetadataLike + SyncPlayLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
-        let keys = Self::header_keys(f.cx);
+        let keys = self.header_keys(f.cx);
         let tabs = self.header_tabs(f.cx);
-        widgets::TvLibraryTabs { frame: HEADER_FRAME, viewport: Self::header_track(f.cx), title: msg::widgets_player_live_tv(), tabs: &tabs,
-            selected: usize::from(self.view == Show::Channels), focused: match focused { Some(SHOW_GUIDE) => Some(0), Some(SHOW_CHANNELS) => Some(1), _ => None } }.draw(p, f.measure);
+        if self.detail.is_none() {
+            widgets::TvLibraryTabs { frame: HEADER_FRAME, viewport: Self::header_track(f.cx), title: msg::widgets_player_live_tv(), tabs: &tabs,
+                selected: usize::from(self.view == Show::Channels), focused: match focused { Some(SHOW_GUIDE) => Some(0), Some(SHOW_CHANNELS) => Some(1), _ => None } }.draw(p, f.measure);
+        }
         for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup)] {
             if let Some(frame) = self.header_rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
@@ -1146,12 +1031,84 @@ impl LiveTvScreen {
         }
     }
 
+    fn draw_detail<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
+        let p = f.painter.alpha(f.page_alpha);
+        let Some(row) = self.detail_row() else {
+            let text = f.measure.fit_line(msg::jellyfin_livetv_failed(), 1200.0, size::BODY, false);
+            Label::new(text.as_ptr(), size::BODY, theme::JELLYFIN_CARD_TITLE).draw(p, Rect::new(623.0,200.0,1200.0,80.0));
+            return;
+        };
+        let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
+        let programme = self.detail_programme();
+        let name = programme.map_or_else(|| if row.channel.number.is_empty() { row.movie.title.clone() }
+            else { format!("{} {}",row.channel.number,row.movie.title) }, |detail| detail.programme.name.clone());
+        let art = if programme.is_some() { Rect::new(96.0,113.0,480.0,480.0) } else { Rect::new(96.0,113.0,480.0,720.0) };
+        let art_key = programme.map_or(row.movie.thumb.as_str(), |detail| detail.programme.thumb.as_str());
+        p.rrect(art, 7.0, 7.0, theme::JELLYFIN_DETAIL_PLACEHOLDER);
+        widgets::draw_contained_art(p, art, row.movie.sid.raw(), art_key, 7.0);
+        let title = f.measure.fit_line(&name, 1200.0, size::DISPLAY, true);
+        Label::new(title.as_ptr(), size::DISPLAY, theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left)
+            .draw(p, Rect::new(623.0,113.0,1200.0,65.0));
+        for &elem in self.detail_actions() {
+            let rect = self.detail_action_rect(elem).expect("available detail action");
+            let active = focused == Some(elem);
+            if elem == DETAIL_PLAY {
+                p.rrect(rect, 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
+            } else if active {
+                p.rrect(rect, 10.0, 10.0, theme::JELLYFIN_HEADER_ACTIVE);
+            }
+            let icon = if elem==DETAIL_PLAY { Icon::Play } else { Icon::FavoriteHeart };
+            let ink = if elem==DETAIL_PLAY || active { theme::TINT_WHITE }
+                else if row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+            let side = if active { 47.0 } else { 40.0 };
+            crate::ui::icons::draw(p, icon, Rect::new(rect.cx()-side/2.0,rect.cy()-side/2.0,side,side),ink);
+            if f.records_stops() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
+        }
+        if let Some(detail) = programme {
+            let item=&detail.programme;
+            let start=detail.read_unix_s + item.start_ms.div_euclid(1000);
+            let end=detail.read_unix_s + item.end_ms.div_euclid(1000);
+            let offset=crate::ui::fmt::local_offset_s(start);
+            let text = format!("{} {} - {}    {} {}",crate::ui::fmt::date_of_day(start,false),crate::ui::fmt::time_of_day(start,offset),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)),row.channel.number,row.movie.title);
+            let text=f.measure.fit_line(&text,1200.0,size::LABEL,false);
+            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0,1200.0,48.0));
+            TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
+                .draw(p,Rect::new(623.0,453.0,1200.0,130.0));
+            if !item.genres.is_empty() {
+                let genre = f.measure.fit_line(msg::browse_library_genre(),180.0,size::LABEL,false);
+                Label::new(genre.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,582.0,180.0,48.0));
+                let value=f.measure.fit_line(&item.genres.join(", "),1030.0,size::LABEL,true);
+                Label::new(value.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(807.0,582.0,1030.0,48.0));
+            }
+            return;
+        }
+        let programmes=self.detail_programmes();
+        if programmes.is_empty() { return; }
+        let start = self.read_unix_s + programmes[self.detail_top.min(programmes.len()-1)].start_ms.div_euclid(1000);
+        let date = crate::ui::fmt::date_of_day(start,true);
+        let date=f.measure.fit_line(&date,1190.0,size::DISPLAY,false);
+        Label::new(date.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(663.0,432.0,1190.0,68.0));
+        let _scope=f.clip(p,DETAIL_PROGRAM_CLIP);
+        let clipped=p.clipped(DETAIL_PROGRAM_CLIP);
+        for (index, item) in programmes.iter().enumerate().skip(self.detail_top).take(DETAIL_PROGRAM_ROWS+1) {
+            let rect=self.detail_program_rect(index,self.detail_top);
+            let elem=DETAIL_PROGRAM_FIRST+index as u32;
+            if focused==Some(elem) { clipped.rrect(rect,8.0,8.0,theme::JELLYFIN_DIALOG_FOCUS); }
+            let time=f.measure.fit_line(&self.clock(item.start_ms),rect.w-28.0,size::LABEL,false);
+            Label::new(time.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+6.0,rect.w-28.0,40.0));
+            let text=f.measure.fit_line(&item.name,rect.w-28.0,size::LABEL,false);
+            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_CAPTION).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+42.0,rect.w-28.0,40.0));
+            if f.records_stops() { f.stop(clipped,Stop { key:self.key(elem),rect,rest_rect:rect,clip:DETAIL_PROGRAM_CLIP,hover:Hover::Focus,activate:Activate::Press }); }
+        }
+    }
+
     /// The heading and the toolbar, then the view on show.
     fn draw_page<H: MetadataLike + SyncPlayLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let focus_elem = f.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
         let p = f.painter.alpha(f.page_alpha);
         let width = SCR_W - 2.0 * MARGIN_X;
         self.draw_header(f);
+        if self.detail.is_some() { self.draw_detail(f); return; }
         for &elem in self.tools() {
             let rect = self.tool_rect(elem, f.measure);
             let on = focus_elem == Some(elem);
@@ -1174,24 +1131,28 @@ impl LiveTvScreen {
         }
     }
 
-    /// The channel list, and the selected channel's panel beside it.
+    /// The native television station-card grid, with bounded row composition.
     fn draw_channels<H: AppLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let focused = f.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
-        let shown = self.list_selection(&f.focus).unwrap_or(0);
-        self.draw_panel(p, shown, f.measure);
+        let count = msg::music_artist_range("1", &self.rows.len().to_string(), &self.rows.len().to_string());
+        let count = f.measure.fit_line(&count, 320.0, size::LABEL, false);
+        Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+            .draw(p, Rect::new(800.0,208.0,320.0,75.0));
         let _scope = f.clip(p, LIST_CLIP);
         let clipped = p.clipped(LIST_CLIP);
-        let first = (self.list_scroll.pos / LIST_PITCH).floor().max(0.0) as usize;
-        let press = press_scale(f.press.scale);
-        for channel in first..(first + LIST_ROWS + 2).min(self.rows.len()) {
-            let on = focused == Some(channel);
-            let rect = self.draw_list_row(clipped, channel, on, if on { press } else { 1.0 }, f.measure);
+        let first = (self.list_scroll.pos / LIST_PITCH).floor().max(0.0) as usize * LIST_COLUMNS;
+        for channel in first..(first + (LIST_ROWS + 2)*LIST_COLUMNS).min(self.rows.len()) {
+            let rect = self.draw_channel_card(clipped, channel, focused == Some(channel), f.measure);
             if f.records_stops() {
-                f.stop(clipped, Stop { key: self.key(Self::row_elem(channel)), rect,
-                    rest_rect: self.list_rect(channel, self.list_scroll.pos), clip: LIST_CLIP, hover: Hover::Focus,
-                    activate: Activate::Press });
+                f.stop(clipped, Stop { key: self.key(Self::row_elem(channel)), rect, rest_rect: rect,
+                    clip: LIST_CLIP, hover: Hover::Focus, activate: Activate::Press });
             }
+        }
+        let bottom = LIST_TOP + self.rows.len().div_ceil(LIST_COLUMNS) as f32 * LIST_PITCH - self.list_scroll.pos;
+        if bottom < SCR_H - 70.0 {
+            Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+                .draw(clipped, Rect::new(800.0,bottom,320.0,55.0));
         }
     }
 
@@ -1254,6 +1215,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 let minute = self.age_ms() / MINUTE_MS;
                 self.now = t.ms;
                 self.poll(fx);
+                self.detail_top = self.detail_top.min(self.detail_programmes().len().saturating_sub(1));
                 if self.landed.is_some() && t.ms.wrapping_sub(self.answered) >= REFRESH_MS { self.request(fx); }
                 // The clock moves the "now" rule and ends programmes: the page redraws each minute.
                 if self.age_ms() / MINUTE_MS != minute { fx.invalidate(Provenance::Input); }
@@ -1262,14 +1224,13 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 self.pan.step(pan, STYLE.k_scroll, t.dt());
                 let list = self.list_target(self.list_selection(&cx.focus));
                 self.list_scroll.step(list, STYLE.k_scroll, t.dt());
-                self.preview_tick(t.dt(), &cx.focus, fx);
                 if self.jump.is_some_and(|at| self.focused_channel(&cx.focus) == Some(at)) { self.jump = None; }
+                if self.restore.is_some_and(|elem| cx.focus.current.is_some_and(|key| key.entry == self.entry && key.elem == elem)) { self.restore = None; }
                 let open = self.typing.open();
                 let step = self.typing.tick(t.ms, numbers(&self.lineup));
                 self.take(step);
                 self.poll_marks(fx);
                 if open != self.typing.open() { fx.invalidate(Provenance::Input); }
-                if self.picture() != self.hole { fx.invalidate(Provenance::Input); }
                 if (self.scroll.pos - scroll).abs() > 0.25 || self.scroll.vel.abs() > 0.5
                     || (self.pan.pos - pan).abs() > 0.01 || self.pan.vel.abs() > 0.05
                     || (self.list_scroll.pos - list).abs() > 0.25 || self.list_scroll.vel.abs() > 0.5 {
@@ -1282,7 +1243,14 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                     self.activate(key.elem, &cx.focus, fx);
                 }
             }
-            ScreenEvent::FocusMoved { .. } => fx.invalidate(Provenance::Input),
+            ScreenEvent::FocusMoved { to, .. } => {
+                if self.detail.is_some() {
+                    if let Some(index) = self.detail_program_index(to.elem) {
+                        self.detail_top = index.saturating_sub(DETAIL_PROGRAM_ROWS-1).max(self.detail_top.min(index));
+                    }
+                }
+                fx.invalidate(Provenance::Input);
+            }
             ScreenEvent::PressHold(_) => match self.focused_channel(&cx.focus) {
                 Some(channel) => self.toggle_favourite(channel, fx),
                 None => return Handled::No,
@@ -1292,7 +1260,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                     fx.invalidate(Provenance::Input);
                 }
                 InputKind::Key { key: Key::Back, edge: Edge::Down, .. } => {
-                    fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+                    self.back(fx);
                 }
                 _ => return Handled::No,
             },
@@ -1306,7 +1274,20 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         out.push(GroupSpec { id: CHROME, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: HEADER_FRAME,
-            len: Self::header_keys(cx).len(), elem: ElemKind::Control });
+            len: self.header_keys(cx).len(), elem: ElemKind::Control });
+        if self.detail.is_some() {
+            if !self.detail_actions().is_empty() {
+                out.push(GroupSpec { id: DETAIL_ACTIONS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
+                    reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(614.0,199.0,192.0,142.0),
+                    len: self.detail_actions().len(), elem: ElemKind::Control });
+            }
+            if !self.detail_programmes().is_empty() {
+                out.push(GroupSpec { id: DETAIL_PROGRAMS, kind: GroupKind::Free, seat: Seat::Remembered,
+                    reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: DETAIL_PROGRAM_CLIP,
+                    len: self.detail_programmes().len(), elem: ElemKind::Card });
+            }
+            return;
+        }
         if !self.tools().is_empty() {
             // Content actions remain separate from page navigation and the channel content.
             out.push(GroupSpec { id: TOOLS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
@@ -1320,7 +1301,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                 len: self.rows.len(), elem: ElemKind::Card }),
             Some(_) => out.push(GroupSpec { id: LIST, kind: GroupKind::Free, seat: Seat::Remembered,
                 reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4],
-                extent: Rect::new(MARGIN_X, LIST_TOP, LIST_W, LIST_ROWS as f32 * LIST_PITCH),
+                extent: Rect::new(LIST_X, LIST_TOP, LIST_X_PITCH * LIST_COLUMNS as f32, LIST_ROWS as f32 * LIST_PITCH),
                 len: self.rows.len(), elem: ElemKind::Card }),
             None => {}
         }
@@ -1329,10 +1310,22 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         if self.header_rect(*key, cx).is_some() { Some(CHROME) } else { self.group(*key) }
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
-        let header = Self::header_keys(cx);
+        let header = self.header_keys(cx);
         if let Some(index) = header.iter().position(|&elem| elem == key.elem) {
             let next = match dir { Dir::Left => index.checked_sub(1), Dir::Right => (index + 1 < header.len()).then_some(index + 1), _ => None };
             return next.map_or(Step::Edge, |index| Step::Move(self.key(header[index])));
+        }
+        if self.detail.is_some() {
+            let actions = self.detail_actions();
+            if let Some(index) = actions.iter().position(|&elem| elem == key.elem) {
+                let other = match dir { Dir::Left => index.checked_sub(1), Dir::Right => (index+1<actions.len()).then_some(index+1), _=>None };
+                return other.map_or(Step::Edge, |index| Step::Move(self.key(actions[index])));
+            }
+            if let Some(index) = self.detail_program_index(key.elem) {
+                let next = match dir { Dir::Up => index.checked_sub(1), Dir::Down => (index+1<self.detail_programmes().len()).then_some(index+1), _=>None };
+                return next.map_or(Step::Edge, |index| Step::Move(self.key(DETAIL_PROGRAM_FIRST + index as u32)));
+            }
+            return Step::Edge;
         }
         let tools = self.tools();
         if let Some(i) = tools.iter().position(|&e| e == key.elem) {
@@ -1346,9 +1339,10 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         if self.view == Show::Channels {
             let Some(channel) = self.row_of(key.elem) else { return Step::Edge };
             let next = match dir {
-                Dir::Up => channel.checked_sub(1),
-                Dir::Down => (channel + 1 < self.rows.len()).then_some(channel + 1),
-                _ => None,
+                Dir::Left => (channel % LIST_COLUMNS > 0).then(|| channel - 1),
+                Dir::Right => ((channel % LIST_COLUMNS + 1 < LIST_COLUMNS) && channel + 1 < self.rows.len()).then_some(channel + 1),
+                Dir::Up => channel.checked_sub(LIST_COLUMNS),
+                Dir::Down => (channel / LIST_COLUMNS + 1 < self.rows.len().div_ceil(LIST_COLUMNS)).then_some((channel + LIST_COLUMNS).min(self.rows.len()-1)),
             };
             return next.map_or(Step::Edge, |c| Step::Move(self.key(Self::row_elem(c))));
         }
@@ -1369,8 +1363,20 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         if let Some(rect) = self.header_rect(*key, cx) {
             let clip = if matches!(*key, SHOW_GUIDE | SHOW_CHANNELS) { Self::header_track(cx) } else { HEADER_FRAME };
-            let index = Self::header_keys(cx).iter().position(|elem| elem == key).map(|index| index as u32);
+            let index = self.header_keys(cx).iter().position(|elem| elem == key).map(|index| index as u32);
             return Some(Placed { rect, rest_rect: rect, clip, index });
+        }
+        if self.detail.is_some() {
+            if let Some(rect) = self.detail_action_rect(*key) {
+                let index = self.detail_actions().iter().position(|elem| elem == key).map(|index| index as u32);
+                return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index });
+            }
+            if let Some(index) = self.detail_program_index(*key) {
+                let top = if at == At::Drawn { self.detail_top } else { index.saturating_sub(DETAIL_PROGRAM_ROWS-1).max(self.detail_top.min(index)) };
+                let rect = self.detail_program_rect(index,top);
+                return Some(Placed { rect, rest_rect: rect, clip: DETAIL_PROGRAM_CLIP, index: Some(index as u32) });
+            }
+            return None;
         }
         if let Some(cell) = self.cell(*key) {
             let (scroll, pan) = if at == At::Drawn { (self.scroll.pos, self.pan.pos) }
@@ -1391,6 +1397,10 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         } else { None }
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if let Some(elem) = self.restore.filter(|elem| self.group_of(elem,cx).is_some()) { return self.key(elem); }
+        if self.detail.is_some() {
+            return if self.group_of(&want.elem,cx).is_some() { want } else { self.seat_key(Some(DETAIL_ACTIONS),cx) };
+        }
         if let Some(at) = self.jump.filter(|&at| at < self.rows.len()) {
             return self.key(match self.view {
                 Show::Channels => Self::row_elem(at),
@@ -1412,6 +1422,19 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn strip_reachable(&self) -> bool { false }
     fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }
     fn links(&self, out: &mut Vec<Link>) {
+        if self.detail.is_some() {
+            let mut above = CHROME;
+            if !self.detail_actions().is_empty() {
+                out.push(Link { from: CHROME, dir: Dir::Down, to: DETAIL_ACTIONS });
+                out.push(Link { from: DETAIL_ACTIONS, dir: Dir::Up, to: CHROME });
+                above = DETAIL_ACTIONS;
+            }
+            if !self.detail_programmes().is_empty() {
+                out.push(Link { from: above, dir: Dir::Down, to: DETAIL_PROGRAMS });
+                out.push(Link { from: DETAIL_PROGRAMS, dir: Dir::Up, to: above });
+            }
+            return;
+        }
         if !self.tools().is_empty() {
             out.push(Link { from: CHROME, dir: Dir::Down, to: TOOLS });
             out.push(Link { from: TOOLS, dir: Dir::Up, to: CHROME });
@@ -1426,19 +1449,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        self.hole = self.picture();
-        if self.hole {
-            // The preview's picture is on the video plane UNDER this surface: clear the surface
-            // transparent and lay the ground everywhere but the window (`gfx::frame_clear_through`).
-            nj_gfx::gfx::frame_clear_through();
-            let p = f.painter;
-            for band in around(VIDEO) {
-                let _scope = f.clip(p, band);
-                self.ground.draw_default(p.clipped(band));
-            }
-        } else {
-            self.ground.draw_default(f.painter);
-        }
+        if self.view == Show::Channels || self.detail.is_some() { f.painter.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND); }
+        else { self.ground.draw_default(f.painter); }
         self.ground_ready = f.page_alpha >= 0.995;
         self.draw_page(f);
         if self.typing.open() {
@@ -1460,12 +1472,25 @@ impl LogicalState for LiveTvScreen {
             let ch = &row.channel;
             c.str(&ch.item.id).str(&row.movie.title).str(&ch.number).bool(ch.favourite).str(&row.movie.thumb)
                 .u32(ch.programmes.len() as u32);
-            for p in &ch.programmes { c.str(&p.name).u64(p.start_ms as u64).u64(p.end_ms as u64); }
+            for p in &ch.programmes {
+                c.str(&p.id).str(&p.name).u64(p.start_ms as u64).u64(p.end_ms as u64).u32(p.genres.len() as u32);
+                for genre in &p.genres { c.str(genre); }
+                c.str(&p.thumb);
+            }
         }
         c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.pan.pos).f32(self.pan.vel)
             .f32(self.list_scroll.pos).f32(self.list_scroll.vel);
         c.bool(self.favourites_only);
         c.str(self.typing.typed()).option(self.jump, |c, at| { c.u32(at as u32); });
+        c.option(self.detail.as_ref(), |c, detail| {
+            c.str(&detail.channel_id).option(detail.programme.as_ref(), |c, detail| {
+                let p = &detail.programme;
+                c.str(&p.id).str(&p.name).str(&p.overview).u32(p.genres.len() as u32);
+                for genre in &p.genres { c.str(genre); }
+                c.str(&p.thumb).u64(p.start_ms as u64).u64(p.end_ms as u64).u64(detail.read_unix_s as u64);
+            });
+            c.bool(detail.returning_to_channel).option(detail.return_time, |c, at| { c.u64(at as u64); }).u32(detail.programme_index as u32);
+        }).option(self.restore, |c, elem| { c.u32(elem); }).u32(self.detail_top as u32);
     }
     fn probe(&self, out: &mut String) {
         let programmes: usize = self.rows.iter().map(|r| r.channel.programmes.len()).sum();
@@ -1482,7 +1507,7 @@ mod tests {
 
     fn programme(name: &str, start_min: i64, end_min: i64) -> Programme {
         Programme { name: name.into(), overview: format!("About {name}."), start_ms: start_min * MINUTE_MS,
-            end_ms: end_min * MINUTE_MS }
+            end_ms: end_min * MINUTE_MS, ..Default::default() }
     }
 
     fn channel() -> Channel {
@@ -1538,55 +1563,13 @@ mod tests {
     }
 
     #[test]
-    fn the_window_tunes_a_channel_only_once_the_selection_rests_on_it() {
-        let dwell = crate::player::preview::DWELL_S;
-        assert_eq!(preview_step(None, Some("a"), false, false, dwell / 2.0), PreviewStep::Rest);
-        assert_eq!(preview_step(None, Some("a"), false, false, dwell), PreviewStep::Start);
-        assert_eq!(preview_step(Some("a"), Some("a"), true, false, 0.0), PreviewStep::Hold, "it plays on");
-        assert_eq!(preview_step(Some("a"), Some("b"), true, false, 0.0), PreviewStep::Stop, "the selection moved");
-        assert_eq!(preview_step(Some("a"), None, true, false, 0.0), PreviewStep::Stop, "the guide has no window");
-        assert_eq!(preview_step(None, Some("b"), true, false, dwell), PreviewStep::Hold,
-            "the stopped preview still holds the engine");
-        assert_eq!(preview_step(None, Some("dead"), false, true, dwell), PreviewStep::Hold,
-            "a channel the machine refuses is never asked for");
-        assert_eq!(preview_step(None, None, false, false, dwell), PreviewStep::Hold);
-    }
-
-    #[test]
-    fn a_rest_is_on_one_channel_and_moving_on_starts_it_again() {
-        let mut rest = Rest::default();
-        let frame = 1.0 / 60.0;
-        for channel in ["a", "b", "c"] {
-            for _ in 0..(1.0 / frame) as usize { rest.count(Some(channel), frame, &mut |_| {}); }
-        }
-        assert!(rest.with(Some("c"), frame) < crate::player::preview::DWELL_S,
-            "a second on each of three channels is no rest on any");
-        assert!(rest.with(Some("d"), frame) <= REST_STEP, "a new channel starts from nothing");
-        for _ in 0..(1.5 / frame) as usize { rest.count(Some("c"), frame, &mut |_| {}); }
-        assert!(rest.with(Some("c"), frame) >= crate::player::preview::DWELL_S);
-        rest.clear();
-        assert!(rest.with(Some("c"), frame) <= REST_STEP);
-    }
-
-    #[test]
-    fn a_tick_after_an_idle_stretch_does_not_count_as_a_rest() {
-        let mut rested = 0.0;
-        rested += rest_step(30.0);
-        assert_eq!(preview_step(None, Some("passed"), false, false, rested), PreviewStep::Rest,
-            "a channel a key press only passed through is not tuned");
-        for _ in 0..((crate::player::preview::DWELL_S / (1.0 / 60.0)) as usize + 1) { rested += rest_step(1.0 / 60.0); }
-        assert_eq!(preview_step(None, Some("passed"), false, false, rested), PreviewStep::Start);
-    }
-
-    #[test]
-    fn the_window_is_16_by_9_beside_the_list_and_the_ground_covers_the_rest() {
-        assert!(VIDEO.x >= MARGIN_X + LIST_W && VIDEO.x + VIDEO.w <= SCR_W - MARGIN_X + 0.5);
-        assert!((VIDEO.w / VIDEO.h - 16.0 / 9.0).abs() < 0.01, "{VIDEO:?}");
-        let area: f32 = around(VIDEO).map(|r| r.w * r.h).sum();
-        assert!((area + VIDEO.w * VIDEO.h - SCR_W * SCR_H).abs() < 1.0, "the bands and the hole tile the screen");
-        for band in around(VIDEO) {
-            assert!(band.intersect(VIDEO).w <= 0.0 || band.intersect(VIDEO).h <= 0.0, "{band:?} covers the window");
-        }
+    fn the_station_grid_has_six_columns_and_scrolls_by_rows() {
+        let screen = guide(1_765_092_600, (0..13).map(|_| channel()).collect());
+        assert_eq!(screen.list_rect(0, 0.0).x, LIST_X);
+        assert_eq!(screen.list_rect(5, 0.0).x, LIST_X + 5.0*LIST_X_PITCH);
+        assert_eq!(screen.list_rect(6, 0.0).y, LIST_TOP+LIST_PITCH);
+        assert_eq!(screen.list_target(Some(6)), LIST_PITCH);
+        assert_eq!(screen.list_target(Some(12)), 2.0*LIST_PITCH);
     }
 
     fn guide(read_unix_s: i64, channels: Vec<Channel>) -> LiveTvScreen {
@@ -1633,22 +1616,6 @@ mod tests {
             }
             assert_eq!(screen.row_of(LiveTvScreen::row_elem(3)), None);
         }
-    }
-
-    /// A channel row says what is on with the time left; with nothing on, what starts next; and a
-    /// channel without programme information is still listed, by name.
-    #[test]
-    fn a_channel_offers_its_programme_on_now_and_the_ones_after() {
-        let later = Channel { programmes: vec![programme("Soon", 10, 40), programme("After", 40, 70)], ..Default::default() };
-        let screen = guide(1_765_092_600, vec![channel(), later, Channel::default()]);
-        let (now, after) = screen.now_and_later(0);
-        assert_eq!(now.map(|p| p.name.as_str()), Some("News"));
-        assert_eq!(after.map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Weather"]);
-        let (now, after) = screen.now_and_later(1);
-        assert_eq!(now, None);
-        assert_eq!(after.map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Soon", "After"]);
-        let (now, after) = screen.now_and_later(2);
-        assert_eq!((now, after.count()), (None, 0));
     }
 
     /// The tab opens on the channel list; the toolbar switches between the views and back, and each
@@ -1718,6 +1685,42 @@ mod tests {
             Fx::App(AppFx::LiveFavourite { channel, on, .. }) => Some((channel, on)),
             _ => None,
         }).collect()
+    }
+
+    #[test]
+    fn channel_and_programme_activation_wait_for_explicit_play_and_restore_the_parent() {
+        let mut screen = guide(1_765_092_600, vec![named("fixture-channel", "7", false)]);
+        screen.lineup[0].movie.part = "/LiveTv/Channels/fixture-channel".into();
+        screen.lineup[0].movie.rk = "fixture-channel".into();
+        screen.show();
+        let mut out = Vec::new();
+        let mut present = nj_machine::present::Present::new();
+        let focus = FocusRead::default();
+        {
+            let mut effects = Effects::<TestHost>::new(&mut out, nj_machine::machine::MachineId::Session, &mut present);
+            screen.activate(LiveTvScreen::row_elem(0), &focus, &mut effects);
+        }
+        assert!(screen.detail.is_some());
+        assert!(out.iter().all(|effect| !matches!(&effect.fx, Fx::App(AppFx::Content(ContentReq::Play { .. })))));
+        {
+            let mut effects = Effects::<TestHost>::new(&mut out, nj_machine::machine::MachineId::Session, &mut present);
+            screen.activate(DETAIL_PLAY, &focus, &mut effects);
+        }
+        assert_eq!(out.iter().filter(|effect| matches!(&effect.fx, Fx::App(AppFx::Content(ContentReq::Play { .. })))).count(), 1);
+        {
+            let mut effects = Effects::<TestHost>::new(&mut out, nj_machine::machine::MachineId::Session, &mut present);
+            screen.activate(DETAIL_PROGRAM_FIRST+1, &focus, &mut effects);
+            assert_eq!(screen.detail_programme().unwrap().programme.name, "Weather");
+            assert!(!screen.detail_playable());
+            screen.activate(DETAIL_PLAY, &focus, &mut effects);
+            screen.back(&mut effects);
+            assert!(screen.detail_programme().is_none());
+            assert_eq!(screen.restore, Some(DETAIL_PROGRAM_FIRST+1));
+            screen.back(&mut effects);
+            assert!(screen.detail.is_none());
+            assert_eq!(screen.restore, Some(LiveTvScreen::row_elem(0)));
+        }
+        assert_eq!(out.iter().filter(|effect| matches!(&effect.fx, Fx::App(AppFx::Content(ContentReq::Play { .. })))).count(), 1);
     }
 
     fn named(id: &str, number: &str, favourite: bool) -> Channel {

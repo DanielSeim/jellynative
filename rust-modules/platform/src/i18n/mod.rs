@@ -121,11 +121,20 @@ type DateFormatter = icu_datetime::FixedCalendarDateTimeFormatter<
     icu_calendar::Gregorian, icu_datetime::fieldsets::YMD,
 >;
 type TimeFormatter = icu_datetime::NoCalendarFormatter<icu_datetime::fieldsets::T>;
+type WeekdayFormatter = icu_datetime::FixedCalendarDateTimeFormatter<icu_calendar::Gregorian, icu_datetime::fieldsets::MDE>;
+
+fn weekday_dates(locale: &Locale) -> Option<(WeekdayFormatter, WeekdayFormatter)> {
+    let long = WeekdayFormatter::try_new(locale.clone().into(), icu_datetime::fieldsets::MDE::long()).ok()?;
+    let medium = WeekdayFormatter::try_new(locale.clone().into(), icu_datetime::fieldsets::MDE::medium()).ok()?;
+    Some((long, medium))
+}
+
 
 struct DateOverride {
     choice: DateLocale,
     date: DateFormatter,
     time: TimeFormatter,
+    weekday: Option<(WeekdayFormatter, WeekdayFormatter)>,
 }
 
 impl DateOverride {
@@ -134,9 +143,10 @@ impl DateOverride {
         let locale = choice.tag().parse::<Locale>().ok()?;
         let date = DateFormatter::try_new(locale.clone().into(),
             icu_datetime::fieldsets::YMD::short().with_year_style(icu_datetime::options::YearStyle::Full)).ok()?;
+        let weekday = weekday_dates(&locale);
         let time = TimeFormatter::try_new(locale.into(),
             icu_datetime::fieldsets::T::short().with_time_precision(icu_datetime::options::TimePrecision::Minute)).ok()?;
-        Some(Self { choice, date, time })
+        Some(Self { choice, date, time, weekday })
     }
 }
 
@@ -148,6 +158,7 @@ pub struct LocaleContext {
     plural: PluralRules,
     decimal: DecimalFormatter,
     date: DateFormatter,
+    weekday: Option<(WeekdayFormatter, WeekdayFormatter)>,
     date_override: RwLock<Option<DateOverride>>,
 }
 impl LocaleContext {
@@ -188,6 +199,7 @@ impl LocaleContext {
                 DecimalFormatter::try_new(Default::default(), Default::default())
                     .expect("compiled English number data")
             });
+        let weekday = weekday_dates(&locale);
         let date = icu_datetime::FixedCalendarDateTimeFormatter::try_new(
             locale.into(),
             icu_datetime::fieldsets::YMD::short()
@@ -216,6 +228,7 @@ impl LocaleContext {
             plural,
             decimal,
             date,
+            weekday,
             date_override: RwLock::new(None),
         }
     }
@@ -231,6 +244,14 @@ impl LocaleContext {
     pub fn clock(&self) -> Clock {
         self.clock
     }
+    pub fn twelve_hour_clock(&self) -> bool {
+        match self.clock {
+            Clock::H12 => true,
+            Clock::H24 => false,
+            Clock::Locale => self.format_locale.eq_ignore_ascii_case("en-US"),
+        }
+    }
+
     pub fn plural(&self, n: i64) -> PluralCategory {
         self.plural.category_for(n.unsigned_abs())
     }
@@ -248,6 +269,18 @@ impl LocaleContext {
         let selected = self.date_override.read().unwrap_or_else(|error| error.into_inner());
         let date = selected.as_ref().map_or(&self.date, |override_| &override_.date);
         Some(date.format(&d).to_string())
+    }
+
+    /// Weekday, month and day in the account's selected date locale.
+    pub fn date_with_weekday(&self, year: i32, month: u8, day: u8, long: bool) -> Option<String> {
+        let date = icu_calendar::Date::try_new_gregorian(year, month, day).ok()?;
+        let selected = self.date_override.read().unwrap_or_else(|error| error.into_inner());
+        let weekday = selected.as_ref().map_or(self.weekday.as_ref(), |item| item.weekday.as_ref());
+        if let Some((full, abbreviated)) = weekday {
+            return Some((if long { full } else { abbreviated }).format(&date).to_string());
+        }
+        let fallback = selected.as_ref().map_or(&self.date, |item| &item.date);
+        Some(fallback.format(&date).to_string())
     }
 
     pub fn date_locale(&self) -> DateLocale {
