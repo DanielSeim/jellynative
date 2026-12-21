@@ -4560,9 +4560,13 @@ pub(crate) fn cur_sub_sid(ps: &PlaybackSession) -> i64 {
     ps.cur_sub_sid
 }
 /// A secondary pick may only read from the exact current signed negotiated source.
-pub(crate) fn secondary_target_is_current(ps:&PlaybackSession,target:&crate::jf::subtitles::SecondaryTarget)->bool {
+pub(crate) fn secondary_target_is_current(ps:&PlaybackSession,target:&crate::jf::subtitles::SecondaryTarget,
+    meta:crate::metadata::MetadataView<'_>)->bool {
     if target.sid!=cur_sid(ps) || target.rk!=cur_rk(ps) || crate::jf::favorites::binding(target.sid)!=Some(target.binding)
-        || !client_renders_subtitle(ps) || cur_sub_sid(ps)==0 || !crate::player::sidecar::primary_pairable() {return false;}
+        || !client_renders_subtitle(ps) || cur_sub_sid(ps)!=target.primary_stream_id {return false;}
+    if !meta.playing().is_some_and(|item| item.sid==target.sid && item.rk==target.rk
+        && item.subs.iter().any(|stream| stream.id==target.primary_stream_id && stream.secondary_renderable())
+        && item.subs.iter().any(|stream| stream.id==target.stream_id && stream.secondary_renderable())) {return false;}
     let key=if is_transcoding(ps){transcode_session(ps)}else{sess(ps)};
     crate::jf::playback::information_identity(&key).is_some_and(|(source,_)| {
         let valid = |id:&str| id.chars().all(|c|c.is_ascii_hexdigit() || matches!(c,'-'|'{'|'}')) && crate::jf::ids::normalize(id).len()==32;

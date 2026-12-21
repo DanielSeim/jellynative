@@ -1435,12 +1435,12 @@ fn menupick_arm(app: &mut App, fr: &mut Frame) {
         match crate::app::bridge::player_overlay_mut(&mut app.pages) {
             Some(surface) => match surface.resolve_menupick_track(&target) {
                 Some(i) => match surface.pick_sub_track(meta, i) {
-                    Some(commit) => crate::app::playback::commit_track(&mut app.player.session, commit),
+                    Some(commit) => crate::app::playback::commit_track(&mut app.player.session, commit, meta),
                     None => nj_base::eventlog::log(&format!("menupick: track {i} gave no commit")),
                 },
                 None => match surface.resolve_menupick_row(&target) {
                     Some(row) => match surface.pick_track_row(meta, row) {
-                        Some(commit) => crate::app::playback::commit_track(&mut app.player.session, commit),
+                        Some(commit) => crate::app::playback::commit_track(&mut app.player.session, commit, meta),
                         // The menu's own on_ok treats picking the already-active row as a no-op: no
                         // commit, no route transition line. Without this, a manifest case whose row
                         // no longer differs from the start pick (e.g. #210's file-default rule) fails
@@ -1738,6 +1738,7 @@ fn subtiming_arm(app: &mut App, fr: &mut Frame) {
             sidecar_key: None,
             sidecar_codec: String::new(),
         },
+        app.bridge.metadata_view(),
     );
 }
 

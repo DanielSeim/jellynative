@@ -104,10 +104,7 @@ fn select_with_fetch(
 fn slot_name(slot: Slot) -> &'static str { match slot {Slot::Primary=>"sidecar",Slot::Secondary=>"secondary sidecar"} }
 fn pairable(codec: &str) -> bool { !matches!(codec.to_ascii_lowercase().as_str(),"ass"|"ssa") }
 
-pub(crate) fn primary_pairable() -> bool { state().want.as_ref().is_some_and(|selection| pairable(&selection.codec)) }
-
 pub(crate) fn select_secondary(target: crate::jf::subtitles::SecondaryTarget) {
-    if !primary_pairable() { deselect_secondary(); return; }
     let Some(key)=target.path() else { return; };
     let selection=Selection{server:target.sid,stream_id:target.stream_id,key,codec:"srt".into(),binding:Some(target.binding)};
     select_slot(Slot::Secondary,selection,|selection| crate::jf::subtitles::read_secondary(selection.server,selection.binding?,&selection.key));
@@ -233,7 +230,7 @@ pub(crate) fn restore_server_selection(server: crate::catalog::ServerId, meta: c
 /// A temporary failure notice if a sidecar is selected and the playing route has not burned
 /// the selection into the picture (`suppressed`).
 pub(crate) fn active(_now_ns: i64, suppressed: bool) -> Option<String> { active_for(Slot::Primary,suppressed) }
-pub(crate) fn secondary_active(suppressed:bool) -> Option<String> { active_for(Slot::Secondary,suppressed || !primary_pairable()) }
+pub(crate) fn secondary_active(suppressed:bool) -> Option<String> { active_for(Slot::Secondary,suppressed) }
 fn active_for(slot:Slot,suppressed:bool) -> Option<String> {
     let st = state_for(slot);
     if suppressed {
@@ -253,7 +250,7 @@ fn active_for(slot:Slot,suppressed:bool) -> Option<String> {
 /// is lost on a backward seek.
 pub(crate) fn ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> { ass_source_for(Slot::Primary,suppressed) }
 pub(crate) fn secondary_ass_source(suppressed: bool) -> Option<Arc<super::ass::Source>> {
-    ass_source_for(Slot::Secondary,suppressed || !primary_pairable())
+    ass_source_for(Slot::Secondary,suppressed)
 }
 fn ass_source_for(slot:Slot,suppressed:bool) -> Option<Arc<super::ass::Source>> {
     if suppressed { return None; }

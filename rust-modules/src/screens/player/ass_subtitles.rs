@@ -36,7 +36,7 @@ impl AssSubtitles {
         let source = if !renderable {
             None
         } else if secondary {
-            sidecar::secondary_ass_source(false)
+            sidecar::secondary_ass_source(crate::route::cur_sub_sid(ps) <= 0)
         } else {
             sidecar::ass_source(false)
                 .or_else(|| ass_source::selected(crate::player::desired_sub_idx()))

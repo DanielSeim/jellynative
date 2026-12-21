@@ -250,6 +250,7 @@ pub fn stream(s: &MediaStream, item_guid: &str, source_id: &str) -> Stream {
         hearing_impaired: s.is_hearing_impaired as i64,
         forced: s.is_forced as i64,
         is_default: s.is_default as i64,
+        supports_external_text_stream: st == 3 && s.is_text_subtitle_stream && s.supports_external_stream,
         ..Default::default()
     }
 }
