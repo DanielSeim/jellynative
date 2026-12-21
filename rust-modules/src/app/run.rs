@@ -120,7 +120,7 @@ pub(crate) unsafe fn run(app: &mut App) {
             if super::bridge::player(&app.pages).is_some_and(|player| player.transport) {
                 crate::route::show_stock_next(&mut app.player.session, marker);
             } else {
-                fr.ctrl = crate::appkit::player_hud::ControlSlot::Discs(crate::appkit::player_hud::Controls::live(&app.player.session));
+                fr.ctrl = crate::appkit::player_hud::ControlSlot::Discs(crate::appkit::player_hud::Controls::live(&app.player.session, app.bridge.metadata_view()));
             }
         }
         let first_controlled_frame = app.boot_initial.is_some() && app.prev == 0;

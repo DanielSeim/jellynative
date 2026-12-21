@@ -262,6 +262,10 @@ impl PlayerScreen {
         self.publish();
     }
 
+    fn tabs_available(&self, ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> bool {
+        !self.transport || !player_hud::uses_end_time(ps, meta)
+    }
+
     /// Draw the image-subtitle display set — the render half this screen owns.
     pub(crate) fn draw_subtitle_bitmap(&mut self, hud_up: bool) {
         crate::appkit::player_hud::draw_subtitle_bitmap(&mut self.render.subs, hud_up);
@@ -965,6 +969,8 @@ impl PlayerScreen {
         meta: crate::metadata::MetadataView<'_>,
     ) -> Handled {
         use consts::Key;
+        let tabs_available = self.tabs_available(ps, meta);
+        if !tabs_available && self.hud.nav.focus == 2 { self.hud.nav.focus = 0; }
         // **A terminal failure owns the whole frame, so almost nothing may be driven on it.**
         // `draw_hud` returns before painting anything under a `Failed` read-out, and a control
         // that is not drawn must not be activatable — two blind presses (DOWN, OK) once opened the
@@ -1055,7 +1061,7 @@ impl PlayerScreen {
             }
             Key::Up | Key::Down => {
                 if edge == Edge::Down {
-                    self.key_updown(key, now);
+                    self.key_updown(key, now, tabs_available);
                 }
                 Handled::Yes
             }
@@ -1108,7 +1114,7 @@ impl PlayerScreen {
 
     /// Port of `key_player_updown`: walk the HUD's ring (scrubber ↔ control row ↔ tabs), or reveal
     /// a hidden transport and move nothing.
-    fn key_updown(&mut self, key: consts::Key, now: u32) {
+    fn key_updown(&mut self, key: consts::Key, now: u32, tabs_available: bool) {
         let vis = self.hud.visible_at_press;
         let mut hide = false;
         if !vis {
@@ -1124,7 +1130,7 @@ impl PlayerScreen {
             }
         } else {
             match self.hud.nav.focus {
-                0 => self.hud.nav.focus = 2,
+                0 if tabs_available => self.hud.nav.focus = 2,
                 1 => self.hud.nav.focus = 0,
                 _ => {}
             }
@@ -1390,21 +1396,25 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             seat: Seat::First,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Screen; 4],
-            extent: player_hud::ctrl_row_hit_rect(),
+            extent: if self.slot.enabled(player_hud::BTN_FAVORITE) && self.slot.is_discs() {
+                player_hud::ctrl_row_hit_rect().union(player_hud::disc_hit_rect(player_hud::BTN_FAVORITE))
+            } else { player_hud::ctrl_row_hit_rect() },
             len: row_len,
             elem: crate::ui::screen::ElemKind::Control,
         });
-        let has_ch = crate::appkit::chapters_panel::has_chapters(H::metadata(cx));
-        out.push(GroupSpec {
-            id: GROUP_TABS,
-            kind: GroupKind::Row { wrap: false },
-            seat: Seat::First,
-            reachable: AxisMask::BOTH,
-            edge: [EdgeRule::Screen; 4],
-            extent: player_hud::tab_hit_rect(0, has_ch, cx.measure).unwrap_or(Rect::FULL),
-            len: if has_ch { 2 } else { 1 },
-            elem: crate::ui::screen::ElemKind::Control,
-        });
+        if self.tabs_available(H::session(cx), H::metadata(cx)) {
+            let has_ch = crate::appkit::chapters_panel::has_chapters(H::metadata(cx));
+            out.push(GroupSpec {
+                id: GROUP_TABS,
+                kind: GroupKind::Row { wrap: false },
+                seat: Seat::First,
+                reachable: AxisMask::BOTH,
+                edge: [EdgeRule::Screen; 4],
+                extent: player_hud::tab_hit_rect(0, has_ch, cx.measure).unwrap_or(Rect::FULL),
+                len: if has_ch { 2 } else { 1 },
+                elem: crate::ui::screen::ElemKind::Control,
+            });
+        }
         if matches!(
             self.busy,
             crate::appkit::player_hud::Busy::Readout(crate::ui::widgets::StatusKind::Failed, _)
@@ -1466,7 +1476,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect(&self.row, (e - ELEM_ROW_BASE) as i32, cx.measure)?
             }
-            e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) => player_hud::tab_hit_rect(
+            e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) && self.tabs_available(H::session(cx), H::metadata(cx)) => player_hud::tab_hit_rect(
                 (e - ELEM_TAB_BASE) as i32,
                 crate::appkit::chapters_panel::has_chapters(H::metadata(cx)),
                 cx.measure,
@@ -1478,10 +1488,13 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         };
         Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None })
     }
-    fn reconcile(&self, want: FocusKey<u32>, _cx: &Cx<'_, H>) -> FocusKey<u32> {
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         let base = player_hud::ELEM_ROW_BASE;
         if (base..player_hud::ELEM_TAB_BASE).contains(&want.elem) && !self.slot.enabled((want.elem - base) as i32) {
             FocusKey { entry: self.entry, elem: base + self.slot.primary_btn() as u32 }
+        } else if (player_hud::ELEM_TAB_BASE..player_hud::ELEM_FAILURE_BASE).contains(&want.elem)
+            && !self.tabs_available(H::session(cx), H::metadata(cx)) {
+            FocusKey { entry: self.entry, elem: player_hud::ELEM_SCRUB }
         } else { want }
     }
     fn seat(&self, g: GroupId, _from: Placed, _cx: &Cx<'_, H>) -> FocusKey<u32> {
@@ -1600,6 +1613,8 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
             let stock_end_time = if matches!(self.slot, ControlSlot::StockUpNext(_)) {
                 crate::route::up_next(ps).and_then(|next| H::detail_end_time(f.cx, next.dur_ms
                     .saturating_add(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)))
+            } else if player_hud::uses_end_time(ps, H::metadata(f.cx)) && crate::player::duration_ns() > 0 {
+                H::detail_end_time(f.cx, crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)
             } else { None };
             self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock), stock_end_time.as_deref());
         } else {

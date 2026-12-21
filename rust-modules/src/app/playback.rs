@@ -1194,6 +1194,14 @@ pub(crate) unsafe fn activate_player_row(
         } else if let Some(u) = crate::route::adjacent_episode(ps, forward) {
             let _ = play_queue_episode(ps, pa, HUD_LINGER_MS, pages, bridge, u);
         }
+    } else if btn == crate::appkit::player_hud::BTN_FAVORITE {
+        // Recheck the playing leaf against the current session when the deferred press lands.
+        let current = crate::appkit::player_hud::Controls::live(ps, bridge.metadata_view());
+        if let Some(favorite) = current.favorite {
+            bridge.metadata_run(crate::stores::metadata::MetadataCmd::SetFavorite {
+                sid: crate::route::cur_sid(ps), rk: crate::route::cur_rk(ps), on: !favorite,
+            });
+        }
     } else if btn == crate::appkit::player_hud::BTN_MORE {
         // …so the discs are what row 1 holds — the complement of the arm above, and the row's only
         // other occupant. OK on a control disc PRESENTS its panel on this page's own stack.

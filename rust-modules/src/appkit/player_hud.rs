@@ -683,28 +683,48 @@ fn ctrl_slot_measure(label: &str, measure: &dyn nj_machine::machine::Measure) ->
 /// Independent episode navigation state, sampled with the row once per frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Controls { pub(crate) visible: bool, pub(crate) previous: bool,
-    pub(crate) next: bool, pub(crate) restart: bool }
+    pub(crate) next: bool, pub(crate) restart: bool, pub(crate) favorite: Option<bool> }
 impl Controls {
-    pub(crate) const NONE: Self = Self { visible: false, previous: false, next: false, restart: false };
+    pub(crate) const NONE: Self = Self { visible: false, previous: false, next: false, restart: false, favorite: None };
     pub(crate) fn for_item(enabled: bool, previous: bool, next: bool, restart: bool) -> Self {
         let visible = enabled && (previous || next);
         Self { visible, previous: visible && (previous || restart), next: visible && next,
-            restart: visible && restart }
+            restart: visible && restart, favorite: None }
     }
-    pub(crate) fn live(ps: &crate::route::PlaybackSession) -> Self {
+    pub(crate) fn live(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> Self {
         let (previous, next) = crate::route::episode_neighbours(ps);
-        Self::for_item(crate::route::episode_navigation() == crate::route::EpisodeNavigation::On,
-            previous, next, crate::player::intended_pos_ns(ps) >= 5_000_000_000)
+        let mut controls = Self::for_item(crate::route::episode_navigation() == crate::route::EpisodeNavigation::On,
+            previous, next, crate::player::intended_pos_ns(ps) >= 5_000_000_000);
+        if stock_transport(ps) {
+            let sid = crate::route::cur_sid(ps);
+            let rk = crate::route::cur_rk(ps);
+            controls.favorite = meta.playing().filter(|item| item.sid == sid && item.rk == rk)
+                .and_then(|item| item.favorite);
+        }
+        controls
     }
     pub(crate) fn enabled(self, index: i32) -> bool {
-        match index { 0..=2 => true, BTN_PREVIOUS => self.previous, BTN_NEXT => self.next, _ => false }
+        match index { 0..=2 => true, BTN_PREVIOUS => self.previous, BTN_NEXT => self.next, BTN_FAVORITE => self.favorite.is_some(), _ => false }
     }
     pub(crate) fn fingerprint(self) -> u64 {
         u64::from(self.visible) | u64::from(self.previous) << 1 | u64::from(self.next) << 2 | u64::from(self.restart) << 3
+            | u64::from(self.favorite.is_some()) << 4 | u64::from(self.favorite == Some(true)) << 5
     }
 }
 pub(crate) const BTN_PREVIOUS: i32 = 3;
 pub(crate) const BTN_NEXT: i32 = 4;
+pub(crate) const BTN_FAVORITE: i32 = 5;
+
+/// The signed Jellyfin controller uses the stock television transport.
+pub(crate) fn stock_transport(ps: &crate::route::PlaybackSession) -> bool {
+    crate::catalog::client_for(crate::route::cur_sid(ps)).is_some_and(|client| client.jf().is_some())
+        && !crate::route::preview_request(ps)
+}
+
+/// The chapter strip stays reachable on chaptered items until the stock chapter controls replace it.
+pub(crate) fn uses_end_time(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> bool {
+    stock_transport(ps) && !crate::appkit::chapters_panel::has_chapters(meta)
+}
 
 /// What currently occupies the transport's right-hand control row.
 ///
@@ -729,7 +749,7 @@ impl ControlSlot {
     /// `enabled` is the common focus/hit eligibility predicate.
     pub(crate) fn items(self) -> c_int {
         match self {
-            ControlSlot::Discs(c) => if c.visible { 5 } else { BTN_N },
+            ControlSlot::Discs(c) => if c.favorite.is_some() { 6 } else if c.visible { 5 } else { BTN_N },
             // Watch Credits + Next Episode — the one stand-in with a pair
             ControlSlot::UpNext(_) | ControlSlot::StockUpNext(_) => 2,
             ControlSlot::Skip(_) => 1,
@@ -752,7 +772,7 @@ impl ControlSlot {
     }
     /// Physical order preserves the identity and placement of Subtitles/Audio/More.
     pub(crate) fn neighbour(self, from: i32, forward: bool) -> i32 {
-        let order: &[i32] = if self.is_discs() { &[BTN_PREVIOUS, BTN_NEXT, 0, 1, 2] } else { &[0, 1] };
+        let order: &[i32] = if self.is_discs() { &[BTN_PREVIOUS, BTN_NEXT, BTN_FAVORITE, 0, 1, 2] } else { &[0, 1] };
         let Some(at) = order.iter().position(|&i| i == from) else { return self.primary_btn(); };
         let next = if forward { order[at + 1..].iter().copied().find(|&i| self.enabled(i)) }
             else { order[..at].iter().rev().copied().find(|&i| self.enabled(i)) };
@@ -869,7 +889,7 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
         }
         // Hide dismisses the stock prompt without disabling the EOS handoff.
         return match slot_for(active, has_next, crate::route::NextEpisodeMode::AfterCredits) {
-            ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps)),
+            ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, meta)),
             slot => slot,
         };
     }
@@ -879,7 +899,7 @@ pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::Me
             .flatten()
     });
     match slot_for(m, has_next, mode) {
-        ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps)),
+        ControlSlot::Discs(_) => ControlSlot::Discs(Controls::live(ps, meta)),
         slot => slot,
     }
 }
@@ -1436,6 +1456,7 @@ fn btn_x(idx: i32) -> f32 {
     match idx {
         BTN_PREVIOUS => 1140.0,
         BTN_NEXT => 1230.7,
+        BTN_FAVORITE => 1417.8,
         0 => 1508.5,
         1 => 1599.2,
         _ => 1724.8,
@@ -2094,11 +2115,13 @@ pub(crate) fn draw_hud(
             ControlSlot::Skip(pr) => {
                 crate::appkit::skip_pill::draw(row, p, pr, focus == 1, measure);
             }
-            ControlSlot::Discs(_) => {
+            ControlSlot::Discs(controls) => {
                 for i in 0..slot.items() {
+                    if !controls.visible && matches!(i, BTN_PREVIOUS | BTN_NEXT) { continue; }
                     let pop = row.scale(i);
                     TransportButton::new(i, Rect::new(btn_x(i), BTN_Y, BTN_S, BTN_S))
                         .jellyfin_tv()
+                        .favorite(i == BTN_FAVORITE && controls.favorite == Some(true))
                         .focused(slot.enabled(i) && focus == 1 && btn == i)
                         .enabled(slot.enabled(i))
                         // The whole control row stands on the VIDEO PLANE — see `ControlGround`. It is
@@ -2120,6 +2143,15 @@ pub(crate) fn draw_hud(
         } else {preview.release();}
     } // end `if transport`
 
+    if transport && uses_end_time(ps, meta) {
+        if let Some(end) = stock_end_time {
+            if let Ok(text) = CString::new(nj_platform::i18n::msg::jellyfin_detail_ends_at(end)) {
+                crate::ui::label::Label::new(text.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY)
+                    .draw(p, Rect::new(TV_TAB_LEFT, TV_TAB_Y, 450.0, BTN_S));
+            }
+        }
+        return;
+    }
     // bottom tabs as pills — Chapters only appears when the item actually has chapters
     let tabs: &[&str] = if crate::appkit::chapters_panel::has_chapters(meta) {
         &[nj_platform::i18n::msg::widgets_player_info(), nj_platform::i18n::msg::widgets_player_chapters()]
@@ -2359,6 +2391,20 @@ mod tests {
             None,
             "below the row"
         );
+    }
+
+    #[test]
+    fn stock_favorite_has_its_own_hit_and_remote_stop_without_episode_neighbours() {
+        let slot = ControlSlot::Discs(Controls { favorite: Some(false), ..Controls::NONE });
+        let cy = BTN_Y + BTN_S * 0.5;
+        assert_eq!(slot.items(), 6);
+        assert_eq!(slot.neighbour(0, false), BTN_FAVORITE);
+        assert_eq!(slot.neighbour(BTN_FAVORITE, true), 0);
+        assert_eq!(slot.neighbour(BTN_FAVORITE, false), BTN_FAVORITE);
+        assert_eq!(icon_hit(slot, btn_x(BTN_FAVORITE) + BTN_S * 0.5, cy), Some(BTN_FAVORITE));
+        assert_eq!(icon_hit(slot, btn_x(BTN_NEXT) + BTN_S * 0.5, cy), None);
+        let absent = ControlSlot::Discs(Controls::NONE);
+        assert_eq!(icon_hit(absent, btn_x(BTN_FAVORITE) + BTN_S * 0.5, cy), None);
     }
 
     /// While a stand-in owns the row the discs are not on screen, so nothing in that band may
