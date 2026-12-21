@@ -590,3 +590,5 @@ The stock DVR choice cursor and numeric input state changes the screen shape to 
 The signed Live TV channel menu role changes the screen shape to 4100074450211838997 and combined fingerprint to 15407994117925030639. All three anchors were recaptured and validated in [50744862197](https://github.com/DanielSeim/jellynative/actions/runs/50744862197).
 
 The signed video deletion confirmation state changes the screen shape to 2357376686865127721 and combined fingerprint to 6337229359030291931. All three anchors were recaptured and validated in [50748668499](https://github.com/DanielSeim/jellynative/actions/runs/50748668499).
+
+The subtitle form draft and its scoped picker change the screen shape to 15793153552355551082 and combined fingerprint to 9973909380328276912. All three anchors were recaptured and validated in [50753494519](https://github.com/DanielSeim/jellynative/actions/runs/50753494519).

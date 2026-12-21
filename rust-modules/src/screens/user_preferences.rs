@@ -5,9 +5,9 @@ use crate::jf::preferences::{
 };
 use crate::jf::user_preferences::{Page, Preferences, Request};
 use crate::screens::{
-    family::{PickerKind, SettingsPage},
+    family::{PickerKind, SettingsPage, SubtitleDraftTarget},
     registry::{
-        AccountPreferenceReply, AppFx, ContentArg, ContentReq, HomeTab, LoopReq, MetadataLike,
+        AccountPreferenceReply, AppFx, AppMsg, SubtitleChoice, ContentArg, ContentReq, HomeTab, LoopReq, MetadataLike,
         PreferenceCmd, SyncPlayLike,
     },
 };
@@ -30,7 +30,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8)>,saving_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -74,6 +74,7 @@ enum Action {
     SignOut,
     SwitchUser,
     AddUser,
+    SaveSubtitles,
 }
 
 impl Action {
@@ -117,6 +118,45 @@ struct MenuRow {
     action: Action,
 }
 
+struct SubtitleDraft {
+    language: String,
+    mode: SubtitleMode,
+    size: crate::catalog::session::SubtitleSize,
+    position: crate::catalog::session::SubtitlePosition,
+}
+
+impl SubtitleDraft {
+    fn new(prefs: &AudioPreferences) -> Self {
+        Self {
+            language: prefs.subtitle_language.clone().unwrap_or_default(),
+            mode: prefs.subtitle_mode,
+            size: crate::route::subtitle_size(),
+            position: crate::route::subtitle_position(),
+        }
+    }
+
+    fn value(&self, field: PickerKind) -> Option<super::preferences::Value> {
+        use super::preferences::Value;
+        Some(match field {
+            PickerKind::SubtitleLanguage => Value::Language(self.language.clone()),
+            PickerKind::SubtitleMode => Value::Mode(self.mode),
+            PickerKind::SubtitleSize => Value::SubtitleSize(self.size),
+            PickerKind::SubtitlePosition => Value::SubtitlePosition(self.position),
+            _ => return None,
+        })
+    }
+
+    fn apply(&mut self, field: PickerKind, choice: &SubtitleChoice) {
+        match (field, choice) {
+            (PickerKind::SubtitleLanguage, SubtitleChoice::Language(value)) => self.language = value.clone(),
+            (PickerKind::SubtitleMode, SubtitleChoice::Mode(value)) => self.mode = *value,
+            (PickerKind::SubtitleSize, SubtitleChoice::Size(value)) => self.size = *value,
+            (PickerKind::SubtitlePosition, SubtitleChoice::Position(value)) => self.position = *value,
+            _ => (),
+        }
+    }
+}
+
 pub(crate) struct PreferencesScreen {
     entry: EntryId,
     instance: InstanceId,
@@ -131,6 +171,8 @@ pub(crate) struct PreferencesScreen {
     account_failed: bool,
     pending_home_focus: Option<PendingHomeFocus>,
     refresh_home_on_receipt: bool,
+    subtitle_draft: Option<SubtitleDraft>,
+    saving_subtitles: bool,
 }
 
 impl PreferencesScreen {
@@ -149,6 +191,8 @@ impl PreferencesScreen {
             account_failed: false,
             pending_home_focus: None,
             refresh_home_on_receipt: false,
+            subtitle_draft: None,
+            saving_subtitles: false,
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -369,6 +413,7 @@ impl PreferencesScreen {
                     Icon::Cc,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitlePosition)),
                 ),
+                row(msg::jellyfin_user_save_settings(), Icon::Check, Action::SaveSubtitles),
             ],
             _ => Vec::new(),
         }
@@ -410,6 +455,9 @@ impl PreferencesScreen {
                 let x = if down { 1599.36 } else { 1508.64 };
                 return Some(Rect::new(x, HOME_ORDER_TOP + HOME_ORDER_ROW * index as f32 + 7.8 - self.scroll as f32, 75.0, 75.0));
             }
+        }
+        if self.preferences.page == Page::Subtitles && elem == ROW + 4 {
+            return Some(Rect::new(231.0, self.form_y(4) - self.scroll as f32, 1458.0, 85.0));
         }
         match self.preferences.page {
             Page::QuickConnect => Some(if elem == FIELD {
@@ -516,6 +564,60 @@ impl PreferencesScreen {
         self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.grouping_options.as_slice())
     }
 
+    fn open_subtitle_picker<H: SyncPlayLike>(&self, field: PickerKind, fx: &mut Effects<'_, H>) {
+        if self.saving_subtitles { return; }
+        let Some(draft) = &self.subtitle_draft else { return; };
+        let Some(value) = draft.value(field) else { return; };
+        let options = super::preferences::native_options(field, crate::route::quality(), crate::route::direct_play_mode(), self.account_prefs());
+        let Some(selected) = options.iter().position(|(_, option)| *option == value) else { return; };
+        self.request(fx, ContentReq::NativeSettings(SettingsPage::SubtitleDraftPicker(SubtitleDraftTarget {
+            owner: self.instance, sid: self.preferences.sid, binding: self.preferences.binding,
+            field, selected: selected as u32,
+        })));
+    }
+
+    fn save_subtitles<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.saving_subtitles || self.account_receipt.is_some() { return; }
+        let Some(draft) = &self.subtitle_draft else { self.load_account(fx); return; };
+        let Some((request, base)) = &self.account else { self.load_account(fx); return; };
+        if !request.is_current() || crate::jf::favorites::binding(self.preferences.sid) != Some(self.preferences.binding) { return; }
+        let update = PreferenceUpdate {
+            subtitle_language: (base.preferences.subtitle_language.as_deref().unwrap_or_default() != draft.language.as_str()).then(|| draft.language.clone()),
+            subtitle_mode: (base.preferences.subtitle_mode != draft.mode).then_some(draft.mode),
+            ..Default::default()
+        };
+        self.saving_subtitles = true;
+        self.result = None;
+        self.account_failed = false;
+        if update.subtitle_language.is_some() || update.subtitle_mode.is_some() {
+            let (reply, receiver) = std::sync::mpsc::channel();
+            self.account_receipt = Some(receiver);
+            fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::Save { request: request.clone(), base: base.clone(), update, reply })));
+        } else {
+            self.save_subtitle_appearance(fx);
+        }
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn save_subtitle_appearance<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if crate::jf::favorites::binding(self.preferences.sid) != Some(self.preferences.binding) {
+            self.saving_subtitles = false;
+            self.result = Some(false);
+            return;
+        }
+        let Some(draft) = &self.subtitle_draft else { self.saving_subtitles = false; return; };
+        let durable = crate::catalog::session::peek();
+        if durable.subtitle_size() == draft.size && durable.subtitle_position() == draft.position
+            && crate::route::subtitle_size() == draft.size && crate::route::subtitle_position() == draft.position {
+            self.saving_subtitles = false;
+            self.result = Some(true);
+            return;
+        }
+        let (reply, receiver) = std::sync::mpsc::channel();
+        self.receipt = Some(receiver);
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::SubtitleAppearance { size: draft.size, position: draft.position, reply })));
+    }
+
     fn load_account<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if !self.account_page() || self.account_receipt.is_some() {
             return;
@@ -547,8 +649,12 @@ impl PreferencesScreen {
                             fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
                                 crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                         }
+                        if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_none() {
+                            self.subtitle_draft = Some(SubtitleDraft::new(&snapshot.preferences));
+                        }
                         self.account = Some((request, snapshot));
                         self.account_failed = false;
+                        if self.saving_subtitles { self.save_subtitle_appearance(fx); }
                         let target = match self.pending_home_focus.take() {
                             Some(PendingHomeFocus::Order { id, down }) => self.home_libraries().iter().position(|library| library.id == id)
                                 .map(|index| ROW + (HOME_FIXED_ROWS + index * 2 + usize::from(down)) as u32),
@@ -566,11 +672,16 @@ impl PreferencesScreen {
                     (_, Err(crate::jf::preferences::PreferenceError::Stale)) => {
                         self.pending_home_focus = None;
                         self.account = None;
+                        if self.saving_subtitles {
+                            self.saving_subtitles = false;
+                            self.result = Some(false);
+                        }
                         self.load_account(fx);
                     }
                     _ => {
                         self.pending_home_focus = None;
                         self.account_failed = true;
+                        self.saving_subtitles = false;
                     }
                 }
             }
@@ -578,6 +689,7 @@ impl PreferencesScreen {
                 self.account_receipt = None;
                 self.pending_home_focus = None;
                 self.account_failed = true;
+                self.saving_subtitles = false;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
         }
@@ -638,7 +750,7 @@ impl PreferencesScreen {
         let code = if audio {
             prefs.audio_language.as_deref()
         } else {
-            prefs.subtitle_language.as_deref()
+            self.subtitle_draft.as_ref().map(|draft| draft.language.as_str()).or(prefs.subtitle_language.as_deref()).filter(|code| !code.is_empty())
         };
         code.map(|code| {
             prefs
@@ -685,7 +797,7 @@ impl PreferencesScreen {
                 PickerKind::SubtitleLanguage => self.language_value(false),
                 PickerKind::SubtitleMode => {
                     self.account_prefs().map_or_else(String::new, |prefs| {
-                        match prefs.subtitle_mode {
+                        match self.subtitle_draft.as_ref().map_or(prefs.subtitle_mode, |draft| draft.mode) {
                             SubtitleMode::Default => msg::jellyfin_settings_mode_default(),
                             SubtitleMode::Smart => msg::jellyfin_settings_mode_smart(),
                             SubtitleMode::Always => msg::jellyfin_settings_mode_always(),
@@ -724,11 +836,11 @@ impl PreferencesScreen {
                     enabled(crate::route::truehd_passthrough().is_on())
                 }
                 PickerKind::SubtitleSize => {
-                    crate::appkit::track_menu::subtitle_size_label(crate::route::subtitle_size())
+                    crate::appkit::track_menu::subtitle_size_label(self.subtitle_draft.as_ref().map_or_else(crate::route::subtitle_size, |draft| draft.size))
                         .into()
                 }
                 PickerKind::SubtitlePosition => crate::appkit::track_menu::subtitle_position_label(
-                    crate::route::subtitle_position(),
+                    self.subtitle_draft.as_ref().map_or_else(crate::route::subtitle_position, |draft| draft.position),
                 )
                 .into(),
                 _ => String::new(),
@@ -738,7 +850,7 @@ impl PreferencesScreen {
     }
 
     fn request<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) {
-        fx.push(Fx::App(AppFx::Content(req)));
+        if !self.saving_subtitles { fx.push(Fx::App(AppFx::Content(req))); }
     }
     fn close_keyboard<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.editing.take().is_some() {
@@ -858,6 +970,7 @@ impl PreferencesScreen {
     }
 
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if self.saving_subtitles { return; }
         if self.editing.is_some() && self.editing != Some(elem) {
             self.close_keyboard(fx);
         }
@@ -878,9 +991,11 @@ impl PreferencesScreen {
                             target.page = page;
                             self.request(fx, ContentReq::Push(ContentArg::UserPreferences(target)));
                         }
+                        Action::Settings(SettingsPage::NativePicker(field)) if self.preferences.page == Page::Subtitles => self.open_subtitle_picker(field, fx),
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
+                        Action::SaveSubtitles => self.save_subtitles(fx),
                         Action::HomeLanding(_, target) => self.request(fx,
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
@@ -1022,6 +1137,10 @@ impl LogicalState for PreferencesScreen {
         c.option((self.preferences.page == Page::Playback).then(crate::catalog::session::current_transcode_codecs),
             |c, choices| { c.u8(choices.video as u8).u8(choices.audio as u8)
                 .bool(crate::route::dts_passthrough().is_on()).bool(crate::route::truehd_passthrough().is_on()); });
+        c.option(self.subtitle_draft.as_ref(), |c, draft| {
+            c.str(&draft.language).str(draft.mode.as_str()).u8(draft.size.index()).u8(draft.position.index());
+        });
+        c.bool(self.saving_subtitles);
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
@@ -1032,6 +1151,9 @@ impl LogicalState for PreferencesScreen {
             self.receipt.is_some(),
             self.result
         );
+        if let Some(draft) = &self.subtitle_draft {
+            let _ = write!(out, " subtitle_draft_language={} subtitle_draft_mode={} subtitle_draft_size={:?} subtitle_draft_position={:?} subtitle_saving={}", draft.language, draft.mode.as_str(), draft.size, draft.position, self.saving_subtitles);
+        }
         if self.preferences.page == Page::Display {
             let _ = write!(out, " display_language={} applied_language={}",
                 nj_platform::i18n::saved_preference().tag(), nj_platform::i18n::current().preference().tag());
@@ -1120,6 +1242,8 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     self.close_keyboard(fx);
                     self.clear_fields();
                     self.receipt = None;
+                    self.account_receipt = None;
+                    self.saving_subtitles = false;
                     self.request(fx, ContentReq::Back);
                     return Handled::Yes;
                 }
@@ -1136,10 +1260,22 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                             crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                     }
                     self.result = Some(result);
+                    self.saving_subtitles = false;
                     fx.invalidate(Provenance::Input);
                 }
             }
+            ScreenEvent::Uncover if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_some() => (),
             ScreenEvent::Uncover => self.load_account(fx),
+            ScreenEvent::App(AppMsg::SubtitleDraftPick { target, choice }) => {
+                if target.owner == self.instance && target.sid == self.preferences.sid && target.binding == self.preferences.binding
+                    && !self.saving_subtitles && crate::jf::favorites::binding(target.sid) == Some(target.binding) {
+                    if let Some(draft) = &mut self.subtitle_draft {
+                        draft.apply(target.field, choice);
+                        self.result = None;
+                        fx.invalidate(Provenance::Input);
+                    }
+                }
+            }
             ScreenEvent::WillLeave(_)
             | ScreenEvent::Unmount
             | ScreenEvent::Cover
@@ -1163,8 +1299,9 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         let help_height = self.rows().get((to.elem - ROW) as usize)
                             .is_some_and(|row| row.action.form_help().is_some());
                         let bottom = rect.y + rect.h + if help_height { 68.0 } else { 0.0 };
-                        if bottom > 990.0 {
-                            self.scroll = self.scroll.saturating_add((bottom - 990.0) as u32);
+                        let limit = if self.preferences.page == Page::Subtitles && to.elem == ROW + 4 { 939.0 } else { 990.0 };
+                        if bottom > limit {
+                            self.scroll = self.scroll.saturating_add((bottom - limit) as u32);
                         }
                     }
                 } else if self.header_keys(cx).contains(&to.elem) {
@@ -1648,7 +1785,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     }
                     if page == Page::Subtitles {
                         if let Some(prefs) = self.account_prefs() {
-                            let help = match prefs.subtitle_mode {
+                            let help = match self.subtitle_draft.as_ref().map_or(prefs.subtitle_mode, |draft| draft.mode) {
                                 SubtitleMode::Default => msg::jellyfin_settings_mode_default_help(),
                                 SubtitleMode::Smart => msg::jellyfin_settings_mode_smart_help(),
                                 SubtitleMode::OnlyForced => {
@@ -1663,7 +1800,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
                         }
                     }
-                    if self.account_failed || self.account_receipt.is_some() || matches!(self.preferences.page, Page::Playback | Page::Display) && (self.receipt.is_some() || self.result == Some(false)) {
+                    if self.account_failed || self.account_receipt.is_some() || matches!(self.preferences.page, Page::Playback | Page::Display | Page::Subtitles) && (self.receipt.is_some() || self.result == Some(false)) {
                         let message = if self.account_failed || self.result == Some(false) {
                             msg::jellyfin_user_failed()
                         } else {
@@ -1803,6 +1940,19 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             }
                             continue;
                         }
+                        if matches!(row.action, Action::SaveSubtitles) {
+                            let button = if selected { rect.scaled(1.2) } else { rect };
+                            p.rrect(button, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                            let label = if self.saving_subtitles { msg::jellyfin_user_working() } else { row.name };
+                            let size = if selected { 32 } else { theme::size::LABEL };
+                            let label = f.measure.fit_line(label, button.w, size, true);
+                            Label::new(label.as_ptr(), size, theme::TINT_WHITE).bold().h(HAlign::Center).draw(p, button);
+                            if self.result == Some(true) {
+                                text(p, f.measure, Rect::new(rect.x, button.y + button.h + 12.0, rect.w, 44.0),
+                                    msg::jellyfin_user_settings_saved(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                            }
+                            continue;
+                        }
                         let home_section;
                         let label = if let Action::Settings(SettingsPage::NativePicker(PickerKind::HomeSection(slot))) = row.action {
                             home_section = msg::jellyfin_user_home_section_number(i64::from(slot) + 1);
@@ -1884,5 +2034,26 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod subtitle_draft_tests {
+    use super::*;
+    use crate::catalog::session::{SubtitlePosition, SubtitleSize};
+
+    #[test]
+    fn subtitle_choices_update_only_the_form_draft() {
+        let mut draft = SubtitleDraft { language: String::new(), mode: SubtitleMode::Default,
+            size: SubtitleSize::Medium, position: SubtitlePosition::Low };
+        draft.apply(PickerKind::SubtitleLanguage, &SubtitleChoice::Language("ger".into()));
+        draft.apply(PickerKind::SubtitleMode, &SubtitleChoice::Mode(SubtitleMode::Always));
+        draft.apply(PickerKind::SubtitleSize, &SubtitleChoice::Size(SubtitleSize::Large));
+        draft.apply(PickerKind::SubtitlePosition, &SubtitleChoice::Position(SubtitlePosition::High));
+        draft.apply(PickerKind::SubtitleMode, &SubtitleChoice::Language("eng".into()));
+        assert_eq!(draft.language, "ger");
+        assert_eq!(draft.mode, SubtitleMode::Always);
+        assert_eq!(draft.size, SubtitleSize::Large);
+        assert_eq!(draft.position, SubtitlePosition::High);
     }
 }

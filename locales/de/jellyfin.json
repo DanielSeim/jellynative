@@ -1,4 +1,6 @@
 {
+  "jellyfin.user.save_settings": "Speichern",
+  "jellyfin.user.settings_saved": "Einstellungen gespeichert.",
   "jellyfin.user.home_library_order": "Bibliotheksreihenfolge",
   "jellyfin.user.home_library_folders": "Bibliotheksordner",
   "jellyfin.user.home_group_description": "Inhalte der folgenden Ordner automatisch in Ansichten wie „Filme“, „Musik“ und „Serien“ gruppieren",

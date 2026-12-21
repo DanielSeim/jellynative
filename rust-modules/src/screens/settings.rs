@@ -464,6 +464,7 @@ fn mount_page(
         SettingsPage::Favourites => Box::new(super::onboard::OnboardScreen::settings(entry, cx.views)),
         SettingsPage::Picker(kind) => Box::new(super::preferences::PickerPage::new(entry, kind)),
         SettingsPage::NativePicker(kind) => Box::new(super::preferences::PickerPage::native(entry, kind)),
+        SettingsPage::SubtitleDraftPicker(target) => Box::new(super::preferences::PickerPage::subtitle_draft(entry, target)),
         SettingsPage::RootBack => Box::new(super::root_back::RootBackPage::new(entry)),
     }
 }

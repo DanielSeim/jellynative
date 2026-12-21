@@ -84,8 +84,7 @@ controller. In the 1080p subtitle-mode reference [50620390265](https://github.co
 the focused option occupies x814–1106 and y412–488. The corresponding native simulator pixels
 in [50621390747](https://github.com/DanielSeim/jellynative/actions/runs/50621390747) occupy
 x813–1106 and y412–488. The same proof changed and restored the stock server's default-audio-track
-and subtitle-mode preferences. Remaining Home and advanced Display/Playback options and physical
-television verification are open.
+and subtitle-mode preferences. The later stock form reference [50752274249](https://github.com/DanielSeim/jellynative/actions/runs/50752274249) verified explicit Save and discard on leaving, instead of saving each choice immediately. The native form uses the shared native picker and stages the signed language and mode and the supported local caption size and position. Save confirms the signed account update and durably applies both local values together; failures remain retryable without discarding the draft. [Native proof 50754356998](https://github.com/DanielSeim/jellynative/actions/runs/50754356998) exercised all four choices, verified the unchanged signed account before Save, discarded the draft with Back, and restored all four persisted values following a complete simulator restart. Remaining stock subtitle appearance controls, other account-form interactions and physical television verification are open.
 
 ## My Media library shortcuts
 
