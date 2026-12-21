@@ -265,13 +265,22 @@ impl PickerPage {
             None => {}
         }
     }
-    fn pick(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
+    fn stage_draft(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) -> bool {
         if let Some(target) = self.state.draft {
-            if crate::jf::favorites::binding(target.sid) != Some(target.binding) { self.pop(fx); return; }
+            if crate::jf::favorites::binding(target.sid) != Some(target.binding) { self.pop(fx); return true; }
             let choice = match (target.field, value) {
                 (PickerKind::DisplayLanguage, Value::DisplayLanguage(value)) => PreferenceDraftChoice::DisplayLanguage(value),
                 (PickerKind::Screensaver, Value::Screensaver(value)) => PreferenceDraftChoice::Screensaver(value),
                 (PickerKind::DisplayTheme, Value::DisplayTheme(value)) => PreferenceDraftChoice::DisplayTheme(value),
+                (PickerKind::AudioLanguage, Value::Language(value)) => PreferenceDraftChoice::Language(value),
+                (PickerKind::VideoAudioChannels, Value::VideoAudioChannels(value)) => PreferenceDraftChoice::VideoAudioChannels(value),
+                (PickerKind::NetworkBitrate(expected), Value::NetworkBitrate(actual, value)) if expected == actual => PreferenceDraftChoice::NetworkBitrate(value),
+                (PickerKind::PlaybackSkip(expected), Value::PlaybackSkip(actual, value)) if expected == actual => PreferenceDraftChoice::PlaybackSkip(value),
+                (PickerKind::SegmentAction(expected), Value::SegmentAction(actual, value)) if expected == actual => PreferenceDraftChoice::SegmentAction(value),
+                (PickerKind::DirectPlay, Value::DirectPlay(value)) => PreferenceDraftChoice::DirectPlay(value),
+                (PickerKind::VideoResolution, Value::VideoResolution(value)) => PreferenceDraftChoice::VideoResolution(value),
+                (PickerKind::PreferredVideoCodec, Value::PreferredVideoCodec(value)) => PreferenceDraftChoice::PreferredVideoCodec(value),
+                (PickerKind::PreferredVideoAudioCodec, Value::PreferredVideoAudioCodec(value)) => PreferenceDraftChoice::PreferredVideoAudioCodec(value),
                 (PickerKind::HomeOrientation, Value::HomeOrientation(Some(value))) => PreferenceDraftChoice::HomeOrientation(value),
                 (PickerKind::HomeSection(expected), Value::HomeSection(actual, value)) if expected == actual => PreferenceDraftChoice::HomeSection(value),
                 (PickerKind::LibraryLanding(expected), Value::LibraryLanding(actual, value)) if expected == actual => PreferenceDraftChoice::LibraryLanding(value),
@@ -286,15 +295,16 @@ impl PickerPage {
                 (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => PreferenceDraftChoice::Burn(value),
                 (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => PreferenceDraftChoice::Size(value),
                 (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => PreferenceDraftChoice::Position(value),
-                _ => return,
+                _ => return true,
             };
             fx.push(Fx::App(AppFx::PreferenceDraftPick { target, choice }));
             self.pop(fx);
-            return;
+            return true;
         }
-        // OK on the checked row is not a change, and writes nothing to the server.
-        if self.current() == value && self.durable(&value) { self.pop(fx); return; }
-        if value == Value::DirectPlay(DirectPlayMode::Forced) && self.state.direct_play != DirectPlayMode::Forced {
+        false
+    }
+    fn pick(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
+        if value == Value::DirectPlay(DirectPlayMode::Forced) && self.current() != value {
             self.alert.open_affirming(nj_platform::i18n::msg::settings_playback_force_question_c(), nj_platform::i18n::msg::settings_playback_force_body(),
                 nj_platform::i18n::msg::settings_playback_enable_force_c());
             self.awaiting = Some(value);
@@ -303,6 +313,9 @@ impl PickerPage {
             fx.invalidate(nj_machine::present::Provenance::Input);
             return;
         }
+        if self.stage_draft(value.clone(), fx) { return; }
+        // OK on the checked row is not a change, and writes nothing to the server.
+        if self.current() == value && self.durable(&value) { self.pop(fx); return; }
         // Installing HBR downloads a kernel module and loads it as root: never without a yes.
         if value == Value::HbrSupport(true) {
             self.alert.open_affirming(nj_platform::i18n::msg::settings_playback_hbr_support_question_c(),
@@ -418,6 +431,7 @@ impl Machine<InnerHost> for PickerPage {
                 self.state.confirming = false;
                 let awaiting = self.awaiting.take();
                 if let (true, Some(value)) = (yes, awaiting) {
+                    if self.stage_draft(value.clone(), fx) { return Handled::Yes; }
                     self.txn.save_local(&mut self.state.io, value, fx);
                     self.rebuild(false);
                 }
