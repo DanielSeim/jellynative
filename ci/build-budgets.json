@@ -7,9 +7,9 @@
       "unit": "bytes",
       "mode": "fail",
       "limit": 17125000,
-      "measured": 17049548,
+      "measured": 17029068,
       "measured_on": "2026-12-21",
-      "headroom": "0.44%"
+      "headroom": "0.56%"
     },
     "packages_default": {
       "what": "Third-party (registry/git) packages the app crate compiles for arm-unknown-linux-gnueabi with its DEFAULT features: normal + build dependencies, dev-dependencies excluded, workspace members excluded.",

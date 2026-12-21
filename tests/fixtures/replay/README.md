@@ -616,3 +616,5 @@ The native screensaver Display preferences change the screen shape to 1715048850
 The stock artwork fade and BlurHash settings change the screen shape to 9572548136799909344 and combined fingerprint to 7144147976947489190. The three anchors were recaptured and validated in [50794499813](https://github.com/DanielSeim/jellynative/actions/runs/50794499813).
 
 The six stock display themes add the account draft choice and change the screen shape to 1725779712774694488 and combined fingerprint to 9481962224384313294. The three anchors were recaptured and validated in [50799446364](https://github.com/DanielSeim/jellynative/actions/runs/50799446364).
+
+The staged Home account form changes the screen shape to 2306017971078321144 and combined fingerprint to 17612764575454403250. The three anchors were recaptured and validated in [50803791539](https://github.com/DanielSeim/jellynative/actions/runs/50803791539).
