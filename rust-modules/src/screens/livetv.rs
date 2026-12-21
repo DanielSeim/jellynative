@@ -482,12 +482,16 @@ impl LiveTvScreen {
         if self.view==Show::Guide && focus.is_some_and(|key|key.entry==self.entry&&key.elem==guide_settings::MORE){return format!(" view={view}{}",self.guide_settings.probe(guide_settings::MORE));}
         if self.view==Show::Guide {if let Some(index)=focus.filter(|key|key.entry==self.entry).and_then(|key|self.guide_dates.index(key.elem)){return format!(" view={view} day_index={index} day_start={} day_busy={} day_failed={}",self.guide_dates.selected_start().unwrap_or(0),u8::from(self.guide_dates.busy()),u8::from(self.guide_dates.failed()));}}
         let row = focus.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
-        match (row, self.focused(focus)) {
+        let mut word = match (row, self.focused(focus)) {
             (Some(channel), _) => format!(" view={view} ch={channel} prog=row"),
             (None, Some(cell)) => format!(" view={view} ch={} prog={}", cell.channel,
                 cell.programme.map_or_else(|| "-".to_owned(), |i| i.to_string())),
             (None, None) => format!(" view={view} ch=-1 prog=-1"),
+        };
+        if self.view == Show::Channels {
+            word.push_str(&format!(" channel_page_start={} channel_page_size={} channel_total={} count={}", self.channel_page_start,self.channel_page_size,self.channel_total(),self.rows.len()));
         }
+        word
     }
 
     fn focused(&self, focus: Option<FocusKey<u32>>) -> Option<Cell> {
