@@ -537,13 +537,14 @@ impl<'a> Jf<'a> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;
         let mut it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
-        // The DVR recording catalogue can expose a newly completed media item before the
-        // ordinary item response includes its source list. Ask for the same actual media
-        // sources explicitly before rendering or dispatching a native playback intent.
-        if it.media_sources.is_empty() && it.kind == "Recording" {
-            if let Some(full)=self.get::<BaseItemDto>(&Q::new(format!("/Items/{guid}")).s("userId",&uid).s("Fields","MediaSources,MediaStreams").build()) {
-                if super::ids::normalize(&full.id)==super::ids::normalize(&it.id) {
-                    it.media_sources=full.media_sources;
+        // A virtual DVR recording's item DTO can advertise a placeholder media source with
+        // no tracks. The same read-only playback-info endpoint used by stock detail obtains
+        // the playable source from the server's media-source manager.
+        if it.kind == "Recording" {
+            let path = Q::new(format!("/Items/{guid}/PlaybackInfo")).s("userId", &uid).build();
+            if let Some(info) = self.get::<PlaybackInfoResponse>(&path) {
+                if info.error_code.is_none() && !info.media_sources.is_empty() {
+                    it.media_sources = info.media_sources;
                 }
             }
         }
