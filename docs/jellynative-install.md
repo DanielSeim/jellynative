@@ -145,6 +145,21 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC5
+
+The [RC5 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50813894358/artifacts/17444931730) was built from exact source `c3c4990edbe3abd37d1a951bc9d0ae09985e45c3`. Its ARMv7 IPK is 24,422,860 bytes and the corresponding source archive is 100,713,785 bytes. Independently verified SHA-256 digests are:
+
+```
+66588cdce084af8fcc2e74bdd7c989ac845d9aa89854efd1ec02a3a9a2b393e4  io.github.danielseim.jellynative_1.0.0_arm.ipk
+9db2c6eee3e11cbb30bb1871471ffa18f0b59d36a2be9f182e1890096d509b02  nativejelly-source-1.0.0.tar.gz
+```
+
+- [Exact host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/50813892597) passed (5,690 default and 5,820 host-simulator unit tests, zero failed and 44 ignored in each suite).
+- The [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/50813903302), [Linux simulator build and launch](https://github.com/DanielSeim/jellynative/actions/runs/50813897869/job/156818794343) and [Windows launcher syntax](https://github.com/DanielSeim/jellynative/actions/runs/50813897869/job/156818793929) passed. The optional macOS job remained cancelled, so the aggregate simulator workflow records a failure despite both requested checks passing.
+- [Package and source verification](https://github.com/DanielSeim/jellynative/actions/runs/50813894358) passed the firmware compatibility checks, candidate checksum validation, isolated offline reconstruction and release promotion rehearsal. The source snapshot SHA-256 is `dd801407d5f917e38b3cdc7402ffe5fd4745ed37a3e249f751a6875c7bed5131`. The rebuilt IPK SHA-256 is `aea127c036c1269475fc1f82644d033a77f785ef4b38646855b67cc0f5d2bb69`. Only the main native executable differs inside the package and its metadata is unchanged. The original verified checksum above identifies the artifact intended for acceptance.
+
+RC5 includes the stock subtitle appearance and preview, paged movie, television, music and Live TV catalogues, signed screensaver and artwork settings, all six stock display themes, staged Home and Playback preferences and the My Media safeguard. The manifest declares `rootRequired: false`. Exact-package physical B4 and rootless installation, physical video and original FLAC playback, remote, rollback and performance remain pending. Stable publication and the Homebrew catalog detail-page check remain conditional on that acceptance.
+
 ### Release candidate RC4
 
 The [RC4 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50752149282/artifacts/17417382126) was built from exact source `f6efbb5245325b19a81ed7f6ab8da6dd2a42e8de`. Its ARMv7 IPK is 23,280,890 bytes with SHA-256
