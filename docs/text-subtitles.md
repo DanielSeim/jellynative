@@ -16,8 +16,7 @@ For each vertical alignment class, the newest active cue wins. A longer older cu
 when its shorter replacement expires; top signs and bottom dialogue can coexist. External
 timestamps are quantized down to libass centiseconds, at most 9.999 ms early.
 
-Size and position update synthesized headers; tone and timing offset retain their existing
-controls. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
+The six stock text sizes, normal/bold weight, ten stock text colors and native position update the synthesized headers. The default is normal white text. Authored inline SRT styling can still override the default for individual spans; authored ASS/SSA and bitmap subtitles retain their own styling. Tone and timing offset retain their existing controls. Embedded restyles share event/font allocations. Conversion and expanded-view payload copies
 run without holding the source-store lock; publication rechecks the media generation and
 keeps the latest header if a style pick changes during the build. Large external scripts are
 rejoined on a worker; the old look remains until the new revision publishes. Text captions
