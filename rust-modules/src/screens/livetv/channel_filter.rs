@@ -5,7 +5,7 @@ use crate::ui::{
     label::{HAlign, Label},
     screen::{Activate, DrawFrame, Hover, Stop},
     theme::{self, size},
-    widgets, Painter, Rect,
+    Painter, Rect,
 };
 use nj_machine::machine::{EntryId, FocusKey};
 use nj_platform::i18n::msg;
@@ -65,16 +65,34 @@ pub(super) fn draw<H: AppLike>(
     };
     let selected = focus == Some(HEADING);
     if expanded {
-        widgets::draw_tv_filter_heading(
+        let visual = if selected {
+            heading.scaled(1.2)
+        } else {
+            heading
+        };
+        if selected {
+            p.rrect(visual, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+        }
+        let ink = if selected {
+            theme::TINT_WHITE
+        } else {
+            theme::JELLYFIN_CARD_TITLE
+        };
+        let font = if selected { 36 } else { size::LABEL };
+        let text = f
+            .measure
+            .fit_line(msg::music_album_filters(), visual.w - 68.0, font, false);
+        Label::new(text.as_ptr(), font, ink).draw(
             p,
-            f.measure,
-            Rect::new(heading.x, heading.y - 8.0, heading.w, heading.h),
-            msg::music_album_filters(),
-            selected,
-            true,
+            Rect::new(visual.x + 4.0, visual.y, visual.w - 68.0, visual.h),
+        );
+        icons::draw(
+            p,
+            Icon::ChevronUp,
+            Rect::new(visual.x + visual.w - 58.0, visual.cy() - 17.0, 34.0, 34.0),
+            ink,
         );
     } else {
-        // The small collapsed modal uses the measured centre slot.
         let visual = if selected {
             heading.scaled(1.2)
         } else {
@@ -90,13 +108,13 @@ pub(super) fn draw<H: AppLike>(
         };
         let text = f.measure.fit_line(
             msg::music_album_filters(),
-            visual.w - 10.0,
+            visual.w - 24.0,
             size::LABEL,
             false,
         );
         Label::new(text.as_ptr(), size::LABEL, ink)
             .h(HAlign::Center)
-            .draw(p, visual);
+            .draw(p, Rect::new(visual.x, visual.y, visual.w - 15.0, visual.h));
         icons::draw(
             p,
             Icon::ChevronDown,
@@ -106,15 +124,26 @@ pub(super) fn draw<H: AppLike>(
     }
     if let Some(row) = rect(FAVOURITE, expanded) {
         p.rrect(row, 0.0, 0.0, theme::JELLYFIN_HEADER);
-        let control = Rect::new(row.x + 19.0, row.y + 0.0, row.w - 20.0, row.h);
-        widgets::draw_tv_filter_checkbox(
-            p,
-            f.measure,
-            control,
+        let square = Rect::new(row.x + 34.0, row.y + 41.0, 49.0, 49.0);
+        let ink = if favourite || focus == Some(FAVOURITE) {
+            theme::JELLYFIN_HEADER_ACTIVE
+        } else {
+            theme::JELLYFIN_CARD_TITLE
+        };
+        p.rrect(square, 3.0, 3.0, ink);
+        if favourite {
+            icons::draw(p, Icon::Check, square.inset(6.0), theme::TINT_WHITE);
+        } else {
+            p.rrect(square.inset(3.0), 1.0, 1.0, theme::JELLYFIN_HEADER);
+        }
+        let label_frame = Rect::new(row.x + 98.0, row.y + 32.0, row.w - 107.0, 71.0);
+        let text = f.measure.fit_line(
             msg::jellyfin_library_favorites(),
-            focus == Some(FAVOURITE),
-            favourite,
+            label_frame.w,
+            size::LABEL,
+            false,
         );
+        Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
     }
     if f.records_stops() {
         for elem in [HEADING, FAVOURITE] {

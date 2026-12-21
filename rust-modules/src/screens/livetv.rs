@@ -1044,7 +1044,7 @@ impl LiveTvScreen {
             title_width -= 24.0;
             crate::ui::icons::draw(p, Icon::Star, Rect::new(rect.x+rect.w-43.0,rect.y+273.0,24.0,24.0), theme::JELLYFIN_CARD_TITLE);
         }
-        for (index, (text, width)) in [(name.as_str(), title_width), (current.map_or("", |p| p.name.as_str()), rect.w-64.0), (times.as_str(), rect.w-64.0)].into_iter().enumerate() {
+        for (index, (text, width)) in [(name.as_str(), title_width), (current.map_or("", |p| p.name.as_str()), rect.w-64.0), (times.as_str(), rect.w-45.0)].into_iter().enumerate() {
             let size = if index == 0 { size::LABEL } else { size::CAPTION };
             let text = measure.fit_line(text, width, size, false);
             Label::new(text.as_ptr(), size, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION }).h(HAlign::Left)
