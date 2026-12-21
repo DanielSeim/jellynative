@@ -724,8 +724,11 @@ fn the_replay_canon_includes_the_page_path_and_return_ids() {
     assert_ne!(style, root, "a pushed page is not the root");
     open_row(&mut page, TrackRow::OpenField(StyleField::Size));
     let size = fp(&page);
-    open_row(&mut page, TrackRow::Choice(StyleField::Size, 0)); // inert re-pick keeps the page
-    deliver(&mut page, ScreenEvent::FocusMoved { from: None, to: FocusKey { entry: ENTRY, elem: TrackRow::Choice(StyleField::Size, 2).key().0 }, by: By::Dir });
+    let current = crate::route::subtitle_size().index();
+    let other = if current == crate::route::SubtitleSize::Large.index() { crate::route::SubtitleSize::Small.index() }
+        else { crate::route::SubtitleSize::Large.index() };
+    open_row(&mut page, TrackRow::Choice(StyleField::Size, current as usize)); // re-pick keeps the page
+    deliver(&mut page, ScreenEvent::FocusMoved { from: None, to: FocusKey { entry: ENTRY, elem: TrackRow::Choice(StyleField::Size, other as usize).key().0 }, by: By::Dir });
     let moved = fp(&page);
     assert_ne!(moved, size, "the selected key is in the canon");
     press(&mut page, 0, WCODE_BACK, Edge::Down);

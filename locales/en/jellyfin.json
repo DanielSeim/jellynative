@@ -1,4 +1,72 @@
 {
+  "jellyfin.user.subtitle_text_size": {
+    "value": "Text size",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_smaller": {
+    "value": "Smaller",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_normal": {
+    "value": "Normal",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_larger": {
+    "value": "Larger",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_text_weight": {
+    "value": "Text weight",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_bold": {
+    "value": "Bold",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_text_color": {
+    "value": "Text color",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_white": {
+    "value": "White",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_light_gray": {
+    "value": "Light Gray",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_gray": {
+    "value": "Gray",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_yellow": {
+    "value": "Yellow",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_green": {
+    "value": "Green",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_cyan": {
+    "value": "Cyan",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_blue": {
+    "value": "Blue",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_magenta": {
+    "value": "Magenta",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_red": {
+    "value": "Red",
+    "description": "Native TV subtitle appearance"
+  },
+  "jellyfin.user.subtitle_black": {
+    "value": "Black",
+    "description": "Native TV subtitle appearance"
+  },
   "jellyfin.user.save_settings": {
     "value": "Save",
     "description": "Account or device preferences form"

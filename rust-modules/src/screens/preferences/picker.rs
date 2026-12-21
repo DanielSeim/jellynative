@@ -149,6 +149,15 @@ impl PickerPage {
         let y=(412.0-(count-5.0)*38.5_f32).max(266.0);
         let width=match self.state.field {
             PickerKind::SubtitleMode=>294.0,
+            PickerKind::SubtitleSize => match nj_platform::i18n::current().language() {
+                nj_platform::i18n::Language::En => 287.45,
+                _ => 330.0,
+            },
+            PickerKind::SubtitleWeight=>222.0,
+            PickerKind::SubtitleColor => match nj_platform::i18n::current().language() {
+                nj_platform::i18n::Language::En => 272.44,
+                _ => 330.0,
+            },
             PickerKind::SubtitleBurn => match nj_platform::i18n::current().language() {
                 nj_platform::i18n::Language::En => 901.125,
                 nj_platform::i18n::Language::De => 1060.0,
@@ -185,6 +194,7 @@ impl PickerPage {
         match self.state.field {
             PickerKind::AudioLanguage=>nj_platform::i18n::msg::jellyfin_settings_audio_language(),
             PickerKind::SubtitleLanguage=>nj_platform::i18n::msg::jellyfin_settings_subtitle_language(),
+            PickerKind::SubtitleSize=>nj_platform::i18n::msg::jellyfin_user_subtitle_text_size(),
             PickerKind::SubtitleMode=>nj_platform::i18n::msg::jellyfin_settings_subtitle_mode(),
             PickerKind::Quality=>nj_platform::i18n::msg::jellyfin_settings_home_quality(),
             field=>field.title(),
@@ -250,6 +260,8 @@ impl PickerPage {
             let choice = match (target.field, value) {
                 (PickerKind::SubtitleLanguage, Value::Language(value)) => SubtitleChoice::Language(value),
                 (PickerKind::SubtitleMode, Value::Mode(value)) => SubtitleChoice::Mode(value),
+                (PickerKind::SubtitleWeight, Value::SubtitleWeight(value)) => SubtitleChoice::Weight(value),
+                (PickerKind::SubtitleColor, Value::SubtitleColor(value)) => SubtitleChoice::Color(value),
                 (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => SubtitleChoice::Burn(value),
                 (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => SubtitleChoice::Size(value),
                 (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => SubtitleChoice::Position(value),

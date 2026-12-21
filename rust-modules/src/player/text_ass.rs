@@ -678,6 +678,9 @@ pub(crate) fn header(style: &TextStyle) -> String {
     let scale = style.scale();
     let fs = number(text_style::font_size(scale));
     let margin = text_style::side_margin(scale);
+    let [red, green, blue] = style.appearance.color.rgb();
+    let color = format!("&H00{blue:02X}{green:02X}{red:02X}");
+    let bold = if style.appearance.weight == crate::catalog::session::SubtitleTextWeight::Bold { -1 } else { 0 };
     let mut h = String::from(
         "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 1\n\
          ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
@@ -687,8 +690,8 @@ pub(crate) fn header(style: &TextStyle) -> String {
     );
     for (align, margin_v) in style_margins(style) {
         h.push_str(&format!(
-            "Style: {name},{STYLE_FONT},{fs},&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,\
-             -1,0,0,0,100,100,0,0,1,2,0,{align},{margin},{margin},{margin_v},-1\n",
+            "Style: {name},{STYLE_FONT},{fs},{color},{color},&H26000000,&HFF000000,\
+             {bold},0,0,0,100,100,0,0,1,2,0,{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(align),
         ));
     }

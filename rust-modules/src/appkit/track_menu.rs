@@ -1815,9 +1815,11 @@ fn tone_label(tone: SubtitleTone) -> &'static str {
 pub(crate) fn subtitle_size_label(size: SubtitleSize) -> &'static str {
     use nj_platform::i18n::msg;
     match size {
+        SubtitleSize::Smaller => msg::jellyfin_user_subtitle_smaller(),
         SubtitleSize::Small => msg::settings_playback_subtitle_size_small(),
-        SubtitleSize::Medium => msg::settings_playback_subtitle_size_medium(),
+        SubtitleSize::Medium => msg::jellyfin_user_subtitle_normal(),
         SubtitleSize::Large => msg::settings_playback_subtitle_size_large(),
+        SubtitleSize::Larger => msg::jellyfin_user_subtitle_larger(),
         SubtitleSize::ExtraLarge => msg::settings_playback_subtitle_size_extra_large(),
     }
 }

@@ -187,7 +187,7 @@ fn the_field_list_rereads_a_subtitle_look_picked_elsewhere() {
     let mut parent = PreferencesPage::new(EntryId(0), Kind::Playback);
     let size_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitleSize)).unwrap();
     let position_row = parent.form.index_of(&RowId::Field(PickerKind::SubtitlePosition)).unwrap();
-    assert_eq!(parent.state.values[size_row], nj_platform::i18n::msg::settings_playback_subtitle_size_medium());
+    assert_eq!(parent.state.values[size_row], nj_platform::i18n::msg::jellyfin_user_subtitle_normal());
 
     crate::route::restore_subtitle_size(crate::route::SubtitleSize::Large);
     crate::route::restore_subtitle_position(crate::route::SubtitlePosition::High);

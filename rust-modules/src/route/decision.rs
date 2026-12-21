@@ -5821,7 +5821,7 @@ pub(crate) fn set_preferred_video_audio_codec(codec: crate::catalog::session::Pr
 }
 
 /// The client-rendered subtitle caption's text size — install-wide, like [`DIRECT_PLAY_MODE`].
-static SUBTITLE_SIZE: AtomicU8 = AtomicU8::new(1); // SubtitleSize::Medium's index
+static SUBTITLE_SIZE: AtomicU8 = AtomicU8::new(2); // SubtitleSize::Medium's index
 
 pub(crate) fn subtitle_size() -> SubtitleSize {
     SubtitleSize::from_index(SUBTITLE_SIZE.load(Ordering::Relaxed))
@@ -5892,13 +5892,14 @@ pub(crate) fn select_subtitle_position(position: SubtitlePosition, reply: Option
 
 /// Apply both staged caption settings through one durable session update.
 pub(crate) fn select_subtitle_appearance(size: SubtitleSize, position: SubtitlePosition,
-    burn: crate::catalog::session::SubtitleBurnOptions, reply: std::sync::mpsc::Sender<bool>) {
+    burn: crate::catalog::session::SubtitleBurnOptions, text: crate::catalog::session::SubtitleTextAppearance, reply: std::sync::mpsc::Sender<bool>) {
     restore_subtitle_size(size);
     restore_subtitle_position(position);
     crate::catalog::session::restore_subtitle_burn(burn);
+    crate::catalog::session::restore_subtitle_text(text);
     nj_machine::idle::invalidate();
     let _ = nj_base::storage_worker::submit_retained(move || {
-        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_size(size).with_subtitle_position(position).with_subtitle_burn(burn)))
+        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_size(size).with_subtitle_position(position).with_subtitle_burn(burn).with_subtitle_text(text)))
             .is_some_and(|write| matches!(write.classify(),
                 crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
         if !saved { nj_base::eventlog::log("subtitle appearance: durable write failed"); }

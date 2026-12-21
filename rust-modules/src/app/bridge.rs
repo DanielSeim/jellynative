@@ -2985,6 +2985,7 @@ pub(crate) fn follow_auth_landing(pages: &mut Dispatcher<AppHost>, bridge: &mut 
         crate::catalog::session::restore_limit_supported_resolution(saved.limit_supported_resolution);
         crate::catalog::session::restore_transcode_codecs(saved.transcode_codecs);
         crate::catalog::session::restore_subtitle_burn(saved.subtitle_burn);
+        crate::catalog::session::restore_subtitle_text(saved.subtitle_text);
         crate::route::restore_direct_play_mode(saved.direct_play_mode());
         crate::route::restore_subtitle_size(saved.subtitle_size());
         crate::route::restore_subtitle_position(saved.subtitle_position());

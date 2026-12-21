@@ -45,6 +45,8 @@ pub(crate) enum SubtitleChoice {
     Size(crate::catalog::session::SubtitleSize),
     Position(crate::catalog::session::SubtitlePosition),
     Burn(crate::catalog::session::SubtitleBurnMode),
+    Weight(crate::catalog::session::SubtitleTextWeight),
+    Color(crate::catalog::session::SubtitleTextColor),
 }
 
 pub(crate) enum AppFx {
@@ -353,7 +355,7 @@ pub(crate) enum PreferenceCmd {
     VideoAudioChannels { channels: crate::jf::video_preferences::AudioChannels, reply: std::sync::mpsc::Sender<bool> },
     PlaybackSkip { target: crate::jf::video_preferences::SkipTarget, length: crate::jf::video_preferences::SkipLength, reply: std::sync::mpsc::Sender<bool> },
     RootBack { choice: crate::catalog::session::RootBack, reply: std::sync::mpsc::Sender<bool> },
-    SubtitleAppearance { size: crate::catalog::session::SubtitleSize, position: crate::catalog::session::SubtitlePosition, burn: crate::catalog::session::SubtitleBurnOptions, reply: std::sync::mpsc::Sender<bool> },
+    SubtitleAppearance { size: crate::catalog::session::SubtitleSize, position: crate::catalog::session::SubtitlePosition, burn: crate::catalog::session::SubtitleBurnOptions, text: crate::catalog::session::SubtitleTextAppearance, reply: std::sync::mpsc::Sender<bool> },
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },
     SubtitlePosition { position: crate::catalog::session::SubtitlePosition, reply: std::sync::mpsc::Sender<bool> },
     Language { language: nj_platform::i18n::Preference, reply: std::sync::mpsc::Sender<bool> },
@@ -2787,7 +2789,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x7446_5b29_bdd1_79f3;
+const SCREEN_SHAPES_PIN: u64 = 0xa109_a0d6_21e9_6047;
 
 #[cfg(test)]
 mod arg_tests {

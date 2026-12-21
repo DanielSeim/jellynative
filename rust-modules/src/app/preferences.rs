@@ -215,7 +215,7 @@ pub(super) fn execute(command: PreferenceCmd) {
         // The optimistic picks run HERE, on the main thread: the live value is published before
         // anything is persisted and the persistence rides the storage worker on its own
         // (`route::select_subtitle_size`), so there is no outer worker submission to republish.
-        PreferenceCmd::SubtitleAppearance { size, position, burn, reply } => crate::route::select_subtitle_appearance(size, position, burn, reply),
+        PreferenceCmd::SubtitleAppearance { size, position, burn, text, reply } => crate::route::select_subtitle_appearance(size, position, burn, text, reply),
         PreferenceCmd::SubtitleSize { size, reply } => crate::route::select_subtitle_size(size, Some(reply)),
         PreferenceCmd::SubtitlePosition { position, reply } => {
             crate::route::select_subtitle_position(position, Some(reply))

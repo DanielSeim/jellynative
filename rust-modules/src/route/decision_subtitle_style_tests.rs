@@ -1,16 +1,17 @@
 //! The Size / Position persistence path: publish the live atomic first, persist second, and never
 //! republish what the worker learned.
 use super::*;
-use crate::catalog::session::{self, SubtitleBurnMode, SubtitleBurnOptions, SubtitlePosition, SubtitleSize};
+use crate::catalog::session::{self, SubtitleBurnMode, SubtitleBurnOptions, SubtitlePosition, SubtitleSize, SubtitleTextAppearance, SubtitleTextWeight, SubtitleTextColor};
 use std::sync::mpsc;
 
 /// Restore the two atomics the tests move, whatever the outcome.
-struct Restore(SubtitleSize, SubtitlePosition, SubtitleBurnOptions);
+struct Restore(SubtitleSize, SubtitlePosition, SubtitleBurnOptions, SubtitleTextAppearance);
 impl Drop for Restore {
     fn drop(&mut self) {
         restore_subtitle_size(self.0);
         restore_subtitle_position(self.1);
         session::restore_subtitle_burn(self.2);
+        session::restore_subtitle_text(self.3);
     }
 }
 
@@ -25,7 +26,7 @@ fn recv(rx: &mpsc::Receiver<bool>) -> bool {
 fn select_publishes_the_live_value_before_the_write_and_persists_it() {
     let _g = nj_base::testlock::serial();
     let session = crate::catalog::session::TempSession::new("select-style");
-    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn());
+    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
     restore_subtitle_size(SubtitleSize::Medium);
     restore_subtitle_position(SubtitlePosition::Low);
 
@@ -49,7 +50,7 @@ fn select_publishes_the_live_value_before_the_write_and_persists_it() {
 fn select_never_republishes_when_the_write_completes() {
     let _g = nj_base::testlock::serial();
     let _session = crate::catalog::session::TempSession::new("select-no-republish");
-    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn());
+    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
     restore_subtitle_size(SubtitleSize::Medium);
 
     let (tx, rx) = mpsc::channel();
@@ -65,7 +66,7 @@ fn select_never_republishes_when_the_write_completes() {
 fn select_reports_a_failed_write_and_keeps_the_live_value() {
     let _g = nj_base::testlock::serial();
     let session = crate::catalog::session::TempSession::new("select-failed");
-    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn());
+    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
     restore_subtitle_size(SubtitleSize::Medium);
     // the session file's parent is a regular file, so no write can land
     let dir = std::env::temp_dir().join(format!("nativejelly-select-blocked-{}", std::process::id()));
@@ -87,10 +88,12 @@ fn select_reports_a_failed_write_and_keeps_the_live_value() {
 fn saving_subtitle_appearance_persists_both_settings_in_one_update() {
     let _g = nj_base::testlock::serial();
     let _session = crate::catalog::session::TempSession::new("subtitle-appearance-save");
-    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn());
+    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
     let (tx, rx) = mpsc::channel();
     let burn = SubtitleBurnOptions { mode: SubtitleBurnMode::Complex, render_pgs: false, always_transcoding: true };
-    select_subtitle_appearance(SubtitleSize::Large, SubtitlePosition::High, burn, tx);
+    let text = SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow };
+    select_subtitle_appearance(SubtitleSize::Large, SubtitlePosition::High, burn, text, tx);
+    assert_eq!(session::current_subtitle_text(), text);
     assert_eq!(session::current_subtitle_burn(), burn);
     assert_eq!(subtitle_size(), SubtitleSize::Large);
     assert_eq!(subtitle_position(), SubtitlePosition::High);
@@ -99,4 +102,5 @@ fn saving_subtitle_appearance_persists_both_settings_in_one_update() {
     assert_eq!(saved.subtitle_size, SubtitleSize::Large);
     assert_eq!(saved.subtitle_position, SubtitlePosition::High);
     assert_eq!(saved.subtitle_burn, burn);
+    assert_eq!(saved.subtitle_text, text);
 }
