@@ -12,7 +12,7 @@ use crate::ui::{
     label::{HAlign, Label},
     screen::{Activate, Dir, DrawFrame, Hover, Stop},
     theme::{self, size},
-    widgets::{Art, JellyfinCard},
+    widgets::{self, Art, JellyfinCard},
     Painter, Rect,
 };
 use nj_machine::machine::{Canon, Effects, EntryId, FocusKey, Fx};

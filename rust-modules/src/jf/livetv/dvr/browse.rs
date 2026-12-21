@@ -135,6 +135,11 @@ fn timer(item: Timer, kind: Kind) -> Option<Tile> {
     } else {
         artwork
     };
+    let channel_art = images::art_path(
+        item.channel_id.as_deref().unwrap_or(""),
+        "thumb",
+        item.channel_primary_image_tag.as_deref(),
+    );
     let channel = item
         .channel_name
         .or(item.channel_number)
