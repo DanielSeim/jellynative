@@ -46,7 +46,7 @@ use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKi
     GroupSpec, Hover, Link, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop};
 use crate::ui::text_view::TextView;
 use crate::ui::theme::{self, size, space};
-use crate::ui::icons::Icon;
+use crate::ui::icons::{self, Icon};
 use crate::ui::widgets::{self, Art, Button};
 use crate::ui::{Env, Painter, Rect, View};
 use nj_machine::machine::{Canon, Cx, Edge, Effects, EntryId, FocusKey, FocusRead, Fx, GroupId, Handled,
@@ -55,7 +55,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],options:{sort:u32,descending:bool,image:u32,show_title:bool},editor:?{mode:u32,initial:options,draft:options,picker:?u32,busy:bool,failed:bool},return_toolbar:?u32,page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,choice:?{field:u32,top:u32},padding_input:?{row:u32,text:str,caret:u32,invalid:bool},settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_page_start:u64,channel_page_size:u64,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],options:{sort:u32,descending:bool,image:u32,show_title:bool},editor:?{mode:u32,initial:options,draft:options,picker:?u32,busy:bool,failed:bool},return_toolbar:?u32,page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,choice:?{field:u32,top:u32},padding_input:?{row:u32,text:str,caret:u32,invalid:bool},settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -74,6 +74,7 @@ const DVR_BROWSER:GroupId=GroupId(11);
 const GUIDE_DATES:GroupId=GroupId(12);
 const GUIDE_SETTINGS:GroupId=GroupId(13);
 const DETAIL_CHANNEL_GROUP:GroupId=GroupId(14);
+const CHANNEL_PAGER: GroupId = GroupId(15);
 const DETAIL_CHANNEL_LINK:u32=30;
 const DETAIL_MORE:u32=31;
 const DETAIL_PLAY: u32 = 20;
@@ -89,6 +90,10 @@ const GROUP: u32 = 3;
 const PLAYER: u32 = 4;
 const SEARCH: u32 = 5;
 const ACCOUNT: u32 = 6;
+const CHANNEL_PREVIOUS: u32 = 7;
+const CHANNEL_NEXT: u32 = 8;
+const CHANNEL_PREVIOUS_BOTTOM: u32 = 9;
+const CHANNEL_NEXT_BOTTOM: u32 = 10;
 const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, SCR_W, 117.0);
 const RETRY: u32 = 12;
 /// The toolbar's two view switches.
@@ -218,6 +223,8 @@ pub(crate) struct LiveTvScreen {
     /// view keys its elements by a channel's index here.
     rows: Vec<Row>,
     favourites_only: bool,
+    channel_page_start: usize,
+    channel_page_size: usize,
     channel_filter: Option<bool>,
     pending_marks: BTreeMap<String, bool>,
     /// Favourite marks sent to the server, answered `(channel id, on, taken)`.
@@ -325,7 +332,8 @@ impl LiveTvScreen {
             Some(Landing::LiveRecordings)=>Show::Recordings,Some(Landing::LiveSchedule)=>Show::Schedule,
             Some(Landing::LiveSeries)=>Show::Series,_=>Show::Programs,
         };
-        Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
+        Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_page_start: 0,
+            channel_page_size: usize::from(crate::jf::store::current_display_preferences().library_page_size), channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
             view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(instance,sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, linked_details:Vec::new(), channel_schedule:channel_schedule::State::default(), restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
@@ -535,7 +543,14 @@ impl LiveTvScreen {
         if self.view.dvr().is_some() || self.view==Show::Programs && self.programs.listing_label().is_some() { &[] }
         else if self.view==Show::Guide && self.landed.is_some(){&[guide_settings::MORE]}
         else if self.has_retry() || (self.view==Show::Programs && self.programs.failed()) { &[RETRY] }
-        else if self.view == Show::Channels && self.landed.is_some() { &[SHOW_FAVOURITES] }
+        else if self.view == Show::Channels && self.landed.is_some() {
+            match (self.previous_channel_page(), self.next_channel_page()) {
+                (true, true) => &[CHANNEL_PREVIOUS, CHANNEL_NEXT, SHOW_FAVOURITES],
+                (true, false) => &[CHANNEL_PREVIOUS, SHOW_FAVOURITES],
+                (false, true) => &[CHANNEL_NEXT, SHOW_FAVOURITES],
+                (false, false) => &[SHOW_FAVOURITES],
+            }
+        }
         else if self.view==Show::Programs { &[] }
         else if self.favourites_only || self.lineup.iter().any(|row| row.channel.favourite) {
             &[SHOW_FAVOURITES]
@@ -603,7 +618,13 @@ impl LiveTvScreen {
 
     /// The toolbar's controls stand right-aligned on the heading's line, in order.
     fn tool_rect(&self, elem: u32, measure: &dyn Measure) -> Rect {
-        if self.view == Show::Channels && elem == SHOW_FAVOURITES { return channel_filter::TOOL; }
+        if self.view == Show::Channels {
+            match elem {
+                CHANNEL_PREVIOUS | CHANNEL_NEXT => return self.channel_pager_rect(elem, 0.0),
+                SHOW_FAVOURITES => return if self.channel_paged() { Rect::new(1079.22,207.89,75.06,75.08) } else { channel_filter::TOOL },
+                _ => {}
+            }
+        }
         if elem==guide_settings::MORE{return guide_settings::TOOL;}
         let tools = self.tools();
         let width = |e: u32| Button::pill_w_measured(Self::tool_label(e), size::BODY, self.tool_checked(e), false, measure);
@@ -633,16 +654,93 @@ impl LiveTvScreen {
         }
     }
 
-    /// Rebuild the visible channels from the signed account lineup. Programs uses the full lineup.
+    fn channel_total(&self) -> usize {
+        self.lineup.iter().filter(|row| !self.favourites_only || row.channel.favourite).count()
+    }
+
+    fn channel_paged(&self) -> bool {
+        self.view == Show::Channels && self.channel_page_size > 0 && self.channel_total() > self.channel_page_size
+    }
+
+    fn previous_channel_page(&self) -> bool {
+        self.channel_paged() && self.channel_page_start > 0
+    }
+
+    fn next_channel_page(&self) -> bool {
+        self.channel_paged() && self.channel_page_start + self.channel_page_size < self.channel_total()
+    }
+
+    fn channel_pager_enabled(&self, elem: u32) -> bool {
+        match elem {
+            CHANNEL_PREVIOUS | CHANNEL_PREVIOUS_BOTTOM => self.previous_channel_page(),
+            CHANNEL_NEXT | CHANNEL_NEXT_BOTTOM => self.next_channel_page(),
+            _ => false,
+        }
+    }
+
+    fn bottom_channel_controls(&self) -> &'static [u32] {
+        match (self.previous_channel_page(), self.next_channel_page()) {
+            (true, true) => &[CHANNEL_PREVIOUS_BOTTOM, CHANNEL_NEXT_BOTTOM],
+            (true, false) => &[CHANNEL_PREVIOUS_BOTTOM],
+            (false, true) => &[CHANNEL_NEXT_BOTTOM],
+            (false, false) => &[],
+        }
+    }
+
+    fn channel_pager_rect(&self, elem: u32, scroll: f32) -> Rect {
+        let bottom = LIST_TOP + self.rows.len().div_ceil(LIST_COLUMNS) as f32 * LIST_PITCH + 5.28 - scroll;
+        let (x,y) = match elem {
+            CHANNEL_PREVIOUS => (865.11,207.89),
+            CHANNEL_NEXT => (955.83,207.89),
+            CHANNEL_PREVIOUS_BOTTOM => (922.89,bottom),
+            CHANNEL_NEXT_BOTTOM => (1013.61,bottom),
+            _ => unreachable!(),
+        };
+        Rect::new(x,y,75.06,75.08)
+    }
+
+    fn turn_channel_page<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if !self.channel_pager_enabled(elem) { return; }
+        let previous = matches!(elem, CHANNEL_PREVIOUS | CHANNEL_PREVIOUS_BOTTOM);
+        self.channel_page_start = if previous { self.channel_page_start.saturating_sub(self.channel_page_size) }
+            else { self.channel_page_start + self.channel_page_size };
+        self.show();
+        self.list_scroll = crate::ui::Spring::at(0.0);
+        fx.remember(LIST, Self::row_elem(0));
+        let preferred = if previous { CHANNEL_PREVIOUS } else { CHANNEL_NEXT };
+        self.restore = Some(if self.channel_pager_enabled(preferred) { preferred }
+            else if previous { CHANNEL_NEXT } else { CHANNEL_PREVIOUS });
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn select_channel_page(&mut self, at: usize) {
+        if self.view == Show::Channels && self.channel_page_size > 0 {
+            if let Some(position) = self.lineup.iter().filter(|row| !self.favourites_only || row.channel.favourite).position(|row| row.at == at) {
+                self.channel_page_start = position / self.channel_page_size * self.channel_page_size;
+            }
+        }
+    }
+
+    /// Rebuild the visible channels from the signed account lineup. Only Channels has page limits.
     fn show(&mut self) {
         let only = self.favourites_only && self.view != Show::Programs;
-        self.rows = self.lineup.iter().filter(|row| !only || row.channel.favourite).cloned().collect();
+        let rows = self.lineup.iter().filter(|row| !only || row.channel.favourite);
+        if self.view == Show::Channels && self.channel_page_size > 0 {
+            let total = rows.clone().count();
+            let last = total.saturating_sub(1) / self.channel_page_size * self.channel_page_size;
+            self.channel_page_start = self.channel_page_start.min(last);
+            self.rows = rows.skip(self.channel_page_start).take(self.channel_page_size).cloned().collect();
+        } else {
+            self.rows = rows.cloned().collect();
+            if self.view == Show::Channels { self.channel_page_start = 0; }
+        }
         if self.view==Show::Guide{self.guide_settings.apply(&mut self.rows);self.guide_dates.apply(&mut self.rows,self.read_unix_s);}
     }
 
     /// Show only the favourites (`on`) or every channel, each view starting on its first.
     fn filter<H: AppLike>(&mut self, on: bool, fx: &mut Effects<'_, H>) {
         self.favourites_only = on;
+        self.channel_page_start = 0;
         self.show();
         self.scroll = crate::ui::Spring::at(0.0);
         self.pan = crate::ui::Spring::at(0.0);
@@ -697,10 +795,11 @@ impl LiveTvScreen {
     /// Where the lineup's channel `at` is on show, showing every channel when the favourites
     /// filter hides it (a number typed reaches any channel).
     fn reach(&mut self, at: usize) -> Option<usize> {
-        if self.favourites_only && !self.rows.iter().any(|row| row.at == at) {
+        if self.favourites_only && !self.lineup.iter().any(|row| row.at == at && row.channel.favourite) {
             self.favourites_only = false;
-            self.show();
         }
+        self.select_channel_page(at);
+        self.show();
         self.rows.iter().position(|row| row.at == at)
     }
 
@@ -711,6 +810,7 @@ impl LiveTvScreen {
         self.view = view;
         if let Some(tab)=view.dvr(){ self.dvr_browser.open(tab,fx); self.typing.cancel(); return; }
         self.dvr_browser.reset(self.sid,self.binding);
+        if let Some(at) = selected { self.select_channel_page(at); }
         self.show();
         if view==Show::Guide { self.guide_dates.request(self.sid,self.binding,fx); self.guide_settings.request(self.sid,self.binding,fx); }
         if self.rows.is_empty() { fx.invalidate(Provenance::Input); return; }
@@ -803,6 +903,7 @@ impl LiveTvScreen {
         }
         if self.view==Show::Guide && self.guide_dates.index(elem).is_some(){return Some(GUIDE_DATES);}
         if self.tools().contains(&elem) { return Some(TOOLS); }
+        if self.bottom_channel_controls().contains(&elem) { return Some(CHANNEL_PAGER); }
         match self.view {
             Show::Programs => self.programs.contains(elem).then_some(PROGRAMS),
             Show::Channels => self.row_of(elem).map(|_| LIST),
@@ -837,6 +938,7 @@ impl LiveTvScreen {
         if group == Some(CHROME) || (self.rows.is_empty() && self.tools().is_empty()) {
             return self.key(self.tab_key());
         }
+        if group == Some(CHANNEL_PAGER) { return self.key(self.bottom_channel_controls().first().copied().unwrap_or(SHOW_FAVOURITES)); }
         if group == Some(TOOLS) || self.rows.is_empty() { return self.key(self.tools()[0]); }
         match self.view {
             Show::Programs => self.key(cx.focus.remembered(PROGRAMS).filter(|elem|self.programs.contains(*elem)).or_else(||self.programs.first()).unwrap_or(SHOW_PROGRAMS)),
@@ -1133,6 +1235,7 @@ impl LiveTvScreen {
             return;
         }
         match elem {
+            CHANNEL_PREVIOUS | CHANNEL_NEXT | CHANNEL_PREVIOUS_BOTTOM | CHANNEL_NEXT_BOTTOM => return self.turn_channel_page(elem, fx),
             RETRY => return self.request(fx),
             SHOW_PROGRAMS => return self.switch(Show::Programs, focus, fx),
             guide_settings::MORE if self.view==Show::Guide=>{self.guide_settings.open();self.restore=Some(self.guide_settings.selected());fx.invalidate(Provenance::Input);return;}
@@ -1414,8 +1517,9 @@ impl LiveTvScreen {
             let rect = self.tool_rect(elem, f.measure);
             let on = focus_elem == Some(elem);
             if elem==guide_settings::MORE{guide_settings::State::draw_tool(p,on);if f.records_stops(){f.stop(p,Stop{key:self.key(elem),rect,rest_rect:rect,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Press});}continue;}
+            if matches!(elem, CHANNEL_PREVIOUS | CHANNEL_NEXT) { continue; }
             if self.view == Show::Channels && elem == SHOW_FAVOURITES {
-                channel_filter::draw_tool(p, on, self.favourites_only);
+                channel_filter::draw_tool(p, rect, on, self.favourites_only);
                 if f.records_stops() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
                 continue;
             }
@@ -1445,10 +1549,16 @@ impl LiveTvScreen {
     fn draw_channels<H: AppLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let focused = f.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
-        let count = msg::music_artist_range(if self.rows.is_empty() {"0"} else {"1"}, &self.rows.len().to_string(), &self.rows.len().to_string());
+        let start = if self.rows.is_empty() { 0 } else { self.channel_page_start + 1 };
+        let total = self.channel_total();
+        let count = msg::music_artist_range(&start.to_string(), &(self.channel_page_start + self.rows.len()).to_string(), &total.to_string());
         let count = f.measure.fit_line(&count, 320.0, size::LABEL, false);
-        Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
-            .draw(p, Rect::new(742.0,208.0,320.0,75.0));
+        let frame = if self.channel_paged() { Rect::new(745.0,208.0,115.0,75.0) } else { Rect::new(742.0,208.0,320.0,75.0) };
+        Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(p, frame);
+        if self.channel_paged() {
+            self.draw_channel_pager(f, p, CHANNEL_PREVIOUS, 0.0);
+            self.draw_channel_pager(f, p, CHANNEL_NEXT, 0.0);
+        }
         let _scope = f.clip(p, LIST_CLIP);
         let clipped = p.clipped(LIST_CLIP);
         let first = (self.list_scroll.pos / LIST_PITCH).floor().max(0.0) as usize * LIST_COLUMNS;
@@ -1460,9 +1570,31 @@ impl LiveTvScreen {
             }
         }
         let bottom = LIST_TOP + self.rows.len().div_ceil(LIST_COLUMNS) as f32 * LIST_PITCH - self.list_scroll.pos;
-        if bottom < SCR_H - 70.0 {
+        if self.channel_paged() {
+            if bottom + 5.28 < SCR_H {
+                Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+                    .draw(clipped, Rect::new(800.0,bottom+5.28,115.0,75.08));
+                self.draw_channel_pager(f, clipped, CHANNEL_PREVIOUS_BOTTOM, self.list_scroll.pos);
+                self.draw_channel_pager(f, clipped, CHANNEL_NEXT_BOTTOM, self.list_scroll.pos);
+            }
+        } else if bottom < SCR_H - 70.0 {
             Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
                 .draw(clipped, Rect::new(800.0,bottom,320.0,55.0));
+        }
+    }
+
+    fn draw_channel_pager<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter, elem: u32, scroll: f32) {
+        let rect = self.channel_pager_rect(elem, scroll);
+        let key = self.key(elem);
+        let enabled = self.channel_pager_enabled(elem);
+        let focused = f.focus.current == Some(key);
+        let ink = if enabled { theme::JELLYFIN_CARD_TITLE } else { theme::dim(theme::JELLYFIN_CARD_TITLE,0.35) };
+        let side = if focused { 49.4 } else { 38.0 };
+        let icon = if matches!(elem,CHANNEL_PREVIOUS | CHANNEL_PREVIOUS_BOTTOM) { Icon::BackArrow } else { Icon::ForwardArrow };
+        icons::draw(painter,icon,Rect::new(rect.cx()-side*0.5,rect.cy()-side*0.5,side,side),ink);
+        if enabled && f.records_stops() {
+            let clip = if matches!(elem,CHANNEL_PREVIOUS_BOTTOM | CHANNEL_NEXT_BOTTOM) { LIST_CLIP } else { Rect::FULL };
+            f.stop(painter,Stop { key,rect,rest_rect:rect,clip,hover:Hover::Focus,activate:Activate::Direct });
         }
     }
 
@@ -1501,6 +1633,16 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Mount => {self.request(fx);if let Some(tab)=self.view.dvr(){self.dvr_browser.open(tab,fx);}},
+            ScreenEvent::Uncover => {
+                let size = usize::from(crate::jf::store::current_display_preferences().library_page_size);
+                if self.channel_page_size != size {
+                    self.channel_page_size = size;
+                    self.channel_page_start = 0;
+                    self.show();
+                    self.list_scroll = crate::ui::Spring::at(0.0);
+                    fx.invalidate(Provenance::Input);
+                }
+            },
             ScreenEvent::App(crate::screens::registry::AppMsg::MediaDeleted { sid, key, binding }) if *sid == self.sid => {
                 self.dvr_browser.media_deleted(key,*binding,fx);
             },
@@ -1629,6 +1771,12 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                 reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: self.tools_extent(cx.measure),
                 len: self.tools().len(), elem: ElemKind::Control });
         }
+        let bottom = self.bottom_channel_controls();
+        if !bottom.is_empty() {
+            let y = self.channel_pager_rect(CHANNEL_PREVIOUS_BOTTOM,self.list_scroll.pos).y;
+            out.push(GroupSpec { id: CHANNEL_PAGER, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
+                reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(922.89,y,165.78,75.08), len: bottom.len(), elem: ElemKind::Control });
+        }
         match self.content() {
             Some(DVR_BROWSER)=>out.push(GroupSpec{id:DVR_BROWSER,kind:GroupKind::Free,seat:Seat::Remembered,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:dvr_browser::CLIP,len:self.dvr_browser.count(),elem:ElemKind::Control}),
             Some(PROGRAMS) => out.push(GroupSpec { id:PROGRAMS,kind:GroupKind::Free,seat:Seat::Remembered,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:programs::CLIP,len:self.programs.count(),elem:ElemKind::Card }),
@@ -1701,7 +1849,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                 return target.map_or(Step::Edge,|elem|Step::Move(self.key(elem)));
             }
         }
-        let tools = self.tools();
+        let tools = if self.bottom_channel_controls().contains(&key.elem) { self.bottom_channel_controls() } else { self.tools() };
         if let Some(i) = tools.iter().position(|&e| e == key.elem) {
             let next = match dir {
                 Dir::Left => i.checked_sub(1),
@@ -1786,6 +1934,11 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             let scroll = if at == At::Drawn { self.list_scroll.pos } else { self.list_target(Some(channel)) };
             let rect = self.list_rect(channel, scroll);
             Some(Placed { rect, rest_rect: rect, clip: LIST_CLIP, index: Some(channel as u32) })
+        } else if self.group(*key) == Some(CHANNEL_PAGER) {
+            let scroll = if at == At::Drawn { self.list_scroll.pos } else { self.list_target(self.rows.len().checked_sub(1)) };
+            let rect = self.channel_pager_rect(*key,scroll);
+            let index = self.bottom_channel_controls().iter().position(|elem| elem == key).map(|i|i as u32);
+            Some(Placed { rect, rest_rect: rect, clip: LIST_CLIP, index })
         } else if self.group(*key) == Some(TOOLS) {
             let rect = self.tool_rect(*key, cx.measure);
             let index = self.tools().iter().position(|e| e == key).map(|i| i as u32);
@@ -1862,6 +2015,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
             let above = if self.tools().is_empty() { CHROME } else { TOOLS };
             out.push(Link { from: above, dir: Dir::Down, to: content });
             out.push(Link { from: content, dir: Dir::Up, to: above });
+            if content == LIST && !self.bottom_channel_controls().is_empty() {
+                out.push(Link { from: LIST, dir: Dir::Down, to: CHANNEL_PAGER });
+                out.push(Link { from: CHANNEL_PAGER, dir: Dir::Up, to: LIST });
+            }
         }
     }
     fn state(&self) -> &dyn LogicalState { self }
@@ -1899,7 +2056,7 @@ impl LogicalState for LiveTvScreen {
         }
         c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.pan.pos).f32(self.pan.vel)
             .f32(self.list_scroll.pos).f32(self.list_scroll.vel);
-        c.bool(self.favourites_only).option(self.channel_filter, |c, expanded| { c.bool(expanded); });
+        c.bool(self.favourites_only).u64(self.channel_page_start as u64).u64(self.channel_page_size as u64).option(self.channel_filter, |c, expanded| { c.bool(expanded); });
         c.u32(self.pending_marks.len() as u32);
         for (id,on) in &self.pending_marks { c.str(id).bool(*on); }
         c.str(self.typing.typed()).option(self.jump, |c, at| { c.u32(at as u32); });
@@ -1927,7 +2084,7 @@ impl LogicalState for LiveTvScreen {
     fn probe(&self, out: &mut String) {
         let programmes: usize = self.rows.iter().map(|r| r.channel.programmes.len()).sum();
         let view = self.view.name();
-        out.push_str(&format!("livetv view={view} channels={} programmes={}", self.rows.len(), programmes));
+        out.push_str(&format!("livetv view={view} channels={} programmes={} channel_page_start={} channel_page_size={} channel_total={}", self.rows.len(), programmes,self.channel_page_start,self.channel_page_size,self.channel_total()));
     }
 }
 
@@ -2009,10 +2166,43 @@ mod tests {
         screen.binding = Some((1, 1));
         screen.landed = Some(0);
         screen.view=Show::Channels;
+        screen.channel_page_size = 100;
         screen.read_unix_s = read_unix_s;
         screen.lineup = channels.into_iter().enumerate().map(|(at, channel)| Row { movie: PmsMovie::default(), channel, at }).collect();
         screen.show();
         screen
+    }
+
+    #[test]
+    fn channel_pages_keep_the_full_guide_and_number_jump() {
+        let mut screen = guide(1_765_092_600, vec![named("a", "1", true), named("b", "2", true), named("c", "3", false)]);
+        screen.channel_page_size = 1;
+        screen.show();
+        assert_eq!(screen.rows[0].channel.item.id, "a");
+        assert_eq!(screen.channel_total(), 3);
+        assert!(!screen.previous_channel_page() && screen.next_channel_page());
+        assert_eq!(screen.reach(1), Some(0));
+        assert_eq!(screen.channel_page_start, 1);
+        assert_eq!(screen.rows[0].channel.item.id, "b");
+        screen.favourites_only = true;
+        screen.show();
+        assert_eq!(screen.channel_total(), 2);
+        assert!(!screen.next_channel_page());
+        assert_eq!(screen.reach(0), Some(0));
+        assert!(screen.favourites_only);
+        assert_eq!(screen.reach(2), Some(0));
+        assert!(!screen.favourites_only);
+        assert_eq!(screen.channel_page_start, 2);
+        assert_eq!(screen.rows[0].channel.item.id, "c");
+        screen.view = Show::Guide;
+        screen.show();
+        assert_eq!(screen.rows.len(), 3);
+        screen.view = Show::Channels;
+        screen.channel_page_size = 0;
+        screen.show();
+        assert_eq!(screen.rows.len(), 3);
+        assert_eq!(screen.channel_page_start, 0);
+        assert!(!screen.channel_paged());
     }
 
     /// Every cell on the guide is found again from the element that keys it — the round trip focus,

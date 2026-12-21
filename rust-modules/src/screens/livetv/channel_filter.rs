@@ -31,7 +31,7 @@ pub(super) fn rect(elem: u32, expanded: bool) -> Option<Rect> {
     }
 }
 
-pub(super) fn draw_tool(p: Painter, focused: bool, active: bool) {
+pub(super) fn draw_tool(p: Painter, frame: Rect, focused: bool, active: bool) {
     let ink = if focused || active {
         theme::JELLYFIN_HEADER_ACTIVE
     } else {
@@ -41,7 +41,7 @@ pub(super) fn draw_tool(p: Painter, focused: bool, active: bool) {
     icons::draw(
         p,
         Icon::Filter,
-        Rect::new(TOOL.cx() - side * 0.5, TOOL.cy() - side * 0.5, side, side),
+        Rect::new(frame.cx() - side * 0.5, frame.cy() - side * 0.5, side, side),
         ink,
     );
 }
