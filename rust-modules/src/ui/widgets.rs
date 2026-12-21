@@ -655,14 +655,25 @@ pub(crate) fn art_crop(art: &Art) -> crate::ui::Crop {
 /// The source-facing half of the card primitive, also exercised without a GPU in
 /// host admission tests. The same final rect then goes to the card composite below.
 /// Text-only prewarming neither observes placement nor starts image work.
+#[cfg(test)]
 pub(crate) fn resolve_card_art(p: Painter, rect: Rect, art: &Art<'_>) -> (u32, f32, f32) {
-    if p.is_recording() { return (0, 0.0, 0.0); }
+    resolve_card_image(p,rect,art).image
+}
+
+fn resolve_card_image(p: Painter, rect: Rect, art: &Art<'_>) -> crate::ui::tex::CardImage {
+    if p.is_recording() { return Default::default(); }
     let _admission = art.motion_identity()
         .map(|id| crate::ui::card_motion::Scope::card(id, p.to_screen(rect).0));
-    let image = card_art_request(art).map_or((0, 0.0, 0.0), |(srv, path, w, h)| resolve_tex_wh_on(srv, path, w, h, 0));
+    let image = card_art_request(art).map_or_else(Default::default, |(srv,path,w,h)| crate::ui::tex::resolve_card_on(srv,path,w,h));
     #[cfg(feature = "devtriggers")]
-    crate::ui::card_motion_metrics::draw(image.0 != 0);
+    crate::ui::card_motion_metrics::draw(image.image.0 != 0);
     image
+}
+
+fn blur_placeholder(p: Painter, rect: Rect, rad: f32, texture: u32) -> bool {
+    if texture == 0 { return false; }
+    p.tex(texture,rect,rad,theme::TINT_WHITE);
+    true
 }
 
 /// The `(server, path, width, height)` [`resolve_card_art`] asks the source for, for a screen that
@@ -718,15 +729,19 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
     let r = if focused { frame.scaled(scale) } else { frame };
     // All card variants resolve inside their final placement scope. Neither the
     // screen nor its springs can forget to report a new positional expression.
-    let image = resolve_card_art(p, r, &art);
+    let card_image = resolve_card_image(p, r, &art);
+    let image = card_image.image;
+    let opacity = card_image.opacity;
+    let placeholder = card_image.placeholder;
     match art {
         Art::Poster(Some(m)) if m.kind == TileKind::Channel => {
             // A channel's picture is its logo, whatever its shape: drawn whole and centred on a
             // plain card, never cropped. A channel without one (or still loading) is the card.
             p.rrect_sheened(r, rad, theme::CARD_PLACEHOLDER);
             let (t, tw, th) = image;
+            if opacity < 1.0 { blur_placeholder(p,r,rad,placeholder); }
             if t != 0 {
-                p.tex(t, channel_logo_rect(r, tw, th), 0.0, theme::TINT_WHITE);
+                p.alpha(opacity).tex(t, channel_logo_rect(r, tw, th), 0.0, theme::TINT_WHITE);
             } else if m.thumb.is_empty() {
                 let d = ((r.w * PERSON_GLYPH_RATIO) / 4.0).round() * 4.0;
                 crate::ui::icons::draw(p, crate::ui::icons::Icon::Play,
@@ -749,15 +764,16 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                 crate::ui::collection_tile::draw(p, frame, r, rad, name);
                 return;
             }
+            if opacity < 1.0 && !blur_placeholder(p,r,rad,placeholder) {
+                p.rect_sheened(r, rad, theme::SKELETON_TOP, theme::SKELETON_BOT);
+            }
             if t != 0 {
-                p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
+                p.alpha(opacity).tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
                 // A collection whose thumb is the server's composite is drawn as our baked fan,
                 // which leaves its name to be set live — on every tile, focused or not.
                 if let Some(m) = m.filter(|m| m.kind == TileKind::Collection && m.composite_thumb) {
                     crate::ui::collection_tile::draw_fan_name(p, frame, r, m.title);
                 }
-            } else {
-                p.rect_sheened(r, rad, theme::SKELETON_TOP, theme::SKELETON_BOT);
             }
             // The ONE state language on every poster, drawn in this shared composite so Home
             // shelves + the Library grid + Search + the person page + the detail page's Related
@@ -793,13 +809,14 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
         }
         Art::Thumb { .. } => {
             let (t, tw, th) = image;
+            if opacity < 1.0 && !blur_placeholder(p,r,rad,placeholder) {
+                p.rrect_sheened(r, rad, theme::CARD_PLACEHOLDER);
+            }
             if t != 0 {
-                p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
+                p.alpha(opacity).tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
                 if let Some(name) = fan_name {
                     crate::ui::collection_tile::draw_fan_name(p, frame, r, name);
                 }
-            } else {
-                p.rrect_sheened(r, rad, theme::CARD_PLACEHOLDER);
             }
         }
         // A LANDSCAPE tile of a real catalog row: the item's own 16:9 art, and the same state
@@ -813,13 +830,14 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
             let band = m.map_or(STILL_SCRIM_H_1, |m| {
                 if m.show_title.is_empty() && m.title.is_empty() { STILL_SCRIM_H_1 } else { STILL_SCRIM_H }
             });
-            let fused = !tile_glass_armed()
+            let fused = opacity >= 1.0 && !tile_glass_armed()
                 && p.tex_carded_still(t, art_uv(&art, tw, th, r), r, rad, f, band, theme::scrim(STILL_SCRIM_A));
             if !fused {
-                if t != 0 {
-                    p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
-                } else {
+                if opacity < 1.0 && !blur_placeholder(p,r,rad,placeholder) {
                     p.rect_sheened(r, rad, theme::SKELETON_TOP, theme::SKELETON_BOT);
+                }
+                if t != 0 {
+                    p.alpha(opacity).tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
                 }
                 if m.is_some() { still_ground(p, r, rad, band, STILL_SCRIM_A); }
             }
@@ -836,9 +854,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
         }
         Art::Jellyfin { title, fallback, .. } => {
             let (t, tw, th) = image;
-            if t != 0 {
-                p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
-            } else {
+            if opacity < 1.0 && !blur_placeholder(p,r,rad,placeholder) {
                 p.rrect(r, rad, rad, theme::JELLYFIN_CARD_BACKGROUNDS[jellyfin_color_index(title)]);
                 let (icon, d) = match fallback {
                     JellyfinCard::Library(icon) => (Some(icon), r.h * 0.61),
@@ -858,15 +874,14 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                     text.draw(p, Rect::new(slot.x, slot.cy() - height * 0.5, slot.w, height));
                 }
             }
+            if t != 0 { p.alpha(opacity).tex_carded(t, art_uv(&art,tw,th,r),r,rad,theme::TINT_WHITE,f); }
             if matches!(fallback, JellyfinCard::Media { watched: true, .. }) {
                 watched_mark(p, r, rad);
             }
         }
         Art::Person { key, .. } => {
             let (t, tw, th) = image;
-            if t != 0 {
-                p.tex_carded(t, art_uv(&art, tw, th, r), r, rad, theme::TINT_WHITE, f);
-            } else {
+            if opacity < 1.0 && !blur_placeholder(p,r,rad,placeholder) {
                 p.rrect_sheened(r, rad, theme::CARD_PLACEHOLDER);
                 // Only for a person the server has NO headshot of — an unresolved texture with a
                 // key behind it is merely still loading, and glyphing that would flash a "no
@@ -884,6 +899,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                     );
                 }
             }
+            if t != 0 { p.alpha(opacity).tex_carded(t,art_uv(&art,tw,th,r),r,rad,theme::TINT_WHITE,f); }
         }
     }
 }

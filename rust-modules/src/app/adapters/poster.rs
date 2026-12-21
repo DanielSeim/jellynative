@@ -43,6 +43,7 @@
 //! into a fixed [`PT_KEYLEN`]-byte array (see [`Pslot::key`]), and a `u16` compare is also the
 //! cheaper half of the per-frame identity scan, so it goes first.
 mod fan;
+mod blur;
 mod refresh;
 mod trace;
 mod trickplay;
@@ -1303,6 +1304,12 @@ impl tex::Source for PosterSource {
         trace::set_current(0);
         hit
     }
+    fn placeholder(&self, srv: u16, path: &str) -> Option<tex::BlurPlaceholder> {
+        if crate::ui::card_motion::declines_request() || crate::catalog::client_for(ServerId::from_raw(srv)).is_none() {
+            return None;
+        }
+        blur::request(crate::jf::images::blurhash_for(path)?)
+    }
     /// The prefetch: start the fetch, take no key, take no LRU protection. Two deliberate
     /// differences from a draw's probe, and together they are why a prefetch can share a 64-slot
     /// store with everything on screen: it never stamps `frame` (no evict-protection) and never
@@ -1416,7 +1423,7 @@ impl tex::Source for PosterSource {
         }
     }
     fn idle(&self) -> bool {
-        store_idle()
+        store_idle() && blur::idle()
     }
 }
 
@@ -2010,6 +2017,7 @@ pub(crate) fn init() {
         .filter_map(|_| nj_base::task::spawn("poster", poster_worker))
         .collect();
     store().workers = handles;
+    blur::init();
     refresh::init();
 }
 
@@ -2019,6 +2027,7 @@ pub(crate) fn shutdown() {
         g.quit = true;
     }
     CV.notify_all();
+    blur::shutdown();
     refresh::shutdown();
     let handles = std::mem::take(&mut store().workers);
     for h in handles {

@@ -1,4 +1,20 @@
 {
+  "jellyfin.user.fast_image_fade": {
+    "value": "Faster animations",
+    "description": "Stock Display artwork preference"
+  },
+  "jellyfin.user.fast_image_fade_help": {
+    "value": "Use faster animations and transitions.",
+    "description": "Stock Display artwork preference"
+  },
+  "jellyfin.user.blurhash": {
+    "value": "Enable blurred placeholders for images",
+    "description": "Stock Display artwork preference"
+  },
+  "jellyfin.user.blurhash_help": {
+    "value": "Images that are still being loaded will be displayed with a unique placeholder.",
+    "description": "Stock Display artwork preference"
+  },
   "jellyfin.user.screensaver": {
     "value": "Screensaver",
     "description": "Stock Display screensaver setting"

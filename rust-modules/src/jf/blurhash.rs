@@ -42,6 +42,7 @@ fn components(hash: &str) -> Option<(usize, usize, Vec<[f32; 3]>)> {
         return None;
     }
     let size = decode83(&b[..1])? as usize;
+    if size > 80 { return None; }
     let (nx, ny) = (size % 9 + 1, size / 9 + 1);
     if b.len() != 4 + 2 * nx * ny {
         return None;
@@ -58,12 +59,15 @@ fn components(hash: &str) -> Option<(usize, usize, Vec<[f32; 3]>)> {
     Some((nx, ny, out))
 }
 
-/// The sRGB colour at normalised `(u, v)` ∈ [0,1]².
-fn sample(nx: usize, ny: usize, comps: &[[f32; 3]], u: f32, v: f32) -> [f32; 3] {
+fn axis_basis(position: f32) -> [f32; 9] {
+    std::array::from_fn(|i| (std::f32::consts::PI * position * i as f32).cos())
+}
+
+fn sample_basis(nx: usize, ny: usize, comps: &[[f32; 3]], horizontal: &[f32; 9], vertical: &[f32; 9]) -> [f32; 3] {
     let mut acc = [0.0f32; 3];
-    for j in 0..ny {
-        for i in 0..nx {
-            let basis = (std::f32::consts::PI * u * i as f32).cos() * (std::f32::consts::PI * v * j as f32).cos();
+    for (j, &v) in vertical.iter().take(ny).enumerate() {
+        for (i, &u) in horizontal.iter().take(nx).enumerate() {
+            let basis = u * v;
             let c = comps[i + j * nx];
             for k in 0..3 {
                 acc[k] += c[k] * basis;
@@ -71,6 +75,28 @@ fn sample(nx: usize, ny: usize, comps: &[[f32; 3]], u: f32, v: f32) -> [f32; 3] 
         }
     }
     acc.map(linear_to_srgb)
+}
+
+/// The sRGB colour at normalised `(u, v)` ∈ [0,1]².
+fn sample(nx: usize, ny: usize, comps: &[[f32; 3]], u: f32, v: f32) -> [f32; 3] {
+    sample_basis(nx,ny,comps,&axis_basis(u),&axis_basis(v))
+}
+
+/// Stock Jellyfin uses a 20×20 canvas stretched over the image box. Decode off the presentation
+/// thread and hand the bounded RGBA result to the native texture cache.
+pub(crate) fn decode_placeholder(hash: &str) -> Option<Box<[u8]>> {
+    const SIDE: usize = 20;
+    let (nx, ny, components) = components(hash)?;
+    let basis: [[f32; 9]; SIDE] = std::array::from_fn(|i| axis_basis(i as f32 / SIDE as f32));
+    let mut pixels = Vec::with_capacity(SIDE * SIDE * 4);
+    for vertical in &basis {
+        for horizontal in &basis {
+            let rgb = sample_basis(nx,ny,&components,horizontal,vertical);
+            pixels.extend(rgb.map(|value| (value * 255.0 + 0.5) as u8));
+            pixels.push(255);
+        }
+    }
+    Some(pixels.into_boxed_slice())
 }
 
 /// Four corners in `UltraBlurColors::corners` RING order — top-left, top-right, bottom-right,
@@ -103,6 +129,9 @@ mod tests {
         }
         h.push_str(std::str::from_utf8(&digits).unwrap());
         let c = corners(&h).expect("valid");
+        let pixels = decode_placeholder(&h).expect("valid stock placeholder");
+        assert_eq!(pixels.len(),20*20*4);
+        assert!(pixels.chunks_exact(4).all(|pixel|pixel==[0x33,0x66,0x99,255]));
         for corner in c {
             assert!((corner[0] - 0x33 as f32 / 255.0).abs() < 0.01, "{corner:?}");
             assert!((corner[2] - 0x99 as f32 / 255.0).abs() < 0.01, "{corner:?}");

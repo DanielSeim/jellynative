@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.fast_image_fade": "Schnellere Animationen",
+  "jellyfin.user.fast_image_fade_help": "Benutze schnellere Animationen und Übergänge.",
+  "jellyfin.user.blurhash": "Verschwommene Platzhalter für Bilder aktivieren",
+  "jellyfin.user.blurhash_help": "Bilder die noch geladen werden, werden mit einem Platzhalter abgebildet.",
   "jellyfin.user.screensaver": "Bildschirmschoner",
   "jellyfin.user.screensaver_none": "Keine",
   "jellyfin.user.screensaver_backdrop": "Hintergrund Bildschirmschoner",

@@ -1429,6 +1429,7 @@ pub(crate) unsafe fn construct(
     let mut app = App {
         last_input,
         screensaver: super::screensaver::State::default(),
+        artwork_checked_at: None,
         loop_t,
         iters_ct,
         loop_shown,

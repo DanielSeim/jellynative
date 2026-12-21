@@ -423,6 +423,11 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
         && !(fr.player && !crate::player::lifecycle::viewer_paused())
         && !(app.player.video_plane_bound && crate::route::is_preview(&app.player.session));
     app.screensaver.tick(fr.now, app.last_input, saver_allowed);
+    if app.artwork_checked_at.is_none_or(|at|fr.now.wrapping_sub(at)>=250) {
+        app.artwork_checked_at = Some(fr.now);
+        let artwork = crate::jf::store::current_display_preferences().artwork;
+        crate::ui::tex::configure_artwork(artwork.fast_fade,artwork.blurhash);
+    }
     crate::ui::tex::note_queued(&mut app.pages.budget);
     // Lifecycle is a hard outer gate: even noidle, a bound plane or queued uploads must
     // not reach EGL/Mali while SDL's window is backgrounded.
@@ -3338,6 +3343,7 @@ mod lifecycle_regression_tests {
         let app = App {
             last_input: Default::default(),
             screensaver: crate::app::screensaver::State::default(),
+            artwork_checked_at: None,
             loop_t: Default::default(),
             iters_ct: Default::default(),
             loop_shown: Default::default(),

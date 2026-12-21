@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.fast_image_fade": "Паскораная анімацыя",
+  "jellyfin.user.fast_image_fade_help": "Выкарыстоўваць хуткія анімацыі і пераходы.",
+  "jellyfin.user.blurhash": "Уключыць размытыя запаўняльнікі для выяў",
+  "jellyfin.user.blurhash_help": "Выявы, якія яшчэ загружаюцца, будуць адлюстроўвацца з унікальным запаўняльнікам.",
   "jellyfin.user.screensaver": "Застаўка",
   "jellyfin.user.screensaver_none": "Няма",
   "jellyfin.user.screensaver_backdrop": "Фонавая застаўка",

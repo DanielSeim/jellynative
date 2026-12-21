@@ -587,6 +587,16 @@ impl Default for ScreensaverPreferences {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct ArtworkPreferences {
+    pub(crate) fast_fade: bool,
+    pub(crate) blurhash: bool,
+}
+
+impl Default for ArtworkPreferences {
+    fn default() -> Self { Self { fast_fade: true, blurhash: true } }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayPreferences {
     pub date_locale: nj_platform::i18n::DateLocale,
@@ -595,6 +605,7 @@ pub(crate) struct DisplayPreferences {
     pub episode_home_images: bool,
     pub library_page_size: u16,
     pub screensaver: ScreensaverPreferences,
+    pub artwork: ArtworkPreferences,
 }
 
 impl DisplayPreferences {
@@ -605,7 +616,7 @@ impl DisplayPreferences {
 impl Default for DisplayPreferences {
     fn default() -> Self {
         Self { date_locale: Default::default(), detail_backdrops: false, next_up: Default::default(),
-            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default() }
+            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default(), artwork: Default::default() }
     }
 }
 
