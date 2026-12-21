@@ -100,6 +100,15 @@ pub(crate) fn time_of_day(unix_s: i64, offset_s: i64) -> String {
         .unwrap_or_else(|| format!("{:02}:{:02}", s / 3600, s % 3600 / 60))
 }
 
+/// Calendar date at an absolute instant, using the account's configured date locale.
+pub(crate) fn date_of_day(unix_s: i64) -> String {
+    let t = unix_s as libc::time_t;
+    // SAFETY: localtime_r writes only into the supplied tm, which lives through this call.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() { return String::new(); }
+    nj_platform::i18n::current().date(tm.tm_year + 1900, (tm.tm_mon+1) as u8, tm.tm_mday as u8).unwrap_or_default()
+}
+
 /// Playback clock — "1:23:45" past the hour, else "3:45" (scrubber clocks, chapter stamps).
 pub(crate) fn clock(ms: i64) -> String {
     let s = (ms / 1000).max(0);
