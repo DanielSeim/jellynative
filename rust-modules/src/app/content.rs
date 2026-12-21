@@ -1120,6 +1120,9 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
 /// playback or legacy-modal work. Recheck the emitting entry before every queued action.
 fn open_syncplay(app: &mut App, ret: ReturnState<u32, PageMemory>) {
     if !app.bridge.syncplay.enabled() { return; }
+    if matches!(app.route(), AppArg::Player) && (!crate::appkit::player_hud::stock_transport(&app.player.session)
+        || crate::route::cur_sid(&app.player.session) != crate::catalog::current_server()
+        || crate::route::is_live_channel(&app.player.session)) { return; }
     halt_preview(app);
     app.bridge.syncplay.open(crate::catalog::current_server());
     bridge::open_syncplay_menu(&mut app.pages, ret);

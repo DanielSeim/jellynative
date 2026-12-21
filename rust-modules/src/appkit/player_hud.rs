@@ -481,12 +481,15 @@ pub(crate) const ELEM_TV_PLAY: u32 = 100;
 pub(crate) const ELEM_TV_BACK: u32 = ELEM_TV_PLAY + 1;
 pub(crate) const ELEM_TV_REWIND: u32 = ELEM_TV_PLAY + 2;
 pub(crate) const ELEM_TV_FORWARD: u32 = ELEM_TV_PLAY + 3;
+pub(crate) const ELEM_TV_GROUP: u32 = ELEM_TV_PLAY + 4;
+pub(crate) const TV_GROUP_BUTTON: Rect = Rect::new(1671.8, 31.3, 75.1, 75.1);
 pub(crate) const TV_REWIND_BUTTON: Rect = Rect::new(29.4, 957.7, 75.1, 75.1);
 pub(crate) const TV_FORWARD_BUTTON: Rect = Rect::new(225.9, 957.7, 75.1, 75.1);
 pub(crate) fn tv_action_rect(elem: u32, pairs: u8) -> Option<Rect> {
     let frame = match elem {
         ELEM_TV_PLAY => TV_PLAY_BUTTON,
         ELEM_TV_BACK => return Some(TV_BACK_BUTTON),
+        ELEM_TV_GROUP => return Some(TV_GROUP_BUTTON),
         ELEM_TV_REWIND => TV_REWIND_BUTTON,
         ELEM_TV_FORWARD => TV_FORWARD_BUTTON,
         _ => return None,
@@ -743,6 +746,10 @@ impl Controls {
             | u64::from(!self.audio) << 8 | u64::from(!self.subtitles) << 9
     }
 }
+// Signed stock footer actions share the same directional row as its existing discs.
+pub(crate) const BTN_REWIND: i32 = -3;
+pub(crate) const BTN_PLAY: i32 = -2;
+pub(crate) const BTN_FORWARD: i32 = -1;
 pub(crate) const BTN_PREVIOUS: i32 = 3;
 pub(crate) const BTN_NEXT: i32 = 4;
 pub(crate) const BTN_FAVORITE: i32 = 5;
@@ -832,6 +839,25 @@ impl ControlSlot {
             else { order[..at].iter().rev().copied().find(|&i| self.enabled(i)) };
         next.unwrap_or(from)
     }
+    pub(crate) fn stock_footer_enabled(self, index: i32, seekable: bool) -> bool {
+        match index {
+            BTN_PLAY => true,
+            BTN_REWIND | BTN_FORWARD => seekable,
+            _ => self.enabled(index),
+        }
+    }
+
+    pub(crate) fn stock_footer_neighbour(self, from: i32, forward: bool, seekable: bool) -> i32 {
+        let order: &[i32] = if self.is_discs() {
+            &[BTN_PREVIOUS, BTN_PREVIOUS_CHAPTER, BTN_REWIND, BTN_PLAY, BTN_FORWARD,
+              BTN_NEXT_CHAPTER, BTN_NEXT, BTN_FAVORITE, 0, 1, 2]
+        } else { &[BTN_REWIND, BTN_PLAY, BTN_FORWARD, 0, 1] };
+        let Some(at) = order.iter().position(|&i| i == from) else { return BTN_PLAY; };
+        let next = if forward { order[at+1..].iter().copied().find(|&i| self.stock_footer_enabled(i, seekable)) }
+            else { order[..at].iter().rev().copied().find(|&i| self.stock_footer_enabled(i, seekable)) };
+        next.unwrap_or(from)
+    }
+
     /// whether the Subtitles/Audio discs are the current occupant
     pub(crate) fn is_discs(self) -> bool {
         matches!(self, ControlSlot::Discs(_))
@@ -2080,6 +2106,7 @@ pub(crate) fn draw_hud(
     meta: crate::metadata::MetadataView<'_>,
     local_clock: Option<&std::ffi::CStr>,
     stock_end_time: Option<&str>,
+    group: (bool, bool),
 ) {
     // A FAILURE owns the frame, and it outranks every branch below — including the Up Next card,
     // which cannot coexist with one but must not be the arm that decides so. `Player Screen.dc.html`
@@ -2117,29 +2144,43 @@ pub(crate) fn draw_hud(
     if transport {
         p.rect(Rect::new(0.0, 0.0, SCR_W, 160.0), 0.0,
             theme::scrim_black(0.7), theme::scrim_black(0.0), 0.0);
+        use crate::ui::icons::Icon;
+        let stock = stock_transport(ps);
         let back = TV_BACK_BUTTON;
-        crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow,
-            Rect::new(back.cx()-19.0, back.cy()-19.0, 38.0, 38.0), theme::TEXT_PRIMARY);
+        let back_focused = stock && focus == 3 && tab == 0;
+        let back_size = if stock { 45.0783 * if back_focused { 1.3 } else { 1.0 } } else { 38.0 };
+        crate::ui::icons::draw(p, if stock { Icon::StockBack } else { Icon::BackArrow },
+            Rect::new(back.cx()-back_size*0.5, back.cy()-back_size*0.5, back_size, back_size),
+            if back_focused { theme::stock_accent() } else { theme::TEXT_PRIMARY });
+        if stock && group.0 {
+            let frame = TV_GROUP_BUTTON;
+            let focused = focus == 3 && tab == 1;
+            let size = 45.0783 * if focused { 1.3 } else { 1.0 };
+            crate::ui::icons::draw(p, Icon::StockGroups,
+                Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size),
+                if focused || group.1 { theme::stock_accent() } else { theme::TEXT_PRIMARY });
+        }
         let chaptered = stock_chapters(ps, meta);
         let pairs = stock_left_pairs(ps, meta);
         let play = tv_action_rect(ELEM_TV_PLAY, pairs).unwrap_or(TV_PLAY_BUTTON);
         let paused = crate::player::TX.paused.load(Relaxed);
-        use crate::ui::icons::Icon;
-        let stock = stock_transport(ps);
         let icon = match (stock, paused) {
             (true, true) => Icon::StockPlay, (true, false) => Icon::StockPause,
             (false, true) => Icon::Play, (false, false) => Icon::Pause,
         };
-        let ink = if focus == 0 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
-        let size = if stock { 45.0783 * if focus == 0 { 1.3 } else { 1.0 } } else { 48.0 };
+        let play_focused = if stock { focus == 1 && btn == BTN_PLAY } else { focus == 0 };
+        let ink = if play_focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
+        let size = if stock { 45.0783 * if play_focused { 1.3 } else { 1.0 } } else { 48.0 };
         crate::ui::icons::draw(p, icon, Rect::new(play.cx()-size*0.5, play.cy()-size*0.5, size, size), ink);
         if crate::player::duration_ns() > 0 {
             let rewind = if stock { Icon::StockRewind } else { Icon::Rewind };
             let forward = if stock { Icon::StockFastForward } else { Icon::FastForward };
-            let size = if stock { 45.0783 } else { 44.0 };
-            for (elem, icon) in [(ELEM_TV_REWIND, rewind), (ELEM_TV_FORWARD, forward)] {
+            for (elem, icon, button) in [(ELEM_TV_REWIND, rewind, BTN_REWIND), (ELEM_TV_FORWARD, forward, BTN_FORWARD)] {
                 if let Some(frame) = tv_action_rect(elem, pairs) {
-                    crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size), theme::TEXT_PRIMARY);
+                    let focused = stock && focus == 1 && btn == button;
+                    let size = if stock { 45.0783 * if focused { 1.3 } else { 1.0 } } else { 44.0 };
+                    crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-size*0.5, frame.cy()-size*0.5, size, size),
+                        if focused { theme::stock_accent() } else { theme::TEXT_PRIMARY });
                 }
             }
         }
@@ -2485,6 +2526,17 @@ mod tests {
         assert_eq!(icon_hit(slot, btn_x(BTN_NEXT) + BTN_S * 0.5, cy), None);
         let absent = ControlSlot::Discs(Controls::NONE);
         assert_eq!(icon_hit(absent, btn_x(BTN_FAVORITE) + BTN_S * 0.5, cy), None);
+    }
+
+    #[test]
+    fn stock_footer_walk_matches_the_measured_directional_order() {
+        let slot = ControlSlot::Discs(Controls { stock: true, visible: true, next: true,
+            favorite: Some(false), ..Controls::NONE });
+        assert_eq!(slot.stock_footer_neighbour(BTN_PLAY, true, true), BTN_FORWARD);
+        assert_eq!(slot.stock_footer_neighbour(BTN_FORWARD, true, true), BTN_NEXT);
+        assert_eq!(slot.stock_footer_neighbour(BTN_NEXT, false, true), BTN_FORWARD);
+        assert_eq!(slot.stock_footer_neighbour(BTN_PLAY, false, true), BTN_REWIND);
+        assert_eq!(slot.stock_footer_neighbour(BTN_PLAY, false, false), BTN_PREVIOUS);
     }
 
     #[test]

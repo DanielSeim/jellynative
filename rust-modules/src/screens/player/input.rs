@@ -162,9 +162,9 @@ impl Scrub {
 /// "reset the HUD focus" one assignment that `start_playback` cannot half-do.
 #[derive(Clone, Copy)]
 pub(crate) struct HudNav {
-    pub(crate) focus: i32, // 0 = scrubber, 1 = right buttons (Subtitles/Audio/More), 2 = bottom tabs
+    pub(crate) focus: i32, // 0 = scrubber, 1 = transport footer, 2 = legacy tabs, 3 = stock header
     pub(crate) btn: i32,   // 0 = Subtitles, 1 = Audio, 2 = More, 3 = Previous, 4 = Next
-    pub(crate) tab: i32,   // 0 = Info, 1 = Chapters (within the tabs row)
+    pub(crate) tab: i32,   // 0/1 = Info/Chapters or Back/SyncPlay in their respective rows
 }
 impl HudNav {
     /// Focus parked on the scrubber, both indexed rows on their first item — where a fresh
@@ -174,6 +174,11 @@ impl HudNav {
         btn: 0,
         tab: 0,
     };
+    pub(crate) fn for_playback(ps: &crate::route::PlaybackSession) -> HudNav {
+        if crate::appkit::player_hud::stock_transport(ps) {
+            HudNav { focus: 1, btn: crate::appkit::player_hud::BTN_PLAY, tab: 0 }
+        } else { Self::HOME }
+    }
 }
 /// Everything the player remembers ABOUT the transport HUD between frames: its auto-hide deadline,
 /// where its focus cursor is parked, whether the user dismissed it, and the two control-row edges
@@ -300,7 +305,7 @@ impl HudState {
     pub(crate) fn raise_for_offer(&mut self, now: u32, primary: c_int) {
         self.extend(now, HUD_LINGER_MS);
         self.dismissed = false;
-        if self.nav.focus == 0 {
+        if self.nav.focus == 0 || (self.nav.focus == 1 && self.nav.btn == crate::appkit::player_hud::BTN_PLAY) {
             self.nav.focus = 1;
             self.nav.btn = primary;
         }
