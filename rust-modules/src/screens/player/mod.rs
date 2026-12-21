@@ -1552,12 +1552,6 @@ impl LogicalState for PlayerScreen {
         out.push_str(WORD);
         let prompt = match self.slot { ControlSlot::Skip(prompt) => Some(prompt.kind), _ => None };
         let _ = write!(out, " segment_prompt={:?}", prompt);
-        if let ControlSlot::Discs(controls) = self.slot {
-            if controls.stock {
-                let _ = write!(out, " video_audio={} video_subs={} video_queue={}",
-                    u8::from(controls.audio), u8::from(controls.subtitles), u8::from(controls.visible));
-            }
-        }
     }
 }
 

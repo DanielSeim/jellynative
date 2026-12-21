@@ -310,6 +310,12 @@ fn push_player(ps: &crate::route::PlaybackSession, s: &mut String, overlay: &str
         ctrl.items(),
         b(crate::appkit::player_hud::transport_hidden(ps))
     );
+    if let ControlSlot::Discs(controls) = ctrl {
+        if controls.stock {
+            let _ = write!(s, " video_audio={} video_subs={} video_queue={}",
+                b(controls.audio), b(controls.subtitles), b(controls.visible));
+        }
+    }
     // Whether this item HAS chapters at all — a fact about the item, not about a panel, which is
     // why it stays here while each overlay's own open flag and cursor arrive on `content` from the
     // surface (`app::bridge::content_probe`).
