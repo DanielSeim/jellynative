@@ -560,10 +560,15 @@ fn button(
     focused: bool,
     color: [f32; 4],
 ) {
-    let frame = if focused { rect.scaled(1.12) } else { rect };
+    let frame = if focused { rect.scaled(1.2) } else { rect };
     p.rrect(frame, 5.0, 5.0, color);
-    let text = measure.fit_line(label, frame.w - 24.0, theme::size::LABEL, true);
-    Label::new(text.as_ptr(), theme::size::LABEL, theme::TINT_WHITE)
+    let size = if focused {
+        theme::size::HEADLINE
+    } else {
+        theme::size::LABEL
+    };
+    let text = measure.fit_line(label, frame.w - 24.0, size, true);
+    Label::new(text.as_ptr(), size, theme::TINT_WHITE)
         .bold()
         .h(HAlign::Center)
         .draw(p, frame);
@@ -605,7 +610,7 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
             )
             .with_measure(f.measure)
             .h(HAlign::Center)
-            .draw(p, Rect::new(484.0, 364.0, 1000.0, 80.0));
+            .draw(p, Rect::new(484.0, 376.0, 1000.0, 80.0));
             TextView::new(
                 self.notice
                     .unwrap_or_else(msg::jellyfin_subtitles_editor_delete_body),
@@ -614,7 +619,7 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
             )
             .with_measure(f.measure)
             .h(HAlign::Center)
-            .draw(p, Rect::new(480.0, 472.0, 960.0, 120.0));
+            .draw(p, Rect::new(480.0, 492.0, 960.0, 120.0));
             for (elem, label, color) in [
                 (CANCEL, msg::settings_cancel(), theme::stock_button()),
                 (
@@ -684,7 +689,7 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
                         f.measure,
                         Rect::new(244.5, 182.9 - self.scroll, 1431.0, 65.6),
                         msg::jellyfin_subtitles_editor_my(),
-                        theme::size::TITLE,
+                        theme::size::DISPLAY,
                         theme::stock_text(),
                     );
                 }
@@ -700,16 +705,26 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
                         } else {
                             theme::stock_text()
                         };
+                        let icon_frame = Rect::new(rect.x + 29.5, rect.cy() - 37.5, 75.0, 75.0);
+                        body.rrect(icon_frame, 37.5, 37.5, theme::stock_accent());
                         icons::draw(
                             body,
                             Icon::StockClosedCaption,
-                            Rect::new(rect.x + 20.0, rect.cy() - 20.0, 40.0, 40.0),
-                            ink,
+                            icon_frame.inset(20.0),
+                            theme::TINT_WHITE,
                         );
+                        if !focused {
+                            body.rrect(
+                                Rect::new(rect.x, rect.y + rect.h - 1.0, rect.w, 1.0),
+                                0.0,
+                                0.0,
+                                theme::JELLYFIN_DIALOG_DIVIDER,
+                            );
+                        }
                         line(
                             body,
                             f.measure,
-                            Rect::new(rect.x + 94.0, rect.y + 10.0, rect.w - 110.0, 40.0),
+                            Rect::new(rect.x + 132.0, rect.y + 10.0, rect.w - 148.0, 40.0),
                             &row.title,
                             theme::size::LABEL,
                             ink,
@@ -718,7 +733,7 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
                             line(
                                 body,
                                 f.measure,
-                                Rect::new(rect.x + 94.0, rect.y + 54.0, rect.w - 110.0, 36.0),
+                                Rect::new(rect.x + 132.0, rect.y + 54.0, rect.w - 148.0, 36.0),
                                 path,
                                 theme::size::CAPTION,
                                 if focused { ink } else { theme::stock_caption() },
@@ -735,23 +750,31 @@ impl<H: AppLike> Screen<H> for SubtitleEditor {
                     line(
                         body,
                         f.measure,
-                        Rect::new(244.5, y - 205.0, 1431.0, 65.6),
+                        Rect::new(244.5, y - 225.0, 1431.0, 65.6),
                         msg::jellyfin_subtitles_editor_search(),
-                        theme::size::TITLE,
+                        theme::size::DISPLAY,
                         theme::stock_text(),
                     );
-                    let file = format!(
-                        "{} {}",
+                    let file = self
+                        .media_path
+                        .rsplit(['/', '\\'])
+                        .next()
+                        .unwrap_or(&self.media_path);
+                    line(
+                        body,
+                        f.measure,
+                        Rect::new(244.5, y - 126.0, 70.0, 55.0),
                         msg::jellyfin_subtitles_editor_file(),
-                        self.media_path
+                        theme::size::LABEL,
+                        theme::stock_caption(),
                     );
                     line(
                         body,
                         f.measure,
-                        Rect::new(244.5, y - 126.0, 1431.0, 55.0),
-                        &file,
+                        Rect::new(314.5, y - 126.0, 1361.0, 55.0),
+                        file,
                         theme::size::LABEL,
-                        theme::stock_caption(),
+                        theme::stock_text(),
                     );
                     widgets::draw_tv_form_select(
                         body,
