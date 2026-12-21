@@ -164,6 +164,19 @@ pub(crate) enum AppFx {
         start: usize,
         reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::ProgramPage,crate::jf::livetv::Error>>,
     },
+    LiveProgrammeTimers {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        programme: String,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::dvr::ProgrammeTimers,crate::jf::livetv::Error>>,
+    },
+    LiveTimerChange {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        programme: String,
+        change: crate::jf::livetv::dvr::Change,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::dvr::ProgrammeTimers,crate::jf::livetv::Error>>,
+    },
     LiveFavourite {
         sid: crate::catalog::ServerId,
         channel: String,
@@ -2697,7 +2710,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
 // The stock shared Search replaces the retired music-library search state.
-const SCREEN_SHAPES_PIN: u64 = 0xa4c7_4b86_bd86_71c9;
+const SCREEN_SHAPES_PIN: u64 = 0xc4c2_44a7_91b9_1cbe;
 
 #[cfg(test)]
 mod arg_tests {

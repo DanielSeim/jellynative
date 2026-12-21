@@ -2,6 +2,8 @@
 //! now to [`HORIZON_S`] ahead. Programme times are kept RELATIVE to the moment the answer was read
 //! ([`Programme::start_ms`]), so a reader ages them by how long ago it received the guide; the
 //! guide also carries that moment ([`Guide::read_unix_s`]) for a reader that labels a time axis.
+pub(crate) mod dvr;
+
 use super::api::Q;
 use super::models::BaseItemDto;
 use super::signed_in::{RequestError, SignedIn};

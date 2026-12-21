@@ -77,6 +77,7 @@ pub struct UserPolicy {
     pub is_administrator: bool,
     pub sync_play_access: Option<String>,
     pub enable_subtitle_management: Option<bool>,
+    pub enable_live_tv_management: bool,
     pub is_disabled: bool,
     pub enable_media_playback: bool,
     pub enable_video_playback_transcoding: bool,
