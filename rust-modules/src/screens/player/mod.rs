@@ -1595,7 +1595,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
             crate::appkit::player_hud::draw_subtitle_message(message, subs_lift);
         }
         if let Some(message)=self.render.secondary_ass.error() { crate::appkit::player_hud::draw_secondary_subtitle_message(message,subs_lift); }
-        if let Some(message)=crate::player::sidecar::secondary_active(!crate::route::client_renders_subtitle(ps)) { crate::appkit::player_hud::draw_secondary_subtitle_message(&message,subs_lift); }
+        if let Some(message)=crate::player::sidecar::secondary_active(!crate::route::client_renders_subtitle(ps) || crate::route::cur_sub_sid(ps) <= 0) { crate::appkit::player_hud::draw_secondary_subtitle_message(&message,subs_lift); }
         self.draw_subtitle_bitmap(subs_lift); // PGS/VobSub image subs
         crate::appkit::player_hud::draw_subtitles(subs_lift, !crate::route::client_renders_subtitle(ps));
         // What a pointer can hit is registered AFTER the paint, by `record_stops`, from this

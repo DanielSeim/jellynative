@@ -518,6 +518,7 @@ pub(crate) unsafe fn commit_info_press(
 pub(crate) fn commit_track(
     ps: &mut crate::route::PlaybackSession,
     commit: crate::appkit::track_menu::TrackCommit,
+    meta: crate::metadata::MetadataView<'_>,
 ) {
     use crate::appkit::track_menu::TrackCommit;
     match commit {
@@ -541,7 +542,7 @@ pub(crate) fn commit_track(
         }
         TrackCommit::Secondary(None) => crate::player::sidecar::deselect_secondary(),
         TrackCommit::Secondary(Some(target)) => {
-            if crate::route::secondary_target_is_current(ps,&target) { crate::player::sidecar::select_secondary(target); }
+            if crate::route::secondary_target_is_current(ps,&target,meta) { crate::player::sidecar::select_secondary(target); }
         }
         TrackCommit::SubtitleTone(tone) => crate::player::set_subtitle_tone(tone),
         // live first, persisted after, nothing republished on completion (`route::select_subtitle_size`)
@@ -614,7 +615,7 @@ pub(crate) fn player_requests(
             // `repause_at` is an `App` field, which is exactly why this is a request.
             PlayerReq::CommitSeek(ns) => { if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) { commit_seek(ns, repause_at); } },
             PlayerReq::More(action) => apply_more_action(ps, pa, bridge, action),
-            PlayerReq::CommitTrack(commit) => commit_track(ps, commit),
+            PlayerReq::CommitTrack(commit) => commit_track(ps, commit, bridge.metadata_view()),
             PlayerReq::UseDownloadedSubtitle { target, stream_id } => {
                 if !pages.nav.top_page().is_some_and(|page| page.arg == AppArg::Player) {
                     continue;
@@ -625,7 +626,7 @@ pub(crate) fn player_requests(
                     // Jellyfin can reuse an older sidecar's stream index and URL for the
                     // new file. Selecting a verified download must fetch its current cues.
                     crate::player::sidecar::reset();
-                    commit_track(ps, commit);
+                    commit_track(ps, commit, bridge.metadata_view());
                     close_player_overlays(pages);
                 }
             }

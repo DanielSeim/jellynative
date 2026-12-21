@@ -658,6 +658,9 @@ pub struct Stream {
     /// the failure mode I2/I5 exist to prevent.
     #[serde(rename = "canNormalizeLoudness", default, deserialize_with = "de_bool")]
     pub can_normalize_loudness: bool,
+    /// Jellyfin can extract this text subtitle from its exact media source for external delivery.
+    #[serde(rename = "supportsExternalTextStream", default)]
+    pub supports_external_text_stream: bool,
 }
 
 /// A tag row — `Genre[]`, `Country[]`, `Role[]`, `Director[]`, `Writer[]`. The three PEOPLE

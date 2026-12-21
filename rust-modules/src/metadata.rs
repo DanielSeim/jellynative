@@ -883,6 +883,9 @@ pub(crate) struct Stream {
     /// said so.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) can_normalize_loudness: bool,
+    /// The signed server advertises text extraction even when the stream lives inside the file.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) supports_external_text_stream: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -905,9 +908,11 @@ impl Stream {
             )
     }
 
-    /// The stock secondary selector supports externally delivered text pairs without ASS/SSA.
+    /// The stock secondary selector supports externally delivered text pairs without ASS/SSA,
+    /// including embedded text which the signed Jellyfin server advertises for extraction.
     pub(crate) fn secondary_renderable(&self) -> bool {
-        self.sidecar_renderable() && !matches!(self.codec.to_ascii_lowercase().as_str(), "ass" | "ssa")
+        (self.sidecar_renderable() || self.supports_external_text_stream)
+            && !matches!(self.codec.to_ascii_lowercase().as_str(), "ass" | "ssa")
     }
 
     /// Does this audio track carry **Dolby Atmos**?
@@ -2433,6 +2438,7 @@ fn convert_streams(streams: &[crate::catalog::Stream]) -> Streams {
             // the server's current pick for this part (a track chosen on another client)
             selected: s.selected != 0,
             can_normalize_loudness: s.can_normalize_loudness,
+            supports_external_text_stream: s.supports_external_text_stream,
         };
         match s.stream_type {
             1 => {
@@ -2500,6 +2506,23 @@ mod convert_streams_tests {
     /// `canNormalizeLoudness` (issue #266) must survive the wire-DTO → app-model copy, both ways:
     /// a capable audio track stays capable, and an incapable one (or the video track, which never
     /// carries the flag) stays false rather than inheriting some other stream's value.
+    #[test]
+    fn extracted_text_capability_does_not_change_embedded_primary_delivery() {
+        let wire=crate::jf::models::MediaStream { kind:"Subtitle".into(), index:3,
+            codec:Some("subrip".into()), is_text_subtitle_stream:true, supports_external_stream:true, ..Default::default() };
+        let row=crate::jf::convert::stream(&wire,"0123456789abcdef0123456789abcdef","0123456789abcdef0123456789abcdef");
+        assert!(row.key.is_empty());
+        let parsed=convert_streams(&[row]);
+        let stream=&parsed.subs[0];
+        assert!(!stream.external);
+        assert!(stream.secondary_renderable());
+        assert!(!stream.sidecar_renderable());
+        let authored=Stream { codec:"ass".into(), supports_external_text_stream:true, ..Default::default() };
+        assert!(!authored.secondary_renderable());
+        let bitmap=Stream { codec:"pgs".into(), ..Default::default() };
+        assert!(!bitmap.secondary_renderable());
+    }
+
     #[test]
     fn convert_streams_carries_loudness_capability() {
         let wire = [

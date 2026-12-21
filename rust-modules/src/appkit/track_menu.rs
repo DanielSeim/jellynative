@@ -1026,9 +1026,12 @@ impl TrackMenuState {
     fn commit_secondary(&self,index:usize,meta:metadata::MetadataView<'_>)->TrackOk {
         let Some(item)=tracks(meta) else{return TrackOk::Inert;};
         let Some(stream)=item.subs.get(index).filter(|stream|stream.secondary_renderable()) else{return TrackOk::Inert;};
+        let Some(primary)=usize::try_from(self.active_sub).ok().and_then(|index|item.subs.get(index))
+            .filter(|stream|stream.secondary_renderable()) else{return TrackOk::Inert;};
         let Some(binding)=crate::jf::favorites::binding(item.sid) else{return TrackOk::Inert;};
         let Some(source)=crate::jf::convert::media_source_id(&item.part) else{return TrackOk::Inert;};
-        let target=crate::jf::subtitles::SecondaryTarget{sid:item.sid,binding,rk:item.rk.clone(),source:source.into(),stream_id:stream.id};
+        let target=crate::jf::subtitles::SecondaryTarget{sid:item.sid,binding,rk:item.rk.clone(),source:source.into(),
+            stream_id:stream.id,primary_stream_id:primary.id};
         TrackOk::Commit{commit:TrackCommit::Secondary(Some(target)),keep_open:false}
     }
 
