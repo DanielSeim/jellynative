@@ -304,6 +304,7 @@ pub struct TimelineReport<'a> {
     pub session: &'a str,
     pub play_queue_id: &'a str,
     pub play_queue_item_id: &'a str,
+    pub now_playing_queue: &'a [crate::jf::models::PlaybackQueueItem],
     pub audio_stream_id: i64,
     pub subtitle_stream_id: i64,
     pub repeat: VideoRepeat,

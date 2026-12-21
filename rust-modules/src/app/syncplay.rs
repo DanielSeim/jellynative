@@ -578,14 +578,10 @@ pub(super) fn tick(app: &mut super::App) {
             }
         }
     }
-    let group_neighbours = if app.bridge.syncplay.owns_playback() && !app.bridge.syncplay.audio {
-        app.bridge.syncplay.queue.as_ref().and_then(|queue| {
-            queue.current()?;
-            let index = usize::try_from(queue.playing_item_index).ok()?;
-            Some((index > 0, index + 1 < queue.playlist.len()))
-        })
+    let group_queue = if app.bridge.syncplay.owns_playback() && !app.bridge.syncplay.audio {
+        app.bridge.syncplay.queue.as_ref()
     } else { None };
-    crate::route::set_group_video_neighbours(&mut app.player.session, group_neighbours);
+    crate::route::project_group_video_queue(&mut app.player.session, group_queue);
     if !app.bridge.syncplay.owns_playback() || app.bridge.syncplay.deferred.is_some() { return; }
     if app.bridge.syncplay.audio {
         if let Some(rows)=app.bridge.syncplay.audio_projection.take() {

@@ -111,6 +111,15 @@ pub(crate) struct StockNextOverlay {
     pub(crate) hidden: bool,
 }
 
+#[derive(Clone)]
+struct GroupVideoQueue {
+    updated: String,
+    current_item: String,
+    occurrence: String,
+    neighbours: (bool, bool),
+    items: std::sync::Arc<[crate::jf::models::PlaybackQueueItem]>,
+}
+
 pub(crate) struct PlaybackSession {
     /// Frozen for one logical playback, including its retries and track changes.
     direct_play_mode: DirectPlayMode,
@@ -121,7 +130,7 @@ pub(crate) struct PlaybackSession {
     pub(crate) stock_next_overlay: Option<StockNextOverlay>,
     video_repeat: crate::catalog::VideoRepeat,
     /// Adjacent signed group occurrences, projected by the SyncPlay owner.
-    group_video_neighbours: Option<(bool, bool)>,
+    group_video_queue: Option<GroupVideoQueue>,
     /// The first occurrence of this signed queue, retained across its automatic successors.
     repeat_origin: Option<(PlaybackRequest, (u32, u32))>,
     segment_previous_ms: Option<i64>,
@@ -489,7 +498,7 @@ impl PlaybackSession {
         account_next_episode_mode: None,
         stock_next_overlay: None,
         video_repeat: crate::catalog::VideoRepeat::Off,
-        group_video_neighbours: None,
+        group_video_queue: None,
         repeat_origin: None,
         segment_previous_ms: None,
         jail_load_blocked: false,
@@ -575,7 +584,7 @@ impl PlaybackSession {
             account_next_episode_mode,
             stock_next_overlay,
             video_repeat,
-            group_video_neighbours,
+            group_video_queue,
             repeat_origin: _,
             segment_previous_ms,
             jail_load_blocked,
@@ -642,7 +651,7 @@ impl PlaybackSession {
             account_next_episode_mode: *account_next_episode_mode,
             stock_next_overlay: *stock_next_overlay,
             video_repeat: *video_repeat,
-            group_video_neighbours: *group_video_neighbours,
+            group_video_queue: group_video_queue.clone(),
             repeat_origin: None,
             segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
@@ -1099,6 +1108,7 @@ struct TimelineProjection {
     logical_session: String,
     play_queue_id: String,
     play_queue_item_id: String,
+    now_playing_queue: std::sync::Arc<[crate::jf::models::PlaybackQueueItem]>,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
     repeat: crate::catalog::VideoRepeat,
@@ -1123,6 +1133,7 @@ struct TimelineSnapshot {
     session: String,
     play_queue_id: String,
     play_queue_item_id: String,
+    now_playing_queue: std::sync::Arc<[crate::jf::models::PlaybackQueueItem]>,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
     repeat: crate::catalog::VideoRepeat,
@@ -5086,6 +5097,7 @@ struct ScrobbleWork {
     session: String,
     play_queue_id: String,
     play_queue_item_id: String,
+    now_playing_queue: std::sync::Arc<[crate::jf::models::PlaybackQueueItem]>,
     audio_stream_id: i64,
     subtitle_stream_id: i64,
     repeat: crate::catalog::VideoRepeat,
@@ -5125,6 +5137,7 @@ impl ScrobbleWork {
                         session: &self.session,
                         play_queue_id: &self.play_queue_id,
                         play_queue_item_id: &self.play_queue_item_id,
+                        now_playing_queue: &self.now_playing_queue,
                         audio_stream_id: self.audio_stream_id,
                         subtitle_stream_id: self.subtitle_stream_id,
                         repeat: self.repeat,
@@ -5183,7 +5196,8 @@ pub(crate) fn scrobble_stop(
         release_preview(ps);
         return;
     }
-    let (logical_session, pq, pqi) = (sess(ps), pq_id(ps), pq_item_id(ps));
+    let (logical_session, pq) = (sess(ps), pq_id(ps));
+    let (pqi, now_playing_queue) = signed_report_queue(ps);
     let (aud, sub) = (cur_audio_sid(ps), cur_sub_sid(ps)); // the selection this playback reported under
     let mark_played = std::mem::take(&mut ps.finished);
     let tsession = take_active_encoder();
@@ -5220,6 +5234,7 @@ pub(crate) fn scrobble_stop(
         session,
         play_queue_id: pq,
         play_queue_item_id: pqi,
+        now_playing_queue,
         audio_stream_id: aud,
         subtitle_stream_id: sub,
         repeat: ps.video_repeat,
@@ -7326,12 +7341,35 @@ fn explicit_video_neighbour(ps: &PlaybackSession, forward: bool) -> Option<(&Exp
     Some((queue, index))
 }
 
-pub(crate) fn set_group_video_neighbours(ps: &mut PlaybackSession, neighbours: Option<(bool, bool)>) {
-    ps.group_video_neighbours = neighbours;
+pub(crate) fn project_group_video_queue(ps: &mut PlaybackSession, queue: Option<&crate::jf::syncplay::PlayQueue>) {
+    let queue = queue.and_then(|queue| Some((queue, queue.current()?)));
+    if let Some((queue, current)) = queue {
+        if ps.group_video_queue.as_ref().is_some_and(|previous| previous.updated == queue.last_update
+            && previous.occurrence == current.playlist_item_id) { return; }
+        let Ok(index) = usize::try_from(queue.playing_item_index) else { return; };
+        ps.group_video_queue = Some(GroupVideoQueue {
+            updated: queue.last_update.clone(),
+            current_item: current.item_id.clone(),
+            occurrence: current.playlist_item_id.clone(),
+            neighbours: (index > 0, index + 1 < queue.playlist.len()),
+            items: queue.playlist.iter().map(|item| crate::jf::models::PlaybackQueueItem {
+                id: item.item_id.clone(), playlist_item_id: item.playlist_item_id.clone(),
+            }).collect::<Vec<_>>().into(),
+        });
+    } else if ps.group_video_queue.take().is_none() {
+        return;
+    }
+    let (occurrence, items) = signed_report_queue(ps);
+    let mut control = PLAYER_CONTROL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(report) = control.timeline.as_mut().filter(|report| report.sid == cur_sid(ps) && report.rating_key == cur_rk(ps)) {
+        report.play_queue_item_id = occurrence;
+        report.now_playing_queue = items;
+    }
+    nj_machine::idle::invalidate();
 }
 
 pub(crate) fn video_neighbours(ps: &PlaybackSession) -> (bool, bool) {
-    if let Some(neighbours) = ps.group_video_neighbours { return neighbours; }
+    if let Some(queue) = &ps.group_video_queue { return queue.neighbours; }
     if explicit_queue_active(ps) {
         (explicit_video_neighbour(ps, false).is_some(), explicit_video_neighbour(ps, true).is_some())
     } else { episode_neighbours(ps) }
@@ -7636,7 +7674,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             account_next_episode_mode: plan.account_next_episode_mode,
             stock_next_overlay: plan.stock_next_overlay,
             video_repeat: s.video_repeat,
-            group_video_neighbours: s.group_video_neighbours,
+            group_video_queue: s.group_video_queue.take(),
             repeat_origin: s.repeat_origin.take(),
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
@@ -9500,6 +9538,38 @@ pub(crate) fn commit_subtitle_selection(
     }
 }
 
+/// Resolve the signed played occurrence and the ordered server ids once per playback.
+fn signed_report_queue(ps: &PlaybackSession) -> (String, std::sync::Arc<[crate::jf::models::PlaybackQueueItem]>) {
+    use crate::jf::models::PlaybackQueueItem;
+    let sid = cur_sid(ps);
+    let rk = cur_rk(ps);
+    let item_id = pq_item_id(ps);
+    if crate::jf::favorites::binding(sid).is_none() {
+        return (item_id, Default::default());
+    }
+    if let Some(group) = &ps.group_video_queue {
+        if crate::jf::ids::guid_of_key(&rk).is_some_and(|id| crate::jf::ids::normalize(&id) == crate::jf::ids::normalize(&group.current_item)) {
+            return (group.occurrence.clone(), group.items.clone());
+        }
+    }
+    let queue = &ps.queue;
+    if let Some(index) = crate::catalog::queue_index_of(queue, item_id.parse().unwrap_or(0), sid, &rk) {
+        if queue[index].sid == sid && queue[index].rk == rk && queue.iter().all(|row| row.sid == sid) {
+            let entries = queue.iter().enumerate().map(|(index, row)| Some(PlaybackQueueItem {
+                id: crate::jf::ids::guid_of_key(&row.rk)?,
+                playlist_item_id: (index + 1).to_string(),
+            })).collect::<Option<Vec<_>>>();
+            if let Some(entries) = entries {
+                return (entries[index].playlist_item_id.clone(), entries.into());
+            }
+        }
+    }
+    if let Some(id) = crate::jf::ids::guid_of_key(&rk) {
+        return ("1".into(), vec![PlaybackQueueItem { id, playlist_item_id: "1".into() }].into());
+    }
+    (item_id, Default::default())
+}
+
 /// Atomically publish the main-thread session fields a newly spawned timeline reporter may read.
 /// Called at the reporter spawn site, before ownership crosses to its worker. The active encoder
 /// remains in `PlayerControl`, so a later in-place ABR commit changes the wire session and this
@@ -9509,12 +9579,14 @@ pub(crate) fn begin_timeline_reporting(ps: &PlaybackSession) -> Option<TimelineL
     if preview_request(ps) {
         return None;
     }
+    let (play_queue_item_id, now_playing_queue) = signed_report_queue(ps);
     let projection = TimelineProjection {
         sid: cur_sid(ps),
         rating_key: cur_rk(ps),
         logical_session: sess(ps),
         play_queue_id: pq_id(ps),
-        play_queue_item_id: pq_item_id(ps),
+        play_queue_item_id,
+        now_playing_queue,
         audio_stream_id: cur_audio_sid(ps),
         subtitle_stream_id: cur_sub_sid(ps),
         repeat: ps.video_repeat,
@@ -9565,6 +9637,7 @@ fn timeline_snapshot(
         session,
         play_queue_id: projection.play_queue_id.clone(),
         play_queue_item_id: projection.play_queue_item_id.clone(),
+        now_playing_queue: projection.now_playing_queue.clone(),
         audio_stream_id: projection.audio_stream_id,
         subtitle_stream_id: projection.subtitle_stream_id,
         repeat: projection.repeat,
@@ -9628,6 +9701,7 @@ pub(crate) fn report_timeline_tick(
         session: &report.session,
         play_queue_id: &report.play_queue_id,
         play_queue_item_id: &report.play_queue_item_id,
+        now_playing_queue: &report.now_playing_queue,
         audio_stream_id: report.audio_stream_id,
         subtitle_stream_id: report.subtitle_stream_id,
         repeat: report.repeat,
