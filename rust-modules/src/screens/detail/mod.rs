@@ -3873,7 +3873,7 @@ impl DetailScreen {
             dt,
             full_trailer,
             crate::player::preview::paused(),
-            trailer::hint_shown(view.picture, self.preview_promoted, hero_active),
+            !theme_media && trailer::hint_shown(view.picture, self.preview_promoted, hero_active),
         ) {
             fx.note(PresentEvent::Motion);
         }
@@ -4055,7 +4055,7 @@ impl DetailScreen {
     /// page rather than leaving it. A second BACK press, with no preview left to collapse, falls
     /// through to the ordinary `ContentReq::Back` navigation below. Returns whether it fired.
     fn collapse_background_preview<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
-        if !crate::player::preview::view().picture {
+        if crate::player::preview::theme_active() || !crate::player::preview::view().picture {
             return false;
         }
         self.preview_dwell = 0.0;
