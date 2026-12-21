@@ -176,6 +176,10 @@ share that mounted Search screen. Playlist results retain saved track order, alb
 results open their native music details, and a song opens the fullscreen player. Back restores
 focus to the library Search button. Official NativeShell proof 50697123067 verified that the
 music-library Search button opens the common global route and its active Player shortcut.
+Native proof 50698119869 verified that route, actual mixed-media results, the retained 63-track
+original audio queue through pointer and remote Player activation, Stop fallback and Back
+return to the library Search button. The obsolete scoped search screen and duplicate query
+worker were removed.
 Suggestions loads the library's recently added music and two account-scoped playback history
 shelves independently. The recently added shelf groups new tracks by album. The two played
 shelves use Jellyfin's playback date and play count, and start an Instant Mix from the

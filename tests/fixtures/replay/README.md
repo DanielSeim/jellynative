@@ -556,3 +556,7 @@ check in isolated Linux run 50679970481.
 Native preferred video/audio transcoding codecs and independent passthrough controls change the combined
 fingerprint from 15472582936921835145 to 12235495017722954782. All three anchors passed the recording vocabulary
 check in isolated Linux run 50681454920.
+
+The stock global Search entry from music libraries retires the duplicate scoped music search state.
+The combined fingerprint changes from 12235495017722954782 to 3197670036731293563. All three
+anchors passed the recording vocabulary check in isolated Linux run 50698122887.
