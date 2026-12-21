@@ -174,12 +174,30 @@ impl Session {
 
     pub fn execute_audio(self, request: Request) -> Result<Reply, Error> {
         let mutation = !matches!(&request, Request::List | Request::Entries { .. });
-        let result = request.run_kind(&self.0.user, true, &mut |method, path, payload| {
-            let bytes = payload.map(|json| json.to_string());
-            Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
-        });
+        let result = match request {
+            Request::Delete { playlist } => self.delete_audio_playlist(&playlist),
+            request => request.run_kind(&self.0.user, true, &mut |method, path, payload| {
+                let bytes = payload.map(|json| json.to_string());
+                Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+            }),
+        };
         if mutation && result.is_ok() { AUDIO_REVISION.fetch_add(1, std::sync::atomic::Ordering::AcqRel); }
         result
+    }
+
+    fn delete_audio_playlist(&self, playlist: &str) -> Result<Reply, Error> {
+        let path = format!("/Items/{}", segment(playlist)?);
+        let read_path = Q::new(path.clone()).s("userId", &self.0.user).build();
+        let authorize = || {
+            playlist_access(playlist, &self.0.user, &mut |method, path, payload| {
+                let bytes = payload.map(|json| json.to_string());
+                Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
+            }).and_then(|access| if access.can_delete { Ok(()) } else { Err(Error::Forbidden) })
+        };
+        confirm_audio_delete(authorize, |method| {
+            let endpoint = if method == Method::Delete { &path } else { &read_path };
+            self.0.exchange(method, endpoint, None).map(|reply| reply.status).map_err(Error::from)
+        }, || std::thread::sleep(std::time::Duration::from_millis(200)))
     }
 
     pub fn execute(self, request: Request) -> Result<Reply, Error> {
@@ -188,6 +206,39 @@ impl Session {
             Ok(self.0.send(method, path, bytes.as_deref().map(str::as_bytes))?)
         })
     }
+}
+
+/// A freshly populated Jellyfin playlist queues an asynchronous metadata refresh after creation.
+/// Deleting during that refresh may temporarily retain or reinsert the item, or return HTTP 500.
+/// Verify actual absence under the same signed account. A single retry requires fresh delete
+/// permission on the same captured identity. No retry follows a permission or account change.
+fn confirm_audio_delete(
+    mut authorize: impl FnMut() -> Result<(), Error>,
+    mut exchange: impl FnMut(Method) -> Result<i32, Error>,
+    mut wait: impl FnMut(),
+) -> Result<Reply, Error> {
+    for attempt in 0..2 {
+        authorize()?;
+        match exchange(Method::Delete)? {
+            200..=299 | 404 | 500..=599 => {}
+            401 | 403 => return Err(Error::Forbidden),
+            _ => return Err(Error::Failed),
+        }
+        let mut absent = false;
+        for _ in 0..10 {
+            match exchange(Method::Get)? {
+                404 if absent => return Ok(Reply::Saved),
+                404 => absent = true,
+                200..=299 => absent = false,
+                401 | 403 => return Err(Error::Forbidden),
+                _ => return Err(Error::Failed),
+            }
+            wait();
+        }
+        // The second DELETE has the same exact ID and a new authorization check.
+        if attempt == 1 { return Err(Error::Failed); }
+    }
+    Err(Error::Failed)
 }
 
 type SendRequest<'a> = dyn FnMut(Method, &str, Option<Value>) -> Result<Vec<u8>, Error> + 'a;
@@ -625,6 +676,37 @@ mod tests {
         assert_eq!(capture_occurrence("p".into(), &hidden, &members), Err(Error::Failed));
         let short = TrackSelection { prefix: selection.prefix[..2].to_vec(), ..selection };
         assert_eq!(capture_occurrence("p".into(), &short, &members), Err(Error::Failed));
+    }
+
+    #[test]
+    fn playlist_delete_waits_for_stable_absence_and_reauthorizes_a_single_retry() {
+        let mut allowed = 0;
+        let mut responses = std::collections::VecDeque::from([(Method::Delete, 500)]);
+        responses.extend(std::iter::repeat((Method::Get, 200)).take(10));
+        responses.extend([(Method::Delete, 204), (Method::Get, 404), (Method::Get, 200),
+            (Method::Get, 404), (Method::Get, 404)]);
+        let result = confirm_audio_delete(|| { allowed += 1; Ok(()) }, |method| {
+            let (expected, status) = responses.pop_front().unwrap();
+            assert_eq!(method, expected);
+            Ok(status)
+        }, || {});
+        assert_eq!(result, Ok(Reply::Saved));
+        assert_eq!(allowed, 2);
+        assert!(responses.is_empty());
+    }
+
+    #[test]
+    fn playlist_delete_never_retries_after_the_signed_permission_is_lost() {
+        let mut checks = 0;
+        let mut deletes = 0;
+        let result = confirm_audio_delete(|| {
+            checks += 1;
+            if checks == 1 { Ok(()) } else { Err(Error::Forbidden) }
+        }, |method| {
+            if method == Method::Delete { deletes += 1; Ok(500) } else { Ok(200) }
+        }, || {});
+        assert_eq!(result, Err(Error::Forbidden));
+        assert_eq!(deletes, 1);
     }
 
     #[test]
