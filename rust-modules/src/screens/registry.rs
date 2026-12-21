@@ -157,6 +157,13 @@ pub(crate) enum AppFx {
     /// Mark Live TV channel `channel` (its item id) a favourite of `sid`'s user (`on`), or unmark
     /// it ([`crate::jf::livetv::set_favourite`]) off the loop; the reply echoes both and whether
     /// the server took it.
+    LiveProgramPage {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        section: crate::jf::livetv::ProgramSection,
+        start: usize,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::ProgramPage,crate::jf::livetv::Error>>,
+    },
     LiveFavourite {
         sid: crate::catalog::ServerId,
         channel: String,

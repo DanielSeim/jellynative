@@ -1199,8 +1199,32 @@
     "value": "Guide",
     "description": "Live TV tab: the control that shows the programme guide, every channel's programmes along a time axis"
   },
+  "jellyfin.livetv.programs": {
+    "value": "Programs",
+    "description": "Live TV Programs tab or programme shelf"
+  },
+  "jellyfin.livetv.shows": {
+    "value": "Shows",
+    "description": "Live TV Programs tab or programme shelf"
+  },
+  "jellyfin.livetv.movies": {
+    "value": "Movies",
+    "description": "Live TV Programs tab or programme shelf"
+  },
+  "jellyfin.livetv.sports": {
+    "value": "Sports",
+    "description": "Live TV Programs tab or programme shelf"
+  },
+  "jellyfin.livetv.kids": {
+    "value": "Kids",
+    "description": "Live TV Programs tab or programme shelf"
+  },
+  "jellyfin.livetv.news": {
+    "value": "News",
+    "description": "Live TV Programs tab or programme shelf"
+  },
   "jellyfin.livetv.on_now": {
-    "value": "On now",
+    "value": "On Now",
     "description": "Live TV channel list: heading over the programme the selected channel is airing"
   },
   "jellyfin.livetv.later": {
