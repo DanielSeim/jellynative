@@ -295,9 +295,9 @@ impl ImageEditor {
                 let items = self.actions(index);
                 let i = items.iter().position(|key| *key == elem)?;
                 Some(Rect::new(
-                    775.0,
+                    865.25,
                     (1080.0 - items.len() as f32 * 76.9) / 2.0 + i as f32 * 76.9,
-                    370.0,
+                    189.5,
                     76.9,
                 ))
             }
@@ -614,7 +614,7 @@ impl<H: AppLike> Focusable<H> for ImageEditor {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Stop; 4],
-            elem: ElemKind::Control,
+            elem: ElemKind::Bare,
         });
     }
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
@@ -705,7 +705,9 @@ impl<H: AppLike> Screen<H> for ImageEditor {
             .filter(|focus| focus.entry == self.entry)
             .map(|k| k.elem);
         theme::draw_stock_page(p);
-        theme::draw_stock_header(p, Rect::new(0.0, 0.0, 1920.0, 129.0));
+        if !matches!(self.mode, Mode::Actions(_)) {
+            theme::draw_stock_header(p, Rect::new(0.0, 0.0, 1920.0, 129.0));
+        }
         icons::draw(
             p,
             Icon::BackArrow,
@@ -721,10 +723,12 @@ impl<H: AppLike> Screen<H> for ImageEditor {
         } else {
             msg::jellyfin_artwork_search()
         };
-        TextView::new(title, theme::size::HEADLINE, theme::stock_header_ink())
-            .with_measure(f.measure)
-            .max_lines(1)
-            .draw(p, Rect::new(112.0, 53.0, 1400.0, 43.0));
+        if !matches!(self.mode, Mode::Actions(_)) {
+            TextView::new(title, theme::size::HEADLINE, theme::stock_header_ink())
+                .with_measure(f.measure)
+                .max_lines(1)
+                .draw(p, Rect::new(112.0, 53.0, 1400.0, 43.0));
+        }
         let body = p.clipped(VIEW);
         let shifted = |r: Rect| Rect::new(r.x, r.y - self.scroll, r.w, r.h);
         if self.receipt.is_some() || self.failed {
@@ -829,7 +833,7 @@ impl<H: AppLike> Screen<H> for ImageEditor {
                     self.search
                         .provider
                         .as_deref()
-                        .unwrap_or_else(msg::jellyfin_artwork_all),
+                        .unwrap_or(msg::jellyfin_artwork_all()),
                 ),
                 (
                     TYPE,
@@ -982,17 +986,19 @@ fn draw_card(
     height: Option<u32>,
     focused: bool,
 ) {
-    let outer = Rect::new(
-        frame.x + 20.0,
-        frame.y + 8.0,
-        frame.w - 40.0,
-        frame.h - 20.0,
+    let outer = Rect::new(frame.x, frame.y + 11.0, frame.w - 32.0, frame.h - 22.0);
+    p.rrect(
+        outer,
+        18.0,
+        18.0,
+        if focused {
+            theme::stock_accent()
+        } else {
+            theme::stock_panel()
+        },
     );
-    if focused {
-        p.rrect(outer, 5.0, 5.0, theme::stock_accent());
-    }
     let image = contained(
-        Rect::new(outer.x + 8.0, outer.y + 8.0, outer.w - 16.0, 178.0),
+        Rect::new(outer.x + 12.0, outer.y + 12.0, outer.w - 24.0, 172.0),
         width,
         height,
     );
