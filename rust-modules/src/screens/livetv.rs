@@ -52,7 +52,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}]}}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str}]}],favourites:bool,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>}}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -411,10 +411,7 @@ impl LiveTvScreen {
                 detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()));
         }
         if self.view==Show::Programs {
-            if let Some(key)=focus.filter(|key|key.entry==self.entry) {
-                if let Some((shelf,col))=self.programs.position(key.elem) { return format!(" view=programs shelf={shelf} col={col}"); }
-            }
-            return " view=programs shelf=-1 col=-1".to_owned();
+            return self.programs.probe(focus.filter(|key|key.entry==self.entry).map_or(0,|key|key.elem));
         }
         let row = focus.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
         match (row, self.focused(focus)) {
@@ -474,7 +471,8 @@ impl LiveTvScreen {
 
     /// The content controls: Retry while there are no channels, or the favourites filter.
     fn tools(&self) -> &'static [u32] {
-        if self.has_retry() || (self.view==Show::Programs && self.programs.failed()) { &[RETRY] }
+        if self.view==Show::Programs && self.programs.listing_label().is_some() { &[] }
+        else if self.has_retry() || (self.view==Show::Programs && self.programs.failed()) { &[RETRY] }
         else if self.rows.is_empty() || self.view==Show::Programs { &[] }
         else if self.favourites_only || self.lineup.iter().any(|row| row.channel.favourite) {
             &[SHOW_FAVOURITES]
@@ -483,7 +481,7 @@ impl LiveTvScreen {
 
     fn header_keys<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Vec<u32> {
         let mut keys = vec![BACK, HOME];
-        if self.detail.is_none() { keys.extend([SHOW_PROGRAMS,SHOW_GUIDE,SHOW_CHANNELS]); }
+        if self.detail.is_none() && self.programs.listing_label().is_none() { keys.extend([SHOW_PROGRAMS,SHOW_GUIDE,SHOW_CHANNELS]); }
         if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied { keys.push(GROUP); }
         if H::music_player_available(cx) { keys.push(PLAYER); }
         keys.extend([SEARCH, ACCOUNT]);
@@ -510,9 +508,9 @@ impl LiveTvScreen {
         Some(match elem {
             BACK => Rect::new(29.0, 22.0, 75.0, 75.0),
             HOME => Rect::new(120.0, 22.0, 75.0, 75.0),
-            SHOW_PROGRAMS if self.detail.is_none() => self.header_tabs(cx)[0].1,
-            SHOW_GUIDE if self.detail.is_none() => self.header_tabs(cx)[1].1,
-            SHOW_CHANNELS if self.detail.is_none() => self.header_tabs(cx)[2].1,
+            SHOW_PROGRAMS if self.detail.is_none() && self.programs.listing_label().is_none() => self.header_tabs(cx)[0].1,
+            SHOW_GUIDE if self.detail.is_none() && self.programs.listing_label().is_none() => self.header_tabs(cx)[1].1,
+            SHOW_CHANNELS if self.detail.is_none() && self.programs.listing_label().is_none() => self.header_tabs(cx)[2].1,
             GROUP if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1 + u32::from(H::music_player_available(cx))),
             PLAYER if H::music_player_available(cx) => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1),
             SEARCH => widgets::TvLibraryChrome::SEARCH_FRAME,
@@ -715,7 +713,7 @@ impl LiveTvScreen {
         }
         if self.tools().contains(&elem) { return Some(TOOLS); }
         match self.view {
-            Show::Programs => self.programs.position(elem).map(|_|PROGRAMS),
+            Show::Programs => self.programs.contains(elem).then_some(PROGRAMS),
             Show::Channels => self.row_of(elem).map(|_| LIST),
             Show::Guide => self.cell(elem).map(|_| GUIDE),
         }
@@ -738,7 +736,7 @@ impl LiveTvScreen {
         }
         if group == Some(TOOLS) || self.rows.is_empty() { return self.key(self.tools()[0]); }
         match self.view {
-            Show::Programs => self.key(cx.focus.remembered(PROGRAMS).filter(|elem|self.programs.position(*elem).is_some()).or_else(||self.programs.first()).unwrap_or(SHOW_PROGRAMS)),
+            Show::Programs => self.key(cx.focus.remembered(PROGRAMS).filter(|elem|self.programs.contains(*elem)).or_else(||self.programs.first()).unwrap_or(SHOW_PROGRAMS)),
             Show::Channels => self.key(Self::row_elem(self.list_selection(&cx.focus).unwrap_or(0))),
             Show::Guide => {
                 let cell = self.selection(&cx.focus).unwrap_or_else(|| self.landing(0, self.age_ms()));
@@ -873,6 +871,9 @@ impl LiveTvScreen {
 
     fn back<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         let Some(detail) = self.detail.as_mut() else {
+            if self.view==Show::Programs {
+                if let Some(origin)=self.programs.close(){self.restore=Some(origin);fx.invalidate(Provenance::Input);return;}
+            }
             fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
             return;
         };
@@ -939,7 +940,7 @@ impl LiveTvScreen {
             _ => {}
         }
         match self.view {
-            Show::Programs => self.open_recommended(elem,fx),
+            Show::Programs => if !self.programs.activate(elem,self.sid,fx) { self.open_recommended(elem,fx); },
             Show::Channels => if let Some(channel) = self.row_of(elem) { self.open_detail(channel, None, fx); },
             Show::Guide => if let Some(cell) = self.cell(elem) { self.open_detail(cell.channel, cell.programme, fx); },
         }
@@ -1058,8 +1059,12 @@ impl LiveTvScreen {
         let keys = self.header_keys(f.cx);
         let tabs = self.header_tabs(f.cx);
         if self.detail.is_none() {
+            if let Some(title)=self.programs.listing_label(){
+                widgets::draw_tv_page_header(p,f.measure,HEADER_FRAME,title,Rect::new(219.0,0.0,800.0,117.0),size::HEADLINE);
+            }else{
             widgets::TvLibraryTabs { frame: HEADER_FRAME, viewport: Self::header_track(f.cx), title: msg::widgets_player_live_tv(), tabs: &tabs,
                 selected:self.tab_index(), focused:match focused { Some(SHOW_PROGRAMS)=>Some(0),Some(SHOW_GUIDE)=>Some(1),Some(SHOW_CHANNELS)=>Some(2),_=>None } }.draw(p, f.measure);
+            }
         }
         for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup)] {
             if let Some(frame) = self.header_rect(elem, f.cx) {
@@ -1264,6 +1269,10 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 let minute = self.age_ms() / MINUTE_MS;
                 self.now = t.ms;
                 self.poll(fx);
+                self.programs.poll(fx);
+                if self.view==Show::Programs && self.detail.is_none(){
+                    if let Some(key)=cx.focus.current.filter(|key|key.entry==self.entry){self.programs.acknowledge(key.elem);}
+                }
                 self.detail_top = self.detail_top.min(self.detail_programmes().len().saturating_sub(1));
                 if self.landed.is_some() && t.ms.wrapping_sub(self.answered) >= REFRESH_MS { self.request(fx); }
                 // The clock moves the "now" rule and ends programmes: the page redraws each minute.
@@ -1455,6 +1464,9 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
         if let Some(elem) = self.restore.filter(|elem| self.group_of(elem,cx).is_some()) { return self.key(elem); }
         if self.detail.is_some() {
             return if self.group_of(&want.elem,cx).is_some() { want } else { self.seat_key(Some(DETAIL_ACTIONS),cx) };
+        }
+        if self.view==Show::Programs {
+            if let Some(elem)=self.programs.pending().filter(|elem|self.programs.contains(*elem)){return self.key(elem);}
         }
         if let Some(at) = self.jump.filter(|&at| at < self.rows.len()) {
             return self.key(match self.view {
@@ -1680,6 +1692,7 @@ mod tests {
     /// view's controls belong to it alone.
     #[test]
     fn the_toolbar_switches_views_and_each_view_owns_its_elements() {
+        assert_eq!(LiveTvScreen::new(EntryId(1),ServerId::UNSET).view,Show::Programs);
         let screen = guide(1_765_092_600, vec![channel(), channel()]);
         assert_eq!(screen.view, Show::Channels);
         assert!(screen.tools().is_empty());
