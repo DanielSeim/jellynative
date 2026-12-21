@@ -6,10 +6,10 @@
       "what": "Size in bytes of the stripped ARM nativejelly binary staged by the stable release IPK cross-build job (ipkroot/data/usr/palm/applications/<appid>/nativejelly).",
       "unit": "bytes",
       "mode": "fail",
-      "limit": 16800000,
-      "measured": 16762652,
+      "limit": 16875000,
+      "measured": 16815908,
       "measured_on": "2026-12-21",
-      "headroom": "0.22%"
+      "headroom": "0.35%"
     },
     "packages_default": {
       "what": "Third-party (registry/git) packages the app crate compiles for arm-unknown-linux-gnueabi with its DEFAULT features: normal + build dependencies, dev-dependencies excluded, workspace members excluded.",

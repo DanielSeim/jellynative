@@ -779,6 +779,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         ));
     }
     if (0x103..=0x106).contains(&et) {
+        app.screensaver.suspend(clock::now());
         app.rec.input(super::recorder::enc_lifecycle(et));
     }
     if is_input_event(et) {

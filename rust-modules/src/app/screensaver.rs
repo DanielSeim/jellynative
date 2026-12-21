@@ -60,6 +60,12 @@ impl State {
         self.animating = false;
     }
 
+    pub(super) fn suspend(&mut self, now: u32) {
+        self.reset(now);
+        self.swallowed_key = None;
+        self.swallowed_pointer = false;
+    }
+
     fn refresh_settings(&mut self, now: u32) {
         if self.checked_at.is_some_and(|at| now.wrapping_sub(at) < MODE_REFRESH_MS) { return; }
         self.checked_at = Some(now);
