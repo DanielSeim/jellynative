@@ -622,3 +622,5 @@ The staged Home account form changes the screen shape to 2306017971078321144 and
 The staged Playback form changes the screen shape to 9136411521685206279 and combined fingerprint to 1089648766332469693. The three anchors were recaptured and validated in [50806933830](https://github.com/DanielSeim/jellynative/actions/runs/50806933830).
 
 The optional Home Active Recordings shelf adds the recording progress field to the app wire shape (413682278932682195) and changes the combined fingerprint to 1260323230838531295. The three anchors were recaptured and validated in [50814155198](https://github.com/DanielSeim/jellynative/actions/runs/50814155198).
+
+The stock detail theme songs and videos add two signed Display preferences, changing the screen shape to 2108271791031203052 and the combined fingerprint to 15140666204078015716. The three anchors were recaptured and validated in [50822951881](https://github.com/DanielSeim/jellynative/actions/runs/50822951881).

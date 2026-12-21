@@ -119,6 +119,7 @@ mod recorder;
 mod window_activity;
 mod screensaver;
 mod stock_theme;
+mod theme_media;
 pub(crate) mod events;
 pub(crate) mod lifecycle;
 pub(crate) mod playback;
@@ -237,6 +238,7 @@ pub(crate) struct App {
     screensaver: screensaver::State,
     artwork_checked_at: Option<u32>,
     stock_theme: stock_theme::State,
+    theme_media: theme_media::State,
     loop_t: u32,
     iters_ct: i32,
     loop_shown: i32,

@@ -2181,6 +2181,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                         ..
                     }
                 ) && crate::player::preview::view().picture
+                    && !crate::player::preview::theme_active()
                     && cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta)).is_some_and(|located| matches!(located, Located::Hero(_)))
                 {
                     // UP fades ALL of this page's chrome to zero — the action row included —
@@ -2392,7 +2393,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let stock = d.filter(|detail| stock_detail(detail));
         let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
         if let Some(detail) = stock {
-            if !preview.picture {
+            if preview.picture && crate::player::preview::theme_active() {
+                p.rrect(Rect::FULL, 0.0, 0.0, theme::scrim_black(0.82));
+            } else if !preview.picture {
                 theme::draw_stock_page(p);
                 if crate::jf::store::current_detail_backdrops() && !detail.art.is_empty() {
                     let (texture, width, height) = crate::ui::widgets::resolve_tex_wh_on(detail.sid.raw(), &detail.art, 1920, 1080, 0);
@@ -3789,12 +3792,13 @@ impl DetailScreen {
     ) {
         let hero = matches!(focused, Some(Located::Hero(_)));
         let view = crate::player::preview::view();
+        let theme_media = crate::player::preview::theme_active();
         let scrolled_off = self.scroll.pos >= crate::player::preview::COVER_SCROLL;
         // "Is the viewer still actively engaged with this hero" — shared by the abandon trigger,
         // `can_dwell` and the natural-completion check below, which all used to repeat this same
         // two-term condition independently (eng review, `docs/trailer-ux-plan.md` §8.2 issue 2A).
         let hero_active = hero && !scrolled_off;
-        if crate::player::preview::occupies() && !hero_active && !self.preview_promoted {
+        if !theme_media && crate::player::preview::occupies() && !hero_active && !self.preview_promoted {
             self.preview_dwell = 0.0;
             self.content(fx, ContentReq::PreviewStop);
         }
@@ -3810,7 +3814,7 @@ impl DetailScreen {
         // or an item swap underneath, and `preview_started_for`'s captured-at-start key (set in
         // `request_preview`) makes even that swap case attribute to the right item rather than
         // whatever is current by the time EOS is observed here.
-        if preview_completed_naturally(self.preview_had_picture, view.picture, self.preview_promoted, hero_active) {
+        if !theme_media && preview_completed_naturally(self.preview_had_picture, view.picture, self.preview_promoted, hero_active) {
             if let Some(started_for) = self.preview_started_for.take() {
                 self.preview_played_for = Some(started_for);
             }
@@ -3818,7 +3822,7 @@ impl DetailScreen {
         self.preview_had_picture = view.picture;
         let blocked = crate::player::preview::blocked(self.sid, &self.preview_cache_rk(meta));
         let already_played = preview_already_played(self.preview_played_for.as_deref(), &self.preview_cache_rk(meta));
-        let can_dwell = hero_active
+        let can_dwell = !theme_media && hero_active
             && !self.detail(meta).is_some_and(stock_detail)
             && !self.preview_promoted
             && !view.playing
@@ -3869,7 +3873,7 @@ impl DetailScreen {
             dt,
             full_trailer,
             crate::player::preview::paused(),
-            trailer::hint_shown(view.picture, self.preview_promoted, hero_active),
+            !theme_media && trailer::hint_shown(view.picture, self.preview_promoted, hero_active),
         ) {
             fx.note(PresentEvent::Motion);
         }
@@ -4051,7 +4055,7 @@ impl DetailScreen {
     /// page rather than leaving it. A second BACK press, with no preview left to collapse, falls
     /// through to the ordinary `ContentReq::Back` navigation below. Returns whether it fired.
     fn collapse_background_preview<H: ContentLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
-        if !crate::player::preview::view().picture {
+        if crate::player::preview::theme_active() || !crate::player::preview::view().picture {
             return false;
         }
         self.preview_dwell = 0.0;

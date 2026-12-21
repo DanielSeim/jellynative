@@ -275,6 +275,7 @@ pub(crate) struct Owner {
     appended_while_loading: Vec<Row>,
     queue_failed: bool,
     group_owned: bool,
+    theme_owned: bool,
     retiring: Vec<JoinHandle<()>>,
     reporter: reporting::Reporter,
 }
@@ -374,6 +375,25 @@ impl Owner {
         }
     }
 
+    /// Background themes use the original native audio path and never replace a user queue.
+    pub(crate) fn start_theme(&mut self, sid: ServerId, binding: Binding, rows: Vec<Row>) -> bool {
+        if self.queue.is_some() || music::binding(sid) != Some(binding) { return false; }
+        let Some(first) = rows.first().cloned() else { return false; };
+        self.start(sid, binding, first, QueueSource::CapturedRows(rows), true);
+        self.theme_owned = self.queue.is_some();
+        self.theme_owned
+    }
+
+    pub(crate) fn is_theme(&self) -> bool { self.theme_owned && self.queue.is_some() }
+
+    /// Opening the fullscreen music player is an explicit adoption of its current queue.
+    pub(crate) fn adopt_theme(&mut self) { self.theme_owned = false; }
+
+    /// Leaving a detail page retires only an automatically created theme queue.
+    pub(crate) fn stop_theme(&mut self) {
+        if self.theme_owned { self.stop(); }
+    }
+
     /// The group owns EOS and occurrence advancement. Start the native original PCM output
     /// paused and hold it at the requested position until the shared clock schedules playback.
     pub(crate) fn start_group(&mut self, sid: ServerId, binding: Binding, row: Row, video_clear: bool) {
@@ -471,6 +491,7 @@ impl Owner {
 
     pub(crate) fn append(&mut self, row: Row) {
         if self.snapshot().is_none() || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
+        self.theme_owned = false;
         if self.pending.is_some() { self.appended_while_loading.push(row.clone()); }
         if let Some(queue) = &mut self.queue {
             queue.append(vec![row]);
@@ -483,6 +504,7 @@ impl Owner {
     pub(crate) fn queue_row(&mut self, sid: ServerId, binding: Binding, row: Row, next: bool) {
         if self.binding != Some((sid, binding)) || self.snapshot().is_none()
             || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
+        self.theme_owned = false;
         let (reply, receipt) = mpsc::channel();
         let _ = reply.send(Some((vec![row], 0)));
         self.additions.push_back((QueueLoad { receipt, cancelled: Arc::new(AtomicBool::new(false)), start: None }, next));
@@ -494,6 +516,7 @@ impl Owner {
     pub(crate) fn queue_track_list(&mut self, sid: ServerId, binding: Binding, listing: Listing, next: bool) {
         if self.binding != Some((sid, binding)) || self.snapshot().is_none()
             || (self.deferred_queue.is_some() && self.pending.is_none()) { return; }
+        self.theme_owned = false;
         let (reply, receipt) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_cancelled = Arc::clone(&cancelled);
@@ -582,6 +605,7 @@ impl Owner {
     }
 
     pub(crate) fn stop(&mut self) {
+        self.theme_owned = false;
         if self.queue.take().is_none() { return; }
         self.binding = None;
         self.group_owned = false;

@@ -171,6 +171,8 @@ pub(crate) struct Machine {
     window: Option<Window>,
     /// This session previews a Live TV channel ([`start_live`](Self::start_live)).
     live: bool,
+    /// A signed stock theme video keeps its detail chrome and has no trailer controls.
+    theme: bool,
     /// The last `blocked` answer that was logged, so the reason is written once per change.
     told: Option<(u32, String, Option<Start>)>,
 }
@@ -190,6 +192,7 @@ impl Default for Machine {
             key: None,
             window: None,
             live: false,
+            theme: false,
             told: None,
         }
     }
@@ -229,6 +232,7 @@ impl Machine {
         self.key = Some((u32::from(sid.raw()), rk.to_owned()));
         self.window = None;
         self.live = false;
+        self.theme = false;
         Start::Accepted
     }
 
@@ -429,6 +433,7 @@ impl Machine {
         self.phase = Phase::Idle;
         self.admitted = false;
         self.key = None;
+        self.theme = false;
     }
 
     /// [`halt`] has asked the engine to stop. `still_live` is whether it is still installed
@@ -591,6 +596,22 @@ pub(crate) fn request_start(sid: ServerId, rk: &str, now_ms: u32) -> Start {
     let (start, phase) = with_mut(|m| (m.start(sid, rk, now_ms, enabled()), m.phase));
     crate::player::log(&format!("preview: start rk={rk} -> {start:?} phase={phase:?}"));
     start
+}
+
+/// Theme media uses the same bounded native preview lifecycle, with its independent Display
+/// preference already checked by the signed theme controller. The preview dev kill switch applies.
+pub(crate) fn request_theme_start(sid: ServerId, rk: &str, now_ms: u32) -> Start {
+    let (start, phase) = with_mut(|m| {
+        let start = m.start(sid, rk, now_ms, !nopreview_armed());
+        if start == Start::Accepted { m.theme = true; }
+        (start, m.phase)
+    });
+    crate::player::log(&format!("theme video: start rk={rk} -> {start:?} phase={phase:?}"));
+    start
+}
+
+pub(crate) fn theme_active() -> bool {
+    with_mut(|m| m.theme && m.phase != Phase::Idle)
 }
 
 pub(crate) fn note_no_extra(sid: ServerId, rk: &str) {
