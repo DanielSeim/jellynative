@@ -1400,7 +1400,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             extent: if self.slot.is_discs() && (self.slot.enabled(player_hud::BTN_FAVORITE)
                     || self.slot.enabled(player_hud::BTN_PREVIOUS_CHAPTER)) {
                 (0..self.slot.items()).filter(|&idx| self.slot.enabled(idx))
-                    .map(player_hud::disc_hit_rect).fold(player_hud::ctrl_row_hit_rect(), Rect::union)
+                    .map(player_hud::disc_hit_rect).fold(player_hud::ctrl_row_hit_rect(), |extent, rect| extent.union(rect))
             } else { player_hud::ctrl_row_hit_rect() },
             len: row_len,
             elem: crate::ui::screen::ElemKind::Control,
