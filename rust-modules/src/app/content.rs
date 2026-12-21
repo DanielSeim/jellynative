@@ -672,6 +672,12 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 }
                 if dismiss { app.pages.request_with_return(source, NavOp::Dismiss(entry), ret); }
             }
+            ContentReq::LiveChannelMenu { key, binding } => {
+                let AppArg::LiveTv { sid } = app.route() else { continue; };
+                if crate::jf::music::binding(sid) != Some(binding) { continue; }
+                let arg = bridge::channel_item_menu_arg(sid, &key, binding, entry, ret.focus);
+                bridge::open_item_menu(&mut app.pages, arg);
+            }
             ContentReq::MusicItemMenu { row, binding, group, source, query, playlist_track } => {
                 let AppArg::Music { sid, binding: Some(current), .. } = app.route() else { continue; };
                 if current != binding || crate::jf::music::binding(sid) != Some(binding) { continue; }

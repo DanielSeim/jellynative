@@ -2770,6 +2770,11 @@ fn strip_menu_arg(
     }
 }
 
+pub(crate) fn channel_item_menu_arg(sid: crate::catalog::ServerId, key: &str,
+    binding: crate::jf::music::Binding, host: EntryId, focus: Option<FocusKey<u32>>) -> crate::screens::registry::ItemMenuArg {
+    strip_menu_arg(sid, key, ItemMenuKind::LiveChannel { binding }, host, focus, None)
+}
+
 pub(crate) fn music_item_menu_arg(sid: crate::catalog::ServerId, menu: crate::screens::registry::MusicItemMenu,
     host: EntryId, focus: Option<FocusKey<u32>>) -> crate::screens::registry::ItemMenuArg {
     crate::screens::registry::ItemMenuArg {

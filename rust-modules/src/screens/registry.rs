@@ -687,6 +687,7 @@ pub(crate) enum ItemMenuKind {
     /// The detail page's season tabs.
     Season { mark: crate::ui::widgets::PosterMark },
     MusicItem(MusicItemMenu),
+    LiveChannel { binding: crate::jf::music::Binding },
 }
 
 /// **Identity, not contents.** `PmsMovie` is a wire DTO with no `PartialEq` of its own, and one
@@ -702,6 +703,7 @@ impl PartialEq for ItemMenuKind {
             (Self::Episode { mark: a }, Self::Episode { mark: b }) => a == b,
             (Self::Season { mark: a }, Self::Season { mark: b }) => a == b,
             (Self::MusicItem(a), Self::MusicItem(b)) => a == b,
+            (Self::LiveChannel { binding: a }, Self::LiveChannel { binding: b }) => a == b,
             _ => false,
         }
     }
@@ -725,6 +727,7 @@ impl nj_machine::machine::LogicalState for ItemMenuArg {
             ItemMenuKind::Card { row, from_deck } => { c.u32(0).bool(*from_deck).u32(row.kind as u32); }
             ItemMenuKind::Episode { mark } => { c.u32(1).u32(*mark as u32); }
             ItemMenuKind::Season { mark } => { c.u32(2).u32(*mark as u32); }
+            ItemMenuKind::LiveChannel { binding } => { c.u32(4).u32(binding.0).u32(binding.1); }
             ItemMenuKind::MusicItem(menu) => {
                 c.u32(3).u8(menu.group as u8).u32(menu.binding.0).u32(menu.binding.1).bool(menu.can_queue);
                 super::music::write_row(c, &menu.row);
@@ -1212,6 +1215,7 @@ pub(crate) enum ContentReq {
     VideoLibraryQueue { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, shuffle: bool },
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
+    LiveChannelMenu { key: String, binding: crate::jf::music::Binding },
     Music(crate::screens::music::Page),
     MusicItemMenu { row: Box<crate::jf::music::Row>, binding: crate::jf::music::Binding,
         group: crate::jf::favorites::MusicGroup, source: crate::jf::music::Listing, query: crate::jf::music::AlbumQuery,
@@ -2000,7 +2004,7 @@ pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,S
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
-     ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},MusicItem{group:u8,binding:(u32,u32),can_queue:bool,row:MusicRow,source:MusicListing,query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64}}},\
+     ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},LiveChannel{binding:(u32,u32)},MusicItem{group:u8,binding:(u32,u32),can_queue:bool,row:MusicRow,source:MusicListing,query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64}}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TrackChoice{host:u32,sid:u32,rk:str,anchor:[u32;4],playing_part:opt<str>}}";

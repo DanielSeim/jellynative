@@ -75,6 +75,7 @@ const GUIDE_DATES:GroupId=GroupId(12);
 const GUIDE_SETTINGS:GroupId=GroupId(13);
 const DETAIL_CHANNEL_GROUP:GroupId=GroupId(14);
 const DETAIL_CHANNEL_LINK:u32=30;
+const DETAIL_MORE:u32=31;
 const DETAIL_PLAY: u32 = 20;
 const DETAIL_FAVORITE: u32 = 21;
 const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 131072;
@@ -913,6 +914,8 @@ impl LiveTvScreen {
         if self.detail_row().is_none() { &[] }
         else if self.detail_programme().is_some() {
             if self.detail_playable() { &[DETAIL_PLAY] } else { &[] }
+        } else if self.binding.is_some() {
+            if self.detail_playable() { &[DETAIL_PLAY, DETAIL_FAVORITE, DETAIL_MORE] } else { &[DETAIL_FAVORITE, DETAIL_MORE] }
         } else if self.detail_playable() { &[DETAIL_PLAY, DETAIL_FAVORITE] }
         else { &[DETAIL_FAVORITE] }
     }
@@ -955,8 +958,11 @@ impl LiveTvScreen {
     fn detail_action_rect(&self, elem: u32) -> Option<Rect> {
         if !self.detail_actions().contains(&elem) { return None; }
         let y=if self.detail_programme().is_some() { 236.0+if self.dvr.episode_line().is_some(){54.0}else{0.0} } else { 199.0 };
-        Some(if elem==DETAIL_PLAY { Rect::new(614.0,y,114.0,105.0) }
-            else { Rect::new(730.0,y,75.0,105.0) })
+        Some(match elem {
+            DETAIL_PLAY=>Rect::new(614.0,y,114.0,105.0),
+            DETAIL_FAVORITE=>Rect::new(730.0,y,75.0,105.0),
+            _=>Rect::new(826.0,y,75.0,105.0),
+        })
     }
 
     fn refresh_recording<H:AppLike>(&mut self,fx:&mut Effects<'_,H>){
@@ -1084,6 +1090,11 @@ impl LiveTvScreen {
             }
             DETAIL_FAVORITE if self.detail_programme().is_none() => {
                 if let Some(at) = self.detail_row().map(|row| row.at) { self.toggle_lineup_favourite(at, fx); }
+            }
+            DETAIL_MORE if self.detail_programme().is_none() => {
+                if let (Some(row), Some(binding)) = (self.detail_row(), self.binding) {
+                    fx.push(Fx::App(AppFx::Content(ContentReq::LiveChannelMenu { key: row.movie.rk.clone(), binding })));
+                }
             }
             _ => if let Some(index) = self.detail_program_index(elem) { self.open_detail_programme(index, fx); },
         }
@@ -1330,10 +1341,10 @@ impl LiveTvScreen {
             } else if active {
                 p.rrect(rect, 10.0, 10.0, theme::JELLYFIN_HEADER_ACTIVE);
             }
-            let icon = if elem==DETAIL_PLAY { Icon::Play } else { Icon::FavoriteHeart };
+            let icon = match elem { DETAIL_PLAY=>Icon::Play, DETAIL_FAVORITE=>Icon::FavoriteHeart, _=>Icon::MoreVertical };
             let ink = if elem==DETAIL_PLAY || active { theme::TINT_WHITE }
-                else if row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            let side = if active { 47.0 } else { 40.0 };
+                else if elem==DETAIL_FAVORITE && row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+            let side = if elem==DETAIL_MORE { 32.0 } else if active { 47.0 } else { 40.0 };
             crate::ui::icons::draw(p, icon, Rect::new(rect.cx()-side/2.0,rect.cy()-side/2.0,side,side),ink);
             if f.records_stops() && !self.dvr.confirming() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
         }
@@ -1597,7 +1608,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             if self.detail_programme().is_some(){out.push(GroupSpec{id:DETAIL_CHANNEL_GROUP,kind:GroupKind::Row{wrap:false},seat:Seat::Projected,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:self.detail_channel_rect(cx.measure).unwrap_or(Rect::FULL),len:1,elem:ElemKind::Control});}
             if !self.detail_actions().is_empty() {
                 out.push(GroupSpec { id: DETAIL_ACTIONS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
-                    reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(614.0,199.0,192.0,142.0),
+                    reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(614.0,199.0,if self.detail_actions().contains(&DETAIL_MORE){287.0}else{192.0},142.0),
                     len: self.detail_actions().len(), elem: ElemKind::Control });
             }
             if !self.dvr.actions().is_empty(){out.push(GroupSpec{id:DVR_ACTIONS,kind:GroupKind::Free,seat:Seat::Projected,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:dvr::ACTION_FRAME,len:self.dvr.actions().len(),elem:ElemKind::Control});}
