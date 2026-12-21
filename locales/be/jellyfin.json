@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.screensaver": "Застаўка",
+  "jellyfin.user.screensaver_none": "Няма",
+  "jellyfin.user.screensaver_backdrop": "Фонавая застаўка",
+  "jellyfin.user.screensaver_logo": "Застаўка з лагатыпам",
+  "jellyfin.user.screensaver_time": "Час запуску застаўкі",
+  "jellyfin.user.screensaver_time_help": "Колькасць часу ў секундах без дзеянняў, неабходная для запуску застаўкі.",
+  "jellyfin.user.screensaver_interval": "Інтэрвал фонавай застаўкі",
+  "jellyfin.user.screensaver_interval_help": "Час у секундах паміж рознымі фонамі пры выкарыстанні фонавай застаўкі.",
   "jellyfin.user.library_page_size": "Памер старонкі бібліятэкі",
   "jellyfin.user.library_page_size_help": "Усталюйце колькасць элементаў для паказу на старонцы бібліятэкі. Усталюйце 0, каб адключыць пэйджынг.",
   "jellyfin.user.display_libraries": "Медыятэкі",

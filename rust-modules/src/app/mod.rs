@@ -117,6 +117,7 @@ pub(crate) mod clock;
 mod clock_notice;
 mod recorder;
 mod window_activity;
+mod screensaver;
 pub(crate) mod events;
 pub(crate) mod lifecycle;
 pub(crate) mod playback;
@@ -232,6 +233,7 @@ pub(crate) struct Adapters {
 /// Nothing here becomes `pub` — only as wide as the crate.
 pub(crate) struct App {
     last_input: u32,
+    screensaver: screensaver::State,
     loop_t: u32,
     iters_ct: i32,
     loop_shown: i32,

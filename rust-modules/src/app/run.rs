@@ -417,6 +417,12 @@ unsafe fn prepare_window(app: &mut App, fr: &mut Frame) {
     // settled screen. It was inert before phase 11: nothing in the product ever published a
     // queue to the budget, so `has_queued_work()` was permanently false and the upload had to
     // run BEFORE the decision (and invalidate) to happen at all.
+    let saver_allowed = app.window_activity.allow_present(true)
+        && app.boot_initial.is_none()
+        && !super::bridge::private_text_field(&app.pages)
+        && !(fr.player && !crate::player::lifecycle::viewer_paused())
+        && !(app.player.video_plane_bound && crate::route::is_preview(&app.player.session));
+    app.screensaver.tick(fr.now, app.last_input, saver_allowed);
     crate::ui::tex::note_queued(&mut app.pages.budget);
     // Lifecycle is a hard outer gate: even noidle, a bound plane or queued uploads must
     // not reach EGL/Mali while SDL's window is backgrounded.
@@ -690,6 +696,7 @@ pub(crate) fn pin_headless_hud(app: &mut App, now: u32, tab: Option<i32>) {
 fn ingest_text(app: &mut App, text: &str, panel: bool, source: nj_machine::machine::Source) {
     if text.is_empty() { return; }
     let at = nj_machine::machine::Tick { ms: clock::now(), dt_us: 0 };
+    if app.screensaver.input(super::screensaver::WakeInput::Other, at.ms) { app.last_input = at.ms; return; }
     if super::bridge::private_text_field(&app.pages) {
         app.rec.refuse("private account text cannot be recorded");
         if app.rec.failure().is_some() { return; }
@@ -773,6 +780,19 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
     }
     if (0x103..=0x106).contains(&et) {
         app.rec.input(super::recorder::enc_lifecycle(et));
+    }
+    if is_input_event(et) {
+        let event = match et {
+            SDL_KEYDOWN | SDL_KEYUP => {
+                let (state, _, sym) = decode_key(&app.ev);
+                super::screensaver::WakeInput::Key { sym, down: (state & 0xff) == 1, repeat: state & 0x100 != 0 }
+            }
+            SDL_MOUSEBUTTONDOWN => super::screensaver::WakeInput::PointerDown,
+            SDL_MOUSEBUTTONUP => super::screensaver::WakeInput::PointerUp,
+            _ => super::screensaver::WakeInput::Other,
+        };
+        let now = clock::now();
+        if app.screensaver.input(event, now) { app.last_input = now; return; }
     }
     if et == SDL_QUIT {
         app.running = false;
@@ -2400,7 +2420,13 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
             crate::ui::profile::phase("profile.empty", || {});
             crate::ui::profile::phase("frame.ui", || {
                 crate::ui::guard(|| {
-                    if fr.player {
+                    if app.screensaver.active() {
+                        glClearColor(0.0, 0.0, 0.0, 1.0);
+                        nj_platform::tv::window::frame_probe_waiting();
+                        nj_base::diag::spans::span("clear", || glClear(GL_COLOR_BUFFER_BIT));
+                        nj_platform::tv::window::frame_probe_acquired();
+                        app.screensaver.draw(fr.now);
+                    } else if fr.player {
                         // `nj_platform::tv::window::clear_opaque_region()` used to be called here. It is
                         // §3.3 step 10's privileged call and belongs at the container library's
                         // OWN draw entry, which `app.pages.draw` below reaches in this same frame:
@@ -3310,6 +3336,7 @@ mod lifecycle_regression_tests {
         crate::player::SHARED.reset_session();
         let app = App {
             last_input: Default::default(),
+            screensaver: crate::app::screensaver::State::default(),
             loop_t: Default::default(),
             iters_ct: Default::default(),
             loop_shown: Default::default(),

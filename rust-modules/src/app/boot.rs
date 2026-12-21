@@ -1428,6 +1428,7 @@ pub(crate) unsafe fn construct(
     if !controlled { crate::lab::start_control(); }
     let mut app = App {
         last_input,
+        screensaver: super::screensaver::State::default(),
         loop_t,
         iters_ct,
         loop_shown,

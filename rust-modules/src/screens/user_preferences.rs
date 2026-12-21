@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -64,6 +64,8 @@ enum Action {
     DetailBackdrops,
     NextUpDays,
     LibraryPageSize,
+    ScreensaverTime,
+    ScreensaverInterval,
     NextUpRewatch,
     LimitSupportedResolution,
     DtsToggle,
@@ -95,6 +97,8 @@ impl Action {
             Self::DetailBackdrops => Some(msg::jellyfin_user_backdrops_help()),
             Self::NextUpDays => Some(msg::jellyfin_user_next_up_days_help()),
             Self::LibraryPageSize => Some(msg::jellyfin_user_library_page_size_help()),
+            Self::ScreensaverTime => Some(msg::jellyfin_user_screensaver_time_help()),
+            Self::ScreensaverInterval => Some(msg::jellyfin_user_screensaver_interval_help()),
             Self::NextUpRewatch => Some(msg::jellyfin_user_next_up_rewatch_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
@@ -188,19 +192,46 @@ impl SubtitleDraft {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DisplayNumber { LibraryPageSize, NextUpDays }
+enum DisplayNumber { LibraryPageSize, NextUpDays, ScreensaverTime, ScreensaverInterval }
 
 impl DisplayNumber {
     fn from_action(action: Action) -> Option<Self> {
-        match action { Action::LibraryPageSize => Some(Self::LibraryPageSize), Action::NextUpDays => Some(Self::NextUpDays), _ => None }
+        match action {
+            Action::LibraryPageSize => Some(Self::LibraryPageSize),
+            Action::NextUpDays => Some(Self::NextUpDays),
+            Action::ScreensaverTime => Some(Self::ScreensaverTime),
+            Action::ScreensaverInterval => Some(Self::ScreensaverInterval),
+            _ => None,
+        }
     }
 
-    fn value(self, choices: crate::jf::preferences::DisplayPreferences) -> u16 {
-        match self { Self::LibraryPageSize => choices.library_page_size, Self::NextUpDays => choices.next_up.days }
+    fn value(self, choices: crate::jf::preferences::DisplayPreferences) -> u32 {
+        match self {
+            Self::LibraryPageSize => u32::from(choices.library_page_size),
+            Self::NextUpDays => u32::from(choices.next_up.days),
+            Self::ScreensaverTime => choices.screensaver.idle_seconds,
+            Self::ScreensaverInterval => choices.screensaver.interval_seconds,
+        }
     }
 
-    fn set(self, choices: &mut crate::jf::preferences::DisplayPreferences, value: u16) {
-        match self { Self::LibraryPageSize => choices.library_page_size = value, Self::NextUpDays => choices.next_up.days = value }
+    fn valid(self, value: u32) -> bool {
+        use crate::jf::preferences::{DisplayPreferences, ScreensaverPreferences};
+        match self {
+            Self::LibraryPageSize => value <= u32::from(DisplayPreferences::MAX_PAGE_SIZE),
+            Self::NextUpDays => value <= u32::from(crate::jf::home_preferences::NextUp::MAX_DAYS),
+            Self::ScreensaverTime => ScreensaverPreferences::IDLE_RANGE.contains(&value),
+            Self::ScreensaverInterval => ScreensaverPreferences::INTERVAL_RANGE.contains(&value),
+        }
+    }
+
+    fn set(self, choices: &mut crate::jf::preferences::DisplayPreferences, value: u32) {
+        if !self.valid(value) { return; }
+        match self {
+            Self::LibraryPageSize => choices.library_page_size = value as u16,
+            Self::NextUpDays => choices.next_up.days = value as u16,
+            Self::ScreensaverTime => choices.screensaver.idle_seconds = value,
+            Self::ScreensaverInterval => choices.screensaver.interval_seconds = value,
+        }
     }
 }
 
@@ -219,6 +250,7 @@ impl DisplayDraft {
         use super::preferences::Value;
         Some(match field {
             PickerKind::DisplayLanguage => Value::DisplayLanguage(self.language),
+            PickerKind::Screensaver => Value::Screensaver(self.choices.screensaver.mode),
             PickerKind::DateTimeLocale(target) => Value::DateTimeLocale(target, self.choices.date_locale),
             _ => return None,
         })
@@ -227,6 +259,7 @@ impl DisplayDraft {
     fn apply(&mut self, field: PickerKind, choice: &PreferenceDraftChoice) {
         match (field, choice) {
             (PickerKind::DisplayLanguage, PreferenceDraftChoice::DisplayLanguage(language)) => self.language = *language,
+            (PickerKind::Screensaver, PreferenceDraftChoice::Screensaver(mode)) => self.choices.screensaver.mode = *mode,
             (PickerKind::DateTimeLocale(_), PreferenceDraftChoice::DateLocale(locale)) => self.choices.date_locale = *locale,
             _ => (),
         }
@@ -365,6 +398,10 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
+                row(msg::jellyfin_user_screensaver(), Icon::SettingsGear,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::Screensaver))),
+                row(msg::jellyfin_user_screensaver_time(), Icon::SettingsGear, Action::ScreensaverTime),
+                row(msg::jellyfin_user_screensaver_interval(), Icon::SettingsGear, Action::ScreensaverInterval),
                 row(msg::jellyfin_user_library_page_size(), Icon::SettingsGear, Action::LibraryPageSize),
                 row(msg::jellyfin_user_backdrops(), Icon::Check, Action::DetailBackdrops),
                 row(msg::jellyfin_user_next_up_days(), Icon::SettingsGear, Action::NextUpDays),
@@ -641,10 +678,13 @@ impl PreferencesScreen {
             match index {
                 0 => 377.0,
                 1 => 580.0,
-                2 => 894.0,
-                3 => 1052.0,
-                4 => 1366.0,
-                _ => 1524.0 + (index - 5) as f32 * 158.0,
+                2 => 738.0,
+                3 => 896.5,
+                4 => 1097.2,
+                5 => 1411.2,
+                6 => 1569.2,
+                7 => 1883.2,
+                _ => 2041.2 + (index - 8) as f32 * 158.0,
             }
         } else if self.preferences.page == Page::Subtitles {
             let pgs_height = if self.subtitle_burn().mode == SubtitleBurnMode::Auto { 160.0 } else { 0.0 };
@@ -787,11 +827,7 @@ impl PreferencesScreen {
 
     fn finish_display_number<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
         let Some(number) = self.editing_display_number() else { return false; };
-        let maximum = match number {
-            DisplayNumber::LibraryPageSize => crate::jf::preferences::DisplayPreferences::MAX_PAGE_SIZE,
-            DisplayNumber::NextUpDays => crate::jf::home_preferences::NextUp::MAX_DAYS,
-        };
-        let Some(value) = self.fields[0].text().parse::<u16>().ok().filter(|value| *value <= maximum) else {
+        let Some(value) = self.fields[0].text().parse::<u32>().ok().filter(|value| number.valid(*value)) else {
             self.result = Some(false);
             fx.invalidate(Provenance::Input);
             return false;
@@ -1011,7 +1047,7 @@ impl PreferencesScreen {
             DirectPlayMode, EpisodeNavigation, InstantDpadSeeking, NextEpisodeMode,
         };
         match action {
-            Action::NextUpDays | Action::LibraryPageSize => {
+            Action::NextUpDays | Action::LibraryPageSize | Action::ScreensaverTime | Action::ScreensaverInterval => {
                 let number = DisplayNumber::from_action(action).unwrap();
                 if self.editing_display_number() == Some(number) { self.fields[0].text().to_owned() }
                 else { number.value(self.display().choices).to_string() }
@@ -1026,6 +1062,7 @@ impl PreferencesScreen {
             Action::HomeLanding(_, target) => target.current().label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(self.display().language).into(),
+                PickerKind::Screensaver => self.display().choices.screensaver.mode.label().into(),
                 PickerKind::DateTimeLocale(_) => self.display().choices.date_locale.label().into(),
                 PickerKind::NetworkBitrate(target) => target.current().label(),
                 PickerKind::SegmentAction(target) => target.current().label().into(),
@@ -1258,7 +1295,7 @@ impl PreferencesScreen {
                                 fx.invalidate(Provenance::Input);
                             }
                         },
-                        Action::NextUpDays | Action::LibraryPageSize => {
+                        Action::NextUpDays | Action::LibraryPageSize | Action::ScreensaverTime | Action::ScreensaverInterval => {
                             let value = DisplayNumber::from_action(row.action).unwrap().value(self.display().choices).to_string();
                             let len = value.len();
                             self.fields[0] = TextBuffer::new(value, len);
@@ -1278,7 +1315,7 @@ impl PreferencesScreen {
     fn edit<H: SyncPlayLike>(&mut self, edit: &TextEdit, fx: &mut Effects<'_, H>) {
         if self.editing_display_number().is_some() {
             match edit {
-                TextEdit::Commit(value) if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) && self.fields[0].text().len() + value.len() <= 4 => self.fields[0].insert(value),
+                TextEdit::Commit(value) if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) && self.fields[0].text().len() + value.len() <= 5 => self.fields[0].insert(value),
                 TextEdit::Commit(_) => {},
                 _ => self.fields[0].edit(edit),
             }
@@ -1377,6 +1414,7 @@ impl LogicalState for PreferencesScreen {
             c.str(choice.tag());
         });
         c.option(self.display_draft.map(|draft| draft.choices.library_page_size), |c, size| { c.u32(u32::from(size)); });
+        c.option(self.display_draft.map(|draft| draft.choices.screensaver), |c, choice| { c.u8(choice.mode as u8).u32(choice.idle_seconds).u32(choice.interval_seconds); });
         c.option(self.display_draft.map(|draft| draft.choices.episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
@@ -1424,6 +1462,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " date_locale={} applied_date_locale={}",
                 self.display().choices.date_locale.tag(), nj_platform::i18n::current().date_locale().tag());
             let _ = write!(out, " episode_home_images={} backdrops={}", self.display().choices.episode_home_images, self.display().choices.detail_backdrops);
+            let saver = self.display().choices.screensaver;
+            let _ = write!(out, " screensaver={:?} screensaver_time={} screensaver_interval={}", saver.mode, saver.idle_seconds, saver.interval_seconds);
             let next_up = self.display().choices.next_up;
             let _ = write!(out, " next_up_days={} next_up_rewatch={} library_page_size={}", next_up.days, next_up.rewatch, self.display().choices.library_page_size);
         }
@@ -2321,7 +2361,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             theme::JELLYFIN_CARD_TITLE,
                             false,
                         );
-                        if matches!(row.action, Action::NextUpDays | Action::LibraryPageSize) {
+                        if DisplayNumber::from_action(row.action).is_some() {
                             let help = if self.result == Some(false) && selected {
                                 msg::jellyfin_user_failed()
                             } else { row.action.form_help().unwrap_or_default() };

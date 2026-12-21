@@ -175,6 +175,7 @@ impl PickerPage {
             },
             PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::DisplayLanguage=>310.0,
+            PickerKind::Screensaver=>440.0,
             PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::NetworkBitrate(_)=>310.0,
             PickerKind::PreferredVideoCodec=>222.9,
@@ -269,6 +270,7 @@ impl PickerPage {
             if crate::jf::favorites::binding(target.sid) != Some(target.binding) { self.pop(fx); return; }
             let choice = match (target.field, value) {
                 (PickerKind::DisplayLanguage, Value::DisplayLanguage(value)) => PreferenceDraftChoice::DisplayLanguage(value),
+                (PickerKind::Screensaver, Value::Screensaver(value)) => PreferenceDraftChoice::Screensaver(value),
                 (PickerKind::DateTimeLocale(expected), Value::DateTimeLocale(actual, value)) if expected == actual => PreferenceDraftChoice::DateLocale(value),
                 (PickerKind::SubtitleLanguage, Value::Language(value)) => PreferenceDraftChoice::Language(value),
                 (PickerKind::SubtitleMode, Value::Mode(value)) => PreferenceDraftChoice::Mode(value),

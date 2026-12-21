@@ -52,6 +52,7 @@ pub(crate) enum PreferenceDraftChoice {
     Font(crate::catalog::session::SubtitleFont),
     DisplayLanguage(nj_platform::i18n::Preference),
     DateLocale(nj_platform::i18n::DateLocale),
+    Screensaver(crate::jf::preferences::ScreensaverMode),
 }
 
 pub(crate) enum AppFx {

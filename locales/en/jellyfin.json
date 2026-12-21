@@ -1,4 +1,36 @@
 {
+  "jellyfin.user.screensaver": {
+    "value": "Screensaver",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_none": {
+    "value": "None",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_backdrop": {
+    "value": "Backdrop Screensaver",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_logo": {
+    "value": "Logo Screensaver",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_time": {
+    "value": "Screensaver Time",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_time_help": {
+    "value": "The amount of time in seconds of inactivity required to start the screensaver.",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_interval": {
+    "value": "Backdrop Screensaver Interval",
+    "description": "Stock Display screensaver setting"
+  },
+  "jellyfin.user.screensaver_interval_help": {
+    "value": "The time in seconds between different backdrops when using the backdrop screensaver.",
+    "description": "Stock Display screensaver setting"
+  },
   "jellyfin.user.library_page_size": {
     "value": "Library page size",
     "description": "Stock Display library page size"
