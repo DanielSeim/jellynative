@@ -748,9 +748,9 @@ impl TableView {
     pub(crate) fn webos_choice_frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
         let row_width = self.sections.iter().flat_map(|section| &section.rows)
             .map(|row| {
-                let label = measure.width_str(&row.label, theme::size::LABEL, false);
+                let label = measure.width_str(&row.label, theme::size::JELLYFIN_CARD_TITLE, false);
                 let aside = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 32.0);
-                label + aside + 146.0
+                label / fit::HEADROOM + aside + 2.0 * SIDE + 140.0
             }).fold(0.0f32, f32::max).clamp(280.0, 1640.0);
         let height = self.measured_height().min(900.0);
         Rect::new((1920.0 - row_width) * 0.5, (1080.0 + 128.0 - height) * 0.5, row_width, height)
@@ -776,9 +776,9 @@ impl TableView {
             let aside_w = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 28.0)
                 .min(rect.w * 0.4);
             let label_rect = Rect::new(rect.x + 114.0, rect.y, (rect.w - 132.0 - aside_w).max(0.0), rect.h);
-            let label = measure.fit_line(&row.label, label_rect.w, theme::size::LABEL, false);
+            let label = measure.fit_line(&row.label, label_rect.w, theme::size::JELLYFIN_CARD_TITLE, false);
             let ink = if row.dim && !active { theme::stock_caption() } else { ink };
-            Label::new(label.as_ptr(), theme::size::LABEL, ink).draw(p, label_rect);
+            Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, ink).draw(p, label_rect);
             if let Some(value) = row.readout() {
                 let value_frame = Rect::new(rect.x + rect.w - aside_w - 18.0, rect.y, aside_w, rect.h);
                 let text = measure.fit_line(value, value_frame.w, theme::size::CAPTION, false);
