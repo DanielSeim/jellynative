@@ -620,3 +620,5 @@ The six stock display themes add the account draft choice and change the screen 
 The staged Home account form changes the screen shape to 2306017971078321144 and combined fingerprint to 17612764575454403250. The three anchors were recaptured and validated in [50803791539](https://github.com/DanielSeim/jellynative/actions/runs/50803791539).
 
 The staged Playback form changes the screen shape to 9136411521685206279 and combined fingerprint to 1089648766332469693. The three anchors were recaptured and validated in [50806933830](https://github.com/DanielSeim/jellynative/actions/runs/50806933830).
+
+The optional Home Active Recordings shelf adds the recording progress field to the app wire shape (413682278932682195) and changes the combined fingerprint to 1260323230838531295. The three anchors were recaptured and validated in [50814155198](https://github.com/DanielSeim/jellynative/actions/runs/50814155198).
