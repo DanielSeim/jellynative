@@ -669,6 +669,13 @@ impl DisplayTheme {
     }
 }
 
+/// Stock background media toggles are private to the signed account and off by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct ThemeMediaPreferences {
+    pub songs: bool,
+    pub videos: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayPreferences {
     pub date_locale: nj_platform::i18n::DateLocale,
@@ -679,6 +686,7 @@ pub(crate) struct DisplayPreferences {
     pub screensaver: ScreensaverPreferences,
     pub artwork: ArtworkPreferences,
     pub theme: DisplayTheme,
+    pub theme_media: ThemeMediaPreferences,
 }
 
 impl DisplayPreferences {
@@ -689,7 +697,7 @@ impl DisplayPreferences {
 impl Default for DisplayPreferences {
     fn default() -> Self {
         Self { date_locale: Default::default(), detail_backdrops: false, next_up: Default::default(),
-            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default(), artwork: Default::default(), theme: Default::default() }
+            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default(), artwork: Default::default(), theme: Default::default(), theme_media: Default::default() }
     }
 }
 

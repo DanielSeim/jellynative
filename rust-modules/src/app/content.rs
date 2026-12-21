@@ -183,6 +183,18 @@ fn halt_preview_off_its_page(app: &mut App) {
 /// frame. Both must start abandonment before checking [`crate::player::preview::occupies`] —
 /// see [`hold_feature`]'s doc for why a still-abandoning preview needs a hold rather than a
 /// synchronous play.
+pub(super) fn start_theme_video(app: &mut App, instance: nj_machine::machine::InstanceId,
+    sid: crate::catalog::ServerId, video: &crate::jf::theme_media::Video, now: u32) -> bool {
+    if !matches!(crate::player::preview::request_theme_start(sid, &video.rk, now), crate::player::preview::Start::Accepted) {
+        return false;
+    }
+    let accepted = crate::route::request_preview(&mut app.player.session, app.bridge.metadata_mut(),
+        sid, &video.rk, &video.part, &video.vcodec, &video.acodec, &video.title, crate::metadata::TRAILER_CONTEXT);
+    if accepted { PREVIEW_HOST.with(|host| host.set(Some(instance))); }
+    else { crate::player::preview::note_admission_refused(); }
+    accepted
+}
+
 pub(super) fn halt_preview_now(
     ps: &mut crate::route::PlaybackSession,
     pa: &mut crate::player::adapter::PlayerAdapter,
@@ -1101,6 +1113,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
         }
     }
     pump_video_shuffle(app);
+    super::theme_media::tick(app, fr.now);
 }
 
 /// Home chooses an action and a stable item; only the application performs navigation,

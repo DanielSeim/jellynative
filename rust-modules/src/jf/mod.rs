@@ -40,6 +40,7 @@ pub(crate) mod playlists;
 pub(crate) mod favorites;
 pub(crate) mod preferences;
 pub(crate) mod screensaver;
+pub(crate) mod theme_media;
 pub mod seat;
 mod signed_in;
 pub mod store;

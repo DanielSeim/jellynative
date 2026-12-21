@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,home_layout:opt<[u8;10]>,saving_home:bool,saving_playback:bool,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,playback_account_local:opt<(u8,opt<bool>)>,direct_play_draft:opt<u8>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,home_layout:opt<[u8;10]>,saving_home:bool,saving_playback:bool,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,playback_account_local:opt<(u8,opt<bool>)>,direct_play_draft:opt<u8>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,theme_media:opt<(bool,bool)>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -66,6 +66,8 @@ enum Action {
     LibraryPageSize,
     ScreensaverTime,
     ScreensaverInterval,
+    ThemeSongs,
+    ThemeVideos,
     FastImageFade,
     BlurHash,
     NextUpRewatch,
@@ -103,6 +105,8 @@ impl Action {
             Self::LibraryPageSize => Some(msg::jellyfin_user_library_page_size_help()),
             Self::ScreensaverTime => Some(msg::jellyfin_user_screensaver_time_help()),
             Self::ScreensaverInterval => Some(msg::jellyfin_user_screensaver_interval_help()),
+            Self::ThemeSongs => Some(msg::jellyfin_user_theme_songs_help()),
+            Self::ThemeVideos => Some(msg::jellyfin_user_theme_videos_help()),
             Self::FastImageFade => Some(msg::jellyfin_user_fast_image_fade_help()),
             Self::BlurHash => Some(msg::jellyfin_user_blurhash_help()),
             Self::NextUpRewatch => Some(msg::jellyfin_user_next_up_rewatch_help()),
@@ -465,6 +469,8 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::Screensaver))),
                 row(msg::jellyfin_user_screensaver_time(), Icon::SettingsGear, Action::ScreensaverTime),
                 row(msg::jellyfin_user_screensaver_interval(), Icon::SettingsGear, Action::ScreensaverInterval),
+                row(msg::jellyfin_user_theme_songs(), Icon::Check, Action::ThemeSongs),
+                row(msg::jellyfin_user_theme_videos(), Icon::Check, Action::ThemeVideos),
                 row(msg::jellyfin_user_fast_image_fade(), Icon::Check, Action::FastImageFade),
                 row(msg::jellyfin_user_blurhash(), Icon::Check, Action::BlurHash),
                 row(msg::jellyfin_user_library_page_size(), Icon::SettingsGear, Action::LibraryPageSize),
@@ -1487,12 +1493,14 @@ impl PreferencesScreen {
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
                         Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.stage_playback_toggle(row.action, fx),
-                        Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::FastImageFade | Action::BlurHash => {
+                        Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::ThemeSongs | Action::ThemeVideos | Action::FastImageFade | Action::BlurHash => {
                             if let Some(draft) = &mut self.display_draft {
                                 match row.action {
                                     Action::EpisodeHomeImages => draft.choices.episode_home_images = !draft.choices.episode_home_images,
                                     Action::DetailBackdrops => draft.choices.detail_backdrops = !draft.choices.detail_backdrops,
                                     Action::NextUpRewatch => draft.choices.next_up.rewatch = !draft.choices.next_up.rewatch,
+                                    Action::ThemeSongs => draft.choices.theme_media.songs = !draft.choices.theme_media.songs,
+                                    Action::ThemeVideos => draft.choices.theme_media.videos = !draft.choices.theme_media.videos,
                                     Action::FastImageFade => draft.choices.artwork.fast_fade = !draft.choices.artwork.fast_fade,
                                     Action::BlurHash => draft.choices.artwork.blurhash = !draft.choices.artwork.blurhash,
                                     _ => (),
@@ -1629,6 +1637,7 @@ impl LogicalState for PreferencesScreen {
         c.option(self.display_draft.map(|draft| draft.choices.screensaver), |c, choice| { c.u8(choice.mode as u8).u32(choice.idle_seconds).u32(choice.interval_seconds); });
         c.option(self.display_draft.map(|draft| draft.choices.artwork), |c, choice| { c.bool(choice.fast_fade).bool(choice.blurhash); });
         c.option(self.display_draft.map(|draft| draft.choices.theme), |c, theme| { c.u8(theme as u8); });
+        c.option(self.display_draft.map(|draft| draft.choices.theme_media), |c, choice| { c.bool(choice.songs).bool(choice.videos); });
         c.option(self.display_draft.map(|draft| draft.choices.episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
@@ -1675,6 +1684,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " date_locale={} applied_date_locale={}",
                 self.display().choices.date_locale.tag(), nj_platform::i18n::current().date_locale().tag());
             let _ = write!(out, " episode_home_images={} backdrops={}", self.display().choices.episode_home_images, self.display().choices.detail_backdrops);
+            let media = self.display().choices.theme_media;
+            let _ = write!(out, " theme_songs={} theme_videos={}", media.songs, media.videos);
             let artwork = self.display().choices.artwork;
             let _ = write!(out, " fast_image_fade={} blurhash={}", artwork.fast_fade, artwork.blurhash);
             let _ = write!(out, " display_theme={:?}", self.display().choices.theme);
@@ -2475,7 +2486,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::stock_text() });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::FastImageFade | Action::BlurHash | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_) | Action::RenderPgs | Action::AlwaysBurnSubtitles) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::ThemeSongs | Action::ThemeVideos | Action::FastImageFade | Action::BlurHash | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_) | Action::RenderPgs | Action::AlwaysBurnSubtitles) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -2500,6 +2511,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Action::LimitSupportedResolution => self.playback().install.limit_resolution,
                                 Action::NextVideoOverlay => self.playback().overlay(),
                                 Action::EpisodeHomeImages => self.display().choices.episode_home_images,
+                                Action::ThemeSongs => self.display().choices.theme_media.songs,
+                                Action::ThemeVideos => self.display().choices.theme_media.videos,
                                 Action::FastImageFade => self.display().choices.artwork.fast_fade,
                                 Action::BlurHash => self.display().choices.artwork.blurhash,
                                 Action::DetailBackdrops => self.display().choices.detail_backdrops,

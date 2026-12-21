@@ -1431,6 +1431,7 @@ pub(crate) unsafe fn construct(
         screensaver: super::screensaver::State::default(),
         artwork_checked_at: None,
         stock_theme: Default::default(),
+        theme_media: Default::default(),
         loop_t,
         iters_ct,
         loop_shown,

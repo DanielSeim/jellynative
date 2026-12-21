@@ -3346,6 +3346,7 @@ mod lifecycle_regression_tests {
             screensaver: crate::app::screensaver::State::default(),
             artwork_checked_at: None,
             stock_theme: Default::default(),
+            theme_media: Default::default(),
             loop_t: Default::default(),
             iters_ct: Default::default(),
             loop_shown: Default::default(),

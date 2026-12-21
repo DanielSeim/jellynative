@@ -11,6 +11,22 @@
     "value": "Light",
     "description": "Stock Display theme choice"
   },
+  "jellyfin.user.theme_songs": {
+    "value": "Theme songs",
+    "description": "Stock Display background theme media preference"
+  },
+  "jellyfin.user.theme_videos": {
+    "value": "Theme videos",
+    "description": "Stock Display background theme media preference"
+  },
+  "jellyfin.user.theme_songs_help": {
+    "value": "Play the theme songs in background while browsing the library.",
+    "description": "Stock Display background theme media preference"
+  },
+  "jellyfin.user.theme_videos_help": {
+    "value": "Play theme videos in the background while browsing the library.",
+    "description": "Stock Display background theme media preference"
+  },
   "jellyfin.user.fast_image_fade": {
     "value": "Faster animations",
     "description": "Stock Display artwork preference"

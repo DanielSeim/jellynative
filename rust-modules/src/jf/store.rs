@@ -206,6 +206,8 @@ pub struct Stored {
     pub(crate) artwork: Option<super::preferences::ArtworkPreferences>,
     #[serde(default, deserialize_with = "read_theme", skip_serializing_if = "Option::is_none")]
     pub(crate) theme: Option<super::preferences::DisplayTheme>,
+    #[serde(default, deserialize_with = "read_theme_media", skip_serializing_if = "Option::is_none")]
+    pub(crate) theme_media: Option<super::preferences::ThemeMediaPreferences>,
     #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
     pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
     #[serde(default, deserialize_with = "read_program_options", skip_serializing_if="Option::is_none")]
@@ -250,6 +252,7 @@ impl Stored {
             screensaver: None,
             artwork: None,
             theme: None,
+            theme_media: None,
             live_guide: None,
             live_program_options: None,
         }
@@ -373,6 +376,7 @@ impl Roster {
             if s.screensaver.is_none() { s.screensaver = old.screensaver; }
             if s.artwork.is_none() { s.artwork = old.artwork; }
             if s.theme.is_none() { s.theme = old.theme; }
+            if s.theme_media.is_none() { s.theme_media = old.theme_media; }
             if s.live_guide.is_none() { s.live_guide = old.live_guide; }
             if s.live_program_options.is_none() { s.live_program_options = old.live_program_options; }
         }
@@ -863,6 +867,11 @@ fn read_theme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::pr
     Ok(serde_json::from_value(value).ok())
 }
 
+fn read_theme_media<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::preferences::ThemeMediaPreferences>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences {
     super::preferences::DisplayPreferences {
         date_locale: user.date_locale,
@@ -873,6 +882,7 @@ fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences 
         screensaver: user.screensaver.unwrap_or_default(),
         artwork: user.artwork.unwrap_or_default(),
         theme: user.theme.unwrap_or_default(),
+        theme_media: user.theme_media.unwrap_or_default(),
     }
 }
 
@@ -888,7 +898,7 @@ pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: supe
         let Some(user) = roster.users.get_mut(index) else { return false; };
         if user.server != server || user.user_id != user_id { return false; }
         if display_preferences(user) == choices { return true; }
-        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme);
+        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme, user.theme_media);
         user.date_locale = choices.date_locale;
         user.detail_backdrops = Some(choices.detail_backdrops);
         user.next_up = Some(choices.next_up);
@@ -897,9 +907,10 @@ pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: supe
         user.screensaver = Some(choices.screensaver);
         user.artwork = Some(choices.artwork);
         user.theme = Some(choices.theme);
+        user.theme_media = Some(choices.theme_media);
         if persist(roster) { true } else {
             let user = &mut roster.users[index];
-            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme) = old;
+            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme, user.theme_media) = old;
             false
         }
     })
@@ -1692,6 +1703,22 @@ mod tests {
         }
         assert_eq!(r.users.len(), MAX_USERS);
         assert!(r.users.iter().all(|u| u.user_id != "sam"), "the user signed in longest ago went");
+    }
+
+    #[test]
+    fn background_theme_media_is_private_and_survives_reauthentication() {
+        use super::super::preferences::ThemeMediaPreferences;
+        let mut roster = Roster::default();
+        let mut alex = user("alex", "first");
+        assert_eq!(display_preferences(&alex).theme_media, ThemeMediaPreferences::default());
+        let enabled = ThemeMediaPreferences { songs: true, videos: false };
+        alex.theme_media = Some(enabled);
+        roster.remember(alex);
+        roster.remember(user("sam", "second"));
+        assert_eq!(display_preferences(roster.current().unwrap()).theme_media, ThemeMediaPreferences::default());
+        roster.remember(user("alex", "fresh"));
+        let restored = Roster::from_value(&roster.to_value().unwrap()).unwrap();
+        assert_eq!(display_preferences(restored.current().unwrap()).theme_media, enabled);
     }
 
     /// Switching makes another kept user active; forgetting the active one leaves nobody active
