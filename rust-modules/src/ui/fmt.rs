@@ -117,6 +117,45 @@ pub(crate) fn date_of_day(unix_s: i64, long: bool) -> String {
     nj_platform::i18n::current().date_with_weekday(tm.tm_year + 1900, (tm.tm_mon+1) as u8, tm.tm_mday as u8, long).unwrap_or_default()
 }
 
+/// The local calendar midnight, with adjacent days normalized using the configured timezone.
+pub(crate) fn local_day_start(unix_s:i64,offset_days:i32)->Option<i64>{
+    let t=unix_s as libc::time_t;
+    // SAFETY: localtime_r writes only to the initialized output value.
+    let mut tm:libc::tm=unsafe{std::mem::zeroed()};
+    if unsafe{libc::localtime_r(&t,&mut tm)}.is_null(){return None;}
+    tm.tm_hour=0;tm.tm_min=0;tm.tm_sec=0;
+    tm.tm_mday=tm.tm_mday.checked_add(offset_days)?;
+    tm.tm_isdst=-1;
+    // SAFETY: mktime normalizes a caller-owned tm and applies the local timezone's current rules.
+    let start=unsafe{libc::mktime(&mut tm)};
+    (start!=-1).then_some(start as i64)
+}
+
+/// The requested wall-clock hour on a local calendar day, including daylight-saving transitions.
+pub(crate) fn local_day_hour(day: i64, hour: i32) -> Option<i64> {
+    let t = day as libc::time_t;
+    // SAFETY: localtime_r writes only to the initialized output value.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() { return None; }
+    tm.tm_hour = hour;
+    tm.tm_min = 0;
+    tm.tm_sec = 0;
+    tm.tm_isdst = -1;
+    // SAFETY: mktime normalizes a caller-owned tm under the local timezone's current rules.
+    let epoch = unsafe { libc::mktime(&mut tm) };
+    (epoch != -1).then_some(epoch as i64)
+}
+
+/// Abbreviated weekday and localized day number for the stock two-line guide date tab.
+pub(crate) fn guide_day_labels(unix_s:i64)->Option<(String,String)>{
+    let t=unix_s as libc::time_t;
+    // SAFETY: localtime_r writes only to the initialized output value.
+    let mut tm:libc::tm=unsafe{std::mem::zeroed()};
+    if unsafe{libc::localtime_r(&t,&mut tm)}.is_null(){return None;}
+    let locale=nj_platform::i18n::current();
+    Some((locale.weekday_short(tm.tm_year+1900,(tm.tm_mon+1) as u8,tm.tm_mday as u8)?,locale.number(i64::from(tm.tm_mday))))
+}
+
 /// Playback clock — "1:23:45" past the hour, else "3:45" (scrubber clocks, chapter stamps).
 pub(crate) fn clock(ms: i64) -> String {
     let s = (ms / 1000).max(0);

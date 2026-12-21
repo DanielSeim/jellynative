@@ -1790,6 +1790,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::LiveGuideDay {sid,binding,start,end,reply}=>{
+                nj_base::task::spawn_small("live-guide-day",move||{
+                    let _=reply.send(crate::jf::livetv::guide_dates::day(sid,binding,start,end));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveGuide { sid, binding, reply } => {
                 nj_base::task::spawn_small("live-guide", move || {
                     let _ = reply.send(crate::jf::livetv::guide(sid, binding));
