@@ -369,6 +369,10 @@ impl Roster {
             if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
             if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
             if s.next_up.is_none() { s.next_up = old.next_up; }
+            if s.library_page_size.is_none() { s.library_page_size = old.library_page_size; }
+            if s.screensaver.is_none() { s.screensaver = old.screensaver; }
+            if s.artwork.is_none() { s.artwork = old.artwork; }
+            if s.theme.is_none() { s.theme = old.theme; }
             if s.live_guide.is_none() { s.live_guide = old.live_guide; }
             if s.live_program_options.is_none() { s.live_program_options = old.live_program_options; }
         }
@@ -1356,6 +1360,26 @@ mod tests {
             device_user: id.into(),
             ..Stored::new(&Origin::parse("http://10.0.0.2:8096").unwrap(), &signed_in())
         }
+    }
+
+    #[test]
+    fn saved_display_choices_survive_fresh_authentication_for_the_same_account() {
+        use crate::jf::preferences::{ArtworkPreferences, DisplayTheme, ScreensaverMode, ScreensaverPreferences};
+        let mut roster = Roster::default();
+        let mut first = user("a", "one");
+        first.library_page_size = Some(37);
+        first.screensaver = Some(ScreensaverPreferences { mode: ScreensaverMode::Logo,
+            idle_seconds: 30, interval_seconds: 7 });
+        first.artwork = Some(ArtworkPreferences { fast_fade: false, blurhash: false });
+        first.theme = Some(DisplayTheme::PurpleHaze);
+        let expected = display_preferences(&first);
+        roster.remember(first);
+        roster.remember(user("b", "two"));
+        assert_eq!(display_preferences(roster.current().unwrap()), Default::default());
+        roster.remember(user("a", "fresh"));
+        assert_eq!(display_preferences(roster.current().unwrap()), expected);
+        let restored = Roster::from_value(&roster.to_value().unwrap()).unwrap();
+        assert_eq!(display_preferences(restored.current().unwrap()), expected);
     }
 
     #[test]
