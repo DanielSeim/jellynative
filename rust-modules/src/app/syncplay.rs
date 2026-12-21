@@ -302,6 +302,18 @@ impl Owner {
         true
     }
 
+    /// EOS is different from the viewer's Next button: the final non-repeating
+    /// group occurrence stops the entire group instead of waiting forever.
+    pub(super) fn finish_occurrence(&mut self) -> bool {
+        if !self.owns_playback() { return false; }
+        if self.queue.as_ref().is_some_and(PlayQueue::ends_without_repeat) {
+            if !self.advance_pending {
+                self.advance_pending = self.send(Request::Transport { kind: CommandKind::Stop, position_ticks: None });
+            }
+            true
+        } else { self.advance(false) }
+    }
+
     pub(super) fn report_readiness(&mut self, buffering: bool, position_ns: i64, playing: bool) {
         let Some(occurrence) = self.loaded.clone() else { return };
         if self.clock.is_none() || self.ready == !buffering { return; }
@@ -381,10 +393,17 @@ impl Owner {
                         self.anchor = Some((queue.start_position_ticks, when, queue.is_playing));
                     }
                     let changed = self.queue.as_ref().and_then(PlayQueue::current) != queue.current();
+                    let restart = self.queue.as_ref().is_some_and(|old| queue.restarts_same_occurrence(old));
+                    let describing_same = queue.current().is_some_and(|item| self.loading.as_deref() == Some(item.playlist_item_id.as_str())
+                        || self.deferred.as_ref().is_some_and(|load| load.occurrence == item.playlist_item_id));
+                    let reload = changed || (restart && !describing_same);
                     let projection_changed = self.queue.as_ref().is_none_or(|old| old.playlist!=queue.playlist || old.repeat_mode!=queue.repeat_mode || old.shuffle_mode!=queue.shuffle_mode);
-                    if changed {
+                    if reload {
                         if self.owns_playback() { effects.push(if queue.current().is_some() { PlaybackAction::Release } else { PlaybackAction::Stop }); }
                         self.clear_occurrence();
+                        if restart {
+                            self.last_command_ms = syncplay::parse_utc_ms(&queue.last_update);
+                        }
                         if let Some(current) = queue.current().filter(|_| !self.halted) {
                             let occurrence = current.playlist_item_id.clone();
                             if self.send(Request::Describe { occurrence: occurrence.clone(), item_id: current.item_id.clone() }) {
@@ -393,7 +412,7 @@ impl Owner {
                         }
                     }
                     self.queue = Some(queue);
-                    if !changed && projection_changed && self.audio { self.describe_audio_queue(); }
+                    if !reload && projection_changed && self.audio { self.describe_audio_queue(); }
                 }
                 Event::Command(command) if self.in_group(&command.group_id) => {
                     let current = self.queue.as_ref().and_then(PlayQueue::current);
@@ -602,7 +621,7 @@ fn tick_audio(app: &mut super::App) {
         app.bridge.syncplay.abort(); stop(app); return;
     }
     if state.phase == Phase::Ended {
-        app.bridge.syncplay.advance(false);
+        app.bridge.syncplay.finish_occurrence();
         return;
     }
     if let Some(target) = app.bridge.syncplay.initial_audio_seek {

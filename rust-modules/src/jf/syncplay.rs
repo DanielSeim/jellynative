@@ -84,6 +84,19 @@ impl PlayQueue {
     pub(crate) fn current(&self) -> Option<&QueueItem> {
         self.playlist.get(usize::try_from(self.playing_item_index).ok()?)
     }
+
+    /// Jellyfin reuses the occurrence id on RepeatOne, but publishes a fresh
+    /// queue update and requires a new Ready report for that occurrence.
+    pub(crate) fn restarts_same_occurrence(&self, previous: &Self) -> bool {
+        self.current().is_some() && self.current() == previous.current()
+            && self.last_update != previous.last_update
+            && matches!(self.reason.as_str(), "NextItem" | "PreviousItem" | "SetCurrentItem" | "NewPlaylist")
+    }
+
+    pub(crate) fn ends_without_repeat(&self) -> bool {
+        self.repeat_mode == "RepeatNone" && self.current().is_some()
+            && usize::try_from(self.playing_item_index).is_ok_and(|index| index + 1 == self.playlist.len())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -424,6 +437,20 @@ mod tests {
             "PlayingItemIndex":1,"StartPositionTicks":0,"IsPlaying":true,"ShuffleMode":"Sorted","RepeatMode":"RepeatNone"}}});
         let Some(Event::Queue { queue, .. }) = parse_event(decode(data.clone()).unwrap()).unwrap() else { panic!("queue event") };
         assert_eq!(queue.current().unwrap().playlist_item_id, "second");
+        assert!(queue.ends_without_repeat());
+        let mut next=queue.clone();
+        next.repeat_mode="RepeatOne".into();
+        next.reason="NextItem".into();
+        next.last_update="2026-03-01T00:00:00Z".into();
+        assert!(next.restarts_same_occurrence(&queue));
+        assert!(!next.ends_without_repeat());
+        assert!(!next.restarts_same_occurrence(&next));
+        next.reason="RepeatMode".into();
+        assert!(!next.restarts_same_occurrence(&queue));
+        next.reason="NextItem".into();
+        next.playing_item_index=0;
+        assert!(!next.restarts_same_occurrence(&queue));
+
         data["Data"]["Data"]["PlayingItemIndex"] = json!(2);
         assert_eq!(parse_event(decode(data).unwrap()), Err(Error::Protocol));
     }
