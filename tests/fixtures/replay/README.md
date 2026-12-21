@@ -592,3 +592,5 @@ The signed Live TV channel menu role changes the screen shape to 410007445021183
 The signed video deletion confirmation state changes the screen shape to 2357376686865127721 and combined fingerprint to 6337229359030291931. All three anchors were recaptured and validated in [50748668499](https://github.com/DanielSeim/jellynative/actions/runs/50748668499).
 
 The subtitle form draft and its scoped picker change the screen shape to 15793153552355551082 and combined fingerprint to 9973909380328276912. All three anchors were recaptured and validated in [50753494519](https://github.com/DanielSeim/jellynative/actions/runs/50753494519).
+
+The subtitle burn choices and signed transcoding permission change the screen shape to 8378484391605795315 and combined fingerprint to 17265915091322106905. The three anchors were recaptured and validated in [50757120149](https://github.com/DanielSeim/jellynative/actions/runs/50757120149).

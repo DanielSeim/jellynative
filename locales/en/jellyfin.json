@@ -7,6 +7,46 @@
     "value": "Settings saved.",
     "description": "Account or device preferences form"
   },
+  "jellyfin.user.burn_subtitles": {
+    "value": "Burn subtitles",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.burn_images": {
+    "value": "Only Image Formats (VobSub, PGS, SUB)",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.burn_complex": {
+    "value": "All Complex Formats (ASS, SSA, VobSub, PGS, SUB, IDX, …)",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.burn_all": {
+    "value": "All",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.burn_subtitles_help": {
+    "value": "Choose when the server should burn subtitles into the video. Auto uses the native renderer where supported, which avoids unnecessary video conversion.",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.render_pgs": {
+    "value": "Render PGS subtitles",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.render_pgs_help": {
+    "value": "Render PGS subtitles with the native decoder when possible. Otherwise the server may burn them into the video.",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.always_burn_subtitles": {
+    "value": "Always burn in subtitle when transcoding",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.always_burn_subtitles_help": {
+    "value": "Burn in all subtitles when transcoding is triggered. This ensures subtitle synchronization after transcoding at the cost of reduced transcoding speed.",
+    "description": "Native TV subtitle playback preferences"
+  },
+  "jellyfin.user.subtitle_appearance": {
+    "value": "Subtitle Appearance",
+    "description": "Native TV subtitle playback preferences"
+  },
   "jellyfin.user.home_library_order": {
     "value": "Library Order",
     "description": "Native TV Home library order and grouping controls"

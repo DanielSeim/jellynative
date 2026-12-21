@@ -200,6 +200,7 @@ pub(crate) struct PreferenceSnapshot {
     pub preferences: AudioPreferences,
     pub home_libraries: Arc<Vec<HomeLibrary>>,
     pub grouping_options: Arc<Vec<GroupingOption>>,
+    pub can_transcode_video: bool,
     owner: PreferenceRequest,
 }
 
@@ -266,7 +267,7 @@ impl PreferenceRequest {
         -> (Self, PreferenceSnapshot)
     {
         let request = Self { server: server.into(), user_id: super::ids::normalize(user_id) };
-        (request.clone(), PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), owner: request })
+        (request.clone(), PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), can_transcode_video: true, owner: request })
     }
 
     pub(crate) fn load(&self) -> Result<PreferenceSnapshot, PreferenceError> {
@@ -339,9 +340,9 @@ impl PreferenceRequest {
     fn load_with(&self, send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
         -> Result<PreferenceSnapshot, PreferenceError>
     {
-        let config = self.configuration(send)?;
+        let (config, can_transcode_video) = self.configuration(send)?;
         let cultures = Arc::new(cultures(send)?);
-        Ok(self.snapshot(AudioPreferences::read(&Value::Object(config), cultures)))
+        Ok(self.snapshot(AudioPreferences::read(&Value::Object(config), cultures), can_transcode_video))
     }
 
     fn save_with(&self, base: &PreferenceSnapshot, update: PreferenceUpdate,
@@ -380,11 +381,11 @@ impl PreferenceRequest {
                 }
             }
         }
-        let mut config = self.configuration(send)?;
+        let (mut config, can_transcode_video) = self.configuration(send)?;
         let now = AudioPreferences::read(&Value::Object(config.clone()), base.preferences.cultures.clone());
         if !now.same_fields(&base.preferences) { return Err(PreferenceError::Stale); }
         let snapshot = PreferenceSnapshot { preferences: next.clone(), home_libraries: Arc::new(libraries),
-            grouping_options: base.grouping_options.clone(), owner: self.clone() };
+            grouping_options: base.grouping_options.clone(), can_transcode_video, owner: self.clone() };
         if next.same_fields(&now) { return Ok(snapshot); }
         next.write(&mut config);
         if next.latest_items_excludes != now.latest_items_excludes {
@@ -407,20 +408,20 @@ impl PreferenceRequest {
 
     /// `/Users/Me`'s `Configuration`, after proving the server's answer is this request's user.
     fn configuration(&self, send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
-        -> Result<serde_json::Map<String, Value>, PreferenceError>
+        -> Result<(serde_json::Map<String, Value>, bool), PreferenceError>
     {
         let body = accepted(send(Method::Get, "/Users/Me", None))?;
         let me: Value = serde_json::from_slice(&body).map_err(|_| PreferenceError::InvalidResponse)?;
         let id = me.get("Id").and_then(Value::as_str).map(super::ids::normalize);
         if id.as_deref() != Some(self.user_id.as_str()) { return Err(PreferenceError::Stale); }
         match me.get("Configuration") {
-            Some(Value::Object(config)) => Ok(config.clone()),
+            Some(Value::Object(config)) => Ok((config.clone(), me.pointer("/Policy/EnableVideoPlaybackTranscoding").and_then(Value::as_bool).unwrap_or(false))),
             _ => Err(PreferenceError::InvalidResponse),
         }
     }
 
-    fn snapshot(&self, preferences: AudioPreferences) -> PreferenceSnapshot {
-        PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), owner: self.clone() }
+    fn snapshot(&self, preferences: AudioPreferences, can_transcode_video: bool) -> PreferenceSnapshot {
+        PreferenceSnapshot { preferences, home_libraries: Arc::default(), grouping_options: Arc::default(), can_transcode_video, owner: self.clone() }
     }
 }
 

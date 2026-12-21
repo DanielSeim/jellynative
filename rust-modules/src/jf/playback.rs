@@ -370,6 +370,22 @@ pub(crate) struct ProfileAsk {
     pub live: bool,
 }
 
+fn constrain_subtitle_delivery(profile: &mut Value, options: crate::catalog::session::SubtitleBurnOptions) {
+    use crate::catalog::{capabilities::BITMAP_SUBTITLES, session::SubtitleBurnMode};
+    if let Some(profiles) = profile.get_mut("SubtitleProfiles").and_then(Value::as_array_mut) {
+        profiles.retain(|entry| {
+            let Some(format) = entry.get("Format").and_then(Value::as_str) else { return false; };
+            if !options.render_pgs && format == "pgssub" { return false; }
+            match options.mode {
+                SubtitleBurnMode::Auto => true,
+                SubtitleBurnMode::Images => !BITMAP_SUBTITLES.contains(&format),
+                SubtitleBurnMode::Complex => !BITMAP_SUBTITLES.contains(&format) && !matches!(format, "ass" | "ssa"),
+                SubtitleBurnMode::All => false,
+            }
+        });
+    }
+}
+
 /// The DeviceProfile for this client: [`Capabilities`] in the server's vocabulary, shaped by what
 /// this one playback may ask for. It reads nothing but its two arguments.
 ///
@@ -958,7 +974,9 @@ impl Jf<'_> {
             embed_bitmap,
             live: ask.live,
         });
+        let subtitle_burn = crate::catalog::session::current_subtitle_burn();
         if !ask.forced {
+            constrain_subtitle_delivery(&mut profile, subtitle_burn);
             prioritize_transcode_codecs(&mut profile, crate::catalog::session::current_transcode_codecs());
         }
         let selected = if ask.forced { None } else {
@@ -985,7 +1003,7 @@ impl Jf<'_> {
             },
             audio_index: ask.audio_index,
             subtitle_index: ask.subtitle_index,
-            burn_subtitle: ask.burn,
+            burn_subtitle: ask.burn || (!ask.forced && subtitle_burn.always_transcoding),
         }) {
             Ok(r) => r,
             Err(why) => {
@@ -1042,7 +1060,7 @@ impl Jf<'_> {
         }
         let direct = (ask.direct_play || only_direct) && src.supports_direct_play;
         let mut reasons = Vec::new();
-        let (method, path, video, audio) = if direct {
+        let (method, path, mut video, audio) = if direct {
             let path = with_play_session(&direct_path(&guid, src), &play_session_id);
             let lane = |s| Lane { source: source_codec(s), output: source_codec(s), copied: true };
             (PlayMethod::DirectPlay, path, lane(v), lane(a))
@@ -1081,6 +1099,22 @@ impl Jf<'_> {
                 }
             }
         };
+        // A stock Jellyfin response can still offer an external subtitle after acknowledging the
+        // AlwaysBurnInSubtitleWhenTranscoding request (observed for a width-limited encode on
+        // 10.11.11). Re-negotiate once with only burned delivery if an actual encode was selected.
+        if method == PlayMethod::Transcode && (!video.copied || !audio.copied)
+            && subtitle_burn.always_transcoding && !ask.forced && !ask.burn
+            && ask.subtitle_index.is_some_and(|index| index >= 0)
+            && !matches!(subtitle.as_ref(), Some(SubtitleDelivery::Burned)) {
+            nj_base::eventlog::log("jf: selected conversion still offers a separate subtitle; requesting the preferred burned delivery");
+            return self.negotiate_offering(&Ask { burn: true, direct_play: false, direct_unproven: false, video_copy: false, ..*ask }, embed_bitmap);
+        }
+        // A rendered subtitle requires a video encode even when no video-specific TranscodeReason
+        // accompanies the subtitle policy. Use the negotiated target codec for the video lane.
+        if matches!(subtitle.as_ref(), Some(SubtitleDelivery::Burned)) {
+            video.copied = false;
+            video.output = lane_codec(&path, "VideoCodec", v, false);
+        }
         // Ids, codecs and the server's reasons only: never the URL, which carries the token.
         nj_base::eventlog::log(&format!(
             "jf: playback item={guid} source={} of {} container={} protocol={} headers={} method={} delivery={} \
@@ -1484,6 +1518,26 @@ pub struct LanguagePrefs {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn subtitle_burn_options_only_withdraw_the_selected_soft_formats() {
+        use crate::catalog::session::{SubtitleBurnMode as Mode, SubtitleBurnOptions as Options};
+        let formats = ["srt", "ass", "ssa", "pgssub", "dvdsub", "dvbsub"];
+        let original = serde_json::json!({"SubtitleProfiles": formats.map(|format| serde_json::json!({"Format":format,"Method":"Embed"}))});
+        for (mode, render_pgs, expected) in [
+            (Mode::Auto, true, formats.as_slice()),
+            (Mode::Auto, false, &["srt", "ass", "ssa", "dvdsub", "dvbsub"]),
+            (Mode::Images, true, &["srt", "ass", "ssa"]),
+            (Mode::Complex, true, &["srt"]),
+            (Mode::All, true, &[]),
+        ] {
+            let mut profile = original.clone();
+            super::constrain_subtitle_delivery(&mut profile, Options { mode, render_pgs, always_transcoding: true });
+            let actual: Vec<_> = profile["SubtitleProfiles"].as_array().unwrap().iter()
+                .map(|entry| entry["Format"].as_str().unwrap()).collect();
+            assert_eq!(actual, expected);
+        }
+    }
+
     use super::*;
 
     /// A channel's queue is it and its neighbours in channel order, wrapping, each channel once.

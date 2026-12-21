@@ -5891,12 +5891,14 @@ pub(crate) fn select_subtitle_position(position: SubtitlePosition, reply: Option
 }
 
 /// Apply both staged caption settings through one durable session update.
-pub(crate) fn select_subtitle_appearance(size: SubtitleSize, position: SubtitlePosition, reply: std::sync::mpsc::Sender<bool>) {
+pub(crate) fn select_subtitle_appearance(size: SubtitleSize, position: SubtitlePosition,
+    burn: crate::catalog::session::SubtitleBurnOptions, reply: std::sync::mpsc::Sender<bool>) {
     restore_subtitle_size(size);
     restore_subtitle_position(position);
+    crate::catalog::session::restore_subtitle_burn(burn);
     nj_machine::idle::invalidate();
     let _ = nj_base::storage_worker::submit_retained(move || {
-        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_size(size).with_subtitle_position(position)))
+        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_size(size).with_subtitle_position(position).with_subtitle_burn(burn)))
             .is_some_and(|write| matches!(write.classify(),
                 crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
         if !saved { nj_base::eventlog::log("subtitle appearance: durable write failed"); }

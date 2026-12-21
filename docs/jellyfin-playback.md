@@ -142,8 +142,7 @@ jf: capabilities video=h264,hevc audio=aac,ac3,eac3 channels=- containers=mkv,mp
 
 Direct play draws the file's own track: the embedded renderer, or the sidecar file for an
 external one. A conversion asks for the same pick in `SubtitleStreamIndex` — else the sidecar the
-server has selected, else a retry's track — and never forces a burn
-(`AlwaysBurnInSubtitleWhenTranscoding` stays `false`). The answer's `MediaStream.DeliveryMethod`
+server has selected, else a retry's track. The default Auto preference offers every supported native delivery. The optional Images, Complex and All policies withdraw matching soft subtitle profiles. The independent Always burn during transcoding preference sets `AlwaysBurnInSubtitleWhenTranscoding` and, if an actual video or audio encode still returns a separate selected subtitle (observed on Jellyfin 10.11.11), retries once with burned delivery and without video copy. Strict Original keeps the native delivery profile. The answer's `MediaStream.DeliveryMethod`
 for that stream (`MediaInfoHelper.SetDeviceSpecificSubtitleInfo`, filled for every play method)
 becomes `jf::playback::SubtitleDelivery`, and `route::adopt_subtitle_delivery` points the client
 renderer at it wherever a conversion is installed (landing, rebuild for a track or quality change,
@@ -156,7 +155,7 @@ seek, Original remux):
 | `Encode` | burned (bitmap on HLS, whose TS segments cannot carry it) | draws nothing (`route::client_renders_subtitle` is false) |
 | `Drop` | not delivered | nothing |
 
-Two answers are asked again with `AlwaysBurnInSubtitleWhenTranscoding: true`: an `External`
+Independent of the selected preference, two unsupported answers are asked again with `AlwaysBurnInSubtitleWhenTranscoding: true`: an `External`
 delivery that is not a path on the server or not a format the renderer draws (a remote source's
 own subtitle URL), and `Hls`, which the profile never offers and the player does not read. A text
 track answered `Embed` with a bitmap `SubtitleCodec` is asked again without the bitmap `Embed`
