@@ -2352,6 +2352,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             u8::from(chap), if chap { sel } else { 0 },
             u8::from(more), if more { sel } else { 0 },
         );
+        rig.playback_information.probe(&mut out);
         return out;
     }
     if matches!(page.arg, AppArg::Home) {

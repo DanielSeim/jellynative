@@ -910,6 +910,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stock_auto_readout_describes_an_actual_direct_route() {
+        let mut ps = crate::route::PlaybackSession::default();
+        crate::route::set_url(&mut ps,"http://fixture.invalid/video");
+        let quality = crate::route::Quality::Auto;
+        let label=stock_quality_value(&ps,&[Action::SetQuality(quality)],quality);
+        assert!(label.ends_with(" - Direct"));
+    }
+
+    #[test]
     fn stock_repeat_choices_keep_reference_order_and_selected_mode() {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         let selected = MoreRow::Act(Action::SetRepeat(VideoRepeat::One));

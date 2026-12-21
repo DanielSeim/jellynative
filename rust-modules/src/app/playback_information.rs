@@ -265,6 +265,23 @@ impl Owner {
         self.dirty = false;
     }
 
+    pub(super) fn probe(&self, out: &mut String) {
+        if self.enabled {
+            use std::fmt::Write;
+            let conversion = self
+                .snapshot
+                .conversion
+                .as_ref()
+                .map_or(0, |(_, rows)| rows.len());
+            let _ = write!(
+                out,
+                " playback_info=1 info_original={} info_conversion={}",
+                self.snapshot.original.len(),
+                conversion
+            );
+        }
+    }
+
     pub(super) fn draw(&mut self) {
         if !self.enabled {
             return;
