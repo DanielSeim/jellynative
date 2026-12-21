@@ -192,8 +192,29 @@ impl SubtitleEditor {
         }
     }
 
+    fn contains(&self, elem: u32) -> bool {
+        if self.confirm.is_some() {
+            return matches!(elem, CANCEL | DELETE);
+        }
+        if elem == BACK {
+            return true;
+        }
+        if self.picker {
+            return elem
+                .checked_sub(CHOICE)
+                .is_some_and(|index| (index as usize) < self.languages.len());
+        }
+        match elem {
+            LANGUAGE | SEARCH => !self.languages.is_empty(),
+            RELOAD => self.reload_visible(),
+            elem if elem >= RESULT => ((elem - RESULT) as usize) < self.results.len(),
+            elem if elem >= ROW => ((elem - ROW) as usize) < self.rows.len(),
+            _ => false,
+        }
+    }
+
     fn frame(&self, elem: u32) -> Option<Rect> {
-        if !self.keys().contains(&elem) {
+        if !self.contains(elem) {
             return None;
         }
         let mut frame = self.raw_frame(elem)?;
@@ -272,7 +293,7 @@ impl SubtitleEditor {
             self.back(fx);
             return;
         }
-        if self.pending.is_some() || !self.keys().contains(&elem) {
+        if self.pending.is_some() || !self.contains(elem) {
             return;
         }
         match elem {
@@ -482,7 +503,7 @@ impl<H: AppLike> Focusable<H> for SubtitleEditor {
         });
     }
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        self.keys().contains(elem).then_some(GROUP)
+        self.contains(*elem).then_some(GROUP)
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         let keys = self.keys();
@@ -513,14 +534,14 @@ impl<H: AppLike> Focusable<H> for SubtitleEditor {
         })
     }
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.keys().contains(&want.elem) {
+        if self.contains(want.elem) {
             want
         } else {
             self.key(self.keys()[0])
         }
     }
     fn seat(&self, _: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
-        self.key(if self.keys().contains(&self.selected) {
+        self.key(if self.contains(self.selected) {
             self.selected
         } else {
             self.keys()[0]
