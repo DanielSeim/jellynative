@@ -578,3 +578,5 @@ The stock channel filter and captured account state change the screen shape to 1
 The native DVR catalogue and staged editor change the screen shape to 2881726844861335027 and combined fingerprint to 5828399855221974773. All three anchors passed in [50725030864](https://github.com/DanielSeim/jellynative/actions/runs/50725030864).
 
 The multi-day Guide records signed selected-day schedule state. The screen shape changes to 12555713296170518000 and combined fingerprint to 13440946465870247086. All three anchors were recaptured and validated in [50729884761](https://github.com/DanielSeim/jellynative/actions/runs/50729884761).
+
+The stock Guide settings, signed channel order and programme indicators change the screen shape to 12207884703566911952 and combined fingerprint to 14050336234567200706. All three anchors were recaptured and validated in [50733696096](https://github.com/DanielSeim/jellynative/actions/runs/50733696096).
