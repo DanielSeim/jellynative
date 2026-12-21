@@ -1734,6 +1734,18 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MediaMetadataRead { sid, binding, key, reply } => {
+                nj_base::task::spawn_small("media-metadata-read", move || {
+                    let _ = reply.send(crate::jf::metadata_editor::open(sid, binding, &key));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaMetadataSave { document, draft, reply } => {
+                nj_base::task::spawn_small("media-metadata-save", move || {
+                    let _ = reply.send(crate::jf::metadata_editor::save(&document, &draft));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaInfoRead { sid, binding, key, reply } => {
                 nj_base::task::spawn_small("media-info", move || {
                     let _ = reply.send(crate::jf::media_info::read(sid, binding, &key));
@@ -3590,7 +3602,8 @@ pub(crate) fn search_owns_input(d: &Dispatcher<AppHost>) -> bool {
 /// the legacy queue.
 /// Credentials and one-time codes are never part of a diagnostic input recording.
 pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
-    !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
+    matches!(d.top_surface_name(), Some(crate::screens::metadata_editor::NAME))
+    || !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
         .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>())
         || matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))
             if matches!(preferences.page, crate::jf::user_preferences::Page::Profile

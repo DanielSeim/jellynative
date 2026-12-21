@@ -973,6 +973,14 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 app.pages.nav.next_style = crate::ui::containers::modal::Style::Opaque { snapshot: true };
                 app.pages.request_with_return(source, NavOp::Present(AppArg::Content(arg)), ret);
             }
+            ContentReq::MediaMetadataEdited { sid, key, binding } => {
+                if !matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: current_sid, rk }) if current_sid == sid && rk == key)
+                    || crate::jf::music::binding(sid) != Some(binding) { continue; }
+                app.bridge.metadata_run(crate::stores::metadata::MetadataCmd::RequestDetail { sid, rk: key });
+                app.refresh_hubs_at = clock::now().wrapping_add(1).max(1);
+                app.bridge.refresh_favorites();
+                app.pages.request_with_return(source, NavOp::Dismiss(entry), ret);
+            }
             ContentReq::MediaDeleted { sid, key, binding } => {
                 if !matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: current_sid, rk }) if current_sid == sid && rk == key)
                     || crate::jf::music::binding(sid) != Some(binding) { continue; }

@@ -42,6 +42,7 @@ pub(crate) mod clock_readout;
 pub(crate) mod plaintext_question;
 pub(crate) mod metadata_refresh;
 pub(crate) mod subtitle_editor;
+pub(crate) mod metadata_editor;
 pub(crate) mod player;
 pub(crate) mod registry;
 pub(crate) mod settings;

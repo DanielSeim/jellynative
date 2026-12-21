@@ -31,7 +31,7 @@ pub(crate) enum Outcome {
     Unavailable,
 }
 
-fn administrator(user: &str, body: &[u8]) -> bool {
+pub(super) fn administrator(user: &str, body: &[u8]) -> bool {
     serde_json::from_slice::<UserDto>(body).is_ok_and(|dto| {
         ids::normalize(&dto.id) == ids::normalize(user)
             && dto.policy.is_administrator

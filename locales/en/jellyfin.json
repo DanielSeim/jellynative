@@ -2417,5 +2417,305 @@
   "jellyfin.subtitles.editor_unconfirmed": {
     "value": "The server did not confirm removal. Refresh the list before retrying.",
     "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.metadata.action": {
+    "value": "Edit metadata",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.title": {
+    "value": "Edit",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.path": {
+    "value": "Path",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.name": {
+    "value": "Title",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.original_title": {
+    "value": "Original title",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.sort_name": {
+    "value": "Sort title",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.date_created": {
+    "value": "Date added",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.community_rating": {
+    "value": "Community rating",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.critic_rating": {
+    "value": "Critics rating",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.tagline": {
+    "value": "Tagline",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.overview": {
+    "value": "Overview",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.premiere_date": {
+    "value": "Release date",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.year": {
+    "value": "Year",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.official_rating": {
+    "value": "Parental rating",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.custom_rating": {
+    "value": "Custom rating",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.aspect_ratio": {
+    "value": "Original aspect ratio",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.video3d": {
+    "value": "3D format",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.episode_number": {
+    "value": "Episode number:",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.season_number": {
+    "value": "Season number:",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.airs_before_season": {
+    "value": "Airs before season",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.airs_after_season": {
+    "value": "Airs after season",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.airs_before_episode": {
+    "value": "Airs before episode",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.external_ids": {
+    "value": "External IDs",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.genres": {
+    "value": "Genres",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.people": {
+    "value": "People",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.studios": {
+    "value": "Studios",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.tags": {
+    "value": "Tags",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.settings": {
+    "value": "Metadata Settings",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.language": {
+    "value": "Preferred download language",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.country": {
+    "value": "Country/Region",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.lock": {
+    "value": "Lock this item to prevent future metadata changes",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.enabled": {
+    "value": "Enabled fields",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.add": {
+    "value": "Add",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.remove": {
+    "value": "Remove",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.reset": {
+    "value": "Reset",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.save": {
+    "value": "Save",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.cancel": {
+    "value": "Cancel",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.person_name": {
+    "value": "Name",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.person_role": {
+    "value": "Role",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.person_type": {
+    "value": "Type",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.cast": {
+    "value": "People",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.production_locations": {
+    "value": "Production locations",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.loading": {
+    "value": "Loading…",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.invalid": {
+    "value": "Check the entered value.",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.error": {
+    "value": "The server did not confirm the changes. Reopen the editor before trying again.",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.discard": {
+    "value": "Discard unsaved changes?",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.actor": {
+    "value": "Actor",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.guest_star": {
+    "value": "Guest star",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.director": {
+    "value": "Director",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.writer": {
+    "value": "Writer",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.producer": {
+    "value": "Producer",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.composer": {
+    "value": "Composer",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.conductor": {
+    "value": "Conductor",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.lyricist": {
+    "value": "Lyricist",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.discard_confirm": {
+    "value": "Discard",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.name_field": {
+    "value": "Name",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.overview_field": {
+    "value": "Overview",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.rating_field": {
+    "value": "Parental rating",
+    "description": "Stock metadata editor label"
+  },
+  "jellyfin.metadata.person_arranger": {
+    "value": "Arranger",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_engineer": {
+    "value": "Sound engineer",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_mixer": {
+    "value": "Mixer",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_remixer": {
+    "value": "Remixer",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_creator": {
+    "value": "Creator",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_artist": {
+    "value": "Artist",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_album_artist": {
+    "value": "Album Artist",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_author": {
+    "value": "Author",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_illustrator": {
+    "value": "Illustrator",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_penciller": {
+    "value": "Penciler",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_inker": {
+    "value": "Inker",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_colorist": {
+    "value": "Colorist",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_letterer": {
+    "value": "Letterer",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_cover_artist": {
+    "value": "Cover artist",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_editor": {
+    "value": "Editor",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.person_translator": {
+    "value": "Translator",
+    "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.date_added_help": {
+    "value": "Set up how metadata for 'Date added' is determined in the Dashboard > Libraries > Display",
+    "description": "Stock date-added field help"
   }
 }
