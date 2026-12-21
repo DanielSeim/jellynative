@@ -2795,7 +2795,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x84d8_85d0_1949_35e0;
+const SCREEN_SHAPES_PIN: u64 = 0x17f3_3381_5482_e658;
 
 #[cfg(test)]
 mod arg_tests {
