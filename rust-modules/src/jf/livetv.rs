@@ -3,6 +3,7 @@
 //! ([`Programme::start_ms`]), so a reader ages them by how long ago it received the guide; the
 //! guide also carries that moment ([`Guide::read_unix_s`]) for a reader that labels a time axis.
 pub(crate) mod dvr;
+pub(crate) mod guide_dates;
 
 use super::api::Q;
 use super::models::BaseItemDto;
@@ -122,6 +123,7 @@ pub(crate) struct ProgramShelf {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Guide {
+    pub range: Option<guide_dates::Range>,
     pub channels: Vec<Channel>,
     pub programs: Vec<ProgramShelf>,
     /// The moment the guide was read, in Unix seconds: programme time 0.
@@ -197,7 +199,7 @@ pub(crate) fn guide(sid: ServerId, binding: (u32, u32)) -> Result<Guide, Error> 
     let programs=program_data.into_iter().map(|(section,items)|ProgramShelf{section,
         cards:items.map(|items|items.iter().take(section.limit()).filter_map(|item|program_card(item,section,read_unix_s)).collect())
     }).collect();
-    Ok(Guide { channels: assemble(channels, &upcoming, read_unix_s), programs, read_unix_s })
+    Ok(Guide { range:guide_dates::read_range(&session).ok(), channels: assemble(channels, &upcoming, read_unix_s), programs, read_unix_s })
 }
 
 /// The channels, each with its programmes of `upcoming` and its `CurrentProgram`, in start order:
