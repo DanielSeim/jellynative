@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.subtitle_vertical_position": "Вертыкальнае становішча",
+  "jellyfin.user.subtitle_vertical_position_help": "Нумар радка, дзе з'яўляецца тэкст. Дадатныя лічбы паказваюць зверху ўніз. Адмоўныя лічбы паказваюць знізу ўверх.",
+  "jellyfin.user.subtitle_preview": "Папярэдні прагляд",
+  "jellyfin.user.subtitle_preview_text": "Гэтыя налады ўплываюць на субтытры на гэтай прыладзе",
   "jellyfin.user.subtitle_text_size": "Памер тэксту",
   "jellyfin.user.subtitle_smaller": "Меншы",
   "jellyfin.user.subtitle_normal": "Нармальны",

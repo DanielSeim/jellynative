@@ -596,3 +596,5 @@ The subtitle form draft and its scoped picker change the screen shape to 1579315
 The subtitle burn choices and signed transcoding permission change the screen shape to 8378484391605795315 and combined fingerprint to 17265915091322106905. The three anchors were recaptured and validated in [50757120149](https://github.com/DanielSeim/jellynative/actions/runs/50757120149).
 
 The six text sizes and the staged weight and color add the screen shape 11603982756449181767 and combined fingerprint 11105151516726726697. The three anchors were recaptured and validated in [50759989902](https://github.com/DanielSeim/jellynative/actions/runs/50759989902).
+
+The stock subtitle line slider and preview change the screen shape to 7779845003883875534 and combined fingerprint to 18108163691554206432. All three anchors were recaptured and validated in [50763060918](https://github.com/DanielSeim/jellynative/actions/runs/50763060918).

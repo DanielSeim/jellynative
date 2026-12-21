@@ -2570,6 +2570,27 @@ pub(crate) fn draw_tv_form_select(p: Painter, measure: &dyn nj_machine::machine:
         Rect::new(rect.x + rect.w - 71.0, rect.cy() - 13.0, 26.0, 26.0), theme::JELLYFIN_CARD_TITLE);
 }
 
+/// The rail geometry is shared by the TV form's rendering and its pointer hit mapping.
+pub(crate) fn tv_form_slider_rail(frame: Rect) -> Rect {
+    Rect::new(frame.x + 15.0, frame.cy() - 3.0, frame.w - 30.0, 6.0)
+}
+
+/// Stock television settings slider, including its cyan filled portion and remote focus.
+pub(crate) fn draw_tv_form_slider(p: Painter, measure: &dyn nj_machine::machine::Measure,
+    frame: Rect, label: &str, fraction: f32, focused: bool) {
+    let label = measure.fit_line(label, frame.w, theme::size::LABEL, false);
+    Label::new(label.as_ptr(), theme::size::LABEL,
+        if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE })
+        .draw(p, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
+    let rail = tv_form_slider_rail(frame);
+    p.rrect(rail, 0.0, 0.0, theme::JELLYFIN_SLIDER_TRACK);
+    let filled = rail.w * fraction.clamp(0.0, 1.0);
+    if filled > 0.0 { p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    let radius = if focused { 18.0 } else { 15.0 };
+    p.rrect(Rect::new(rail.x + filled - radius, rail.cy() - radius, radius * 2.0, radius * 2.0),
+        radius, radius, theme::JELLYFIN_HEADER_ACTIVE);
+}
+
 /// Stock television form checkbox, with the full-size 49px square and independent focus ink.
 pub(crate) fn draw_tv_form_checkbox(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, checked: bool) {

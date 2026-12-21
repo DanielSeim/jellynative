@@ -1029,7 +1029,7 @@ impl TrackMenuState {
             }
             StyleField::Position => {
                 let position = SubtitlePosition::from_index(rung as u8);
-                if position == self.position {
+                if position == self.position && crate::catalog::session::current_subtitle_text().line_position.is_none() {
                     return TrackOk::Inert;
                 }
                 self.position = position;

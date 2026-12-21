@@ -1,4 +1,20 @@
 {
+  "jellyfin.user.subtitle_vertical_position": {
+    "value": "Vertical position",
+    "description": "Native TV subtitle line position and preview"
+  },
+  "jellyfin.user.subtitle_vertical_position_help": {
+    "value": "Line number where text appears. Positive numbers indicate top down. Negative numbers indicate bottom up.",
+    "description": "Native TV subtitle line position and preview"
+  },
+  "jellyfin.user.subtitle_preview": {
+    "value": "Preview",
+    "description": "Native TV subtitle line position and preview"
+  },
+  "jellyfin.user.subtitle_preview_text": {
+    "value": "These settings affect subtitles on this device",
+    "description": "Native TV subtitle line position and preview"
+  },
   "jellyfin.user.subtitle_text_size": {
     "value": "Text size",
     "description": "Native TV subtitle appearance"

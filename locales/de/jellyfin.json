@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.subtitle_vertical_position": "Vertikale Position",
+  "jellyfin.user.subtitle_vertical_position_help": "Zeilennummer, in der Text angezeigt wird. Positive Zahlen geben die Zeile von oben an. Negative Zahlen geben die Zeile von unten an.",
+  "jellyfin.user.subtitle_preview": "Vorschau",
+  "jellyfin.user.subtitle_preview_text": "Diese Einstellungen beeinflussen Untertitel auf diesem Gerät",
   "jellyfin.user.subtitle_text_size": "Textgröße",
   "jellyfin.user.subtitle_smaller": "Kleiner",
   "jellyfin.user.subtitle_normal": "Normal",

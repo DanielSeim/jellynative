@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.subtitle_vertical_position": "Вертикальная позиция",
+  "jellyfin.user.subtitle_vertical_position_help": "Номер строки, где появляется текст. Положительные числа означают сверху вниз. Отрицательные числа означают снизу вверх.",
+  "jellyfin.user.subtitle_preview": "Предпросмотр",
+  "jellyfin.user.subtitle_preview_text": "Эти параметры влияют на субтитры на данном устройстве",
   "jellyfin.user.subtitle_text_size": "Размер текста",
   "jellyfin.user.subtitle_smaller": "Очень мелкий",
   "jellyfin.user.subtitle_normal": "Обычный",

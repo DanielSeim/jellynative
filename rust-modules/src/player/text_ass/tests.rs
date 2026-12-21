@@ -1079,8 +1079,29 @@ fn malformed_braces_and_nul_padding_are_tolerated_without_quadratic_scans() {
 #[test]
 fn header_applies_selected_text_weight_and_color() {
     use crate::catalog::session::{SubtitleTextAppearance, SubtitleTextWeight, SubtitleTextColor};
-    let style = TextStyle { appearance: SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow }, ..TextStyle::default() };
+    let style = TextStyle { appearance: SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow, ..SubtitleTextAppearance::default() }, ..TextStyle::default() };
     let h = header(&style);
     let first = style_lines(&h)[0];
     assert!(first.contains(",&H0000FFFF,&H0000FFFF,&H26000000,&HFF000000,-1,"), "{first}");
+}
+
+#[test]
+fn exact_line_positions_move_default_dialogue_to_the_selected_edge() {
+    use crate::catalog::session::SubtitleLinePosition;
+    let mut style = TextStyle::default();
+    style.appearance.line_position = Some(SubtitleLinePosition::new(4));
+    let top = header(&style);
+    let fields = style_lines(&top)[0].trim_start_matches("Style: ").split(',').collect::<Vec<_>>();
+    assert_eq!(fields[18], "8");
+    assert_eq!(fields[21], "194");
+    assert!(top.lines().find(|line| line.starts_with("Style: An8,")).unwrap().ends_with(",8,580,580,100,-1"));
+    style.appearance.line_position = Some(SubtitleLinePosition::new(-3));
+    let bottom = header(&style);
+    let fields = style_lines(&bottom)[0].trim_start_matches("Style: ").split(',').collect::<Vec<_>>();
+    assert_eq!(fields[18], "2");
+    assert_eq!(fields[21], "97");
+    assert_eq!(SubtitleLinePosition::from_fraction(0.0).value(), -16);
+    assert_eq!(SubtitleLinePosition::from_fraction(1.0).value(), 16);
+    assert_eq!(SubtitleLinePosition::new(16).step(1).value(), 16);
+    assert_eq!(SubtitleLinePosition::new(-16).step(-1).value(), -16);
 }
