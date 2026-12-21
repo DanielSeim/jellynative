@@ -48,7 +48,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,group_access:bool,group_member:bool,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:opt<u64>,playlist_revision:u64,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,playback_skip:(u8,u8)};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}|Delete{playlist:i64,name:str}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,group_access:bool,group_member:bool,busy:bool,failed:bool,changed:bool,page_start:u64,page_size:u32,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:opt<u64>,playlist_revision:u64,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,playback_skip:(u8,u8)};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}|Delete{playlist:i64,name:str}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -344,6 +344,8 @@ pub(crate) struct MusicScreen {
     favorite_failed: bool,
     next: Option<usize>,
     total: Option<usize>,
+    page_start: usize,
+    page_size: usize,
     failed: bool,
     changed: bool,
     playing: Option<Snapshot>,
@@ -389,7 +391,7 @@ impl MusicScreen {
         };
         let [albums, album_artists, artists] = preferences.queries;
         Self { entry, instance, sid, page, binding, group_access: false, group_member: false, rows: Vec::new(),
-            receipt: None, parent_detail: None, refreshing_playlist: None, playlist_revision: crate::jf::playlists::audio_revision(), album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
+            receipt: None, parent_detail: None, refreshing_playlist: None, playlist_revision: crate::jf::playlists::audio_revision(), album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, page_start: 0, page_size: usize::from(crate::jf::store::current_display_preferences().library_page_size), failed: false, changed,
             playing: None, current_song: None, song_favorite: None, song_favorite_read: None, song_favorite_write: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
             suggestions: Default::default(),
@@ -413,22 +415,53 @@ impl MusicScreen {
         self.reload(fx);
     }
 
+    fn page_end(&self) -> Option<usize> {
+        (self.page_size > 0 && self.tabs().is_some_and(|tabs| tabs.active.browse_option_index().is_some()))
+            .then(|| self.page_start.saturating_add(self.page_size))
+    }
+
+    fn page_controls(&self) -> bool {
+        self.page_end().is_some() && self.total.is_some_and(|total| total > self.page_size)
+    }
+
     fn reload<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.total = None;
+        self.load_page(0, fx);
+    }
+
+    fn load_page<H: AppLike>(&mut self, start: usize, fx: &mut Effects<'_, H>) {
         self.rows.clear();
         self.receipt = None;
-        self.next = Some(0);
-        self.total = None;
+        self.page_start = start;
+        self.next = Some(start);
         self.failed = false;
         self.request(fx);
         self.rebuild(None, false, fx);
     }
 
+    fn turn_page<H: AppLike>(&mut self, previous: bool, fx: &mut Effects<'_, H>) {
+        if self.receipt.is_some() || !self.page_controls() { return; }
+        let start = if previous { self.page_start.saturating_sub(self.page_size) }
+            else { self.page_start.saturating_add(self.page_size) };
+        if start == self.page_start || self.total.is_none_or(|total| start >= total) { return; }
+        self.load_page(start, fx);
+        let preferred = if previous { album_tools::PREVIOUS_PAGE } else { album_tools::NEXT_PAGE };
+        let target = if self.album_tools().is_some_and(|tools| tools.pager_enabled(preferred)) { preferred }
+            else if previous { album_tools::NEXT_PAGE } else { album_tools::PREVIOUS_PAGE };
+        self.focus_on(target, fx);
+    }
+
     fn album_tools(&self) -> Option<album_tools::AlbumTools<'_>> {
         let category = self.tabs()?.active;
         let index = category.browse_option_index()?;
+        let bottom_y = if self.page_controls() && self.next.is_none() {
+            self.category_grid().and_then(|grid| grid.bottom_pager_y())
+        } else { None };
         Some(album_tools::AlbumTools { entry: self.entry, category,
             query: &self.category_queries[index], filters: &self.category_filters[index],
-            menu: self.album_menu, artist_view: self.artist_views.get(index).copied().unwrap_or_default(), count: self.total.map(|total| (self.rows.len(), total)) })
+            menu: self.album_menu, artist_view: self.artist_views.get(index).copied().unwrap_or_default(),
+            count: self.total.map(|total| (self.rows.len(), total)), page_start: self.page_start,
+            page_size: self.page_size, bottom_y })
     }
 
     fn suggestions(&self) -> Option<suggestions::Suggestions<'_>> {
@@ -471,6 +504,7 @@ impl MusicScreen {
                 }
                 self.focus_on(elem, fx);
             }
+            Some(album_tools::Command::Page { previous }) => self.turn_page(previous, fx),
             Some(album_tools::Command::WholeLibrary { shuffle }) => {
                 if let Some(library) = self.page.library_root() {
                     let placeholder = music::Row { id: library, name: self.page.title().to_owned(),
@@ -545,7 +579,7 @@ impl MusicScreen {
         };
         Some(album_grid::MusicGrid { entry: self.entry, kind, rows: &self.rows,
             selected: self.form.selected_key().map(|key| key.0), footer,
-            result_count: category.browse_option_index().and(self.total).map(|total| (self.rows.len(), total)) })
+            result_count: if self.page_controls() { None } else { category.browse_option_index().and(self.total).map(|total| (self.rows.len(), total)) } })
     }
 
     fn now_playing(&self) -> Option<&music::Row> {
@@ -733,7 +767,7 @@ impl MusicScreen {
                         let item = Row::new(&row.name).server_label().value(&row.artist).chevron(true);
                         section = button(section, Action::Item(index), ROW_BASE + index as u32, item);
                     }
-                    if self.next.is_some() && self.receipt.is_none() {
+                    if self.next.is_some() && self.receipt.is_none() && (self.page_end().is_none() || self.failed || self.rows.is_empty()) {
                         let label = if self.failed { msg::music_retry() } else { msg::music_load_more() };
                         section = button(section, Action::More, MORE, Row::new(label));
                     }
@@ -837,7 +871,13 @@ impl MusicScreen {
         self.failed = false;
         let album_query = self.tabs().and_then(|tabs| tabs.active.browse_option_index())
             .map_or_else(music::AlbumQuery::default, |index| self.category_queries[index].clone());
-        fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, album_query, start, want_detail: self.parent_detail.is_none(), reply }));
+        let limit = self.page_end().map(|end| {
+            let remaining = end.saturating_sub(start);
+            if matches!(album_query.sort, music::AlbumSort::SongRandom | music::AlbumSort::AlbumRandom) { remaining }
+            else { remaining.min(music::PAGE_SIZE) }
+        });
+        if limit == Some(0) { self.next = None; self.receipt = None; return; }
+        fx.push(Fx::App(AppFx::Music { sid: self.sid, binding, listing, album_query, start, limit, want_detail: self.parent_detail.is_none(), reply }));
         fx.invalidate(Provenance::Input);
     }
 
@@ -985,8 +1025,13 @@ impl MusicScreen {
             if let Some(id) = playlist_selected {
                 if let Some(index) = self.rows.iter().position(|row| row.id == id) { prefer = Some(Action::Item(index)); }
             }
-            self.next = page.next;
             self.total = Some(page.total);
+            if self.page_size > 0 && self.page_start > 0 && self.page_start >= page.total {
+                let last = (page.total.saturating_sub(1) / self.page_size) * self.page_size;
+                self.load_page(last, fx);
+                return;
+            }
+            self.next = page.next.filter(|next| self.page_end().is_none_or(|end| *next < end));
         } else {
             self.failed = true;
             if prefer.is_none() { prefer = Some(Action::More); }
@@ -1245,6 +1290,13 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 Some(Listing::Category { category: Category::Playlists, .. } | Listing::Favorites(MusicGroup::Playlists)))) => {
                 self.refresh_playlist(fx);
             }
+            ScreenEvent::Uncover => {
+                let size = usize::from(crate::jf::store::current_display_preferences().library_page_size);
+                if self.tabs().is_some_and(|tabs| tabs.active.browse_option_index().is_some()) && self.page_size != size {
+                    self.page_size = size;
+                    self.reload(fx);
+                }
+            }
             ScreenEvent::Tick(t) => {
                 let focus = cx.focus.current;
                 let table = focus.is_none_or(|key| key.entry == self.entry
@@ -1319,6 +1371,9 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     self.suggestions.follow(to.elem);
                 } else {
                     super::family::form_focus(&mut self.form, to.elem);
+                    if self.page_end().is_some() && to.elem.checked_sub(ROW_BASE).is_some_and(|index| (index as usize) < self.rows.len() && index as usize + 12 >= self.rows.len()) {
+                        self.request(fx);
+                    }
                 }
                 fx.invalidate(Provenance::Input);
             }
@@ -1417,7 +1472,7 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if let Some(view) = self.detail_view() { return view.seat(group, from, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some()
-            || matches!(group, album_tools::TOOLBAR | album_tools::RAIL)) {
+            || matches!(group, album_tools::TOOLBAR | album_tools::RAIL | album_tools::PAGER)) {
             return tools.seat(group, from, cx);
         }
         if self.now_playing().is_some() { return self.controls().seat(group, from, cx); }
@@ -1531,8 +1586,8 @@ impl LogicalState for MusicScreen {
         use std::fmt::Write as _;
         out.push_str("page=");
         self.page.probe(out);
-        let _ = write!(out, " rows={} selected={} busy={} queue_size={}", self.rows.len(),
-            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some(), self.queue_len);
+        let _ = write!(out, " rows={} selected={} busy={} queue_size={} page_start={} page_size={}", self.rows.len(),
+            self.form.selected_key().map_or(0, |key| key.0), self.receipt.is_some(), self.queue_len, self.page_start, self.page_size);
         if let Some(tabs) = self.tabs().filter(|tabs| tabs.active.has_artist_options() || tabs.active == Category::Albums) {
             let index = tabs.active.browse_option_index().expect("artist category");
             let _ = write!(out, " artist_view={}", self.artist_views[index] as u8);
@@ -1565,6 +1620,7 @@ impl LogicalState for MusicScreen {
     fn write(&self, c: &mut Canon) {
         self.page.write(c);
         c.bool(self.group_access).bool(self.group_member).bool(self.receipt.is_some()).bool(self.failed).bool(self.changed)
+            .u64(self.page_start as u64).u32(self.page_size as u32)
             .u64(self.next.map_or(u64::MAX, |next| next as u64)).bool(self.total.is_some());
         if let Some(total) = self.total { c.u64(total as u64); }
         c.seq(self.rows.len());

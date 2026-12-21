@@ -13,8 +13,13 @@ use nj_platform::i18n::msg;
 
 pub(super) const TOOLBAR: GroupId = GroupId(3);
 pub(super) const RAIL: GroupId = GroupId(4);
+pub(super) const PAGER: GroupId = GroupId(7);
 const POPUP: GroupId = GroupId(5);
 const BASE: u32 = super::BAND - 128;
+pub(super) const PREVIOUS_PAGE: u32 = BASE - 7;
+pub(super) const NEXT_PAGE: u32 = BASE - 6;
+const PREVIOUS_BOTTOM: u32 = BASE - 5;
+const NEXT_BOTTOM: u32 = BASE - 4;
 const PLAY: u32 = BASE - 3;
 const VIEW: u32 = BASE - 2;
 const SHUFFLE: u32 = BASE - 1;
@@ -86,12 +91,15 @@ impl Menu {
     }
 }
 
-pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action), View(ArtistView), WholeLibrary { shuffle: bool } }
+pub(super) enum Command { Open(Menu), Close, Query(AlbumQuery, u32), Filter(album_filters::Action), View(ArtistView), WholeLibrary { shuffle: bool }, Page { previous: bool } }
 
 pub(super) struct AlbumTools<'a> {
     pub entry: EntryId,
     pub category: Category,
     pub count: Option<(usize, usize)>,
+    pub page_start: usize,
+    pub page_size: usize,
+    pub bottom_y: Option<f32>,
     pub artist_view: ArtistView,
     pub query: &'a AlbumQuery,
     pub filters: &'a album_filters::Filters,
@@ -99,7 +107,7 @@ pub(super) struct AlbumTools<'a> {
 }
 
 impl AlbumTools<'_> {
-    pub(super) fn contains(elem: u32) -> bool { (PLAY..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
+    pub(super) fn contains(elem: u32) -> bool { (PREVIOUS_PAGE..=DISMISS).contains(&elem) || album_filters::View::contains(elem) }
 
     fn albums(&self) -> bool { self.category == Category::Albums }
 
@@ -123,10 +131,42 @@ impl AlbumTools<'_> {
         self.songs() || self.albums()
     }
 
-    fn toolbar_controls(&self) -> &'static [u32] {
-        if self.albums() { &[PLAY, SHUFFLE, VIEW, SORT, FILTER] }
-        else if self.has_shuffle() { &[SHUFFLE, SORT, FILTER] }
-        else { &[SORT, FILTER] }
+    fn page_controls(&self) -> bool {
+        self.page_size > 0 && self.count.is_some_and(|(_, total)| total > self.page_size)
+    }
+
+    pub(super) fn pager_enabled(&self, elem: u32) -> bool {
+        if !self.page_controls() { return false; }
+        match elem {
+            PREVIOUS_PAGE | PREVIOUS_BOTTOM => self.page_start > 0,
+            NEXT_PAGE | NEXT_BOTTOM => self.count.is_some_and(|(_, total)| self.page_start.saturating_add(self.page_size)<total),
+            _ => false,
+        }
+    }
+
+    fn pager_rect(&self, elem: u32) -> Option<Rect> {
+        if !self.page_controls() { return None; }
+        let x = if self.songs() { 794.31 } else if self.albums() { 696.1 } else { 832.9 };
+        let bottom_x = if self.songs() { 930.39 } else { 922.9 };
+        match elem {
+            PREVIOUS_PAGE => Some(Rect::new(x,207.89,75.06,75.08)),
+            NEXT_PAGE => Some(Rect::new(x+90.72,207.89,75.06,75.08)),
+            PREVIOUS_BOTTOM => Some(Rect::new(bottom_x,self.bottom_y?,75.06,75.08)),
+            NEXT_BOTTOM => Some(Rect::new(bottom_x+90.72,self.bottom_y?,75.06,75.08)),
+            _ => None,
+        }
+    }
+
+    fn bottom_controls(&self) -> Vec<u32> {
+        [PREVIOUS_BOTTOM, NEXT_BOTTOM].into_iter().filter(|elem| self.pager_enabled(*elem) && self.pager_rect(*elem).is_some()).collect()
+    }
+
+    fn toolbar_controls(&self) -> Vec<u32> {
+        let mut keys = [PREVIOUS_PAGE, NEXT_PAGE].into_iter().filter(|elem| self.pager_enabled(*elem)).collect::<Vec<_>>();
+        if self.albums() { keys.extend([PLAY, SHUFFLE, VIEW, SORT, FILTER]); }
+        else if self.has_shuffle() { keys.extend([SHUFFLE, SORT, FILTER]); }
+        else { keys.extend([SORT, FILTER]); }
+        keys
     }
 
     fn first_control(&self) -> u32 { self.toolbar_controls()[0] }
@@ -165,6 +205,8 @@ impl AlbumTools<'_> {
             return Some(Command::Query(query, menu.opener()));
         }
         match elem {
+            PREVIOUS_PAGE | PREVIOUS_BOTTOM if self.pager_enabled(elem) => Some(Command::Page { previous: true }),
+            NEXT_PAGE | NEXT_BOTTOM if self.pager_enabled(elem) => Some(Command::Page { previous: false }),
             PLAY if self.albums() => Some(Command::WholeLibrary { shuffle: false }),
             VIEW if self.albums() => Some(Command::Open(Menu::AlbumView)),
             SHUFFLE if self.has_shuffle() => Some(Command::WholeLibrary { shuffle: true }),
@@ -199,8 +241,12 @@ impl AlbumTools<'_> {
             let panel = menu.frame();
             return Some((POPUP, index, menu.row(index), panel));
         }
+        if let Some(index) = self.bottom_controls().iter().position(|&control| control == elem) {
+            return Some((PAGER, index, self.pager_rect(elem)?, Rect::FULL));
+        }
         if let Some(index) = self.toolbar_controls().iter().position(|&control| control == elem) {
             let frame = match elem {
+                PREVIOUS_PAGE | NEXT_PAGE => self.pager_rect(elem)?,
                 PLAY => ALBUM_PLAY_FRAME,
                 VIEW => ALBUM_VIEW_FRAME,
                 SHUFFLE => if self.albums() { ALBUM_SHUFFLE_FRAME } else { SONG_SHUFFLE_FRAME },
@@ -208,6 +254,12 @@ impl AlbumTools<'_> {
                 FILTER => self.filter_frame(),
                 _ => unreachable!(),
             };
+            let frame = if self.page_controls() && !matches!(elem, PREVIOUS_PAGE | NEXT_PAGE) {
+                let x = if self.songs() { match elem { SHUFFLE => 975.75, SORT => 1066.47, _ => 1157.19 } }
+                    else if self.albums() { match elem { PLAY => 877.5, SHUFFLE => 968.2, VIEW => 1059.0, SORT => 1149.7, _ => 1240.4 } }
+                    else { frame.cx()+90.72-37.53 };
+                Rect::new(x,207.89,75.06,75.08)
+            } else { frame };
             return Some((TOOLBAR, index, frame, Rect::FULL));
         }
         match elem {
@@ -261,13 +313,35 @@ impl AlbumTools<'_> {
         if self.albums() || self.artist() {
             let view = if self.albums() { VIEW } else { SORT };
             toolbar.draw_element(f, painter, view, msg::music_artist_view(), self.albums(), Some(Icon::MusicGrid));
-            if let Some((loaded, total)) = self.count {
-                let frame = if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
-                let count = msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
-                let size = if self.albums() { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
-                let label = f.measure.fit_line(&count, frame.w, size, false);
-                Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
-                    .h(HAlign::Center).draw(painter, frame);
+        }
+        if let Some((loaded, total)) = self.count.filter(|_| self.albums() || self.artist() || self.page_controls()) {
+            let (start, end) = if loaded == 0 { (0,0) }
+                else if self.page_controls() { (self.page_start+1,(self.page_start+self.page_size).min(total)) }
+                else { (1,loaded) };
+            let count = msg::music_artist_range(&start.to_string(), &end.to_string(), &total.to_string());
+            let frame = if self.page_controls() {
+                if self.songs() { Rect::new(670.0,208.0,120.0,75.0) }
+                else if self.albums() { Rect::new(589.3,208.0,105.0,75.0) }
+                else { Rect::new(700.0,208.0,130.0,75.0) }
+            } else if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
+            let size = if self.page_controls() || self.albums() { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
+            let label = f.measure.fit_line(&count, frame.w, size, false);
+            Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(painter, frame);
+            if let Some(y) = self.bottom_y {
+                let frame = Rect::new(810.0,y,114.0,75.0);
+                let label = f.measure.fit_line(&count,frame.w,theme::size::LABEL,false);
+                Label::new(label.as_ptr(),theme::size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(painter,frame);
+            }
+        }
+        for (elem, icon) in [(PREVIOUS_PAGE, Icon::BackArrow), (NEXT_PAGE, Icon::ForwardArrow), (PREVIOUS_BOTTOM, Icon::BackArrow), (NEXT_BOTTOM, Icon::ForwardArrow)] {
+            if let Some(rect) = self.pager_rect(elem) {
+                let key = self.key(elem);
+                let focused = f.focus.current == Some(key);
+                let enabled = self.pager_enabled(elem);
+                let ink = if enabled { theme::JELLYFIN_CARD_TITLE } else { theme::dim(theme::JELLYFIN_CARD_TITLE,0.35) };
+                let size = if focused { 49.4 } else { 38.0 };
+                icons::draw(painter,icon,Rect::new(rect.cx()-size/2.0,rect.cy()-size/2.0,size,size),ink);
+                if enabled { f.stop(painter,Stop { key,rect,rest_rect:rect,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Direct }); }
             }
         }
         if !self.artist() {
@@ -402,6 +476,8 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
                 .reduce(|first, second| first.union(second)).expect("toolbar controls");
             out.push(GroupSpec { seat: Seat::First, ..group(TOOLBAR, GroupKind::Row { wrap: false }, extent, controls.len()) });
             if !self.songs() { out.push(group(RAIL, GroupKind::Column, self.rail_frame(), LETTERS.len())); }
+            let bottom = self.bottom_controls();
+            if !bottom.is_empty() { out.push(group(PAGER, GroupKind::Row { wrap: false }, Rect::new(922.9,self.bottom_y.unwrap_or(1000.0),175.0,75.0), bottom.len())); }
         }
     }
 
@@ -412,8 +488,8 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         if self.menu == Some(Menu::Filter) { return self.filter_view().neighbour(key, dir); }
         let Some((group, _, _, _)) = self.placement(key.elem) else { return Step::Edge; };
-        if group == TOOLBAR {
-            let controls = self.toolbar_controls();
+        if group == TOOLBAR || group == PAGER {
+            let controls = if group == PAGER { self.bottom_controls() } else { self.toolbar_controls() };
             let Some(index) = controls.iter().position(|&elem| elem == key.elem) else { return Step::Edge; };
             let next = match dir { Dir::Left => index.checked_sub(1), Dir::Right => Some(index + 1), _ => None };
             return next.and_then(|index| controls.get(index)).map_or(Step::Edge, |&elem| Step::Move(self.key(elem)));
@@ -443,6 +519,7 @@ impl<H: AppLike> Focusable<H> for AlbumTools<'_> {
     fn seat(&self, group: GroupId, from: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         match group {
             POPUP => self.key(self.first_option()),
+            PAGER => self.key(self.bottom_controls().first().copied().unwrap_or_else(|| self.first_control())),
             RAIL => {
                 let frame = self.rail_frame();
                 let index = (((from.rect.cy() - frame.y) / (frame.h / LETTERS.len() as f32))

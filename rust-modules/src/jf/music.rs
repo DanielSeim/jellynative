@@ -8,7 +8,7 @@ use crate::http::Method;
 use super::{ids, images, ticks};
 use super::models::{BaseItemDto, QueryResult};
 
-const PAGE_SIZE: usize = 60;
+pub(crate) const PAGE_SIZE: usize = 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -639,7 +639,22 @@ impl Session {
     }
 
     pub(crate) fn browse_with_parent(&self, listing: Listing, start: usize, query: AlbumQuery, want_detail: bool) -> Option<BrowseReply> {
-        let page = self.browse(listing, start, query)?;
+        self.browse_with_window(listing, start, query, want_detail, None)
+    }
+
+    pub(crate) fn browse_with_window(&self, listing: Listing, start: usize, query: AlbumQuery, want_detail: bool, limit: Option<usize>) -> Option<BrowseReply> {
+        let page = if let Some(limit) = limit {
+            if !(1..=usize::from(super::preferences::DisplayPreferences::MAX_PAGE_SIZE)).contains(&limit) { return None; }
+            if query.sort.is_random() {
+                let result = self.random_music(listing, query, &|| false)?;
+                if start > result.total { return None; }
+                let rows = result.rows.into_iter().skip(start).take(limit).collect::<Vec<_>>();
+                let end = start + rows.len();
+                Page { rows, total: result.total, next: (end < result.total).then_some(end) }
+            } else {
+                read_items(listing, start, &self.0.user, listing.query(query)?, limit, |path| self.0.send(Method::Get, path, None).ok(), Row::from_item)?
+            }
+        } else { self.browse(listing, start, query)? };
         let detail = match listing {
             Listing::AlbumTracks(album) if want_detail => self.parent_detail(album, "MusicAlbum"),
             Listing::PlaylistTracks(playlist) if want_detail => self.parent_detail(playlist, "Playlist"),
@@ -799,23 +814,23 @@ fn read_page(listing: Listing, start: usize, user: &str, send: impl FnOnce(&str)
 fn read_page_with_options(listing: Listing, start: usize, user: &str, album_query: AlbumQuery,
     send: impl FnOnce(&str) -> Option<Vec<u8>>,
 ) -> Option<Page> {
-    read_items(listing, start, user, listing.query(album_query)?, send, Row::from_item)
+    read_items(listing, start, user, listing.query(album_query)?, PAGE_SIZE, send, Row::from_item)
 }
 
-fn read_items<T>(listing: Listing, start: usize, user: &str, query: Q,
+fn read_items<T>(listing: Listing, start: usize, user: &str, query: Q, limit: usize,
     send: impl FnOnce(&str) -> Option<Vec<u8>>,
     convert: impl Fn(BaseItemDto, usize) -> Option<T>,
 ) -> Option<Page<T>> {
     let mut query = query.s("userId", user).s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary");
     if listing != Listing::Libraries {
         query = query.i("StartIndex", i64::try_from(start).ok()?)
-            .i("Limit", PAGE_SIZE as i64).b("EnableTotalRecordCount", true);
+            .i("Limit", limit as i64).b("EnableTotalRecordCount", true);
     }
     let reply: QueryResult<BaseItemDto> = serde_json::from_slice(&send(&query.build())?).ok()?;
     let (items, total) = if listing == Listing::Libraries {
         let libraries: Vec<_> = reply.items.into_iter().filter(|item| listing.accepts(item)).collect();
         let total = libraries.len();
-        (libraries.into_iter().skip(start).take(PAGE_SIZE).collect::<Vec<_>>(), total)
+        (libraries.into_iter().skip(start).take(limit).collect::<Vec<_>>(), total)
     } else {
         (reply.items, usize::try_from(reply.total_record_count).unwrap_or(0))
     };

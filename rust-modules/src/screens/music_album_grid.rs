@@ -157,6 +157,19 @@ impl MusicGrid<'_> {
         }
     }
 
+    pub(super) fn bottom_pager_y(&self) -> Option<f32> {
+        let geometry = self.kind.geometry();
+        let end = self.rows.len().div_ceil(geometry.cols);
+        let first = self.first_row();
+        if self.rows.is_empty() || self.footer.is_some() || end > first + geometry.visible_rows { return None; }
+        let gap = match self.kind {
+            Kind::AlbumList | Kind::ArtistList | Kind::SongList => 27.0,
+            Kind::Album => 31.0,
+            _ => 0.0,
+        };
+        Some((geometry.y + (end-first) as f32 * geometry.pitch_y + gap).min(1000.0))
+    }
+
     fn footer_frame(&self) -> Rect {
         if matches!(self.kind, Kind::Album | Kind::AlbumCard | Kind::AlbumList | Kind::SongList) { SONG_FOOTER } else { FOOTER }
     }
