@@ -21,7 +21,7 @@ struct Completed {
 
 pub(crate) fn execute(command: Command, pending: &mut Vec<Pending>) {
     let target = command.action.target().clone();
-    let publishes = matches!(command.action, Action::Refresh(_) | Action::Download(..));
+    let publishes = matches!(command.action, Action::Refresh(_) | Action::Download(..) | Action::AdminDelete(..));
     if publishes && pending.iter().any(|p| p.publishes && p.target == target) {
         let _ = command.reply.send(Err(Error::Busy));
         return;

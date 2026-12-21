@@ -233,6 +233,7 @@ impl Downloads {
                 self.selected = self.preferred.or_else(|| self.language_index("eng")).unwrap_or(0);
                 self.search(fx);
             }
+            Ok(Outcome::AdminOpened { .. } | Outcome::AdminRows(_)) => { self.status = Some(msg::jellyfin_subtitles_unavailable()); }
             Ok(Outcome::Results(results)) => {
                 self.status = results.is_empty().then(msg::jellyfin_subtitles_empty);
                 self.results = results;

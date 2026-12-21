@@ -572,5 +572,17 @@
   "jellyfin.media.refresh_queued": "Actualización programada.",
   "jellyfin.media.refresh_pending": "Solicitando actualización de metadatos…",
   "jellyfin.media.refresh_failed": "El servidor no confirmó la solicitud de actualización. Comprueba el servidor antes de reintentar.",
-  "jellyfin.media.refresh_refused": "La actualización de metadatos ya no está autorizada para este elemento."
+  "jellyfin.media.refresh_refused": "La actualización de metadatos ya no está autorizada para este elemento.",
+  "jellyfin.subtitles.editor_title": "Subtítulos",
+  "jellyfin.subtitles.editor_action": "Editar subtítulos",
+  "jellyfin.subtitles.editor_my": "Mis subtítulos",
+  "jellyfin.subtitles.editor_search": "Búsqueda de subtítulos",
+  "jellyfin.subtitles.editor_language": "Idioma",
+  "jellyfin.subtitles.editor_file": "Archivo",
+  "jellyfin.subtitles.editor_confirm": "Confirmar borrado",
+  "jellyfin.subtitles.editor_delete_body": "¿Está seguro que desea eliminar este archivo de subtítulos?",
+  "jellyfin.subtitles.editor_submit": "Buscar",
+  "jellyfin.subtitles.editor_download": "Descargar",
+  "jellyfin.subtitles.editor_deleted": "Subtítulo eliminado.",
+  "jellyfin.subtitles.editor_unconfirmed": "El servidor no confirmó la eliminación. Actualiza la lista antes de reintentar."
 }

@@ -572,5 +572,17 @@
   "jellyfin.media.refresh_queued": "Обновление в очереди.",
   "jellyfin.media.refresh_pending": "Запрашивается обновление метаданных…",
   "jellyfin.media.refresh_failed": "Сервер не подтвердил запрос обновления метаданных. Проверьте сервер перед повторной попыткой.",
-  "jellyfin.media.refresh_refused": "Обновление метаданных для этого элемента больше не разрешено."
+  "jellyfin.media.refresh_refused": "Обновление метаданных для этого элемента больше не разрешено.",
+  "jellyfin.subtitles.editor_title": "Субтитры",
+  "jellyfin.subtitles.editor_action": "Править субтитры",
+  "jellyfin.subtitles.editor_my": "Мои субтитры",
+  "jellyfin.subtitles.editor_search": "Поиск субтитров",
+  "jellyfin.subtitles.editor_language": "Язык",
+  "jellyfin.subtitles.editor_file": "Файл",
+  "jellyfin.subtitles.editor_confirm": "Подтвердить удаление",
+  "jellyfin.subtitles.editor_delete_body": "Вы действительно хотите удалить данный файл субитров?",
+  "jellyfin.subtitles.editor_submit": "Поиск",
+  "jellyfin.subtitles.editor_download": "Загрузить",
+  "jellyfin.subtitles.editor_deleted": "Субтитры удалены.",
+  "jellyfin.subtitles.editor_unconfirmed": "Сервер не подтвердил удаление. Обновите список перед повторной попыткой."
 }

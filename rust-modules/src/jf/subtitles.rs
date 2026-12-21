@@ -90,9 +90,36 @@ pub(crate) struct Candidate {
     pub hearing_impaired: Option<bool>,
 }
 
+/// A subtitle row is identified by its source-local index and the exact sidecar path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LocalSubtitle {
+    pub index: i64,
+    pub title: String,
+    pub path: Option<String>,
+    pub external: bool,
+}
+
+impl LocalSubtitle {
+    pub(crate) fn deletable(&self) -> bool {
+        self.external && valid_index(self.index) && known(self.path.as_deref()).is_some()
+    }
+}
+
+fn local_subtitles(source: &MediaSourceInfo) -> Vec<LocalSubtitle> {
+    source.media_streams.iter().filter(|stream| stream.kind == "Subtitle" && valid_index(stream.index)).map(|stream| LocalSubtitle {
+        index: stream.index,
+        title: stream.display_title.clone().or_else(|| stream.title.clone()).or_else(|| stream.codec.clone()).unwrap_or_default(),
+        path: stream.path.clone(),
+        external: stream.is_external,
+    }).collect()
+}
+
 #[derive(Clone)]
 pub(crate) enum Action {
     Open(Target),
+    AdminOpen(Target, (u32, u32)),
+    AdminRead(Subject),
+    AdminDelete(Subject, LocalSubtitle),
     Search(Subject, String),
     Download(Subject, String, Candidate),
     Refresh(Receipt),
@@ -101,8 +128,8 @@ pub(crate) enum Action {
 impl Action {
     pub(crate) fn target(&self) -> &Target {
         match self {
-            Self::Open(target) => target,
-            Self::Search(subject, _) | Self::Download(subject, _, _) => &subject.target,
+            Self::Open(target) | Self::AdminOpen(target, _) => target,
+            Self::Search(subject, _) | Self::Download(subject, _, _) | Self::AdminRead(subject) | Self::AdminDelete(subject, _) => &subject.target,
             Self::Refresh(receipt) => &receipt.subject.target,
         }
     }
@@ -114,6 +141,14 @@ pub(crate) enum Outcome {
         languages: Vec<Culture>,
         preferred: Option<String>,
     },
+    AdminOpened {
+        subject: Subject,
+        languages: Vec<Culture>,
+        preferred: Option<String>,
+        rows: Vec<LocalSubtitle>,
+        media_path: String,
+    },
+    AdminRows(Vec<LocalSubtitle>),
     Results(Vec<Candidate>),
     /// The POST returned successfully. The final readback still arrives on this request.
     Indexing,
@@ -227,8 +262,8 @@ impl Session {
         refresh: impl FnOnce(TrackUpdate),
     ) -> Result<Outcome, Error> {
         let subject = match &action {
-            Action::Open(_) => None,
-            Action::Search(s, _) | Action::Download(s, _, _) => Some(s),
+            Action::Open(_) | Action::AdminOpen(_, _) => None,
+            Action::Search(s, _) | Action::Download(s, _, _) | Action::AdminRead(s) | Action::AdminDelete(s, _) => Some(s),
             Action::Refresh(receipt) => Some(&receipt.subject),
         };
         if subject.is_some_and(|s| s.user != self.0.user || s.binding != self.0.binding()) {
@@ -236,6 +271,12 @@ impl Session {
         }
         match action {
             Action::Open(target) => self.open(target),
+            Action::AdminOpen(target, binding) => self.open_admin(target, binding),
+            Action::AdminRead(subject) => {
+                self.check_admin()?;
+                Ok(Outcome::AdminRows(local_subtitles(&self.source(&subject.search_item, &subject.source)?)))
+            }
+            Action::AdminDelete(subject, subtitle) => self.delete_admin(subject, subtitle, refresh),
             Action::Search(s, lang) => {
                 let list: Vec<Candidate> = self.get(&remote_path(&s.search_item, &lang))?;
                 Ok(Outcome::Results(
@@ -265,6 +306,63 @@ impl Session {
             }
             Action::Refresh(receipt) => self.observe(receipt, &[0], refresh),
         }
+    }
+
+    fn check_admin(&self) -> Result<(), Error> {
+        let me: UserDto = self.get("/Users/Me")?;
+        if super::ids::normalize(&me.id) != super::ids::normalize(&self.0.user) {
+            return Err(Error::Changed);
+        }
+        if !me.policy.is_administrator || me.policy.is_disabled { return Err(Error::Refused); }
+        Ok(())
+    }
+
+    fn open_admin(&self, target: Target, binding: (u32, u32)) -> Result<Outcome, Error> {
+        if self.0.binding() != binding { return Err(Error::Changed); }
+        self.check_admin()?;
+        let Outcome::Opened { subject, languages, preferred } = self.open(target)? else {
+            return Err(Error::Unavailable);
+        };
+        let source = self.source(&subject.search_item, &subject.source)?;
+        Ok(Outcome::AdminOpened {
+            subject, languages, preferred, rows: local_subtitles(&source),
+            media_path: source.path.unwrap_or_default(),
+        })
+    }
+
+    fn delete_admin(
+        &self,
+        subject: Subject,
+        subtitle: LocalSubtitle,
+        refresh: impl FnOnce(TrackUpdate),
+    ) -> Result<Outcome, Error> {
+        if !subtitle.deletable() { return Err(Error::Refused); }
+        self.check_admin()?;
+        let before = self.source(&subject.search_item, &subject.source)?;
+        if !selected_sidecar(&before, &subtitle) { return Err(Error::Changed); }
+        self.0.send(Method::Delete, &format!("/Videos/{}/Subtitles/{}", subject.search_item, subtitle.index), None)?;
+        // Read back the source without sending another mutation. A re-indexed earlier subtitle
+        // may have moved into the deleted row's old index, so compare the actual path.
+        let mut latest = None;
+        for delay in [0, 200, 400, 800, 1200, 1600] {
+            if delay != 0 { std::thread::sleep(std::time::Duration::from_millis(delay)); }
+            match self.source(&subject.search_item, &subject.source) {
+                Ok(now) => {
+                    let still_present = local_subtitles(&now).iter().any(|row| row.path == subtitle.path);
+                    if !still_present {
+                        refresh(track_update(&subject, &external_snapshot(&before), &now));
+                        return Ok(Outcome::AdminRows(local_subtitles(&now)));
+                    }
+                    latest = Some(now);
+                }
+                Err(Error::Unavailable) => (),
+                Err(error) => return Err(error),
+            }
+        }
+        if let Some(now) = latest {
+            refresh(track_update(&subject, &external_snapshot(&before), &now));
+        }
+        Err(Error::Unavailable)
     }
 
     fn observe(
@@ -354,6 +452,46 @@ pub(crate) struct TrackUpdate {
     pub remap: Vec<(i64, Option<i64>)>,
 }
 
+fn selected_sidecar(source: &MediaSourceInfo, selected: &LocalSubtitle) -> bool {
+    if !selected.deletable() { return false; }
+    let rows = local_subtitles(source);
+    rows.iter().filter(|row| row.index == selected.index).count() == 1
+        && rows.iter().filter(|row| row.path == selected.path).count() == 1
+        && rows.iter().any(|row| row == selected)
+}
+
+fn track_update(subject: &Subject, published: &[MediaStream], source: &MediaSourceInfo) -> TrackUpdate {
+    let remap = published.iter()
+        .map(|old| {
+            let mut matches = source
+                .media_streams
+                .iter()
+                .filter(|s| external(s) && same_sidecar(old, s));
+            let next = matches.next().filter(|s| {
+                matches.next().is_none()
+                    && published.iter()
+                        .filter(|other| same_sidecar(old, other))
+                        .count()
+                        == 1
+                    && source
+                        .media_streams
+                        .iter()
+                        .filter(|other| other.index == s.index)
+                        .count()
+                        == 1
+            });
+            (
+                super::ids::track_id(old.index),
+                next.map(|s| super::ids::track_id(s.index)),
+            )
+        })
+        .collect();
+    TrackUpdate {
+        rows: tracks(subject, source),
+        remap,
+    }
+}
+
 fn external(stream: &MediaStream) -> bool {
     stream.kind == "Subtitle" && stream.is_external && valid_index(stream.index)
 }
@@ -423,39 +561,7 @@ impl Receipt {
     }
 
     fn update(&self, source: &MediaSourceInfo) -> TrackUpdate {
-        let remap = self
-            .published
-            .iter()
-            .map(|old| {
-                let mut matches = source
-                    .media_streams
-                    .iter()
-                    .filter(|s| external(s) && same_sidecar(old, s));
-                let next = matches.next().filter(|s| {
-                    matches.next().is_none()
-                        && self
-                            .published
-                            .iter()
-                            .filter(|other| same_sidecar(old, other))
-                            .count()
-                            == 1
-                        && source
-                            .media_streams
-                            .iter()
-                            .filter(|other| other.index == s.index)
-                            .count()
-                            == 1
-                });
-                (
-                    super::ids::track_id(old.index),
-                    next.map(|s| super::ids::track_id(s.index)),
-                )
-            })
-            .collect();
-        TrackUpdate {
-            rows: tracks(&self.subject, source),
-            remap,
-        }
+        track_update(&self.subject, &self.published, source)
     }
 
     #[cfg(test)]
@@ -536,6 +642,24 @@ pub(crate) fn same_language(a: &str, b: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn administrator_delete_requires_one_exact_current_external_file() {
+        let first = MediaStream {
+            kind: "Subtitle".into(), index: 4, is_external: true,
+            path: Some("/synthetic/film.de.srt".into()), display_title: Some("German".into()),
+            ..Default::default()
+        };
+        let row = local_subtitles(&source(vec![first.clone()])).remove(0);
+        assert!(selected_sidecar(&source(vec![first.clone()]), &row));
+        let embedded = MediaStream { is_external: false, ..first.clone() };
+        assert!(!selected_sidecar(&source(vec![embedded]), &row));
+        let moved = MediaStream { index: 5, ..first.clone() };
+        assert!(!selected_sidecar(&source(vec![moved]), &row));
+        let replacement = MediaStream { path: Some("/synthetic/film.en.srt".into()), ..first.clone() };
+        assert!(!selected_sidecar(&source(vec![replacement]), &row));
+        assert!(!selected_sidecar(&source(vec![first.clone(), first]), &row));
+    }
 
     #[test]
     fn provider_ids_stay_in_one_path_segment() {

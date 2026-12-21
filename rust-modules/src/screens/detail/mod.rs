@@ -4159,6 +4159,13 @@ impl DetailScreen {
                 fx.invalidate(Provenance::Input);
                 match key {
                     stock_leaf::MENU_INFO => self.content(fx, ContentReq::Panel(ContentPanel::Tracks { page: 1 })),
+                    stock_leaf::MENU_SUBTITLE_EDITOR => {
+                        if let Some(detail) = self.detail(meta) {
+                            if let Some(binding) = detail.jellyfin_refresh_binding {
+                                self.content(fx, ContentReq::Panel(ContentPanel::SubtitleEditor { binding }));
+                            }
+                        }
+                    }
                     stock_leaf::MENU_REFRESH => {
                         if let Some(binding) = self.detail(meta).and_then(|d| d.jellyfin_refresh_binding) {
                             self.content(fx, ContentReq::Panel(ContentPanel::MetadataRefresh { binding }));
