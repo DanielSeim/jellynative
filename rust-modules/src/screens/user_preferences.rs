@@ -688,15 +688,16 @@ impl PreferencesScreen {
             match index {
                 0 => 377.0,
                 1 => 580.0,
-                2 => 738.0,
-                3 => 896.5,
-                4 => 1097.2,
-                5 => 1297.9,
-                6 => 1455.9,
-                7 => 1769.9,
-                8 => 1927.9,
-                9 => 2241.9,
-                _ => 2399.9 + (index - 10) as f32 * 158.0,
+                2 => 850.0,
+                3 => 1008.0,
+                4 => 1166.5,
+                5 => 1367.2,
+                6 => 1567.9,
+                7 => 1725.9,
+                8 => 2039.9,
+                9 => 2197.9,
+                10 => 2511.9,
+                _ => 2669.9 + (index - 11) as f32 * 158.0,
             }
         } else if self.preferences.page == Page::Subtitles {
             let pgs_height = if self.subtitle_burn().mode == SubtitleBurnMode::Auto { 160.0 } else { 0.0 };
@@ -2208,6 +2209,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         if matches!(row.action, Action::PreviewSubtitles) {
                             widgets::draw_tv_form_checkbox(p, f.measure, rect, row.name, focus == Some(elem), self.preview_subtitles);
                             continue;
+                        }
+                        if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::DisplayTheme))) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::jellyfin_user_display(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         if matches!(row.action, Action::LibraryPageSize) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
