@@ -2371,7 +2371,8 @@ mod tests {
         // Partial Home responses carry the unanswered library keys in the hubs result.
         // The previous app census was 0x30c2_e571_b86e_d7b6.
         // Typed Home audio adds the original music row to the catalog record and digest.
-        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x1c028a46f8bd6f95);
+        // In-progress recording progress is also part of a Home row and its canonical digest.
+        assert_eq!(crate::ui::rec::state_fp(APP_SHAPES), 0x05bd_b1d7_45a8_15d3);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result
