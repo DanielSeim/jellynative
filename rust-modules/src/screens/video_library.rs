@@ -714,7 +714,8 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             if let Some(rect) = self.rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some())
                     || (elem == FILTER && self.query.filters.active());
-                icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::stock_accent() } else { theme::stock_header_ink() });
+                let idle_ink = if matches!(elem, BACK | HOME | GROUP) { theme::stock_header_ink() } else { theme::stock_text() };
+                icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::stock_accent() } else { idle_ink });
             }
         }
         {
