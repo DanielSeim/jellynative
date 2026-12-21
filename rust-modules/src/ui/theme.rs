@@ -625,6 +625,8 @@ pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
 pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
 /// The stock raised recording control uses the same dark neutral surface.
 pub const JELLYFIN_RECORDING_BUTTON: [f32; 4] = JELLYFIN_DIALOG_DIVIDER;
+/// Dark theme destructive confirmation button.
+pub const JELLYFIN_DELETE_BUTTON: [f32; 4] = rgb8(0xcb, 0x27, 0x2a);
 /// Flat Dark TV movie detail surface.
 pub const JELLYFIN_GUIDE_SPORTS: [f32; 4] = rgb8(0x39, 0x49, 0xab);
 pub const JELLYFIN_GUIDE_MOVIE: [f32; 4] = rgb8(0x5e, 0x35, 0xb1);

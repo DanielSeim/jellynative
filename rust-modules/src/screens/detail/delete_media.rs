@@ -70,31 +70,22 @@ impl Dialog {
     }
     pub(super) fn rect(elem: u32, focused: bool) -> Rect {
         let base = if elem == MENU_DELETE_CANCEL {
-            Rect::new(749.0, 633.0, 205.0, 85.0)
+            Rect::new(754.0, 633.0, 197.0, 85.0)
         } else {
             Rect::new(977.0, 633.0, 189.0, 85.0)
         };
         if focused {
-            base.scaled(1.15)
+            base.scaled(1.2)
         } else {
             base
         }
     }
     pub(super) fn draw(&self, p: Painter, measure: &dyn Measure, focus: Option<u32>) {
         p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
-        let title = measure.fit_line(
-            msg::jellyfin_media_delete_title(),
-            1000.0,
-            theme::size::DISPLAY,
-            false,
-        );
-        Label::new(
-            title.as_ptr(),
-            theme::size::DISPLAY,
-            theme::JELLYFIN_CARD_TITLE,
-        )
-        .h(HAlign::Center)
-        .draw(p, Rect::new(460.0, 340.0, 1000.0, 80.0));
+        let title = measure.fit_line(msg::jellyfin_media_delete_title(), 1000.0, 46, false);
+        Label::new(title.as_ptr(), 46, theme::JELLYFIN_CARD_TITLE)
+            .h(HAlign::Center)
+            .draw(p, Rect::new(484.0, 340.0, 1000.0, 80.0));
         let text = if self.failed {
             msg::jellyfin_media_delete_failed()
         } else {
@@ -103,7 +94,7 @@ impl Dialog {
         TextView::new(text, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
             .with_measure(measure)
             .h(HAlign::Center)
-            .draw(p, Rect::new(525.0, 466.0, 870.0, 120.0));
+            .draw(p, Rect::new(525.0, 474.0, 870.0, 120.0));
         for (elem, label) in [
             (MENU_DELETE_CANCEL, msg::settings_cancel()),
             (MENU_DELETE_CONFIRM, msg::jellyfin_media_delete()),
@@ -113,9 +104,9 @@ impl Dialog {
             let color = if focused {
                 theme::JELLYFIN_HEADER_ACTIVE
             } else if elem == MENU_DELETE_CONFIRM {
-                theme::DANGER
+                theme::JELLYFIN_DELETE_BUTTON
             } else {
-                theme::JELLYFIN_SEARCH_FIELD
+                theme::JELLYFIN_LIBRARY_BUTTON
             };
             let p = if self.pending() { p.alpha(0.55) } else { p };
             p.rrect(rect, 6.0, 6.0, color);
