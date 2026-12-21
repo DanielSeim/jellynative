@@ -145,6 +145,21 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC6
+
+The [RC6 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50895897801/artifacts/17479402169) was built from exact source `617ccce5c9b66a18a52d2222148dafb36cf220f6`. Its ARMv7 IPK is 24,976,930 bytes and the corresponding source archive is 101,188,258 bytes. Independently verified SHA-256 digests are:
+
+```
+c18198acea28c397a3b4358a3d3c89616d5ca46be7c5e28657c0784d68171aeb  io.github.danielseim.jellynative_1.0.0_arm.ipk
+6ec95968b47123abde419019bfa88dd267590819d710c062ee34bf1710a9f54f  nativejelly-source-1.0.0.tar.gz
+```
+
+- [Exact host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/50895895906) passed (5,713 default and 5,843 host-simulator unit tests, zero failed and 44 ignored in each suite).
+- The [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/50895900402) and [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/50895904589) passed from the same commit, with the optional macOS job skipped.
+- [Package and source verification](https://github.com/DanielSeim/jellynative/actions/runs/50895897801) passed stable package validation, firmware compatibility, the candidate checksum gate, isolated offline source reconstruction and release promotion rehearsal. The source snapshot SHA-256 is `0a527792f3019c98683593c8f491f9573b8bd7a07bfa2c75778962f758a49617`. The rebuilt IPK SHA-256 is `5e15ce1c1046a73cd2134b3ff5f0eb6314389c036168f104dbc5fe0bcf368bc2`. The offline rebuild succeeded and differed only in the main native executable, with unchanged package-entry metadata. Use the original IPK digest above for acceptance.
+
+RC6 adds the native stock video and music control geometry, signed queue reporting and group controls, combined embedded/external text subtitles, chapter navigation, native repeat and selected series suffix, typography and Active Recordings. Its manifest declares `rootRequired: false`. On 2026-12-21 the B4 SSH port was unreachable and no device installation or playback was initiated. Rootless installation, physical video-plane and HDR/Dolby Vision, original FLAC hardware output, remote and pixel comparison, rollback and performance remain pending. Stable publication and the Homebrew catalog detail-page check await acceptance of this exact IPK.
+
 ### Release candidate RC5
 
 The [RC5 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50813894358/artifacts/17444931730) was built from exact source `c3c4990edbe3abd37d1a951bc9d0ae09985e45c3`. Its ARMv7 IPK is 24,422,860 bytes and the corresponding source archive is 100,713,785 bytes. Independently verified SHA-256 digests are:
