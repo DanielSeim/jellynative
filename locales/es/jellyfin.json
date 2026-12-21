@@ -558,5 +558,6 @@
   "jellyfin.player.info_reason_video_codec": "El códec de vídeo no es compatible",
   "jellyfin.player.info_reason_container": "El formato de archivo no es compatible",
   "jellyfin.player.info_reason_video_bitrate": "El bitrate del video no está soportado",
-  "jellyfin.player.info_reason_direct_error": "Hubo un error al iniciar la reproducción directa"
+  "jellyfin.player.info_reason_direct_error": "Hubo un error al iniciar la reproducción directa",
+  "jellyfin.player.secondary_subtitles": "Subtítulos secundarios"
 }

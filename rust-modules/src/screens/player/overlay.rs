@@ -813,7 +813,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
                 if let Panel::Tracks(p) = &mut self.panel {
                     if crate::ui::page_stack::is_title_key(*elem) {
                         // the "< TITLE" band: a click goes back one page, and acts on no row
-                        if !p.pop(ps, H::metadata(cx)) && p.stock_root() {
+                        if !p.pop(ps, H::metadata(cx)) && p.stock_sheet() {
                             self.dismiss(fx);
                             self.closing(fx);
                         } else { self.moved(fx); }
@@ -1010,7 +1010,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
             return crate::ui::screen::Scrim::NONE;
         }
         match self.panel {
-            Panel::Tracks(ref p) if p.stock_root() => crate::ui::screen::Scrim::NONE,
+            Panel::Tracks(ref p) if p.stock_sheet() => crate::ui::screen::Scrim::NONE,
             Panel::Tracks(_) => crate::ui::screen::Scrim::over_video(DIM_PLAYER, self.corners),
             Panel::More(ref p) if p.stock() => crate::ui::screen::Scrim::NONE,
             Panel::More(_) => crate::ui::screen::Scrim::over_video(DIM_SHEET, self.corners),

@@ -2353,6 +2353,11 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             u8::from(more), if more { sel } else { 0 },
         );
         rig.playback_information.probe(&mut out);
+        let secondary=crate::player::sidecar::secondary_selected();
+        if secondary>0 {
+            let (primary_regions,secondary_regions)=player.map_or((0,0),|player|player.paired_subtitle_regions());
+            let _=write!(out," secondary_sub={secondary} primary_regions={primary_regions} secondary_regions={secondary_regions}");
+        }
         return out;
     }
     if matches!(page.arg, AppArg::Home) {

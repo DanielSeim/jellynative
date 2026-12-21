@@ -539,6 +539,10 @@ pub(crate) fn commit_track(
                 None => crate::player::sidecar::deselect(),
             }
         }
+        TrackCommit::Secondary(None) => crate::player::sidecar::deselect_secondary(),
+        TrackCommit::Secondary(Some(target)) => {
+            if crate::route::secondary_target_is_current(ps,&target) { crate::player::sidecar::select_secondary(target); }
+        }
         TrackCommit::SubtitleTone(tone) => crate::player::set_subtitle_tone(tone),
         // live first, persisted after, nothing republished on completion (`route::select_subtitle_size`)
         TrackCommit::SubtitleSize(size) => crate::route::select_subtitle_size(size, None),

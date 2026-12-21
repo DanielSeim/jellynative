@@ -157,6 +157,12 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
     draw_caption(Painter::root(), text, hud_up, crate::player::text_style::TextStyle::current());
 }
 
+pub(crate) fn draw_secondary_subtitle_message(text:&str,hud_up:bool) {
+    let style=crate::player::text_style::TextStyle::current();
+    let shift=115.5*style.scale()*if style.default_caption_top(){1.0}else{-1.0};
+    draw_caption(Painter::root().translate(0.0,shift),text,hud_up,style);
+}
+
 fn draw_caption(p: Painter, text: &str, hud_up: bool, style: crate::player::text_style::TextStyle) {
     let scale = subtitle_size_scale(style.size);
     let max_chars = ((42.0 / scale).round() as usize).max(20);

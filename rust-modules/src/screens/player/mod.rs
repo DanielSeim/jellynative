@@ -93,6 +93,7 @@ pub(crate) struct PlayerRender {
     /// The decoded image-subtitle display set and its cache key (`player_hud`'s `SET`/`KEY`/`SEL`).
     pub(crate) subs: SubtitleBitmaps,
     pub(crate) ass: ass_subtitles::AssSubtitles,
+    secondary_ass: ass_subtitles::AssSubtitles,
     preview: crate::appkit::scrub_preview::ScrubPreview,
 }
 
@@ -428,6 +429,8 @@ impl PlayerScreen {
         // …subtitles are NOT conditional: they are drawn on every frame of the route, HUD or no
         // HUD, which is exactly why a cue appearing had to become a report.
         mix(self.render.ass.fingerprint());
+        let secondary = self.render.secondary_ass.fingerprint();
+        if secondary != 0 { mix(secondary); }
         mix(crate::player::active_bitmap_key(pos).unwrap_or(0) as u64);
         mix(u64::from(hud_up));
         mix(u64::from(
@@ -450,6 +453,10 @@ impl PlayerScreen {
             }
         });
         h
+    }
+
+    pub(crate) fn paired_subtitle_regions(&self) -> (usize,usize) {
+        (self.render.ass.visible_regions(),self.render.secondary_ass.visible_regions())
     }
 
     /// Is the transport on screen right now? `false` whenever a surface HIDES it
@@ -593,6 +600,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
             ScreenEvent::Tick(tick) => {
                 self.step_channel_entry(H::session(cx), tick.ms, fx);
                 self.render.ass.update(H::session(cx), tick.ms);
+                self.render.secondary_ass.update_secondary(H::session(cx), tick.ms);
                 let failed = player_hud::readout_owns_frame(self.busy);
                 if failed && !self.failure_up {
                     self.failure_sel = 0;
@@ -631,6 +639,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 // playback had ended; an instance is told exactly once.
                 self.render.subs.release();
                 self.render.ass.release();
+                self.render.secondary_ass.release_secondary();
                 self.render.preview.release();
                 Handled::Yes
             }
@@ -1565,9 +1574,12 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         // captions stay at their normal `SUB_BASE_Y` even while it is up (`Self::subs_lift`).
         let subs_lift = self.subs_lift(ps, now);
         self.render.ass.draw(subs_lift);
+        self.render.secondary_ass.draw_secondary(&self.render.ass,subs_lift);
         if let Some(message) = self.render.ass.error() {
             crate::appkit::player_hud::draw_subtitle_message(message, subs_lift);
         }
+        if let Some(message)=self.render.secondary_ass.error() { crate::appkit::player_hud::draw_secondary_subtitle_message(message,subs_lift); }
+        if let Some(message)=crate::player::sidecar::secondary_active(!crate::route::client_renders_subtitle(ps)) { crate::appkit::player_hud::draw_secondary_subtitle_message(&message,subs_lift); }
         self.draw_subtitle_bitmap(subs_lift); // PGS/VobSub image subs
         crate::appkit::player_hud::draw_subtitles(subs_lift, !crate::route::client_renders_subtitle(ps));
         // What a pointer can hit is registered AFTER the paint, by `record_stops`, from this
@@ -1612,15 +1624,13 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
     fn render(&self) -> RenderStrategy {
         RenderStrategy::VideoPlane
     }
-    /// The PGS/VobSub display set is the only render this screen owns (§8.3 rule (c)): the picture
-    /// is the hardware video plane, the HUD is drawn immediate-mode, and its glyphs and icons come
-    /// from the shared caches. `SubtitleBitmaps` uploads one texture per rect of the active cue and
-    /// deletes them itself, so it is the one thing on this screen whose bytes belong to this
-    /// instance rather than to a pool.
+    /// The native video plane is owned by the player. The bitmap and styled-text subtitle
+    /// textures belong to this mounted screen and are released separately from shared UI caches.
     fn render_report(&self) -> crate::ui::frame::RenderReport {
         let bitmap = self.render.subs.render_report();
         let ass = self.render.ass.render_report();
-        crate::ui::frame::RenderReport { textures: bitmap.textures + ass.textures, bytes: bitmap.bytes + ass.bytes }
+        let secondary = self.render.secondary_ass.render_report();
+        crate::ui::frame::RenderReport { textures: bitmap.textures + ass.textures + secondary.textures, bytes: bitmap.bytes + ass.bytes + secondary.bytes }
     }
     fn focus_source(&self) -> FocusSource {
         FocusSource::Engine

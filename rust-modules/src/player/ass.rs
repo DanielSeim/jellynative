@@ -190,6 +190,8 @@ fn runtime() -> &'static Runtime {
     &super::SHARED.ass_renderer
 }
 
+fn secondary_runtime() -> &'static Runtime { &super::SHARED.ass_secondary_renderer }
+
 /// MAIN THREAD: ask for the frame right for `now_ms` and return only this selection's last
 /// completed frame. Contention drops this tick's request rather than waiting.
 pub(crate) fn request(
@@ -200,16 +202,26 @@ pub(crate) fn request(
     storage_width: i32,
     storage_height: i32,
 ) -> Option<Arc<Frame>> {
+    request_runtime(runtime(), true, source, now_ms, width, height, storage_width, storage_height)
+}
+
+/// The second external text track has an independent, lazily started rendering lane.
+pub(crate) fn request_secondary(source: Arc<Source>, now_ms: i64, width: i32, height: i32) -> Option<Arc<Frame>> {
+    request_runtime(secondary_runtime(), false, source, now_ms, width, height, width, height)
+}
+
+fn request_runtime(runtime: &'static Runtime, profile: bool, source: Arc<Source>, now_ms: i64,
+    width: i32, height: i32, storage_width: i32, storage_height: i32) -> Option<Arc<Frame>> {
     if source.id == 0 {
-        clear();
+        clear_runtime(runtime);
         return None;
     }
-    if runtime().source_id.load(Ordering::Acquire) != source.id {
-        runtime().epoch.fetch_add(1, Ordering::AcqRel);
-        runtime().source_id.store(source.id, Ordering::Release);
+    if runtime.source_id.load(Ordering::Acquire) != source.id {
+        runtime.epoch.fetch_add(1, Ordering::AcqRel);
+        runtime.source_id.store(source.id, Ordering::Release);
     }
     let key = Key {
-        epoch: runtime().epoch.load(Ordering::Acquire),
+        epoch: runtime.epoch.load(Ordering::Acquire),
         source_id: source.id,
         revision: source.revision,
         width,
@@ -225,19 +237,19 @@ pub(crate) fn request(
             height
         },
     };
-    let started = *runtime()
+    let started = *runtime
         .started
-        .get_or_init(|| nj_base::task::spawn("styled subtitles", worker).is_some());
-    let mut mailbox = runtime().mailbox.try_lock().ok()?;
+        .get_or_init(|| nj_base::task::spawn(if profile { "styled subtitles" } else { "secondary subtitles" }, move || worker(runtime, profile)).is_some());
+    let mut mailbox = runtime.mailbox.try_lock().ok()?;
     if !started {
         return Some(mailbox.publish_error(key, error_frame(key, Fault::StartFailed)));
     }
     let requested = mailbox.request(key, now_ms, &source);
-    if requested.promoted {
+    if profile && requested.promoted {
         super::ass_perf::note_ahead_hit();
     }
     if requested.wake {
-        runtime().wake();
+        runtime.wake();
     }
     mailbox.view(&key)
 }
@@ -247,11 +259,15 @@ pub(crate) fn clear() {
     clear_runtime(runtime());
 }
 
+pub(crate) fn clear_secondary() { clear_runtime(secondary_runtime()); }
+
 /// MAIN THREAD: hide a transient seek/buffering raster while retaining the bounded native cache.
 /// Off and unmount must still call clear(), including after a suspension.
 pub(crate) fn suspend() {
     suspend_runtime(runtime());
 }
+
+pub(crate) fn suspend_secondary() { suspend_runtime(secondary_runtime()); }
 
 fn suspend_runtime(runtime: &Runtime) {
     if runtime.source_id.load(Ordering::Acquire) == 0 {
@@ -301,23 +317,23 @@ fn error_frame(key: Key, message: Fault) -> Arc<Frame> {
     })
 }
 
-fn worker() {
-    runtime()
+fn worker(runtime: &'static Runtime, profile: bool) {
+    runtime
         .worker
         .set(std::thread::current())
         .expect("one styled subtitle worker");
-    super::ass_perf::log_worker_tid();
+    if profile { super::ass_perf::log_worker_tid(); }
     let mut engine = Engine::default();
     loop {
         let job = {
-            let mut mailbox = runtime().mailbox.lock().unwrap_or_else(|e| e.into_inner());
+            let mut mailbox = runtime.mailbox.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                if let Some(retired) = retire_off(runtime(), &mut mailbox, &mut engine) {
+                if let Some(retired) = retire_off(runtime, &mut mailbox, &mut engine) {
                     // Native destruction can be slow too: release the mailbox first.
                     drop(mailbox);
-                    super::ass_perf::flush();
+                    if profile { super::ass_perf::flush(); }
                     drop(retired);
-                    mailbox = runtime().mailbox.lock().unwrap_or_else(|e| e.into_inner());
+                    mailbox = runtime.mailbox.lock().unwrap_or_else(|e| e.into_inner());
                     continue;
                 }
                 if let Some(job) = mailbox.take() {
@@ -328,22 +344,22 @@ fn worker() {
                 // permit, so it cannot strand native resources until another key.
                 // A truly idle worker needs no periodic wakeup.
                 std::thread::park();
-                mailbox = runtime().mailbox.lock().unwrap_or_else(|e| e.into_inner());
+                mailbox = runtime.mailbox.lock().unwrap_or_else(|e| e.into_inner());
             }
         };
-        if let Some(queued) = job.queued {
-            super::ass_perf::note_nwait(queued.elapsed());
+        if profile {
+            if let Some(queued) = job.queued { super::ass_perf::note_nwait(queued.elapsed()); }
+            super::ass_perf::begin_call();
         }
-        super::ass_perf::begin_call();
-        let live = || runtime().epoch.load(Ordering::Acquire) == job.key.epoch;
+        let live = || runtime.epoch.load(Ordering::Acquire) == job.key.epoch;
         let rendered = live().then(|| {
             let started = std::time::Instant::now();
             let rendered = engine.render(&job);
-            super::ass_perf::record_job(started.elapsed(), job.kind != Kind::Normal);
+            if profile { super::ass_perf::record_job(started.elapsed(), job.kind != Kind::Normal); }
             rendered
         });
         let finished = {
-            let mut mailbox = runtime().mailbox.lock().unwrap_or_else(|e| e.into_inner());
+            let mut mailbox = runtime.mailbox.lock().unwrap_or_else(|e| e.into_inner());
             // Every exit finishes the job, so the mailbox never believes one is still in flight.
             let outcome = rendered.filter(|_| live());
             let ran = outcome.is_some();
@@ -351,7 +367,7 @@ fn worker() {
             ran.then_some(finished)
         };
         let Some(finished) = finished else { continue };
-        super::ass_perf::finish_call(finished.changed, finished.pub_bytes);
+        if profile { super::ass_perf::finish_call(finished.changed, finished.pub_bytes); }
         if finished.wake {
             nj_machine::present::wake_from_worker();
         }

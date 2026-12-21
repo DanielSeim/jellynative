@@ -663,6 +663,7 @@ pub(crate) struct Shared {
     pub sub_cues: Mutex<Vec<SubCue>>,
     pub ass_sources: Mutex<super::ass_source::Store>,
     pub ass_renderer: super::ass::Runtime,
+    pub ass_secondary_renderer: super::ass::Runtime,
     pub sub_bitmaps: Mutex<Vec<SubBitmap>>, // image-sub cues (every image track while subs are on)
 
     // demux (D) -> main (M)
@@ -992,6 +993,7 @@ impl Shared {
             sub_cues: Mutex::new(Vec::new()),
             ass_sources: Mutex::new(super::ass_source::Store::new()),
             ass_renderer: super::ass::Runtime::new(),
+            ass_secondary_renderer: super::ass::Runtime::new(),
             sub_bitmaps: Mutex::new(Vec::new()),
             file_size: AtomicI64::new(0),
             video_w: AtomicI32::new(0),

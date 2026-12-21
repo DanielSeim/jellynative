@@ -27,6 +27,40 @@ pub(crate) struct Subject {
     search_item: String,
 }
 
+/// A secondary external text track captured from the active native source and signed viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SecondaryTarget {
+    pub sid: crate::catalog::ServerId,
+    pub binding: (u32, u32),
+    pub rk: String,
+    pub source: String,
+    pub stream_id: i64,
+}
+
+impl SecondaryTarget {
+    pub(crate) fn path(&self) -> Option<String> {
+        let item = super::ids::guid_of_key(&self.rk)?;
+        let source = super::ids::normalize(&self.source);
+        if self.stream_id <= 0 || !guid(&item) || !guid(&source)
+            || !self.source.chars().all(|c|c.is_ascii_hexdigit() || matches!(c,'-'|'{'|'}')) { return None; }
+        Some(format!("/Videos/{item}/{source}/Subtitles/{}/0/Stream.srt", super::ids::stream_index(self.stream_id)))
+    }
+}
+
+fn guid(value: &str) -> bool { value.len() == 32 && value.bytes().all(|byte| byte.is_ascii_hexdigit()) }
+
+/// The secondary text file is fetched with the captured sign-in, never a later viewer's token.
+/// Only the exact generated Jellyfin subtitle path is accepted by this read.
+pub(crate) fn read_secondary(sid: crate::catalog::ServerId, binding: (u32, u32), path: &str) -> Option<Vec<u8>> {
+    let parts: Vec<_> = path.split('/').collect();
+    if !matches!(parts.as_slice(), ["", "Videos", item, source, "Subtitles", index, "0", "Stream.srt"]
+        if guid(item) && guid(source) && index.parse::<u32>().is_ok()) { return None; }
+    let seat = super::signed_in::SignedIn::capture(sid).ok()?;
+    if seat.binding() != binding { return None; }
+    let body = seat.send(crate::http::Method::Get, path, None).ok()?;
+    (seat.is_current() && !body.is_empty() && body.len() <= crate::catalog::SIDECAR_MAX_BYTES).then_some(body)
+}
+
 #[cfg(test)]
 impl Subject {
     pub(crate) fn fixture(target: Target) -> Self {

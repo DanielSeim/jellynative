@@ -558,5 +558,6 @@
   "jellyfin.player.info_reason_video_codec": "Der Videocodec wird nicht unterstützt",
   "jellyfin.player.info_reason_container": "Der Container wird nicht unterstützt",
   "jellyfin.player.info_reason_video_bitrate": "Die Bitrate des Videos wird nicht unterstützt",
-  "jellyfin.player.info_reason_direct_error": "Es gab einen Fehler beim Start der Direktwiedergabe"
+  "jellyfin.player.info_reason_direct_error": "Es gab einen Fehler beim Start der Direktwiedergabe",
+  "jellyfin.player.secondary_subtitles": "Sekundäre Untertitel"
 }
