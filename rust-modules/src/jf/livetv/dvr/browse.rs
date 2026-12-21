@@ -34,6 +34,9 @@ pub(crate) struct Tile {
     pub secondary: String,
     pub artwork: String,
     pub channel: String,
+    pub channel_art: String,
+    pub any_time: bool,
+    pub any_channel: bool,
     pub start: Option<i64>,
     pub end: Option<i64>,
 }
@@ -57,6 +60,9 @@ pub(crate) struct Shelf {
 pub(crate) struct Catalogue {
     pub shelves: Vec<Shelf>,
     pub can_manage: bool,
+    pub total: usize,
+    pub start: usize,
+    pub received: usize,
 }
 
 #[derive(Deserialize, Default)]
@@ -66,6 +72,7 @@ struct Timer {
     name: String,
     channel_id: Option<String>,
     channel_name: Option<String>,
+    channel_primary_image_tag: Option<String>,
     channel_number: Option<String>,
     start_date: Option<String>,
     end_date: Option<String>,
@@ -104,6 +111,9 @@ fn media(item: BaseItemDto, kind: Kind) -> Option<Tile> {
         secondary,
         artwork,
         channel: String::new(),
+        channel_art: String::new(),
+        any_time: false,
+        any_channel: false,
         start: time(item.start_date.as_deref()),
         end: time(item.end_date.as_deref()),
     })
@@ -136,6 +146,9 @@ fn timer(item: Timer, kind: Kind) -> Option<Tile> {
         secondary: String::new(),
         artwork,
         channel,
+        channel_art,
+        any_time: item.record_any_time,
+        any_channel: item.record_any_channel,
         start: time(item.start_date.as_deref()),
         end: time(item.end_date.as_deref()),
     })
@@ -228,9 +241,13 @@ pub(crate) fn list(sid: ServerId, binding: (u32, u32), tab: Tab) -> Result<Catal
             }]
         }
     };
+    let received = shelves.iter().map(|shelf| shelf.cards.len()).sum();
     Ok(Catalogue {
         shelves,
         can_manage: managed,
+        total: received,
+        start: 0,
+        received,
     })
 }
 
@@ -298,6 +315,74 @@ pub(crate) fn load(
     settings(kind, id, &raw)
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Listing {
+    Tab(Tab),
+    Latest,
+    Folder(String),
+}
+
+pub(crate) fn page(
+    sid: ServerId,
+    binding: (u32, u32),
+    listing: Listing,
+    start: usize,
+) -> Result<Catalogue, Error> {
+    if let Listing::Tab(tab) = listing {
+        return list(sid, binding, tab);
+    }
+    let session = capture(sid, binding)?;
+    let managed = can_manage(&session)?;
+    let query = match listing {
+        Listing::Latest => Q::new("/LiveTv/Recordings")
+            .s("UserId", &session.user)
+            .b("IsInProgress", false),
+        Listing::Folder(key) => {
+            let id = ids::guid_of_key(&key).ok_or(Error::Failed)?;
+            Q::new("/Items")
+                .s("UserId", &session.user)
+                .s("ParentId", &id)
+                .b("Recursive", false)
+                .s("SortBy", "SortName")
+                .s("SortOrder", "Ascending")
+        }
+        Listing::Tab(_) => unreachable!(),
+    };
+    let result: QueryResult<BaseItemDto> = get(
+        &session,
+        &query
+            .i("StartIndex", start as i64)
+            .i("Limit", 300)
+            .s("Fields", RECORDING_FIELDS)
+            .s("EnableImageTypes", RECORDING_IMAGES)
+            .build(),
+    )?;
+    let received = result.items.len();
+    let total = (result.total_record_count.max(0) as usize).max(start.saturating_add(received));
+    let cards = result
+        .items
+        .into_iter()
+        .filter_map(|row| {
+            let kind = if row.is_folder {
+                Kind::Folder
+            } else {
+                Kind::Recording
+            };
+            media(row, kind)
+        })
+        .collect();
+    Ok(Catalogue {
+        shelves: vec![Shelf {
+            section: Section::Latest,
+            cards,
+        }],
+        can_manage: managed,
+        total,
+        start,
+        received,
+    })
+}
+
 /// Update only stock form fields; preserve fresh server-owned identity and unrelated preferences.
 pub(crate) fn save(
     sid: ServerId,
@@ -362,4 +447,24 @@ pub(crate) fn cancel(
     let _ = settings(kind, id, &raw)?;
     session.send(Method::Delete, &path, None)?;
     Ok(())
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum Edit {
+    Load { kind: Kind, id: String },
+    Save { before: Settings, after: Settings },
+    Cancel { kind: Kind, id: String },
+}
+#[derive(Clone, Debug)]
+pub(crate) enum Edited {
+    Settings(Settings),
+    Cancelled,
+}
+
+pub(crate) fn edit(sid: ServerId, binding: (u32, u32), command: Edit) -> Result<Edited, Error> {
+    match command {
+        Edit::Load { kind, id } => load(sid, binding, kind, &id).map(Edited::Settings),
+        Edit::Save { before, after } => save(sid, binding, &before, &after).map(Edited::Settings),
+        Edit::Cancel { kind, id } => cancel(sid, binding, kind, &id).map(|_| Edited::Cancelled),
+    }
 }
