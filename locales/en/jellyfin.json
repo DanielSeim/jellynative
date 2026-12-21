@@ -1433,5 +1433,13 @@
   "jellyfin.user.episode_home_images_help": {
     "value": "'Next Up' and 'Continue Watching' sections will use episode images as thumbnails instead of the primary thumbnail of the show.",
     "description": "Stock display preference for episode artwork on Home"
+  },
+  "jellyfin.user.backdrops": {
+    "value": "Backdrops",
+    "description": "Stock display preference for library page backdrops"
+  },
+  "jellyfin.user.backdrops_help": {
+    "value": "Display the backdrops in the background of some pages while browsing the library.",
+    "description": "Stock display preference for library page backdrops"
   }
 }

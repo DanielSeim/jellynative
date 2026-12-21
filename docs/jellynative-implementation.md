@@ -779,3 +779,21 @@ Native proof [50692618573](https://github.com/DanielSeim/jellynative/actions/run
 used the same generated artwork and actual Jellyfin resume and Next Up endpoints. It verified
 rendered inherited series images and rendered individual episode images for both episode cards,
 and checked that the preference survived a process restart. Physical display acceptance remains pending.
+
+### Optional video detail backdrops
+
+The account Display page includes the stock Backdrops option, disabled by default.
+When enabled, movie, series, season and episode details draw the actual item or inherited
+series backdrop from the existing native artwork cache beneath the fixed stock layout.
+The artwork is dimmed to the reference shell's approximately 14% brightness and the default
+flat detail surface remains available while artwork is absent or downloading. The signed
+account choice is persisted by the storage worker. The existing native preview video plane
+remains independent of this preference.
+
+Official NativeShell proof [50693203008](https://github.com/DanielSeim/jellynative/actions/runs/50693203008)
+verified the default dark surface and optional cyan movie and blue series/episode/season
+backdrops, measured at RGB (0, 36, 36) and (0, 0, 36) respectively in an unobstructed
+part of the frame. Native proof [50695134411](https://github.com/DanielSeim/jellynative/actions/runs/50695134411)
+verified the same four detail routes, disabled default, persistence across restart and
+rendered colors within seven intensity levels per RGB channel. Physical display
+verification and backdrop behavior on other stock library screens remain open.

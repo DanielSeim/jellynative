@@ -58,6 +58,7 @@ enum Action {
     AutoNextEpisode,
     NextVideoOverlay,
     EpisodeHomeImages,
+    DetailBackdrops,
     LimitSupportedResolution,
     DtsToggle,
     TruehdToggle,
@@ -79,6 +80,7 @@ impl Action {
             Self::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
             Self::NextVideoOverlay => Some(msg::jellyfin_user_next_video_overlay_help()),
             Self::EpisodeHomeImages => Some(msg::jellyfin_user_episode_home_images_help()),
+            Self::DetailBackdrops => Some(msg::jellyfin_user_backdrops_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
             Self::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
@@ -231,6 +233,7 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
+                row(msg::jellyfin_user_backdrops(), Icon::Check, Action::DetailBackdrops),
                 row(msg::jellyfin_user_episode_home_images(), Icon::Check, Action::EpisodeHomeImages),
             ],
             Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
@@ -804,6 +807,10 @@ impl PreferencesScreen {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !crate::jf::store::current_episode_home_images(), reply,
             },
+            Action::DetailBackdrops => PreferenceCmd::DetailBackdrops {
+                sid: self.preferences.sid, binding: self.preferences.binding,
+                enabled: !crate::jf::store::current_detail_backdrops(), reply,
+            },
             Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !next_video_overlay_enabled(), reply,
@@ -847,7 +854,7 @@ impl PreferencesScreen {
                             ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
-                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay | Action::EpisodeHomeImages => self.save_install_toggle(row.action, fx),
+                        Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -950,6 +957,7 @@ impl LogicalState for PreferencesScreen {
             c.str(choice.tag());
         });
         c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_episode_home_images), |c, enabled| { c.bool(enabled); });
+        c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_video_bitrates), |c, choices| {
             use crate::jf::video_preferences::VideoNetwork;
             for network in [VideoNetwork::Home, VideoNetwork::Internet] {
@@ -979,7 +987,7 @@ impl LogicalState for PreferencesScreen {
                 nj_platform::i18n::saved_preference().tag(), nj_platform::i18n::current().preference().tag());
             let _ = write!(out, " date_locale={} applied_date_locale={}",
                 crate::jf::store::current_date_locale().tag(), nj_platform::i18n::current().date_locale().tag());
-            let _ = write!(out, " episode_home_images={}", crate::jf::store::current_episode_home_images());
+            let _ = write!(out, " episode_home_images={} backdrops={}", crate::jf::store::current_episode_home_images(), crate::jf::store::current_detail_backdrops());
         }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
@@ -1667,7 +1675,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1692,6 +1700,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
                                 Action::NextVideoOverlay => next_video_overlay_enabled(),
                                 Action::EpisodeHomeImages => crate::jf::store::current_episode_home_images(),
+                                Action::DetailBackdrops => crate::jf::store::current_detail_backdrops(),
                                 Action::DtsToggle => crate::route::dts_passthrough().is_on(),
                                 Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {

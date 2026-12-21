@@ -341,5 +341,7 @@
   "jellyfin.player.next_video_countdown": "Следующее видео начнется через {seconds} с",
   "jellyfin.player.next_episode_title": "{show} - S{season}:E{episode} - {title}",
   "jellyfin.user.episode_home_images": "Использовать изображения эпизодов в разделах \"Далее\" и \"Продолжить Просмотр\"",
-  "jellyfin.user.episode_home_images_help": "В разделах \"Далее\" и \"Продолжить просмотр\" будут использоваться изображения эпизодов вместо головного эскиза сериала."
+  "jellyfin.user.episode_home_images_help": "В разделах \"Далее\" и \"Продолжить просмотр\" будут использоваться изображения эпизодов вместо головного эскиза сериала.",
+  "jellyfin.user.backdrops": "Задники",
+  "jellyfin.user.backdrops_help": "Отображать задники на заднем плане на некоторых страницах при просмотре медиатеки."
 }
