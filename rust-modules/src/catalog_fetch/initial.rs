@@ -180,7 +180,7 @@ fn movies(items: &[PmsMovie], w: &mut impl Sink) {
 fn movie(m: &PmsMovie, w: &mut impl Sink) {
     let PmsMovie { sid, sec, title, year, rating, dur_ns, part, thumb, still, art, summary, rk,
         vcodec, acodec, blur, has_blur, kind, resume_ms, show_rk, season_index, show_title,
-        ep_index, unwatched, watched, aired, child_count, home_audio } = m;
+        ep_index, unwatched, watched, aired, child_count, home_audio, recording_progress } = m;
     w.u32(sid.raw().into()); w.u64(*sec as u64); w.text(title); w.u32(*year as u32);
     w.text(rating); w.u64(*dur_ns as u64);
     for text in [part, thumb, still, art, summary, rk, vcodec, acodec] { w.text(text); }
@@ -200,6 +200,8 @@ fn movie(m: &PmsMovie, w: &mut impl Sink) {
             if let Some(value) = value {w.u64(value as u64);}
         }
     }
+    w.boolean(recording_progress.is_some());
+    if let Some(progress) = recording_progress { w.u32(u32::from(*progress)); }
 }
 
 #[cfg(test)]
