@@ -254,7 +254,7 @@ fn live_playback_decisions_reports_and_watched_state() {
 
     for (t, state) in [(1000, TimelineState::Playing), (6000, TimelineState::Paused), (9000, TimelineState::Stopped)] {
         let ok = c.timeline(&TimelineReport { rating_key: &rk, state, time_ms: t, duration_ms: d.duration, session, presented: true,
-            play_queue_id: "", play_queue_item_id: "", audio_stream_id: 0, subtitle_stream_id: 0 });
+            play_queue_id: "", play_queue_item_id: "", audio_stream_id: 0, subtitle_stream_id: 0, repeat: crate::catalog::VideoRepeat::Off });
         assert!(ok, "{} report", state.as_str());
     }
 

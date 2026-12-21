@@ -65,6 +65,7 @@ fn report(lb: &JfLoopback, session: &str, state: crate::catalog::TimelineState, 
         play_queue_item_id: "",
         audio_stream_id: 2,
         subtitle_stream_id: 0,
+        repeat: crate::catalog::VideoRepeat::Off,
         presented: true,
     }));
 }
@@ -567,6 +568,7 @@ fn stop(lb: &JfLoopback, session: &str, time_ms: i64, presented: bool) {
         play_queue_item_id: "",
         audio_stream_id: 2,
         subtitle_stream_id: 0,
+        repeat: crate::catalog::VideoRepeat::Off,
         presented,
     });
 }

@@ -109,6 +109,9 @@ pub(crate) fn is_started() -> bool {
 pub(crate) fn apply_more_action(ps: &mut crate::route::PlaybackSession, pa: &mut crate::player::adapter::PlayerAdapter, bridge: &mut super::bridge::Bridge, a: crate::appkit::more_menu::Action) {
     match a {
         crate::appkit::more_menu::Action::ToggleStats => crate::app::diagnostics::toggle(),
+        crate::appkit::more_menu::Action::SetRepeat(mode) => {
+            if !bridge.syncplay.repeat_video(mode) { crate::route::set_video_repeat(ps, mode); }
+        }
         // A rung of the playback-quality ladder — a routing POLICY, not a number handed to a
         // running stream. Not deferred either: `route::set_quality` re-asks the routing question
         // for the playback on screen and reloads only when the answer changed.
@@ -807,15 +810,37 @@ pub(crate) fn finish_playback(
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
     if bridge.syncplay.advance(false) { return true; }
+    let repeat = crate::route::video_repeat(ps);
+    if repeat == crate::catalog::VideoRepeat::One && play_video_repeat(ps, pa, pages, bridge) { return true; }
     if (crate::route::explicit_queue_active(ps) || crate::route::playing_next_episode_mode(ps) != crate::route::NextEpisodeMode::Off)
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
         return true;
     }
+    if repeat == crate::catalog::VideoRepeat::All && play_video_repeat(ps, pa, pages, bridge) { return true; }
     exit_player(ps, pa, refresh_hubs_at, pages);
     // The ring goes back to the scrubber for the NEXT session, and the next session is a fresh
     // instance — so there is nothing to park here any more (`start_playback`'s note).
     false
+}
+
+/// A repeat is a new signed playback from zero. Complete the old occurrence's timeline and
+/// initiate the replacement through the same asynchronous native start used by Up Next.
+fn play_video_repeat(
+    ps: &mut crate::route::PlaybackSession,
+    pa: &mut crate::player::adapter::PlayerAdapter,
+    pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
+    bridge: &mut super::bridge::Bridge,
+) -> bool {
+    if !crate::route::can_repeat_video(ps) { return false; }
+    ps.finished = true;
+    close_player_overlays(pages);
+    crate::player::stop_bufferfeed(ps, pa);
+    let Some((sid, rk)) = crate::route::request_video_repeat(ps, bridge.metadata_mut()) else { return false; };
+    bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::RetirePlaying);
+    bridge.metadata_mut().run(crate::stores::metadata::MetadataCmd::RequestDetail { sid, rk });
+    start_playback(ps, pa, 0, Origin::Unchanged, HUD_LINGER_MS, None, pages, bridge);
+    true
 }
 
 /// Activate whatever occupies the control row. ONE dispatch for both the OK key and the

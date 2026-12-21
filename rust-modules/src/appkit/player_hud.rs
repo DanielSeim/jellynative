@@ -838,7 +838,7 @@ fn stock_tail_offer(pos_ms: i64, duration_ms: i64) -> Option<crate::metadata::Ma
 /// handlers and the draw, so re-deriving per call site let a keypress dispatch to a control that
 /// the same frame then declined to draw.
 pub(crate) fn slot(ps: &crate::route::PlaybackSession, meta: crate::metadata::MetadataView<'_>) -> ControlSlot {
-    let has_next = crate::route::up_next(ps).is_some();
+    let has_next = crate::route::up_next(ps).is_some() && crate::route::video_repeat(ps) != crate::catalog::VideoRepeat::One;
     let mode = crate::route::playing_next_episode_mode(ps);
     // The data layer does not read the player: the playhead is sampled here, once, and handed in.
     let head = crate::metadata::Playhead {

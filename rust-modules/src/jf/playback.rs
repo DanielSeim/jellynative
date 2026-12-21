@@ -286,6 +286,7 @@ struct Session {
     play_method: PlayMethod,
     audio_index: Option<i64>,
     subtitle_index: Option<i64>,
+    repeat: crate::catalog::VideoRepeat,
     /// `/Sessions/Playing` has been sent; later reports are `/Progress`.
     started: bool,
     /// `PlaybackStartTimeTicks` — UTC of the first report for this playback, held so every later
@@ -867,7 +868,7 @@ fn report_body(
         play_method: s.play_method.as_str().into(),
         playback_start_time_ticks: (s.start_time_ticks > 0).then_some(s.start_time_ticks),
         playback_order: Some("Default"),
-        repeat_mode: Some("RepeatNone"),
+        repeat_mode: Some(s.repeat.as_str()),
         playlist_item_id,
         live_stream_id: s.live_stream_id.clone(),
         is_muted: volume.map(|v| v.muted),
@@ -1147,6 +1148,7 @@ impl Jf<'_> {
             play_method: method,
             audio_index,
             subtitle_index: ask.subtitle_index,
+            repeat: crate::catalog::VideoRepeat::Off,
             started: false,
             start_time_ticks: 0,
             live_stream_id: src.live_stream_id.clone().filter(|id| !id.is_empty()),
@@ -1330,6 +1332,7 @@ impl Jf<'_> {
         let playlist_item_id = Some(r.play_queue_item_id)
             .filter(|id| !id.is_empty() && *id != "0")
             .map(str::to_string);
+        s.repeat = r.repeat;
         let paused = r.state == TimelineState::Paused;
         match r.state {
             // A playback that never put a picture on the panel is no playback: end its encoder and

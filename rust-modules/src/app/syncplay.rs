@@ -278,6 +278,12 @@ impl Owner {
         } }
     }
 
+    pub(super) fn repeat_video(&mut self, mode: crate::catalog::VideoRepeat) -> bool {
+        if !self.member() { return false; }
+        if self.owns_playback() && !self.audio { self.send(Request::Repeat(mode.as_str())); }
+        true
+    }
+
     fn describe_audio_queue(&mut self) {
         if let Some(queue)=&self.queue { self.send(Request::DescribeAudioQueue(queue.playlist.clone())); }
     }
@@ -564,6 +570,9 @@ pub(super) fn tick(app: &mut super::App) {
             }
         }
         tick_audio(app); return;
+    }
+    if let Some(queue) = &app.bridge.syncplay.queue {
+        crate::route::set_video_repeat(&mut app.player.session, crate::catalog::VideoRepeat::from_server(&queue.repeat_mode));
     }
     let state = crate::player::state(&app.player.session);
     if state == PlaybackState::Error {
