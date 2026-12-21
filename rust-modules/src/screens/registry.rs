@@ -150,6 +150,19 @@ pub(crate) enum AppFx {
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::AlbumFacets>>,
     },
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
+    LiveGuideSettings {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        settings: crate::jf::livetv::guide_options::Settings,
+        reply: std::sync::mpsc::Sender<bool>,
+    },
+    LiveGuideChannels {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        settings: crate::jf::livetv::guide_options::Settings,
+        categories: crate::jf::livetv::guide_options::Categories,
+        reply: std::sync::mpsc::Sender<Result<Vec<String>, crate::jf::livetv::Error>>,
+    },
     LiveGuideDay {
         sid:crate::catalog::ServerId,
         binding:(u32,u32),
@@ -2733,7 +2746,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Stock movie details and separate audio and subtitle selectors join the census.
 // The stock shared Search replaces the retired music-library search state.
 // The native multi-day Live TV guide records its signed day selection and schedule state.
-const SCREEN_SHAPES_PIN: u64 = 0xae3e_dab8_47e4_85f0;
+// Stock guide settings, signed ordering and programme indicator flags join the census.
+const SCREEN_SHAPES_PIN: u64 = 0xa96b_1e75_2f07_d9d0;
 
 #[cfg(test)]
 mod arg_tests {

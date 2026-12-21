@@ -626,6 +626,11 @@ pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
 /// The stock raised recording control uses the same dark neutral surface.
 pub const JELLYFIN_RECORDING_BUTTON: [f32; 4] = JELLYFIN_DIALOG_DIVIDER;
 /// Flat Dark TV movie detail surface.
+pub const JELLYFIN_GUIDE_SPORTS: [f32; 4] = rgb8(0x39, 0x49, 0xab);
+pub const JELLYFIN_GUIDE_MOVIE: [f32; 4] = rgb8(0x5e, 0x35, 0xb1);
+pub const JELLYFIN_GUIDE_KIDS: [f32; 4] = rgb8(0x03, 0x9b, 0xe5);
+pub const JELLYFIN_GUIDE_NEWS: [f32; 4] = rgb8(0x43, 0xa0, 0x47);
+pub const JELLYFIN_GUIDE_INDICATOR: [f32; 4] = rgb8(0x55,0x55,0x55);
 pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x12, 0x12, 0x12);
 pub const JELLYFIN_ACTION_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
 /// Empty artwork block on a TV music artist detail.

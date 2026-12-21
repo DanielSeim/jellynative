@@ -309,6 +309,7 @@ impl Dates {
                     for genre in &programme.genres {
                         c.str(genre);
                     }
+                    super::guide_settings::write_flags(c, programme.flags);
                 }
             }
         });

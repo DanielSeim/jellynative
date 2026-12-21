@@ -1662,5 +1662,77 @@
     "args": {
       "count": "str"
     }
+  },
+  "jellyfin.livetv.guide_settings": {
+    "value": "Settings",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.sort_channels": {
+    "value": "Sort channels by",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.channel_number": {
+    "value": "Channel number",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.recently_watched": {
+    "value": "Recently watched",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.favorite_first": {
+    "value": "Place favorite channels at the beginning",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.show_indicators": {
+    "value": "Show indicators for",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.hd_programs": {
+    "value": "HD programs",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.live_broadcasts": {
+    "value": "Live broadcasts",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.new_episodes": {
+    "value": "New episodes",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.premieres": {
+    "value": "Premieres",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.repeat_episodes": {
+    "value": "Repeat episodes",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.color_backgrounds": {
+    "value": "Color coded backgrounds",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.categories": {
+    "value": "Categories",
+    "description": "Stock Live TV guide settings"
+  },
+  "jellyfin.livetv.guide_live": {
+    "value": "Live",
+    "description": "Stock Live TV guide programme indicators"
+  },
+  "jellyfin.livetv.guide_premiere": {
+    "value": "Premiere",
+    "description": "Stock Live TV guide programme indicators"
+  },
+  "jellyfin.livetv.guide_new": {
+    "value": "New",
+    "description": "Stock Live TV guide programme indicators"
+  },
+  "jellyfin.livetv.guide_repeat": {
+    "value": "Repeat",
+    "description": "Stock Live TV guide programme indicators"
+  },
+  "jellyfin.livetv.guide_hd": {
+    "value": "HD",
+    "description": "Stock Live TV guide programme indicators"
   }
 }
