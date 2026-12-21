@@ -329,7 +329,14 @@ impl LiveTvScreen {
     }
 
     fn origin(&self) -> i64 {
-        if self.guide_dates.is_future(){return self.guide_dates.selected_start().map_or(0,|start|(start-self.read_unix_s)*1000);}
+        if self.guide_dates.is_future() {
+            let now = self.read_unix_s + self.age_ms().div_euclid(1000);
+            let local = now + crate::ui::fmt::local_offset_s(now);
+            let hour = (local.rem_euclid(86400) / 3600) as i32;
+            return self.guide_dates.selected_start().map_or(0, |start| {
+                (crate::ui::fmt::local_day_hour(start, hour).unwrap_or(start) - self.read_unix_s) * 1000
+            });
+        }
         if self.guide_dates.len()>0 {
             let age=self.age_ms();let local=(self.read_unix_s+self.offset_s)*1000+age;
             return age-local.rem_euclid(2*HALF_HOUR_MS);
@@ -423,6 +430,7 @@ impl LiveTvScreen {
 
     fn landing(&self, channel: usize, at: i64) -> Cell {
         let programmes = &self.rows[channel].channel.programmes;
+        let at = if self.guide_dates.is_future() && at == self.age_ms() { self.origin() } else { at };
         Cell { channel, programme: programme_at(programmes, at, self.age_ms()) }
     }
 
@@ -835,7 +843,8 @@ impl LiveTvScreen {
     fn targets(&self, cell: Option<Cell>) -> (f32, f32) {
         let Some(cell) = cell else { return (0.0, 0.0) };
         let top = cell.channel.saturating_sub(1).min(self.rows.len().saturating_sub(ROWS));
-        let left = window_left(self.cursor(cell) - self.origin());
+        let ahead = self.cursor(cell) - self.origin();
+        let left = if self.guide_dates.is_future() && ahead < 0 { ahead.div_euclid(HALF_HOUR_MS) * HALF_HOUR_MS } else { window_left(ahead) };
         (top as f32 * ROW_PITCH, (left / MINUTE_MS) as f32)
     }
 

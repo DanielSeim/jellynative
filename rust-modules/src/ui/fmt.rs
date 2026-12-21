@@ -131,6 +131,21 @@ pub(crate) fn local_day_start(unix_s:i64,offset_days:i32)->Option<i64>{
     (start!=-1).then_some(start as i64)
 }
 
+/// The requested wall-clock hour on a local calendar day, including daylight-saving transitions.
+pub(crate) fn local_day_hour(day: i64, hour: i32) -> Option<i64> {
+    let t = day as libc::time_t;
+    // SAFETY: localtime_r writes only to the initialized output value.
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() { return None; }
+    tm.tm_hour = hour;
+    tm.tm_min = 0;
+    tm.tm_sec = 0;
+    tm.tm_isdst = -1;
+    // SAFETY: mktime normalizes a caller-owned tm under the local timezone's current rules.
+    let epoch = unsafe { libc::mktime(&mut tm) };
+    (epoch != -1).then_some(epoch as i64)
+}
+
 /// Abbreviated weekday and localized day number for the stock two-line guide date tab.
 pub(crate) fn guide_day_labels(unix_s:i64)->Option<(String,String)>{
     let t=unix_s as libc::time_t;
