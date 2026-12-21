@@ -318,6 +318,52 @@ impl LandingTarget {
     }
 }
 
+/// The local side of a Home form. Server-owned settings use `PreferenceSnapshot`; this draft
+/// contains a complete section layout and only the pending per-library landing changes.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct HomeLocalDraft {
+    pub(crate) layout: Layout,
+    pub(crate) orientation: Option<Orientation>,
+    pub(crate) landings: Vec<(LandingTarget, Landing)>,
+}
+
+impl HomeLocalDraft {
+    pub(crate) fn current() -> Self {
+        Self { layout: super::store::current_home_layout().unwrap_or_default(),
+            orientation: super::store::current_home_orientation(), landings: Vec::new() }
+    }
+
+    pub(crate) fn landing(&self, target: LandingTarget) -> Landing {
+        self.landings.iter().find(|(candidate, _)| *candidate == target)
+            .map_or_else(|| target.current(), |(_, choice)| *choice)
+    }
+
+    pub(crate) fn select_landing(&mut self, target: LandingTarget, choice: Landing) {
+        if !target.kind.options().contains(&choice) { return; }
+        if let Some((_, previous)) = self.landings.iter_mut().find(|(candidate, _)| *candidate == target) {
+            *previous = choice;
+        } else { self.landings.push((target, choice)); }
+    }
+
+    pub(crate) fn save(self, sid: crate::catalog::ServerId, binding: super::music::Binding) -> bool {
+        let Ok(seat) = super::signed_in::SignedIn::capture(sid) else { return false; };
+        if seat.binding() != binding || !seat.is_current() { return false; }
+        let Some(client) = crate::catalog::client_for(sid) else { return false; };
+        let mut library = Vec::new();
+        let mut live_tv = None;
+        for (target, choice) in self.landings {
+            if target.sid != sid || target.binding != binding || !target.kind.options().contains(&choice) { return false; }
+            let value = (choice != target.kind.options()[0]).then_some(choice);
+            if target.kind == LandingKind::LiveTv { live_tv = Some(value); }
+            else {
+                let Some(id) = super::ids::guid_of(target.library) else { return false; };
+                library.push((id, value));
+            }
+        }
+        super::store::set_home_preferences(&client.origin().server_url(), &seat.user, self.layout, self.orientation, library, live_tv)
+    }
+}
+
 pub(crate) fn change_landing(target: LandingTarget, landing: Landing) -> bool {
     if !target.kind.options().contains(&landing) { return false; }
     let Ok(seat) = super::signed_in::SignedIn::capture(target.sid) else { return false; };
