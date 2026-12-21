@@ -1790,6 +1790,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::LiveChannelSchedule {sid,binding,channel,reply}=>{
+                nj_base::task::spawn_small("live-channel-schedule",move||{
+                    let _=reply.send(crate::jf::livetv::channel_schedule::read(sid,binding,&channel));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveGuideSettings {sid,binding,settings,reply}=>{
                 let _=nj_base::storage_worker::submit_retained(move||{
                     let _=reply.send(crate::jf::livetv::guide_options::save(sid,binding,settings));

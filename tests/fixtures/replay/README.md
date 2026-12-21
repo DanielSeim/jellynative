@@ -580,3 +580,5 @@ The native DVR catalogue and staged editor change the screen shape to 2881726844
 The multi-day Guide records signed selected-day schedule state. The screen shape changes to 12555713296170518000 and combined fingerprint to 13440946465870247086. All three anchors were recaptured and validated in [50729884761](https://github.com/DanielSeim/jellynative/actions/runs/50729884761).
 
 The stock Guide settings, signed channel order and programme indicators change the screen shape to 12207884703566911952 and combined fingerprint to 14050336234567200706. All three anchors were recaptured and validated in [50733696096](https://github.com/DanielSeim/jellynative/actions/runs/50733696096).
+
+The full signed channel schedule and nested programme channel link change the screen shape to 7503392161635201478 and combined fingerprint to 7376481716744324064. All three anchors were recaptured and validated in [50736266928](https://github.com/DanielSeim/jellynative/actions/runs/50736266928).
