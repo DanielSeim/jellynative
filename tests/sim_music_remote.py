@@ -504,10 +504,11 @@ def exercise(binary, out):
         for row in range(1, 10):
             send("down")
             expect(page="albums", selected=4 + 6 * row)
+        # Stock page size 100 keeps the 64 albums on one page. Approaching the
+        # bounded 60-item network batch prefetches the four remaining albums;
+        # the next grid-row navigation keeps the selected column and identity.
         send("down")
-        expect(page="albums", selected=1)
-        send("ok")
-        expect(page="albums", rows=64, selected=63, busy="false")
+        expect(page="albums", rows=64, selected=64, busy="false", page_start=0, page_size=100)
         # Sort by album artist through the visible toolbar. Use Back from an open menu
         # and verify it restores the sort control without leaving the library.
         tools = 0x4000_0000 - 128
