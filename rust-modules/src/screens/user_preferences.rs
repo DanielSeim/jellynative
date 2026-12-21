@@ -409,6 +409,9 @@ impl PreferencesScreen {
                     row(msg::jellyfin_settings_subtitle_mode(), Icon::Cc,
                         Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleMode))),
                 ];
+                // Until the signed account has arrived, leave only the two fixed rows in the
+                // focus graph so an async permission result cannot change a focused action.
+                if self.subtitle_draft.is_none() { return rows; }
                 if self.can_transcode_video() {
                     rows.push(row(msg::jellyfin_user_burn_subtitles(), Icon::Cc,
                         Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleBurn))));
