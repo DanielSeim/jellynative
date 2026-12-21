@@ -569,4 +569,4 @@ The native Live TV page now retains its channel identity, selected programme wit
 
 ### Stock Live TV Programs state
 
-The Live TV page now retains six actual recommendation shelves, expanded category pages and their selection, failure and paging state. The screen shape changes from 18164666601189561179 to 10308145753372138519 and the combined fingerprint changes from 1086703935678711849 to 5606951816049657104. All three controlled synthetic input recordings were recaptured and validated in [50714108515](https://github.com/DanielSeim/jellynative/actions/runs/50714108515).
+The Live TV page now retains six actual recommendation shelves, expanded category pages and their selection, failure and paging state. The screen shape changes from 18164666601189561179 to 10308145753372138519 and the combined fingerprint changes from 1086703935678711849 to 880497225262932878. All three controlled synthetic input recordings were recaptured and validated in [50714108515](https://github.com/DanielSeim/jellynative/actions/runs/50714108515).

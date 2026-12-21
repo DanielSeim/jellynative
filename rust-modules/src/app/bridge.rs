@@ -1790,9 +1790,9 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::LiveGuide { sid, reply } => {
+            AppFx::LiveGuide { sid, binding, reply } => {
                 nj_base::task::spawn_small("live-guide", move || {
-                    let _ = reply.send(crate::jf::livetv::guide(sid));
+                    let _ = reply.send(crate::jf::livetv::guide(sid, binding));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -1814,12 +1814,17 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::LiveFavourite { sid, channel, on, reply } => {
-                nj_base::task::spawn_small("live-favourite", move || {
-                    let taken = crate::jf::livetv::set_favourite(sid, &channel, on).is_ok();
+            AppFx::LiveFavourite { sid, binding, channel, on, reply } => {
+                let fallback = (channel.clone(), reply.clone());
+                let spawned = nj_base::task::spawn_small("live-favourite", move || {
+                    let taken = crate::jf::livetv::set_favourite(sid, binding, &channel, on).is_ok();
                     let _ = reply.send((channel, on, taken));
                     nj_machine::idle::invalidate();
                 });
+                if !spawned {
+                    let _ = fallback.1.send((fallback.0,on,false));
+                    nj_machine::idle::invalidate();
+                }
             }
             AppFx::Store(id, cmd) => out.push(Fx::Deliver(MachineId::Store(id.ord()), Delivery::Machine(AppMsg::Store(cmd)))),
             AppFx::StoreWork(work) => out.push(Fx::Deliver(

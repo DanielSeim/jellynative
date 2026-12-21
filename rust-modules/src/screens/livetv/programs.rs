@@ -170,7 +170,13 @@ impl Programs {
         self.heading(elem).is_some() || self.position(elem).is_some()
     }
 
-    fn request_page<H: AppLike>(&mut self, sid: ServerId, start: usize, fx: &mut Effects<'_, H>) {
+    fn request_page<H: AppLike>(
+        &mut self,
+        sid: ServerId,
+        binding: Option<(u32, u32)>,
+        start: usize,
+        fx: &mut Effects<'_, H>,
+    ) {
         let Some(listing) = self.listing.as_mut() else {
             return;
         };
@@ -179,7 +185,7 @@ impl Programs {
         }
         listing.requested = start;
         listing.failed = false;
-        let Some(binding) = crate::jf::favorites::binding(sid) else {
+        let Some(binding) = binding else {
             listing.failed = true;
             fx.invalidate(Provenance::Input);
             return;
@@ -200,6 +206,7 @@ impl Programs {
         &mut self,
         elem: u32,
         sid: ServerId,
+        binding: Option<(u32, u32)>,
         fx: &mut Effects<'_, H>,
     ) -> bool {
         if let Some(index) = self.heading(elem) {
@@ -213,7 +220,7 @@ impl Programs {
                 previous_starts: Vec::new(),
             });
             self.pending = None;
-            self.request_page(sid, 0, fx);
+            self.request_page(sid, binding, 0, fx);
             return true;
         }
         if !self.list_actions().contains(&elem) {
@@ -233,7 +240,7 @@ impl Programs {
                 .map_or(0, |page| page.start.saturating_add(page.received)),
             _ => listing.requested,
         };
-        self.request_page(sid, start, fx);
+        self.request_page(sid, binding, start, fx);
         true
     }
 

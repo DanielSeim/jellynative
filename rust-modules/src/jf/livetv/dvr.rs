@@ -1,6 +1,6 @@
 //! Signed Live TV recording actions. The server owns timer identity, settings and recording
 //! policy. Defaults are passed back intact as the official client does.
-use super::Error;
+use super::{capture, Error};
 use crate::catalog::ServerId;
 use crate::http::Method;
 use crate::jf::{
@@ -62,14 +62,6 @@ fn guid(value: &str) -> Result<String, Error> {
     } else {
         Err(Error::Failed)
     }
-}
-
-fn capture(sid: ServerId, binding: (u32, u32)) -> Result<SignedIn, Error> {
-    let session = SignedIn::capture(sid)?;
-    if session.binding() != binding {
-        return Err(Error::Forbidden);
-    }
-    Ok(session)
 }
 
 fn get<T: for<'de> Deserialize<'de>>(session: &SignedIn, path: &str) -> Result<T, Error> {
