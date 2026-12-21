@@ -1351,7 +1351,8 @@ impl LiveTvScreen {
                 clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Press }); }
         }
         if self.rows.is_empty() && !(self.view==Show::Channels && self.landed.is_some() && self.favourites_only) {
-            TextView::new(self.status(), size::BODY, theme::TEXT_READING).with_measure(f.measure)
+            let status=if self.view==Show::Guide&&self.guide_settings.failed(){msg::jellyfin_livetv_failed()}else if self.view==Show::Guide&&self.guide_settings.busy(){msg::jellyfin_livetv_loading()}else{self.status()};
+            TextView::new(status, size::BODY, theme::TEXT_READING).with_measure(f.measure)
                 .max_lines(3).draw(p, Rect::new(MARGIN_X, TITLE + space::MD, width, 160.0));
             return;
         }

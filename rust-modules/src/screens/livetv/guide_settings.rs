@@ -68,7 +68,6 @@ impl State {
         self.editor = Some(self.current);
         self.focus = 0;
         self.scroll = 0.0;
-        self.failed = false;
     }
     pub(super) fn editing(&self) -> bool {
         self.editor.is_some()
@@ -142,6 +141,7 @@ impl State {
         }
         let Some(binding) = binding else {
             self.failed = true;
+            fx.invalidate(Provenance::Input);
             return;
         };
         let (reply, receipt) = mpsc::channel();
@@ -153,6 +153,7 @@ impl State {
             settings: draft.settings,
             reply,
         }));
+        fx.invalidate(Provenance::Input);
     }
     fn accept<H: AppLike>(
         &mut self,
