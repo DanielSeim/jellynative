@@ -19,8 +19,11 @@ const PER_CHANNEL: i64 = 48;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Programme {
+    pub id: String,
     pub name: String,
     pub overview: String,
+    pub genres: Vec<String>,
+    pub thumb: String,
     /// When it starts and ends, in milliseconds from the moment the guide was read; a programme
     /// on air now starts at or before 0.
     pub start_ms: i64,
@@ -91,7 +94,7 @@ pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
         Ok(serde_json::from_slice::<Page>(&body).map_err(|_| Error::Failed)?.items)
     };
     let channels = read(Q::new("/LiveTv/Channels").s("userId", &session.user).b("AddCurrentProgram", true)
-        .s("Fields", "Overview").b("EnableUserData", true).i("ImageTypeLimit", 1)
+        .s("Fields", "Overview,Genres").b("EnableUserData", true).i("ImageTypeLimit", 1)
         .s("EnableImageTypes", "Primary").build())?;
     let now_s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
@@ -100,7 +103,7 @@ pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
     let upcoming = if channels.is_empty() { Vec::new() } else {
         read(Q::new("/LiveTv/Programs").s("UserId", &session.user)
             .s("MinEndDate", &iso(now_s)).s("MaxStartDate", &iso(now_s + HORIZON_S))
-            .s("SortBy", "StartDate").s("Fields", "Overview").b("EnableImages", false)
+            .s("SortBy", "StartDate").s("Fields", "Overview,Genres").i("ImageTypeLimit", 1).s("EnableImageTypes", "Primary")
             .b("EnableUserData", false).i("Limit", PER_CHANNEL * channels.len() as i64).build())
             .unwrap_or_default()
     };
@@ -115,8 +118,11 @@ fn assemble(channels: Vec<BaseItemDto>, upcoming: &[BaseItemDto], now_s: i64) ->
         let start = iso_to_unix(p.start_date.as_deref()?);
         let end = iso_to_unix(p.end_date.as_deref()?);
         (start > 0 && end > start).then(|| Programme {
+            id: p.id.clone(),
             name: p.name.clone(),
             overview: p.overview.clone().unwrap_or_default(),
+            genres: p.genres.clone(),
+            thumb: super::images::primary(p),
             start_ms: (start - now_s) * 1000,
             end_ms: (end - now_s) * 1000,
         })
@@ -198,7 +204,7 @@ mod tests {
         assert_eq!(guide[0].number, "1");
         assert_eq!(names(&guide[0]), ["Test Card Hour", "The Tone Show", "Bars After Dark"]);
         assert_eq!(guide[0].on_at(0), Some(&Programme { name: "Test Card Hour".into(), overview: String::new(),
-            start_ms: -40 * 60_000, end_ms: 20 * 60_000 }));
+            start_ms: -40 * 60_000, end_ms: 20 * 60_000, ..Default::default() }));
         assert_eq!(guide[0].after(0).map(|p| (p.name.as_str(), p.start_ms)), Some(("The Tone Show", 20 * 60_000)));
         // Nothing on air: the next is the soonest to start.
         assert_eq!(guide[1].on_at(0), None);

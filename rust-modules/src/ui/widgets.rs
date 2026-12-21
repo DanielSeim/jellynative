@@ -257,6 +257,18 @@ pub(crate) fn resolve_tex_wh_on(
     crate::ui::tex::resolve_wh_on(srv, path, w, h, png != 0)
 }
 
+/// Resolve an image and keep its complete aspect ratio within a television artwork slot.
+/// Returns false while the image is unavailable so the caller can draw its themed fallback.
+pub(crate) fn draw_contained_art(p: Painter, frame: Rect, sid: u16, key: &str, radius: f32) -> bool {
+    if key.is_empty() || frame.w <= 0.0 || frame.h <= 0.0 { return false; }
+    let (texture, width, height) = resolve_tex_wh_on(sid, key, frame.w as i32, frame.h as i32, 0);
+    if texture == 0 || width <= 0.0 || height <= 0.0 { return false; }
+    let scale = (frame.w / width).min(frame.h / height);
+    let (w, h) = (width * scale, height * scale);
+    p.tex(texture, Rect::new(frame.cx()-w/2.0, frame.cy()-h/2.0, w, h), radius, theme::TINT_WHITE);
+    true
+}
+
 /// The prefetch twin of [`resolve_tex_wh_on`]: the same key through `ui::tex::warm_on` — start the
 /// fetch, take no texture, take no LRU protection. Same arguments on purpose, so a screen warms EXACTLY the key it will later
 /// resolve; a warm at a different size — or on a different server — is a different slot and buys
