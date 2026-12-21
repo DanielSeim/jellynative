@@ -304,7 +304,7 @@ impl Owner {
             let ink = theme::TINT_WHITE;
             Label::new(line.label.as_ptr(), FONT, ink)
                 .draw(p, Rect::new(line.x, line.y, line.label_width, ROW_H));
-            if !line.value.as_bytes().is_empty() {
+            if !line.value.to_bytes().is_empty() {
                 let x = line.x + line.label_width + GAP;
                 Label::new(line.value.as_ptr(), FONT, ink).draw(
                     p,
