@@ -13,7 +13,7 @@ use crate::ui::screen::{
 use crate::ui::text_view::TextView;
 use crate::ui::{
     icons::{self, Icon},
-    label::HAlign,
+    label::{HAlign, Label},
     theme, widgets, Rect,
 };
 use nj_machine::machine::{
@@ -312,6 +312,7 @@ impl<H: AppLike> Screen<H> for RefreshScreen {
             .filter(|focus| focus.entry == self.entry)
             .map(|key| key.elem);
         theme::draw_stock_page(p);
+        theme::draw_stock_header(p, Rect::new(0.0, 0.0, Rect::FULL.w, 129.0));
         icons::draw(
             p,
             Icon::BackArrow,
@@ -319,7 +320,7 @@ impl<H: AppLike> Screen<H> for RefreshScreen {
             if selected == Some(BACK) {
                 theme::stock_accent()
             } else {
-                theme::stock_text()
+                theme::stock_header_ink()
             },
         );
         let title = if self.picker {
@@ -327,10 +328,10 @@ impl<H: AppLike> Screen<H> for RefreshScreen {
         } else {
             msg::jellyfin_media_refresh_title()
         };
-        TextView::new(title, theme::size::HEADLINE, theme::stock_text())
+        TextView::new(title, theme::size::HEADLINE, theme::stock_header_ink())
             .with_measure(f.measure)
             .max_lines(1)
-            .draw(p, Rect::new(112.0, 43.0, 1400.0, 43.0));
+            .draw(p, Rect::new(112.0, 53.0, 1400.0, 43.0));
         if self.picker {
             for (index, mode) in MODES.into_iter().enumerate() {
                 let elem = FIRST_MODE + index as u32;
@@ -389,7 +390,7 @@ impl<H: AppLike> Screen<H> for RefreshScreen {
                     );
                 }
             }
-            let help_y = if self.full() { 557.0 } else { 333.0 };
+            let help_y = if self.full() { 587.0 } else { 363.0 };
             TextView::new(
                 msg::jellyfin_media_refresh_help(),
                 theme::size::LABEL,
@@ -401,15 +402,16 @@ impl<H: AppLike> Screen<H> for RefreshScreen {
                 let focused = selected == Some(SUBMIT);
                 let paint = if focused { rect.scaled(1.15) } else { rect };
                 p.rrect(paint, 5.0, 5.0, theme::stock_accent());
-                TextView::new(
+                let label = f.measure.fit_line(
                     msg::jellyfin_media_refresh_submit(),
+                    paint.w - 32.0,
                     theme::size::LABEL,
-                    theme::TINT_WHITE,
-                )
-                .with_measure(f.measure)
-                .bold()
-                .h(HAlign::Center)
-                .draw(p, paint);
+                    true,
+                );
+                Label::new(label.as_ptr(), theme::size::LABEL, theme::TINT_WHITE)
+                    .bold()
+                    .h(HAlign::Center)
+                    .draw(p, paint);
                 if let Some(result) = self.result {
                     let text = if result == Outcome::Refused {
                         msg::jellyfin_media_refresh_refused()
