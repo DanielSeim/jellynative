@@ -36,6 +36,7 @@ use super::registry::{word, AccountPreferenceReply, AppFx, PreferenceCmd, BAND};
 
 mod picker;
 pub(crate) use picker::{PickerPage, SHAPE as PICKER_SHAPE};
+pub(super) use picker::native_options;
 
 pub(crate) const SHAPE: &str = "PreferencesV3{kind:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,values:[str]}";
 
@@ -109,7 +110,7 @@ pub(crate) fn display_language_label(language: nj_platform::i18n::Preference) ->
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Value { PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+pub(super) enum Value { PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }

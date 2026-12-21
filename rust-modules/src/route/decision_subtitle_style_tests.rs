@@ -81,3 +81,18 @@ fn select_reports_a_failed_write_and_keeps_the_live_value() {
     let _ = std::fs::remove_dir_all(&dir);
     drop(session);
 }
+
+#[test]
+fn saving_subtitle_appearance_persists_both_settings_in_one_update() {
+    let _g = nj_base::testlock::serial();
+    let _session = crate::catalog::session::TempSession::new("subtitle-appearance-save");
+    let _restore = Restore(subtitle_size(), subtitle_position());
+    let (tx, rx) = mpsc::channel();
+    select_subtitle_appearance(SubtitleSize::Large, SubtitlePosition::High, tx);
+    assert_eq!(subtitle_size(), SubtitleSize::Large);
+    assert_eq!(subtitle_position(), SubtitlePosition::High);
+    assert!(recv(&rx));
+    let saved = crate::catalog::session::load();
+    assert_eq!(saved.subtitle_size, SubtitleSize::Large);
+    assert_eq!(saved.subtitle_position, SubtitlePosition::High);
+}

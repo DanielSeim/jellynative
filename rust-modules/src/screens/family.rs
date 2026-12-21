@@ -90,8 +90,26 @@ pub(crate) enum SettingsPage {
     Picker(PickerKind),
     /// A picker opened directly over the native television preferences page.
     NativePicker(PickerKind),
+    SubtitleDraftPicker(SubtitleDraftTarget),
     /// What BACK does at a root (`screens::root_back`).
     RootBack,
+}
+
+/// A temporary option list owned by an open subtitle form.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct SubtitleDraftTarget {
+    pub owner: nj_machine::machine::InstanceId,
+    pub sid: crate::catalog::ServerId,
+    pub binding: crate::jf::music::Binding,
+    pub field: PickerKind,
+    pub selected: u32,
+}
+
+impl LogicalState for SubtitleDraftTarget {
+    fn write(&self, c: &mut Canon) {
+        c.u32(self.owner.0).u32(self.sid.raw().into()).u32(self.binding.0)
+            .u32(self.binding.1).u8(self.field.code()).u32(self.selected);
+    }
 }
 
 /// Which preference a [`SettingsPage::Picker`] edits. The parent page (`Playback` for the local ones,
@@ -195,6 +213,7 @@ impl ScreenArg for SettingsPage {
             SettingsPage::Picker(_) => 112,
             SettingsPage::RootBack => 113,
             SettingsPage::NativePicker(_) => 114,
+            SettingsPage::SubtitleDraftPicker(_) => 115,
         })
     }
     fn title(&self) -> Option<&str> {
@@ -234,7 +253,9 @@ impl LogicalState for SettingsPage {
             | SettingsPage::RootBack => 0,
             SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) => *i,
             SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) => kind.code(),
+            SettingsPage::SubtitleDraftPicker(target) => target.field.code(),
         });
+        if let SettingsPage::SubtitleDraftPicker(target) = self { target.write(w); }
         if let SettingsPage::Picker(PickerKind::LibraryLanding(target)) | SettingsPage::NativePicker(PickerKind::LibraryLanding(target)) = self {
             target.write(w);
         }
@@ -267,11 +288,13 @@ impl LogicalState for SettingsPage {
             SettingsPage::ConsentStage(_) => "stage",
             SettingsPage::Picker(_) => "picker",
             SettingsPage::NativePicker(_) => "native-picker",
+            SettingsPage::SubtitleDraftPicker(_) => "subtitle-draft-picker",
             SettingsPage::RootBack => "root-back",
         });
         if let SettingsPage::Document(i) | SettingsPage::Preview(i) | SettingsPage::ConsentStage(i) = self {
             out.push_str(&format!("[{i}]"));
         }
+        if let SettingsPage::SubtitleDraftPicker(target) = self { out.push_str(&format!("[{}]", target.field.code())); }
         if let SettingsPage::Picker(kind) | SettingsPage::NativePicker(kind) = self {
             out.push_str(&format!("[{}]", kind.code()));
         }
@@ -427,6 +450,10 @@ mod tests {
             SettingsPage::ConsentStage(0),
             SettingsPage::Picker(PickerKind::Quality),
             SettingsPage::NativePicker(PickerKind::Quality),
+            SettingsPage::SubtitleDraftPicker(SubtitleDraftTarget {
+                owner: nj_machine::machine::InstanceId(1), sid: crate::catalog::ServerId::from_raw(1),
+                binding: (1, 1), field: PickerKind::SubtitleMode, selected: 0,
+            }),
             SettingsPage::RootBack,
         ];
         let mut ids: Vec<u32> = pages.iter().map(|p| crate::ui::screen::ScreenArg::id(p).0).collect();

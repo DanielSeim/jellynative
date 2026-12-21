@@ -1656,6 +1656,8 @@ impl Bridge {
                 Delivery::Machine(AppMsg::Session(crate::auth::owner::SessionEvent::Command(command))))),
             AppFx::SessionEffect(effect) => self.session_effect(effect, out),
             AppFx::Preferences(command) => super::preferences::execute(command),
+            AppFx::SubtitleDraftPick { target, choice } => out.push(Fx::Deliver(MachineId::Instance(target.owner),
+                Delivery::Screen(ScreenEvent::App(AppMsg::SubtitleDraftPick { target, choice })))),
             AppFx::AudioPlaylist { sid, binding, request, reply } => {
                 let session = crate::jf::playlists::Session::capture_audio(sid, binding);
                 nj_base::task::spawn_small("audio-playlist", move || {

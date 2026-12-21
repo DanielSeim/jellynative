@@ -19,7 +19,8 @@
 use super::*;
 use crate::ui::decision_prompt::{DecisionPrompt, PromptStep};
 use crate::ui::screen::{At, Dir, Focusable, GroupSpec, Placed, Step};
-use super::super::family::ALERT_GROUP;
+use super::super::family::{ALERT_GROUP, SubtitleDraftTarget};
+use super::super::registry::SubtitleChoice;
 use super::super::registry::ALERT;
 
 /// The Retry row's focus key: above any option position (the language list is a few hundred rows).
@@ -38,12 +39,14 @@ struct PickerState {
     field: PickerKind, selected: u32, io: Io, quality: Quality, direct_play: DirectPlayMode,
     /// Position of the checked option (`u32::MAX` while none is).
     checked: u32, confirming: bool, affirmative: bool, alert_scroll: u32, native: bool,
+    draft: Option<SubtitleDraftTarget>,
 }
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
         c.u8(self.field.code()).u32(self.selected).bool(self.io.busy).str(&self.io.status)
             .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll).bool(self.native);
+        c.option(self.draft, |c, target| target.write(c));
         if let PickerKind::LibraryLanding(target) = self.field { target.write(c); }
         if let PickerKind::PlaybackSkip(target) = self.field { target.write(c); }
         if let PickerKind::DateTimeLocale(target) = self.field { target.write(c); }
@@ -55,7 +58,7 @@ impl LogicalState for PickerState {
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>,network_bitrate:if_selected<{sid:u32,instance:u32,token:u32,network:u8}>,segment_action:if_selected<{sid:u32,instance:u32,token:u32,kind:u8}>}";
+pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,subtitle_draft:opt<{owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32}>,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>,network_bitrate:if_selected<{sid:u32,instance:u32,token:u32,network:u8}>,segment_action:if_selected<{sid:u32,instance:u32,token:u32,kind:u8}>}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -90,11 +93,17 @@ impl PickerPage {
     pub(crate) fn native(entry: EntryId, field: PickerKind) -> Self {
         Self::with_layout(entry,field,true)
     }
+    pub(crate) fn subtitle_draft(entry: EntryId, target: SubtitleDraftTarget) -> Self {
+        let mut picker = Self::native(entry, target.field);
+        picker.state.draft = Some(target);
+        picker.rebuild(true);
+        picker
+    }
     fn with_layout(entry: EntryId, field: PickerKind, native:bool) -> Self {
         let mut s = Self { entry, form: FormTable::new(BAND),
             state: PickerState { field, selected: 0, io: Io { busy: false, status: String::new() },
                 quality: crate::route::quality(), direct_play: crate::route::direct_play_mode(),
-                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0, native },
+                checked: u32::MAX, confirming: false, affirmative: false, alert_scroll: 0, native, draft: None },
             copy: String::new(), txn: Txn::new(true),
             alert: DecisionPrompt::new(ALERT_GROUP, ALERT, ALERT + 1, nj_platform::i18n::msg::settings_cancel_c(), nj_platform::i18n::msg::settings_playback_enable_force_c()), awaiting: None };
         if native { s.form.table.set_plain_row_height(TV_ROW_HEIGHT); }
@@ -102,6 +111,9 @@ impl PickerPage {
         s
     }
     fn current(&self) -> Value {
+        if let Some(target) = self.state.draft {
+            if let Some((_, value)) = self.options().get(target.selected as usize) { return value.clone(); }
+        }
         resolve_value(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs())
     }
     /// Whether the STORED setting already is `value`. Only Size and Position can differ from
@@ -126,15 +138,8 @@ impl PickerPage {
         self.options().iter().position(|(_, v)| *v == current).map_or(u32::MAX, |i| i as u32)
     }
     fn options(&self)->Vec<(String,Value)> {
-        if self.state.native && self.state.field == PickerKind::SubtitleMode {
-            return [SubtitleMode::Default,SubtitleMode::Smart,SubtitleMode::OnlyForced,SubtitleMode::Always,SubtitleMode::None]
-                .into_iter().map(|mode|(tv_subtitle_mode_label(mode).into(),Value::Mode(mode))).collect();
-        }
-        let mut options=field_options(self.state.field,self.state.quality,self.state.direct_play,self.txn.prefs());
-        if self.state.native && matches!(self.state.field,PickerKind::AudioLanguage|PickerKind::SubtitleLanguage) {
-            if let Some((label,_))=options.first_mut(){*label=nj_platform::i18n::msg::jellyfin_settings_any_language().into();}
-        }
-        options
+        if self.state.native { return native_options(self.state.field, self.state.quality, self.state.direct_play, self.txn.prefs()); }
+        field_options(self.state.field,self.state.quality,self.state.direct_play,self.txn.prefs())
     }
 
     fn layout(&self)->RouteLayout {
@@ -235,6 +240,19 @@ impl PickerPage {
         }
     }
     fn pick(&mut self, value: Value, fx: &mut Effects<'_, InnerHost>) {
+        if let Some(target) = self.state.draft {
+            if crate::jf::favorites::binding(target.sid) != Some(target.binding) { self.pop(fx); return; }
+            let choice = match (target.field, value) {
+                (PickerKind::SubtitleLanguage, Value::Language(value)) => SubtitleChoice::Language(value),
+                (PickerKind::SubtitleMode, Value::Mode(value)) => SubtitleChoice::Mode(value),
+                (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => SubtitleChoice::Size(value),
+                (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => SubtitleChoice::Position(value),
+                _ => return,
+            };
+            fx.push(Fx::App(AppFx::SubtitleDraftPick { target, choice }));
+            self.pop(fx);
+            return;
+        }
         // OK on the checked row is not a change, and writes nothing to the server.
         if self.current() == value && self.durable(&value) { self.pop(fx); return; }
         if value == Value::DirectPlay(DirectPlayMode::Forced) && self.state.direct_play != DirectPlayMode::Forced {
@@ -281,6 +299,18 @@ impl PickerPage {
     fn writing_account(&self) -> bool {
         self.txn.saving && matches!(self.txn.pending, Some(Pending::Account(_) | Pending::Hbr(_)))
     }
+}
+
+pub(in crate::screens) fn native_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Vec<(String, Value)> {
+    if field == PickerKind::SubtitleMode {
+        return [SubtitleMode::Default, SubtitleMode::Smart, SubtitleMode::OnlyForced, SubtitleMode::Always, SubtitleMode::None]
+            .into_iter().map(|mode| (tv_subtitle_mode_label(mode).into(), Value::Mode(mode))).collect();
+    }
+    let mut options = field_options(field, quality, direct_play, prefs);
+    if matches!(field, PickerKind::AudioLanguage | PickerKind::SubtitleLanguage) {
+        if let Some((label, _)) = options.first_mut() { *label = nj_platform::i18n::msg::jellyfin_settings_any_language().into(); }
+    }
+    options
 }
 
 fn tv_subtitle_mode_label(mode:SubtitleMode)->&'static str {

@@ -5890,6 +5890,21 @@ pub(crate) fn select_subtitle_position(position: SubtitlePosition, reply: Option
     });
 }
 
+/// Apply both staged caption settings through one durable session update.
+pub(crate) fn select_subtitle_appearance(size: SubtitleSize, position: SubtitlePosition, reply: std::sync::mpsc::Sender<bool>) {
+    restore_subtitle_size(size);
+    restore_subtitle_position(position);
+    nj_machine::idle::invalidate();
+    let _ = nj_base::storage_worker::submit_retained(move || {
+        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_size(size).with_subtitle_position(position)))
+            .is_some_and(|write| matches!(write.classify(),
+                crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
+        if !saved { nj_base::eventlog::log("subtitle appearance: durable write failed"); }
+        let _ = reply.send(saved);
+        nj_machine::idle::invalidate();
+    });
+}
+
 pub(crate) fn forced_direct_play(ps: &PlaybackSession) -> bool {
     ps.direct_play_mode == DirectPlayMode::Forced
 }
