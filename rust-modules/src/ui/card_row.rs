@@ -553,7 +553,8 @@ impl HeadingStyle {
         match self {
             Self::Standard => (theme::size::HEADLINE, 1),
             Self::Jellyfin => (theme::JELLYFIN_SHELF_HEADING_SIZE, 0),
-            Self::WebOs => (46, 0),
+            // Stock section headings use 48.6 CSS pixels at the 1080p TV viewport.
+            Self::WebOs => (theme::size::DISPLAY, 0),
         }
     }
 

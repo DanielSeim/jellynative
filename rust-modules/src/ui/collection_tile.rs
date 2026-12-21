@@ -584,12 +584,12 @@ mod tests {
         }
     }
 
-    /// A typical name sets in BALANCED lines: two at 24px on G1's 250 tile, as the mock does; on the
-    /// header's 200 tile the band under the bigger deck holds two at the step-down size. No
-    /// narrower column keeps either count.
+    /// A typical name balances its lines within the actual stock-reference font metrics. At the
+    /// 200px header tile, the wider bold uppercase pair requires three lines at the step-down
+    /// size. The complete name still fits, remains centered and is no wider than greedy wrapping.
     #[test]
     fn a_typical_name_balances_its_lines() {
-        for (w, n, sz) in [(200.0, 2, 20), (250.0, 2, 24)] {
+        for (w, n, sz) in [(200.0, 3, 20), (250.0, 2, 24)] {
             let f = fit("Harbor Lights Mysteries", w);
             assert_eq!((f.lines.len(), f.sz), (n, sz), "{w}: {:?}", texts(&f));
             assert!(!elided(&f));

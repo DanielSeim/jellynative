@@ -1412,8 +1412,8 @@ print("== shipped fonts ==")
 # Landed 2026-08-01: Inter (SIL OFL 1.1). This is now a REAL gate, not an XFAIL — its job is to
 # stop Monotype Arial coming back through a stale local copy, which is exactly how it would
 # return (the files are named appfont*.ttf, so nothing about the filename reveals the swap).
-ALLOWED = {"Inter", "Arimo", "Roboto", "Noto Sans", "Source Sans 3", "Noto Sans CJK KR"}
-for f in ("pkg/appfont.ttf", "pkg/appfont-bold.ttf", "pkg/appfont-cjk.ttf"):
+ALLOWED = {"Liberation Sans", "Inter", "Arimo", "Roboto", "Noto Sans", "Source Sans 3", "Noto Sans CJK KR"}
+for f in ("pkg/appfont.ttf", "pkg/appfont-bold.ttf", "pkg/appfont-cjk.ttf", "pkg/stock-ui.ttf", "pkg/stock-ui-bold.ttf"):
     fam = font_family(ROOT / f)
     check(fam in ALLOWED, f"{f} family={fam!r} is redistributable (allowed: {sorted(ALLOWED)})")
 # The fallback face, checked for PRESENCE separately: the payload assertion below only runs when
@@ -1435,6 +1435,13 @@ check("Noto Sans CJK" in (ROOT / "THIRD-PARTY-NOTICES.md").read_text(),
 # holds the coverage; this holds that every face the manifest names exists, is whole, and is
 # attributed.
 import hashlib as _hashlib
+for _name, _sha in {
+    "stock-ui.ttf": "075e71be4c58beda172ecb574a799308f04c3d054c6a5b7434954d3b0f1b28d8",
+    "stock-ui-bold.ttf": "b72c65e551d653b54217ffad0d1454ce0657e4e8d4a28bcc79e0acd2598f4bf3",
+}.items():
+    _font = ROOT / "pkg" / _name
+    check(_font.is_file() and _hashlib.sha256(_font.read_bytes()).hexdigest() == _sha,
+          f"{_name} is the exact redistributable stock reference face")
 SUBS_DIR = ROOT / "pkg/fonts/subs"
 _subs_manifest = json.loads((SUBS_DIR / "manifest.json").read_text(encoding="utf-8"))
 _subs_notices = (ROOT / "THIRD-PARTY-NOTICES.md").read_text()
@@ -1525,7 +1532,7 @@ expected = {
     "nativejelly", "sentry-crash", "libass-plx.so.0", "appinfo.json", "icon.png", "largeIcon.png", "splash.png",
     # appfont-cjk.ttf is the fallback face. Its absence is not a cosmetic loss: every Korean,
     # Japanese and Chinese title in the library becomes tofu, which is LG checklist #6 and #48.
-    "appfont.ttf", "appfont-bold.ttf", "appfont-cjk.ttf", "OFL.txt",
+    "appfont.ttf", "appfont-bold.ttf", "appfont-cjk.ttf", "stock-ui.ttf", "stock-ui-bold.ttf", "OFL.txt",
     "THIRD-PARTY-NOTICES.md", "LICENSE", "LICENSING.md", "TRADEMARKS.md", *NEEDED_LICENCES,
 }
 data_blob = None

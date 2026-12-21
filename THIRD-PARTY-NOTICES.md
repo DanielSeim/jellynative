@@ -180,6 +180,13 @@ for a trademark note that applies to some of them.
 
 ### 2.3 Fonts
 
+**Liberation Sans** — `stock-ui.ttf`, `stock-ui-bold.ttf`. Unmodified Regular and Bold from Ubuntu
+`fonts-liberation` version `1:2.1.5-3build1`, upstream [Liberation Fonts 2.1.5](https://github.com/liberationfonts/liberation-fonts/tree/2.1.5).
+These are the actual metrically compatible Arial faces identified by the official Jellyfin TV reference browser.
+Digitized data copyright © 2010 Google Corporation with Reserved Font Names Arimo, Tinos and Cousine.
+Copyright © 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+Licence: **SIL Open Font License 1.1**, distributed as `OFL.txt`. Both files retain their upstream name tables.
+
 **Inter** — `appfont.ttf`, `appfont-bold.ttf`
 (`appfont-bold.ttf` also answers to the family name "PlxSubs", added as a name record.)
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter), per the fonts' own
@@ -538,7 +545,7 @@ runtime notices listed below:
 | `licenses/FreeType.txt` | FreeType's elected FTL and contributed module notices (§1.2) |
 | `licenses/HarfBuzz-Old-MIT.txt` | HarfBuzz and its copyright holders (§1.2) |
 
-`OFL.txt` (SIL Open Font License 1.1, for **Inter, Noto Sans CJK KR and the Noto Sans script faces** — §2.3) already ships at
+`OFL.txt` (SIL Open Font License 1.1, for **Liberation Sans, Inter, Noto Sans CJK KR and the Noto Sans script faces** — §2.3) already ships at
 the root of this package. Keep it there; do not add a second copy under `licenses/`, and do not
 add a second copy for the other fonts: the upstream licence bodies are identical (the Noto Sans
 script faces' differs by one URL line), and

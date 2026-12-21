@@ -26,6 +26,12 @@
 //! `(string bytes, size, bold)` — run splitting is a pure function of the string, so the key still
 //! determines the texture — and the `ink_t`/`ink_b` cap-band machinery still measures one texture.
 //!
+//! The official LG webOS client uses Arial, Helvetica, sans-serif. For strings fully covered by
+//! both the unmodified stock-reference Liberation Sans face and the supported Inter repertoire,
+//! the native renderer uses Liberation Sans directly. This preserves the stock Latin metrics
+//! while retaining the existing mixed-script chain below, including its baseline and coverage.
+//! Measurements and glyph rendering use the identical whole-string face choice.
+//!
 //! **The chain, in order:** Inter (`appfont.ttf`) → the **bundled** `appfont-cjk.ttf` → the
 //! television's own `/usr/share/fonts/DroidSansFallback.ttf`. The bundled face is the guarantee,
 //! because a submission is graded on whatever firmware the reviewer happens to have; the system
@@ -224,6 +230,9 @@ static mut TLF_VBOT: c_int = 0;
 const FONT_SLOTS: usize = if cfg!(feature = "hostsim") { 320 } else { 80 };
 static mut FONTS: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
 static mut FONTS_B: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];
+static mut STOCK_FONTS: [[*mut TtfFont; FONT_SLOTS]; 2] = [[std::ptr::null_mut(); FONT_SLOTS]; 2];
+static mut STOCK_FONT_UNAVAILABLE: [bool; 2] = [false; 2];
+static mut STOCK_FONT_LOGGED: [bool; 2] = [false; 2];
 static mut TEXT_OK: c_int = 0;
 
 #[derive(Clone, Copy)]
@@ -245,6 +254,8 @@ struct TCacheEntry {
     // visible glyph pixels. Lets callers centre by what's drawn, not the font's line box.
     ink_t: c_int,
     ink_b: c_int,
+    /// Fallback texture position relative to the stock regular/bold baseline.
+    origin_y: c_int,
     use_: c_uint,
     /// The [`TFRAME`] this entry was last drawn on — 0 for "never, this session".
     ///
@@ -266,6 +277,7 @@ impl TCacheEntry {
         h: 0,
         ink_t: 0,
         ink_b: 0,
+        origin_y: 0,
         use_: 0,
         last_frame: 0,
     };
@@ -632,7 +644,8 @@ pub fn warm_fonts_idle(budget_us: u64, now: impl FnMut() -> u64) -> usize {
         return 0;
     }
     warm_step(budget_us, now, |sz, bold, glyphs| unsafe {
-        let f = font_at(sz, bold);
+        let stock = stock_font_at(sz, bold);
+        let f = if stock.is_null() { font_at(sz, bold) } else { stock };
         if f.is_null() {
             return;
         }
@@ -768,6 +781,69 @@ unsafe fn font_at(sz: c_int, bold: c_int) -> *mut TtfFont {
         }
     }
     arr[sz]
+}
+
+/// Stock TV UI font. The original Inter faces remain the fallback and subtitle fonts.
+fn stock_font_name(bold: bool) -> &'static str {
+    if bold { "stock-ui-bold.ttf" } else { "stock-ui.ttf" }
+}
+
+unsafe fn stock_font_at(sz: c_int, bold: c_int) -> *mut TtfFont {
+    let weight = usize::from(bold != 0);
+    let size = sz.clamp(8, FONT_SLOTS as c_int - 1) as usize;
+    let fonts = &mut *addr_of_mut!(STOCK_FONTS);
+    let unavailable = &mut *addr_of_mut!(STOCK_FONT_UNAVAILABLE);
+    if fonts[weight][size].is_null() && !unavailable[weight] {
+        static PATHS: [std::sync::OnceLock<CString>; 2] = [const { std::sync::OnceLock::new() }; 2];
+        let path = PATHS[weight].get_or_init(|| {
+            let path = nj_base::paths::in_app_dir(stock_font_name(bold != 0));
+            CString::new(path.into_os_string().into_encoded_bytes())
+                .unwrap_or_else(|_| CString::new("/nonexistent").expect("literal has no NUL"))
+        });
+        let font = TTF_OpenFont(path.as_ptr(), size as c_int);
+        if font.is_null() {
+            unavailable[weight] = true;
+            log(&format!("stock typography: {} unavailable; retaining Inter", stock_font_name(bold != 0)));
+        } else {
+            TTF_SetFontHinting(font, TTF_HINTING_LIGHT);
+            fonts[weight][size] = font;
+            let logged = &mut *addr_of_mut!(STOCK_FONT_LOGGED);
+            if !logged[weight] {
+                logged[weight] = true;
+                log(&format!("stock typography: opened Liberation Sans {}", if bold != 0 { "Bold" } else { "Regular" }));
+            }
+        }
+    }
+    fonts[weight][size]
+}
+
+/// The ASCII fast path requires no coverage parsing. Non-ASCII text is admitted to the stock
+/// face only when it also belongs to the established Inter UI repertoire. Other text keeps the
+/// prior Inter/CJK/system chain, so a change of Latin typography cannot enable unshaped scripts.
+unsafe fn stock_face_for_text(bytes: &[u8], sz: c_int, bold: c_int) -> *mut TtfFont {
+    if !bytes.is_ascii() {
+        static COVERAGE: [std::sync::OnceLock<Option<nj_base::fontcov::Coverage>>; 2] =
+            [const { std::sync::OnceLock::new() }; 2];
+        let weight = usize::from(bold != 0);
+        let coverage = COVERAGE[weight].get_or_init(|| {
+            nj_base::fontcov::of_file(&nj_base::paths::in_app_dir(stock_font_name(bold != 0))).ok()
+        });
+        let covered = std::str::from_utf8(bytes).ok().is_some_and(|text| {
+            coverage.as_ref().is_some_and(|face| text.chars().all(|ch| {
+                face.contains(ch as u32) && link_covers(Link::Base, ch as u32)
+            }))
+        });
+        if !covered { return std::ptr::null_mut(); }
+    }
+    stock_font_at(sz, bold)
+}
+
+/// Keep a fallback run on the stock UI baseline without cropping its taller texture.
+unsafe fn fallback_origin_y(sz: c_int, bold: c_int) -> c_int {
+    let stock = stock_font_at(sz, bold);
+    let fallback = font_at(sz, bold);
+    if stock.is_null() || fallback.is_null() { 0 }
+    else { TTF_FontAscent(stock) - TTF_FontAscent(fallback) }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1226,13 +1302,13 @@ unsafe fn surface_ink_v(surf: *const SdlSurface) -> (c_int, c_int) {
     }
 }
 
-/// returns (GL texture id (0 on failure), w, h, ink_top, ink_bottom)
+/// returns (GL texture id (0 on failure), w, h, ink_top, ink_bottom, origin_y)
 unsafe fn text_tex(
     s_bytes: &[u8],
     s_c: *const c_char,
     sz: c_int,
     bold: c_int,
-) -> (c_uint, c_int, c_int, c_int, c_int) {
+) -> (c_uint, c_int, c_int, c_int, c_int, c_int) {
     let hash = key_hash(s_bytes, sz, bold);
     {
         let cache = &mut *addr_of_mut!(TCACHE_A);
@@ -1249,7 +1325,7 @@ unsafe fn text_tex(
                 TCLOCK = TCLOCK.wrapping_add(1);
                 e.use_ = TCLOCK;
                 touch(e);
-                return (e.tex, e.w, e.h, e.ink_t, e.ink_b);
+                return (e.tex, e.w, e.h, e.ink_t, e.ink_b, e.origin_y);
             }
         }
     }
@@ -1266,25 +1342,25 @@ unsafe fn text_tex_miss(
     sz: c_int,
     bold: c_int,
     hash: u64,
-) -> (c_uint, c_int, c_int, c_int, c_int) {
-    // A string the base face cannot draw on its own goes through the run compositor; everything
-    // else — every ASCII string, and every string Inter fully covers — takes the single
-    // `TTF_RenderUTF8_Blended` it always did, byte for byte. A compositor FAILURE also falls
-    // through to that path, which renders the base face's .notdef boxes: the pre-chain result,
-    // which is a worse picture but never a missing one.
-    let composed = std::str::from_utf8(s_bytes)
-        .ok()
-        .and_then(|st| Some((st, split_runs(st)?)))
-        .and_then(|(st, runs)| render_runs(st, &runs, sz, bold));
-    if let Some((px, w, h)) = composed {
-        let (ink_t, ink_b) = buf_ink_v(&px, w, h);
-        let tex = crate::gfx::upload_rgba(0, w, h, px.as_ptr());
-        return cache_store(s_bytes, hash, sz, bold, tex, w, h, ink_t, ink_b);
-    }
-
-    let f = font_at(sz, bold);
+) -> (c_uint, c_int, c_int, c_int, c_int, c_int) {
+    let stock = stock_face_for_text(s_bytes, sz, bold);
+    let (f, origin_y) = if !stock.is_null() {
+        (stock, 0)
+    } else {
+        let origin_y = fallback_origin_y(sz, bold);
+        let composed = std::str::from_utf8(s_bytes)
+            .ok()
+            .and_then(|st| Some((st, split_runs(st)?)))
+            .and_then(|(st, runs)| render_runs(st, &runs, sz, bold));
+        if let Some((px, w, h)) = composed {
+            let (ink_t, ink_b) = buf_ink_v(&px, w, h);
+            let tex = crate::gfx::upload_rgba(0, w, h, px.as_ptr());
+            return cache_store(s_bytes, hash, sz, bold, tex, w, h, ink_t, ink_b, origin_y);
+        }
+        (font_at(sz, bold), origin_y)
+    };
     if f.is_null() {
-        return (0, 0, 0, 0, 0);
+        return (0, 0, 0, 0, 0, 0);
     }
     let white = SdlColor {
         r: 255,
@@ -1294,7 +1370,7 @@ unsafe fn text_tex_miss(
     };
     let surf = TTF_RenderUTF8_Blended(f, s_c, white);
     if surf.is_null() {
-        return (0, 0, 0, 0, 0);
+        return (0, 0, 0, 0, 0, 0);
     }
     let (sw, sh, pixels) = ((*surf).w, (*surf).h, (*surf).pixels);
     let (ink_t, ink_b) = surface_ink_v(surf);
@@ -1325,7 +1401,7 @@ unsafe fn text_tex_miss(
         crate::gfx::upload_rgba(0, sw, sh, packed.as_ptr())
     };
     SDL_FreeSurface(surf);
-    cache_store(s_bytes, hash, sz, bold, tex, sw, sh, ink_t, ink_b)
+    cache_store(s_bytes, hash, sz, bold, tex, sw, sh, ink_t, ink_b, origin_y)
 }
 
 /// **Which slot a new entry takes**, and the whole of the eviction policy — pure, over the array,
@@ -1381,7 +1457,8 @@ unsafe fn cache_store(
     sh: c_int,
     ink_t: c_int,
     ink_b: c_int,
-) -> (c_uint, c_int, c_int, c_int, c_int) {
+    origin_y: c_int,
+) -> (c_uint, c_int, c_int, c_int, c_int, c_int) {
     let cache = &mut *addr_of_mut!(TCACHE_A);
     let slot = take_slot(cache);
     if cache[slot].tex != 0 {
@@ -1409,13 +1486,14 @@ unsafe fn cache_store(
     cache[slot].h = sh;
     cache[slot].ink_t = ink_t;
     cache[slot].ink_b = ink_b;
+    cache[slot].origin_y = origin_y;
     TCLOCK = TCLOCK.wrapping_add(1);
     cache[slot].use_ = TCLOCK;
     // The slot's `last_frame` is deliberately NOT reset first: a slot recycled mid-frame was
     // already counted by whoever touched it, and counting it twice would let `live_this_frame`
     // exceed the number of slots there are.
     touch(&mut cache[slot]);
-    (tex, sw, sh, ink_t, ink_b)
+    (tex, sw, sh, ink_t, ink_b, origin_y)
 }
 
 /// Pixel width of `s` at `sz`/`bold` **without rasterizing anything** — pure font metrics.
@@ -1434,7 +1512,7 @@ unsafe fn cache_store(
 /// frame (a cache miss there, but the identical single render the measure used to do — so the
 /// per-frame render count never rises, and for measure-only strings it falls to zero).
 ///
-/// **A mixed-script string is measured per RUN and summed**, because that is how it is drawn. The
+/// **A mixed-script fallback string is measured per RUN and summed**, because that is how it is drawn. The
 /// two agree exactly rather than approximately: SDL_ttf sizes a blended surface with this very
 /// call, so each run's `TTF_SizeUTF8` width IS the width `render_runs` advances the cursor by.
 /// (Cross-run kerning is lost — there is no such thing between a Latin and a Han glyph, and the
@@ -1443,8 +1521,8 @@ unsafe fn cache_store(
 /// The cost model changes for those strings only, and both callers that hammer this absorb it:
 /// `elide`'s binary search is memoised on its RESULT, and `TextView`'s wrap sweep goes through
 /// `elide`. Native widths are cached by the exact bytes, size and weight, so different fitting
-/// budgets and repeated toolbar draws reuse the same metrics. A pure-ASCII cache miss costs one
-/// `TTF_SizeUTF8`, decided before any coverage is loaded. Failed or partial measurements and the
+/// budgets and repeated toolbar draws reuse the same metrics. A pure-ASCII stock face cache miss
+/// costs one `TTF_SizeUTF8`, decided before any coverage is loaded. Failed or partial measurements and the
 /// uninitialized-font estimate are never cached.
 pub fn text_width(s: *const c_char, sz: c_int, bold: c_int) -> f32 {
     text_bounds(s,sz,bold).0
@@ -1476,6 +1554,14 @@ pub fn text_bounds(s: *const c_char, sz: c_int, bold: c_int) -> (f32,f32) {
 fn measure_native_bounds(s: &CStr, sz: c_int, bold: c_int) -> ((f32, f32), bool) {
     unsafe {
         let bytes = s.to_bytes();
+        let stock = stock_face_for_text(bytes, sz, bold);
+        if !stock.is_null() {
+            let (mut w, mut h) = (0, 0);
+            if TTF_SizeUTF8(stock, s.as_ptr(), &mut w, &mut h) == 0 {
+                return ((w as f32, h as f32), true);
+            }
+            return ((0.0, 0.0), false);
+        }
         if let Some((st, runs)) = std::str::from_utf8(bytes)
             .ok()
             .and_then(|st| Some((st, split_runs(st)?)))
@@ -1901,7 +1987,7 @@ pub fn text_height(sz: c_int, bold: c_int) -> f32 {
         if TEXT_OK == 0 {
             return sz as f32;
         }
-        let (_tex, _w, h, _it, _ib) = text_tex(b"0", c"0".as_ptr(), sz, bold);
+        let (_tex, _w, h, _it, _ib, _dy) = text_tex(b"0", c"0".as_ptr(), sz, bold);
         h as f32
     }
 }
@@ -1916,8 +2002,8 @@ pub fn text_cap_band(sz: c_int, bold: c_int) -> (f32, f32) {
         if TEXT_OK == 0 {
             return (sz as f32 * 0.15, sz as f32 * 0.9);
         }
-        let (_t, _w, _h, it, ib) = text_tex(b"H", c"H".as_ptr(), sz, bold);
-        (it as f32, ib as f32)
+        let (_t, _w, _h, it, ib, dy) = text_tex(b"H", c"H".as_ptr(), sz, bold);
+        ((it + dy) as f32, (ib + dy) as f32)
     }
 }
 
@@ -1977,21 +2063,21 @@ unsafe fn drawn_tex(
     s: *const c_char,
     sz: c_int,
     bold: c_int,
-    logical: (c_uint, c_int, c_int),
-) -> (c_uint, f32, f32) {
+    logical: (c_uint, c_int, c_int, c_int),
+) -> (c_uint, f32, f32, f32) {
     #[cfg(feature = "hostsim")]
     {
         let n = nj_base::surface::render_scale();
         if n > 1 {
-            let (t, w, h, _, _) = text_tex(s_bytes, s, sz * n, bold);
+            let (t, w, h, _, _, dy) = text_tex(s_bytes, s, sz * n, bold);
             if t != 0 {
-                return (t, w as f32 / n as f32, h as f32 / n as f32);
+                return (t, w as f32 / n as f32, h as f32 / n as f32, dy as f32 / n as f32);
             }
         }
     }
     #[cfg(not(feature = "hostsim"))]
     let _ = (s_bytes, s, sz, bold);
-    (logical.0, logical.1 as f32, logical.2 as f32)
+    (logical.0, logical.1 as f32, logical.2 as f32, logical.3 as f32)
 }
 
 /// A string's texture, laid out and placed for drawing: everything [`draw_text`] and
@@ -2039,17 +2125,17 @@ unsafe fn place_text(
     if s_bytes.is_empty() {
         return Err(0.0);
     }
-    let (tex, w, h, _it, _ib) = text_tex(s_bytes, s, sz, bold);
+    let (tex, w, h, _it, _ib, origin_y) = text_tex(s_bytes, s, sz, bold);
     if tex == 0 {
         return Err(0.0);
     }
-    let (tex, dw, dh) = drawn_tex(s_bytes, s, sz, bold, (tex, w, h));
+    let (tex, dw, dh, dy) = drawn_tex(s_bytes, s, sz, bold, (tex, w, h, origin_y));
     let dx = match align {
         1 => x - dw * 0.5,
         2 => x - dw,
         _ => x,
     };
-    let quad = zoom.map(crate::gfx::Rect::new(dx, y, dw, dh));
+    let quad = zoom.map(crate::gfx::Rect::new(dx, y + dy, dw, dh));
     if crate::gfx::culled(quad.x, quad.y, quad.w, quad.h)
         || gate(Class::Text, quad.x, quad.y, quad.w, quad.h)
     {
