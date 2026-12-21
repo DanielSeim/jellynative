@@ -1,4 +1,6 @@
 {
+  "jellyfin.user.save_settings": "Захаваць",
+  "jellyfin.user.settings_saved": "Налады захаваны.",
   "jellyfin.user.home_library_order": "Парадак бібліятэк",
   "jellyfin.user.home_library_folders": "Папкі бібліятэк",
   "jellyfin.user.home_group_description": "Аўтаматычна групаваць змесціва наступных папак у праглядах фільмаў, музыкі і серыялаў",

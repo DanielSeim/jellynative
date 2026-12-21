@@ -413,7 +413,7 @@ impl PreferencesScreen {
                     Icon::Cc,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitlePosition)),
                 ),
-                row(msg::jellyfin_playlist_save(), Icon::Check, Action::SaveSubtitles),
+                row(msg::jellyfin_user_save_settings(), Icon::Check, Action::SaveSubtitles),
             ],
             _ => Vec::new(),
         }
@@ -1944,10 +1944,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             let button = if selected { rect.scaled(1.2) } else { rect };
                             p.rrect(button, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
                             let label = if self.saving_subtitles { msg::jellyfin_user_working() } else { row.name };
-                            text(p, f.measure, button, label, theme::size::LABEL, theme::TINT_WHITE, true);
+                            let size = if selected { 32 } else { theme::size::LABEL };
+                            let label = f.measure.fit_line(label, button.w, size, true);
+                            Label::new(label.as_ptr(), size, theme::TINT_WHITE).bold().h(HAlign::Center).draw(p, button);
                             if self.result == Some(true) {
                                 text(p, f.measure, Rect::new(rect.x, button.y + button.h + 12.0, rect.w, 44.0),
-                                    msg::jellyfin_user_success(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                                    msg::jellyfin_user_settings_saved(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
                             }
                             continue;
                         }

@@ -1,4 +1,6 @@
 {
+  "jellyfin.user.save_settings": "Сохранить",
+  "jellyfin.user.settings_saved": "Параметры сохранены.",
   "jellyfin.user.home_library_order": "Порядок библиотек",
   "jellyfin.user.home_library_folders": "Папки библиотек",
   "jellyfin.user.home_group_description": "Автоматически группировать содержимое следующих папок в представлениях фильмов, музыки и сериалов",

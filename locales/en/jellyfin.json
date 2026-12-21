@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.save_settings": {
+    "value": "Save",
+    "description": "Account or device preferences form"
+  },
+  "jellyfin.user.settings_saved": {
+    "value": "Settings saved.",
+    "description": "Account or device preferences form"
+  },
   "jellyfin.user.home_library_order": {
     "value": "Library Order",
     "description": "Native TV Home library order and grouping controls"
