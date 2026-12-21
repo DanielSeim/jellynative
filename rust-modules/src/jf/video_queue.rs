@@ -14,6 +14,21 @@ pub(crate) struct Scope {
 }
 
 pub(crate) fn shuffled(scope: &Scope, binding: (u32, u32), seed: u64) -> Option<Vec<QueueRow>> {
+    let mut rows = ordered(scope, binding, None)?;
+    permute(&mut rows, seed);
+    Some(rows)
+}
+
+/// Capture the stock ordered queue from this episode through the end of its series.
+pub(crate) fn suffix(scope: &Scope, binding: (u32, u32), selected: &str) -> Option<Vec<QueueRow>> {
+    let guid = ids::guid_of_key(selected)?;
+    let mut rows = ordered(scope, binding, Some(&guid))?;
+    if rows.first()?.rk != selected { return None; }
+    number(&mut rows);
+    Some(rows)
+}
+
+fn ordered(scope: &Scope, binding: (u32, u32), start_item: Option<&str>) -> Option<Vec<QueueRow>> {
     let seat = SignedIn::capture(scope.sid).ok()?;
     if seat.binding() != binding || !seat.is_current() { return None; }
     let series = ids::guid_of_key(&scope.series)?;
@@ -27,6 +42,7 @@ pub(crate) fn shuffled(scope: &Scope, binding: (u32, u32), seed: u64) -> Option<
             .s("Fields", super::api::PLAYABLE_FIELDS).b("IsMissing", false).i("StartIndex", start as i64)
             .i("Limit", 200).b("EnableTotalRecordCount", true);
         if let Some(season) = &season { query = query.s("SeasonId", season); }
+        if let Some(start_item) = start_item { query = query.s("StartItemId", start_item); }
         let data = seat.send(Method::Get, &query.build(), None).ok()?;
         let page: QueryResult<BaseItemDto> = serde_json::from_slice(&data).ok()?;
         let count = usize::try_from(page.total_record_count).ok()?;
@@ -44,7 +60,6 @@ pub(crate) fn shuffled(scope: &Scope, binding: (u32, u32), seed: u64) -> Option<
         if rows.len() == start { return None; }
     }
     if rows.is_empty() || !seat.is_current() { return None; }
-    permute(&mut rows, seed);
     Some(rows)
 }
 

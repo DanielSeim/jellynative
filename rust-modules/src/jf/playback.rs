@@ -1441,7 +1441,7 @@ impl Jf<'_> {
     /// ([`channel_queue`]): CH▲ / CH▼ tune its neighbours and the player's number entry types any
     /// channel in it, whatever `continuous` says.
     /// Movies, extras and unavailable neighbourhoods remain a one-item queue.
-    pub fn create_play_queue(&self, rk: &str, continuous: bool) -> Option<MediaContainer> {
+    pub fn create_play_queue(&self, sid: crate::catalog::ServerId, rk: &str, continuous: bool) -> Option<crate::catalog::PlayQueueResult> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;
         let it: BaseItemDto = self.get(&super::api::Q::new(format!("/Items/{guid}")).s("userId", &uid)
@@ -1463,13 +1463,25 @@ impl Jf<'_> {
             }
         } else if continuous && it.kind == "Episode" {
             if let Some(series) = it.series_id.as_deref().map(ids::normalize).filter(|s| !s.is_empty()) {
+                if let Some(binding) = super::favorites::binding(sid) {
+                    let scope = super::video_queue::Scope { sid, series: ids::intern(&series).to_string(), season: None };
+                    if let Some(items) = super::video_queue::suffix(&scope, binding, rk) {
+                        let selected_item_id = items.first()?.item_id;
+                        let next = items.get(1).cloned();
+                        return Some(crate::catalog::PlayQueueResult {
+                            id: ids::intern(&guid), selected_item_id, remaining: items.len() as i64 - 1,
+                            items, next, complete_episode_binding: Some(binding),
+                        });
+                    }
+                }
+                nj_base::eventlog::log("jf: complete episode suffix unavailable; using local next-episode window");
                 let r: Option<QueryResult<BaseItemDto>> = self.get(&super::api::Q::new(format!("/Shows/{series}/Episodes"))
                     .s("userId", &uid).s("AdjacentTo", &guid).b("IsMissing", false).s("Fields", "MediaSources").i("Limit", 3).build());
                 if let Some(r) = r.filter(|r| r.items.len() <= 3
                     && r.items.iter().any(|e| ids::normalize(&e.id) == guid)
                     && r.items.iter().all(|e| e.kind == "Episode"
                         && e.series_id.as_deref().is_some_and(|s| ids::normalize(s) == series))) {
-                    rows = r.items.iter().map(|e| convert::item(e, 0)).collect();
+                    rows = r.items.iter().skip_while(|item| ids::normalize(&item.id) != guid).map(|e| convert::item(e, 0)).collect();
                 }
             }
         }
@@ -1479,7 +1491,7 @@ impl Jf<'_> {
         let selected = rows.iter().position(|m| m.rating_key == rk).unwrap_or(0) as i64;
         let selected_id = rows[selected as usize].play_queue_item_id;
         let n = rows.len() as i64;
-        Some(MediaContainer {
+        Some(crate::catalog::PlayQueueResult::of(MediaContainer {
             play_queue_id: ids::intern(&guid),
             play_queue_selected_item_id: selected_id,
             play_queue_total_count: n,
@@ -1487,7 +1499,7 @@ impl Jf<'_> {
             size: n,
             metadata: rows,
             ..Default::default()
-        })
+        }, sid, rk))
     }
 }
 

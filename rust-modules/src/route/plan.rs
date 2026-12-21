@@ -978,6 +978,7 @@ pub(crate) struct Plan {
     pub sess: String,
     pub pq_id: String,
     pub pq_item_id: String,
+    pub complete_episode_binding: Option<(u32, u32)>,
     pub machine_id: String, // "" = leave the cached one alone
     pub vcodec: String,
     pub acodec: String,
@@ -1155,6 +1156,7 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         plan.pq_item_id = q.item_id;
         plan.up_next = q.up_next;
         plan.queue = q.rows;
+        plan.complete_episode_binding = q.complete_episode_binding;
     }
     plan.playing = playing;
     if let (Some(id), Some(item)) = (env.subtitle_override, plan.playing.as_mut()) {
