@@ -557,7 +557,7 @@ impl LiveTvScreen {
     /// The group showing the channels in the current view.
     fn content(&self) -> Option<GroupId> {
         match self.view {
-            Show::Programs => (self.programs.count()>0).then_some(PROGRAMS),
+            Show::Programs => ((!self.rows.is_empty() || self.programs.listing_label().is_some()) && self.programs.count()>0).then_some(PROGRAMS),
             Show::Channels => (!self.rows.is_empty()).then_some(LIST),
             Show::Guide => (!self.rows.is_empty()).then_some(GUIDE),
         }

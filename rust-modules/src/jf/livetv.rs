@@ -164,7 +164,7 @@ pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
         .map_or(0, |d| d.as_secs() as i64);
     // The schedule is a nicety: a guide that will not say leaves the programmes out, not the
     // channels, and each keeps the one on now that the channel list carried.
-    let (upcoming,programs) = if channels.is_empty() { (Vec::new(),Vec::new()) } else {
+    let (upcoming,program_data) = if channels.is_empty() { (Vec::new(),Vec::new()) } else {
         std::thread::scope(|scope| {
             let read = &read;
             let user = &session.user;
@@ -177,14 +177,16 @@ pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
                 let worker = nj_base::task::beside(scope,"live-programs",move || read(section.query(user)).ok());
                 (section,worker)
             }).collect();
-            let programs=asks.into_iter().map(|(section,worker)| ProgramShelf { section,
-                cards:worker.finish().map(|items|items.iter().take(section.limit()).filter_map(|item|program_card(item,section,now_s)).collect())
-            }).collect();
+            let programs:Vec<_>=asks.into_iter().map(|(section,worker)|(section,worker.finish())).collect();
             (schedule.finish(),programs)
         })
     };
     if !session.is_current() { return Err(Error::Forbidden); }
-    Ok(Guide { channels: assemble(channels, &upcoming, now_s), programs, read_unix_s: now_s })
+    let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(now_s,|d|d.as_secs() as i64);
+    let programs=program_data.into_iter().map(|(section,items)|ProgramShelf{section,
+        cards:items.map(|items|items.iter().take(section.limit()).filter_map(|item|program_card(item,section,read_unix_s)).collect())
+    }).collect();
+    Ok(Guide { channels: assemble(channels, &upcoming, read_unix_s), programs, read_unix_s })
 }
 
 /// The channels, each with its programmes of `upcoming` and its `CurrentProgram`, in start order:
