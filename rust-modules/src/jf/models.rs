@@ -372,6 +372,14 @@ pub struct PlaybackInfoResponse {
     pub error_code: Option<String>,
 }
 
+/// One signed occurrence in the server's NowPlayingQueue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct PlaybackQueueItem {
+    pub id: String,
+    pub playlist_item_id: String,
+}
+
 /// `POST /Sessions/Playing{,/Progress,/Stopped}` body — `PlaybackStartInfo` on the first report and
 /// `PlaybackProgressInfo` after. Serialized, never read.
 ///
@@ -412,6 +420,9 @@ pub struct PlaybackReport {
     /// sent empty, because an empty string is a position the server would try to resolve.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist_item_id: Option<String>,
+    /// The exact ordered queue associated with the playing occurrence.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub now_playing_queue: Vec<PlaybackQueueItem>,
     /// The opened live stream this playback reads (Live TV), so the server's session names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_stream_id: Option<String>,
@@ -473,6 +484,7 @@ mod tests {
             playback_order: Some("Default"),
             repeat_mode: Some("RepeatNone"),
             playlist_item_id: Some("3".into()),
+            now_playing_queue: vec![PlaybackQueueItem { id: "x".into(), playlist_item_id: "3".into() }],
             ..Default::default()
         };
         let s = serde_json::to_string(&r).unwrap();
@@ -481,6 +493,7 @@ mod tests {
         assert!(s.contains("\"PlaybackOrder\":\"Default\""), "{s}");
         assert!(s.contains("\"RepeatMode\":\"RepeatNone\""), "{s}");
         assert!(s.contains("\"PlaylistItemId\":\"3\""), "{s}");
+        assert_eq!(serde_json::to_value(&r).unwrap()["NowPlayingQueue"][0], serde_json::json!({"Id":"x","PlaylistItemId":"3"}));
     }
 }
 
