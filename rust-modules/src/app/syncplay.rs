@@ -588,7 +588,8 @@ pub(super) fn tick(app: &mut super::App) {
             if let Some(queue)=&app.bridge.syncplay.queue {
                 let repeat=match queue.repeat_mode.as_str() {"RepeatOne"=>crate::player::music::Repeat::One,"RepeatAll"=>crate::player::music::Repeat::All,_=>crate::player::music::Repeat::Off};
                 if let Ok(index)=usize::try_from(queue.playing_item_index) {
-                    app.bridge.music.project_group_queue(rows,index,queue.shuffle_mode=="Shuffle",repeat);
+                    let occurrences = queue.playlist.iter().map(|item| item.playlist_item_id.clone()).collect();
+                    app.bridge.music.project_group_queue(rows,index,queue.shuffle_mode=="Shuffle",repeat,occurrences);
                 }
             }
         }

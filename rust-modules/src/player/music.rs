@@ -141,6 +141,8 @@ enum Report {
 pub(crate) struct Session {
     track: i64,
     report: Report,
+    report_queue: Option<queue::QueueReport>,
+    report_queue_stamp: Option<(u64, Repeat, bool)>,
     sid: ServerId,
     binding: Binding,
     abort: PrivateTransferAbort,
@@ -177,7 +179,7 @@ impl Session {
             };
             worker.phase(phase);
         }).ok_or(Error::OutputUnavailable)?;
-        Ok(Self { track, report: Report::default(), sid, binding, abort, shared, worker: Some(handle) })
+        Ok(Self { track, report: Report::default(), report_queue: None, report_queue_stamp: None, sid, binding, abort, shared, worker: Some(handle) })
     }
 
     pub(crate) fn is_current(&self) -> bool { music::binding(self.sid) == Some(self.binding) }
@@ -187,22 +189,30 @@ impl Session {
         Snapshot { phase: live.phase, paused: live.paused, position_ms: live.position_ms, seekable: live.seekable, queue: QueueView::default() }
     }
 
+    fn update_report_queue(&mut self, queue: &Queue, revision: u64) {
+        if queue.current().id != self.track { return; }
+        let stamp = (revision, queue.repeat(), queue.shuffle_enabled());
+        if self.report_queue_stamp == Some(stamp) { return; }
+        self.report_queue = queue.report(revision);
+        self.report_queue_stamp = Some(stamp);
+    }
+
     fn report(&mut self, reporter: &mut reporting::Reporter, retiring: bool) {
         if matches!(self.report, Report::Finished) { return; }
         let sample = self.snapshot();
         let failed = matches!(sample.phase, Phase::Failed(_));
         let finished = retiring || failed || sample.phase == Phase::Ended;
-        let reading = reporting::Reading { position_ms: sample.position_ms, paused: sample.paused };
+        let reading = reporting::Reading { position_ms: sample.position_ms, paused: sample.paused, seekable: sample.seekable };
         if matches!(self.report, Report::Waiting) && self.is_current() && sample.position_ms > 0 {
-            self.report = reporter.start(self.sid, self.binding, self.track, reading)
+            self.report = reporter.start(self.sid, self.binding, self.track, reading, self.report_queue.as_ref())
                 .map_or(Report::Finished, Report::Active);
         }
         if finished {
             if let Report::Active(ticket) = std::mem::replace(&mut self.report, Report::Finished) {
-                ticket.finish(reading, failed);
+                ticket.finish(reading, self.report_queue.as_ref(), failed);
             }
         } else if let Report::Active(ticket) = &mut self.report {
-            ticket.progress(reading);
+            ticket.progress(reading, self.report_queue.as_ref());
         }
     }
 
@@ -406,11 +416,12 @@ impl Owner {
         self.start_current(video_clear, true);
     }
 
-    pub(crate) fn project_group_queue(&mut self, rows: Vec<Row>, selected: usize, shuffle: bool, repeat: Repeat) -> bool {
+    pub(crate) fn project_group_queue(&mut self, rows: Vec<Row>, selected: usize, shuffle: bool, repeat: Repeat,
+        occurrences: Vec<String>) -> bool {
         if !self.group_owned { return false; }
         let Some(mut queue) = Queue::new(rows,selected,0) else { return false };
         if self.queue.as_ref().is_none_or(|current| current.current().id != queue.current().id) { return false; }
-        queue.group_modes(shuffle,repeat);
+        if !queue.group_modes(shuffle, repeat, occurrences) { return false; }
         self.queue=Some(queue);
         self.queue_revision=self.queue_revision.wrapping_add(1);
         nj_machine::idle::invalidate();
@@ -444,8 +455,12 @@ impl Owner {
         self.retire_session();
         self.reap();
         let (Some((sid, binding)), Some(queue)) = (self.binding, self.queue.as_ref()) else { return; };
-        let result = if video_clear && self.retiring.len() < 2 { Session::start(sid, binding, queue.current().id, paused, resume_ms) }
-            else { Err(Error::OutputUnavailable) };
+        let result = if video_clear && self.retiring.len() < 2 {
+            Session::start(sid, binding, queue.current().id, paused, resume_ms).map(|mut session| {
+                session.update_report_queue(queue, self.queue_revision);
+                session
+            })
+        } else { Err(Error::OutputUnavailable) };
         self.active = Some(result);
         nj_machine::idle::invalidate();
     }
@@ -606,6 +621,9 @@ impl Owner {
 
     pub(crate) fn stop(&mut self) {
         self.theme_owned = false;
+        if let (Some(Ok(session)), Some(queue)) = (&mut self.active, &self.queue) {
+            session.update_report_queue(queue, self.queue_revision);
+        }
         if self.queue.take().is_none() { return; }
         self.binding = None;
         self.group_owned = false;
@@ -625,7 +643,10 @@ impl Owner {
         self.reap();
         self.receive_queue();
         self.receive_additions();
-        if let Some(Ok(session)) = &mut self.active { session.report(&mut self.reporter, false); }
+        if let Some(Ok(session)) = &mut self.active {
+            if let Some(queue) = &self.queue { session.update_report_queue(queue, self.queue_revision); }
+            session.report(&mut self.reporter, false);
+        }
         if !self.group_owned && self.snapshot().is_some_and(|(_, state)| state.phase == Phase::Ended) {
             self.advance(Advance::Ended);
         }
