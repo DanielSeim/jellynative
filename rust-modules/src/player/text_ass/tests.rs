@@ -583,11 +583,11 @@ fn header_matches_the_plan() {
     assert_eq!(lines.len(), 9);
     assert_eq!(
         lines[0],
-        "Style: Default,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,0,0,0,0,100,100,0,0,1,2,0,2,580,580,97,-1"
+        "Style: Default,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&H40000000,0,0,0,0,100,100,0,0,1,2,2,2,580,580,97,-1"
     );
-    assert!(h.contains("Style: An8,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&HFF000000,0,0,0,0,100,100,0,0,1,2,0,8,580,580,100,-1"));
+    assert!(h.contains("Style: An8,Inter,51.49,&H00FFFFFF,&H00FFFFFF,&H26000000,&H40000000,0,0,0,0,100,100,0,0,1,2,2,8,580,580,100,-1"));
     assert!(
-        h.contains(",0,0,1,2,0,5,580,580,0,-1\n"),
+        h.contains(",0,0,1,2,2,5,580,580,0,-1\n"),
         "Middle ignores MarginV"
     );
 }
@@ -1082,7 +1082,7 @@ fn header_applies_selected_text_weight_and_color() {
     let style = TextStyle { appearance: SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow, ..SubtitleTextAppearance::default() }, ..TextStyle::default() };
     let h = header(&style);
     let first = style_lines(&h)[0];
-    assert!(first.contains(",&H0000FFFF,&H0000FFFF,&H26000000,&HFF000000,-1,"), "{first}");
+    assert!(first.contains(",&H0000FFFF,&H0000FFFF,&H26000000,&H40000000,-1,"), "{first}");
 }
 
 #[test]
@@ -1104,4 +1104,21 @@ fn exact_line_positions_move_default_dialogue_to_the_selected_edge() {
     assert_eq!(SubtitleLinePosition::from_fraction(1.0).value(), 16);
     assert_eq!(SubtitleLinePosition::new(16).step(1).value(), 16);
     assert_eq!(SubtitleLinePosition::new(-16).step(-1).value(), -16);
+}
+
+#[test]
+fn subtitle_shadow_choices_change_native_header_outline_and_shadow() {
+    use crate::catalog::session::SubtitleTextShadow;
+    for (shadow, outline_color, back_color, outline, offset) in [
+        (SubtitleTextShadow::None, "&HFF000000", "&HFF000000", "0", "0"),
+        (SubtitleTextShadow::Raised, "&H00FFFFFF", "&H00000000", "1.4", "1.4"),
+        (SubtitleTextShadow::Depressed, "&H00000000", "&H00FFFFFF", "1.4", "1.4"),
+        (SubtitleTextShadow::Uniform, "&H00000000", "&HFF000000", "1.8", "0"),
+        (SubtitleTextShadow::DropShadow, "&H26000000", "&H40000000", "2", "2"),
+    ] {
+        let mut style = TextStyle::default(); style.appearance.shadow = shadow;
+        let h = header(&style);
+        let fields = style_lines(&h)[0].trim_start_matches("Style: ").split(',').collect::<Vec<_>>();
+        assert_eq!((fields[5], fields[6], fields[16], fields[17]), (outline_color, back_color, outline, offset));
+    }
 }

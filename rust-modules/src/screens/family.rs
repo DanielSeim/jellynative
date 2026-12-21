@@ -148,6 +148,8 @@ pub(crate) enum PickerKind {
     SubtitleBurn,
     SubtitleWeight,
     SubtitleColor,
+    SubtitleStyling,
+    SubtitleShadow,
 }
 
 impl SettingsPage {
@@ -185,12 +187,14 @@ impl PickerKind {
             Self::SubtitleBurn=>36,
             Self::SubtitleWeight=>37,
             Self::SubtitleColor=>38,
+            Self::SubtitleStyling=>39,
+            Self::SubtitleShadow=>40,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
     pub(crate) fn parent(self) -> SettingsPage {
         match self {
-            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleBurn | PickerKind::SubtitleWeight | PickerKind::SubtitleColor | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution | PickerKind::PreferredVideoCodec | PickerKind::PreferredVideoAudioCodec => SettingsPage::Playback,
+            PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleBurn | PickerKind::SubtitleWeight | PickerKind::SubtitleColor | PickerKind::SubtitleStyling | PickerKind::SubtitleShadow | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution | PickerKind::PreferredVideoCodec | PickerKind::PreferredVideoAudioCodec => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
             PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) => SettingsPage::Language,

@@ -47,6 +47,8 @@ pub(crate) enum SubtitleChoice {
     Burn(crate::catalog::session::SubtitleBurnMode),
     Weight(crate::catalog::session::SubtitleTextWeight),
     Color(crate::catalog::session::SubtitleTextColor),
+    Styling(crate::catalog::session::SubtitleStylingMode),
+    Shadow(crate::catalog::session::SubtitleTextShadow),
 }
 
 pub(crate) enum AppFx {
@@ -2789,7 +2791,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x6bf7_8fcf_c818_8cce;
+const SCREEN_SHAPES_PIN: u64 = 0x4b2c_1039_a013_ebd6;
 
 #[cfg(test)]
 mod arg_tests {

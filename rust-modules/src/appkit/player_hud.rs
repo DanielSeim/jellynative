@@ -200,15 +200,26 @@ fn draw_caption(p: Painter, text: &str, hud_up: bool, style: crate::player::text
     let tone = subtitle_ink();
     let ink = [f32::from(red) / 255.0 * tone[0], f32::from(green) / 255.0 * tone[1], f32::from(blue) / 255.0 * tone[2], tone[3]];
     let bold = i32::from(appearance.weight == crate::catalog::session::SubtitleTextWeight::Bold);
-    let outline = theme::scrim_black(0.85);
+    use crate::catalog::session::SubtitleTextShadow;
+    let black = theme::scrim_black(0.85);
+    let white = theme::TINT_WHITE;
+    let shadow_px = (sz as f32 * 0.04).max(1.0);
+    let sides = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)];
     for (i, ln) in lines.iter().enumerate() {
         let top = block_top + i as f32 * lh;
         if let Ok(cs) = CString::new(ln.as_str()) {
-            // dark outline (4 offsets) then the bold caption in its tone — legible over any scene
-            for (dx, dy) in [(-2.0f32, 0.0f32), (2.0, 0.0), (0.0, -2.0), (0.0, 2.0)] {
-                p.text(cs.as_ptr(), cx + dx, top + 4.0 + dy, sz, outline, 1, bold);
+            let draw = |dx: f32, dy: f32, color| p.text(cs.as_ptr(), cx + dx, top + 4.0 + dy, sz, color, 1, bold);
+            match appearance.shadow {
+                SubtitleTextShadow::None => (),
+                SubtitleTextShadow::Raised | SubtitleTextShadow::Depressed => {
+                    let (upper, lower) = if appearance.shadow == SubtitleTextShadow::Raised { (white, black) } else { (black, white) };
+                    for (dx, dy) in [(-1.0, -1.0), (0.0, -1.0), (-1.0, 0.0)] { draw(dx * shadow_px, dy * shadow_px, upper); }
+                    for (dx, dy) in [(1.0, 1.0), (0.0, 1.0), (1.0, 0.0)] { draw(dx * shadow_px, dy * shadow_px, lower); }
+                }
+                SubtitleTextShadow::Uniform => for (dx, dy) in sides { draw(dx * shadow_px, dy * shadow_px, black); },
+                SubtitleTextShadow::DropShadow => for (dx, dy) in sides { draw(dx * 2.5, dy * 2.5, black); },
             }
-            p.text(cs.as_ptr(), cx, top + 4.0, sz, ink, 1, bold);
+            draw(0.0, 0.0, ink);
         }
     }
 }
