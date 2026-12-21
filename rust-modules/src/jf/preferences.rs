@@ -542,6 +542,51 @@ pub(crate) struct DateLocaleTarget {
 }
 
 /// Account-local display choices written together by the native Display form.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub(crate) enum ScreensaverMode {
+    #[default]
+    None,
+    Backdrop,
+    Logo,
+}
+
+impl ScreensaverMode {
+    pub(crate) const ALL: [Self; 3] = [Self::None, Self::Backdrop, Self::Logo];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::None => msg::jellyfin_user_screensaver_none(),
+            Self::Backdrop => msg::jellyfin_user_screensaver_backdrop(),
+            Self::Logo => msg::jellyfin_user_screensaver_logo(),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct ScreensaverPreferences {
+    pub(crate) mode: ScreensaverMode,
+    pub(crate) idle_seconds: u32,
+    pub(crate) interval_seconds: u32,
+}
+
+impl ScreensaverPreferences {
+    pub(crate) const IDLE_RANGE: std::ops::RangeInclusive<u32> = 5..=86_400;
+    pub(crate) const INTERVAL_RANGE: std::ops::RangeInclusive<u32> = 1..=3_600;
+
+    pub(crate) fn valid(self) -> bool {
+        Self::IDLE_RANGE.contains(&self.idle_seconds) && Self::INTERVAL_RANGE.contains(&self.interval_seconds)
+    }
+}
+
+impl Default for ScreensaverPreferences {
+    fn default() -> Self {
+        Self { mode: ScreensaverMode::None, idle_seconds: 180, interval_seconds: 5 }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayPreferences {
     pub date_locale: nj_platform::i18n::DateLocale,
@@ -549,6 +594,7 @@ pub(crate) struct DisplayPreferences {
     pub next_up: super::home_preferences::NextUp,
     pub episode_home_images: bool,
     pub library_page_size: u16,
+    pub screensaver: ScreensaverPreferences,
 }
 
 impl DisplayPreferences {
@@ -559,7 +605,7 @@ impl DisplayPreferences {
 impl Default for DisplayPreferences {
     fn default() -> Self {
         Self { date_locale: Default::default(), detail_backdrops: false, next_up: Default::default(),
-            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE }
+            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default() }
     }
 }
 

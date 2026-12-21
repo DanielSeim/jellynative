@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.screensaver": "Экранная заставка",
+  "jellyfin.user.screensaver_none": "Ничего",
+  "jellyfin.user.screensaver_backdrop": "Фоновая заставка",
+  "jellyfin.user.screensaver_logo": "Логотип заставки",
+  "jellyfin.user.screensaver_time": "Фоновое Время",
+  "jellyfin.user.screensaver_time_help": "Время бездействия в секундах, после которого запуститься фоновая заставка.",
+  "jellyfin.user.screensaver_interval": "Интервал между фонами у заставки",
+  "jellyfin.user.screensaver_interval_help": "Время в секундах между разными фонами, когда используется заставка.",
   "jellyfin.user.library_page_size": "Размер страницы медиатеки",
   "jellyfin.user.library_page_size_help": "Задать количество элементов для отображения на странице медиатеки. Задайте 0 для отключения разбивки страниц.",
   "jellyfin.user.display_libraries": "Медиатеки",

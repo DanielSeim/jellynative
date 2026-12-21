@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.screensaver": "Bildschirmschoner",
+  "jellyfin.user.screensaver_none": "Keine",
+  "jellyfin.user.screensaver_backdrop": "Hintergrund Bildschirmschoner",
+  "jellyfin.user.screensaver_logo": "Logo Bildschirmschoner",
+  "jellyfin.user.screensaver_time": "Bildschirmschoner-Zeit",
+  "jellyfin.user.screensaver_time_help": "Die Zeitspanne in Sekunden der Inaktivität, die zum Starten des Bildschirmschoners erforderlich ist.",
+  "jellyfin.user.screensaver_interval": "Hintergrund-Bildschirmschoner-Intervall",
+  "jellyfin.user.screensaver_interval_help": "Die Zeit in Sekunden zwischen dem Wechsel verschiedener Hintergrundbilder im Bildschirmschoner.",
   "jellyfin.user.library_page_size": "Größe der Bibliotheksseiten",
   "jellyfin.user.library_page_size_help": "Setzt die Anzahl der auf einer Seite angezeigten Objekte. Auf 0 setzen, um alle Elemente auf einer Seite anzuzeigen.",
   "jellyfin.user.display_libraries": "Bibliotheken",

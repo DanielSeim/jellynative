@@ -39,6 +39,7 @@ pub mod plaintext;
 pub(crate) mod playlists;
 pub(crate) mod favorites;
 pub(crate) mod preferences;
+pub(crate) mod screensaver;
 pub mod seat;
 mod signed_in;
 pub mod store;

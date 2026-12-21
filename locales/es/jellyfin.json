@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.screensaver": "Salvapantallas",
+  "jellyfin.user.screensaver_none": "Nada",
+  "jellyfin.user.screensaver_backdrop": "Protector de Pantalla de Fondo",
+  "jellyfin.user.screensaver_logo": "Protector de Pantallas de Logo",
+  "jellyfin.user.screensaver_time": "Tiempo del salvapantallas",
+  "jellyfin.user.screensaver_time_help": "La cantidad de tiempo en segundos de inactividad necesaria para que se inicie el salvapantallas.",
+  "jellyfin.user.screensaver_interval": "Intervalo del fondo protector de pantalla",
+  "jellyfin.user.screensaver_interval_help": "El tiempo en segundos entre diferentes fondos cuando se utiliza el fondo protector de pantalla.",
   "jellyfin.user.library_page_size": "Tamaño de la página de la biblioteca",
   "jellyfin.user.library_page_size_help": "Establece la cantidad de ítems a mostrar en una página de la biblioteca. Ponlo en 0 para desactivar la paginación.",
   "jellyfin.user.display_libraries": "Bibliotecas",
