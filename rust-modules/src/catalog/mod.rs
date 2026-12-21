@@ -231,6 +231,7 @@ pub(crate) use servers::{
 // rest of `timeline` is reached through `Client`'s methods and needs none).
 #[allow(unused_imports)]
 pub use timeline::{queue_index_of, QueueRow};
+pub(crate) use timeline::PlayQueueResult;
 // DP_AUDIO_CODECS is defined in `devcaps`, which intersects it with the device's own codec
 // table, and re-exported here — normal routing and its profile read the same codec and channel
 // limits.

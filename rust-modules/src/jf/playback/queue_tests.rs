@@ -33,8 +33,16 @@ impl Server {
                     let body = if path.starts_with("/Items/") {
                         let id = path.split('/').nth(2).unwrap().split('?').next().unwrap();
                         episode((1..=4).find(|&i| guid(i) == id).unwrap())
+                    } else if path.contains("StartItemId=") {
+                        assert!(path.contains("Limit=200") && path.contains("IsMissing=false"));
+                        let i = (1..=4).find(|&i| path.contains(&format!("StartItemId={}", guid(i)))).unwrap();
+                        let start = path.split("StartIndex=").nth(1).unwrap().split('&').next().unwrap().parse::<usize>().unwrap();
+                        // The fixture returns at most two rows per page to exercise the exact complete suffix.
+                        serde_json::json!({"StartIndex":start, "TotalRecordCount":5-i,
+                            "Items": if bad.load(Ordering::Relaxed) { vec![episode(100)] }
+                                else { (i..=4).skip(start).take(2).map(episode).collect::<Vec<_>>() }})
                     } else {
-                        assert!(path.contains("AdjacentTo="), "bounded neighbour query");
+                        assert!(path.contains("AdjacentTo="), "bounded fallback neighbour query");
                         assert!(path.contains("Limit=3") && path.contains("IsMissing=false"));
                         let i = (1..=4).find(|&i| path.contains(&format!("AdjacentTo={}", guid(i)))).unwrap();
                         serde_json::json!({"Items": if bad.load(Ordering::Relaxed) { vec![episode(100)] }
@@ -55,36 +63,41 @@ impl Drop for Server { fn drop(&mut self) {
 } }
 
 #[test]
-fn refreshed_neighbourhood_keeps_previous_after_next_and_marks_the_selected_row() {
+fn signed_episode_suffix_is_complete_from_the_selected_episode_with_bounded_fallback() {
     let _g = nj_base::testlock::serial();
     let server = Server::new();
-    let sid = crate::catalog::register_for_test("navigation-fixture", "127.0.0.1", server.port, "fixture", "fixture");
+    let previous = crate::catalog::current_server();
+    let sid = crate::catalog::register_for_test("navigation-fixture", "127.0.0.1", server.port, "synthetic-token", "fixture");
     let client = crate::catalog::client_for(sid).unwrap();
+    assert!(crate::catalog::set_current(sid));
+    let _viewer = super::super::preferences::LiveSignInForTest::new(&client.origin().server_url(), &guid(99));
     super::super::seat::register_with(client.origin(), super::super::seat::Seat { user_id: guid(99), ..Default::default() });
     let rk2 = ids::intern(&guid(2)).to_string();
     let q = client.create_play_queue(&rk2, true).unwrap();
-    assert_eq!(q.items.len(), 3);
+    let binding = super::super::favorites::binding(sid).unwrap();
+    assert_eq!(q.complete_episode_binding, Some(binding));
+    assert_eq!(q.items.iter().map(|row| row.index).collect::<Vec<_>>(), [2,3,4]);
     let at = crate::catalog::queue_index_of(&q.items, q.selected_item_id, sid, &rk2).unwrap();
-    assert_eq!(at, 1, "middle episode remains selected");
-    assert_eq!(q.items[0].index, 1);
+    assert_eq!(at, 0, "the selected episode begins the stock queue");
     let next = q.next.unwrap();
     assert_eq!(next.index, 3);
     let q3 = client.create_play_queue(&next.rk, true).unwrap();
-    let at3 = crate::catalog::queue_index_of(&q3.items, q3.selected_item_id, sid, &next.rk).unwrap();
-    assert_eq!(q3.items[at3-1].rk, rk2, "Previous returns to the outgoing episode");
-    assert_eq!(q3.items[at3-1].item_id, q.selected_item_id, "stable client queue identity");
+    assert_eq!(q3.items.iter().map(|row| row.index).collect::<Vec<_>>(), [3,4]);
     let lone = client.create_play_queue(&rk2, false).unwrap();
-    assert_eq!(lone.items.len(), 1, "extras do not acquire neighbours");
+    assert_eq!(lone.items.len(), 1, "extras do not acquire a suffix");
+    assert_eq!(lone.complete_episode_binding, None);
     let first = client.create_play_queue(&ids::intern(&guid(1)).to_string(), true).unwrap();
-    assert_eq!(first.items.len(), 2);
+    assert_eq!(first.items.len(), 4);
     assert_eq!(first.items[0].item_id, first.selected_item_id);
     let last = client.create_play_queue(&ids::intern(&guid(4)).to_string(), true).unwrap();
     assert!(last.next.is_none());
-    assert_eq!(last.items[1].item_id, last.selected_item_id);
+    assert_eq!(last.items[0].item_id, last.selected_item_id);
     server.invalid.store(true, Ordering::Relaxed);
     let missing = client.create_play_queue(&rk2, true).unwrap();
     assert_eq!(missing.items.len(), 1, "a missing selection cannot become a different episode");
     assert_eq!(missing.items[0].rk, rk2);
     assert!(missing.next.is_none());
+    assert_eq!(missing.complete_episode_binding, None);
     super::super::seat::forget(client.origin());
+    if previous.is_set() { assert!(crate::catalog::set_current(previous)); }
 }

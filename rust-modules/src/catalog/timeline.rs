@@ -25,12 +25,12 @@ impl Client {
     }
 
     /// The queue a play starts. Best-effort: None on failure — the reports still work, just
-    /// without queue positions (and the player without an Up Next). `continuous` asks Jellyfin
-    /// for the preceding/current/following episodes; trailer extras omit it so EOS never advances
-    /// into a featurette. Each start refreshes this bounded window, retained as [`QueueRow`]s.
+    /// without queue positions (and the player without an Up Next). For signed ordinary episodes,
+    /// `continuous` captures the selected episode and ordered successor episodes as [`QueueRow`]s.
+    /// Trailer extras omit it so EOS never advances into a featurette.
     pub fn create_play_queue(&self, rating_key: &str, continuous: bool) -> Option<PlayQueueResult> {
         let j = self.jf()?;
-        Some(PlayQueueResult::of(j.create_play_queue(rating_key, continuous)?, self.id(), rating_key))
+        j.create_play_queue(self.id(), rating_key, continuous)
     }
 }
 
@@ -418,6 +418,8 @@ pub struct PlayQueueResult {
     /// continuous queue is just itself — verified live: total count 1). A copy of the `items` row
     /// after the selected one; one lean row is worth not making every caller redo the lookup.
     pub next: Option<QueueRow>,
+    /// A complete signed episode suffix is safe to retain across its automatic transitions.
+    pub(crate) complete_episode_binding: Option<(u32, u32)>,
 }
 
 impl PlayQueueResult {
@@ -448,6 +450,7 @@ impl PlayQueueResult {
             remaining,
             items,
             next,
+            complete_episode_binding: None,
         }
     }
 }

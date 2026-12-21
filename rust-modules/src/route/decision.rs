@@ -29,6 +29,9 @@ pub(super) struct ExplicitQueue {
     rows: std::sync::Arc<Vec<crate::catalog::QueueRow>>,
     index: usize,
     binding: (u32, u32),
+    /// Play All and Shuffle override the account's automatic next-episode preference.
+    /// A retained ordinary episode suffix still observes that viewer preference.
+    user_selected: bool,
 }
 
 impl ExplicitQueue {
@@ -6336,6 +6339,7 @@ pub(super) struct QueueInfo {
     pub(super) item_id: String,
     pub(super) up_next: Option<UpNext>,
     pub(super) rows: Vec<crate::catalog::QueueRow>,
+    pub(super) complete_episode_binding: Option<(u32, u32)>,
 }
 
 /// The queued next episode. Main-thread only, and — like `metadata::playing()` (via
@@ -6408,6 +6412,7 @@ pub(super) fn resolve_playqueue(
                 },
                 up_next,
                 rows: q.items,
+                complete_episode_binding: q.complete_episode_binding,
             }
         }
         None => {
@@ -7283,7 +7288,7 @@ fn explicit_episode_queue_projects_the_selected_occurrence_and_its_stable_succes
     let rows = std::sync::Arc::new(["9", "2", "7"].into_iter().enumerate().map(|(index, rk)| crate::catalog::QueueRow {
         item_id: index as i64 + 1, rk: rk.to_owned(), kind: "episode".to_owned(), ..Default::default()
     }).collect::<Vec<_>>());
-    let mut queue = ExplicitQueue { rows, index: 0, binding: (1, 1) };
+    let mut queue = ExplicitQueue { rows, index: 0, binding: (1, 1), user_selected: true };
     assert_eq!(queue.project().up_next.unwrap().rk, "2");
     queue.index = 1;
     let projected = queue.project();
@@ -7300,7 +7305,7 @@ fn explicit_movie_queue_projects_the_next_movie_without_episode_metadata() {
     let rows = std::sync::Arc::new(["9", "2"].into_iter().enumerate().map(|(index, rk)| crate::catalog::QueueRow {
         item_id: index as i64 + 1, rk: rk.to_owned(), kind: "movie".to_owned(), title: rk.to_owned(), ..Default::default()
     }).collect::<Vec<_>>());
-    let queue = ExplicitQueue { rows, index: 0, binding: (1, 1) };
+    let queue = ExplicitQueue { rows, index: 0, binding: (1, 1), user_selected: true };
     let next = queue.project().up_next.unwrap();
     assert_eq!(next.rk, "2");
     assert_eq!(next.ep_title, "2");
@@ -7315,7 +7320,7 @@ pub(crate) fn request_play_shuffled(
 ) -> bool {
     let Some(first) = rows.first() else { return false };
     if rows.iter().any(|row| row.sid != first.sid || !matches!(row.kind.as_str(), "movie" | "episode") || row.rk.is_empty()) { return false; }
-    request_explicit_queue(ps, meta, ExplicitQueue { rows: std::sync::Arc::new(rows), index: 0, binding }, context)
+    request_explicit_queue(ps, meta, ExplicitQueue { rows: std::sync::Arc::new(rows), index: 0, binding, user_selected: true }, context)
 }
 
 fn request_explicit_queue(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, queue: ExplicitQueue, context: &str) -> bool {
@@ -7336,8 +7341,13 @@ fn explicit_video_neighbour(ps: &PlaybackSession, forward: bool) -> Option<(&Exp
     let current = queue.rows.get(queue.index)?;
     if current.sid != cur_sid(ps) || current.rk != cur_rk(ps)
         || crate::jf::favorites::binding(current.sid) != Some(queue.binding) { return None; }
-    let index = if forward { queue.index.checked_add(1)? } else { queue.index.checked_sub(1)? };
-    queue.rows.get(index)?;
+    if queue.rows.len() < 2 { return None; }
+    let repeat = ps.video_repeat == crate::catalog::VideoRepeat::All;
+    let index = if forward {
+        if queue.index + 1 < queue.rows.len() { queue.index + 1 }
+        else if repeat { 0 } else { return None; }
+    } else if let Some(previous) = queue.index.checked_sub(1) { previous }
+    else if repeat { queue.rows.len() - 1 } else { return None; };
     Some((queue, index))
 }
 
@@ -7370,13 +7380,13 @@ pub(crate) fn project_group_video_queue(ps: &mut PlaybackSession, queue: Option<
 
 pub(crate) fn video_neighbours(ps: &PlaybackSession) -> (bool, bool) {
     if let Some(queue) = &ps.group_video_queue { return queue.neighbours; }
-    if explicit_queue_active(ps) {
+    if retained_video_queue(ps) {
         (explicit_video_neighbour(ps, false).is_some(), explicit_video_neighbour(ps, true).is_some())
     } else { episode_neighbours(ps) }
 }
 
 pub(crate) fn adjacent_video(ps: &PlaybackSession, forward: bool) -> Option<UpNext> {
-    if explicit_queue_active(ps) {
+    if retained_video_queue(ps) {
         let (queue, index) = explicit_video_neighbour(ps, forward)?;
         explicit_up_next_of(&queue.rows[index])
     } else { adjacent_episode(ps, forward) }
@@ -7385,7 +7395,7 @@ pub(crate) fn adjacent_video(ps: &PlaybackSession, forward: bool) -> Option<UpNe
 /// Explicit previous/next commands keep duplicate occurrences distinct and preserve the repeat mode.
 pub(crate) fn request_play_video_neighbour(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore,
     u: UpNext, ctx: &str, resume_ns: i64, forward: bool) -> bool {
-    if explicit_queue_active(ps) {
+    if retained_video_queue(ps) {
         let Some((queue, index)) = explicit_video_neighbour(ps, forward) else { return false };
         if queue.rows[index].rk != u.rk { return false; }
         let mut queue = queue.clone();
@@ -7400,8 +7410,12 @@ pub(crate) fn request_play_video_neighbour(ps: &mut PlaybackSession, meta: &mut 
     }
 }
 
-pub(crate) fn explicit_queue_active(ps: &PlaybackSession) -> bool {
+fn retained_video_queue(ps: &PlaybackSession) -> bool {
     ps.request.as_ref().is_some_and(|request| request.explicit_queue.is_some())
+}
+
+pub(crate) fn explicit_queue_active(ps: &PlaybackSession) -> bool {
+    ps.request.as_ref().and_then(|request| request.explicit_queue.as_ref()).is_some_and(|queue| queue.user_selected)
 }
 
 pub(crate) fn request_play_up_next(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, u: UpNext, ctx: &str, resume_ns: i64) -> bool {
@@ -7610,7 +7624,7 @@ pub(crate) fn pump_play(ps: &mut PlaybackSession, meta: &mut crate::stores::meta
 /// to set and are carried across it explicitly — the HUD strings, the `/identity` cache when this
 /// plan learned no id, and the codec quartet when the plan resolved no video codec — and each says
 /// below why it stays.
-fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, plan: Plan, rk: &str) -> Option<RouteStartTransaction> {
+fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore, mut plan: Plan, rk: &str) -> Option<RouteStartTransaction> {
     // ACTIVE_ENCODER is the final server-resource owner, even when there is no encoder. A raw
     // Part URL opens/adopts its Streaming Resource under the logical playback id; retaining that
     // id lets scrobble_stop exact-close it while PlaybackSession::tsession stays empty and Direct remains
@@ -7636,7 +7650,30 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
         // The descriptor belongs to the REQUEST and was published before the resolve worker ran.
         // Carry it across the plan's whole-session assignment exactly like the HUD strings; a
         // refusing plan needs it most, and has no URL from which it could be reconstructed.
-        let request = std::mem::take(&mut s.request);
+        let mut request = std::mem::take(&mut s.request);
+        let mut repeat_origin = s.repeat_origin.take();
+        if let Some(binding) = plan.complete_episode_binding {
+            let captured = crate::jf::favorites::binding(plan.sid) == Some(binding)
+                && plan.queue.first().is_some_and(|row| row.sid == plan.sid && row.rk == rk)
+                && request.as_ref().is_some_and(|request| request.sid == plan.sid && request.rk == rk
+                    && !request.preview && request.explicit_queue.is_none());
+            if captured {
+                let queue = ExplicitQueue { rows: std::sync::Arc::new(plan.queue.clone()), index: 0,
+                    binding, user_selected: false };
+                if let Some(request) = request.as_mut() { request.explicit_queue = Some(queue.clone()); }
+                if let Some((origin, original_binding)) = repeat_origin.as_mut() {
+                    if *original_binding == binding && origin.sid == plan.sid && origin.rk == rk {
+                        origin.explicit_queue = Some(queue);
+                    }
+                }
+            } else {
+                // A captured queue belongs only to its original signed viewer and requested leaf.
+                plan.queue.clear();
+                plan.up_next = None;
+                plan.pq_id.clear();
+                plan.pq_item_id.clear();
+            }
+        }
         let requested_resume_ns = s.requested_resume_ns;
         // "" = this plan fetched no id — either one was already known, or it never got as far as
         // asking — so leave the cache alone (`Plan::machine_id` says the same). What IS cached is
@@ -7675,7 +7712,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             stock_next_overlay: plan.stock_next_overlay,
             video_repeat: s.video_repeat,
             group_video_queue: s.group_video_queue.take(),
-            repeat_origin: s.repeat_origin.take(),
+            repeat_origin,
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,
             native_start_refused: None,
@@ -9555,9 +9592,11 @@ fn signed_report_queue(ps: &PlaybackSession) -> (String, std::sync::Arc<[crate::
     let queue = &ps.queue;
     if let Some(index) = crate::catalog::queue_index_of(queue, item_id.parse().unwrap_or(0), sid, &rk) {
         if queue[index].sid == sid && queue[index].rk == rk && queue.iter().all(|row| row.sid == sid) {
+            let stable_ids = queue.iter().all(|row| row.item_id > 0) &&
+                queue.iter().map(|row| row.item_id).collect::<std::collections::HashSet<_>>().len() == queue.len();
             let entries = queue.iter().enumerate().map(|(index, row)| Some(PlaybackQueueItem {
                 id: crate::jf::ids::guid_of_key(&row.rk)?,
-                playlist_item_id: (index + 1).to_string(),
+                playlist_item_id: if stable_ids { row.item_id.to_string() } else { (index + 1).to_string() },
             })).collect::<Option<Vec<_>>>();
             if let Some(entries) = entries {
                 return (entries[index].playlist_item_id.clone(), entries.into());
@@ -9565,7 +9604,8 @@ fn signed_report_queue(ps: &PlaybackSession) -> (String, std::sync::Arc<[crate::
         }
     }
     if let Some(id) = crate::jf::ids::guid_of_key(&rk) {
-        return ("1".into(), vec![PlaybackQueueItem { id, playlist_item_id: "1".into() }].into());
+        let occurrence = if item_id.is_empty() || item_id == "0" { "1".to_owned() } else { item_id };
+        return (occurrence.clone(), vec![PlaybackQueueItem { id, playlist_item_id: occurrence }].into());
     }
     (item_id, Default::default())
 }
