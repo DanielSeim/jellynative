@@ -2717,5 +2717,109 @@
   "jellyfin.metadata.date_added_help": {
     "value": "Set up how metadata for 'Date added' is determined in the Dashboard > Libraries > Display",
     "description": "Stock date-added field help"
+  },
+  "jellyfin.artwork.title": {
+    "value": "Edit Images",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.images": {
+    "value": "Images",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.backdrops": {
+    "value": "Backdrops",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.search": {
+    "value": "Search",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.primary": {
+    "value": "Primary",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.art": {
+    "value": "Clearart",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.backdrop": {
+    "value": "Backdrop",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.banner": {
+    "value": "Banner",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.logo": {
+    "value": "Logo",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.thumb": {
+    "value": "Thumb",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.disc": {
+    "value": "Disc",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.box": {
+    "value": "Box",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.box_rear": {
+    "value": "Box (rear)",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.menu": {
+    "value": "Menu",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.screenshot": {
+    "value": "Screenshot",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.move_left": {
+    "value": "Move left",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.move_right": {
+    "value": "Move right",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.delete": {
+    "value": "Delete",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.source": {
+    "value": "Source",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.type": {
+    "value": "Type",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.all": {
+    "value": "All",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.all_languages": {
+    "value": "All languages",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.previous": {
+    "value": "Previous",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.next": {
+    "value": "Next",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.download": {
+    "value": "Download",
+    "description": "Stock administrator image editor label"
+  },
+  "jellyfin.artwork.no_results": {
+    "value": "No results found.",
+    "description": "Stock administrator image editor label"
   }
 }

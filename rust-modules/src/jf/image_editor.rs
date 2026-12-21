@@ -109,9 +109,6 @@ impl Document {
             .filter(move |p| p.supported_images.iter().any(|ty| ty == kind.wire()))
             .map(|p| p.name.as_str())
     }
-    pub(crate) fn contains(&self, image: &Image) -> bool {
-        matching(&self.images, image)
-    }
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Target {
@@ -136,6 +133,11 @@ pub(crate) struct RemoteImage {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub language: Option<String>,
+}
+impl RemoteImage {
+    pub(crate) fn art(&self) -> String {
+        super::images::remote_preview(self.thumbnail_url.as_deref().unwrap_or(&self.url))
+    }
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -245,7 +247,7 @@ fn search_signed(seat: &SignedIn, item: &str, search: &Search) -> Result<Results
     let mut query = Q::new(format!("/Items/{item}/RemoteImages"))
         .b("includeAllLanguages", search.all_languages)
         .i("startIndex", search.start as i64)
-        .i("limit", 50);
+        .i("limit", 30);
     if let Some(kind) = search.kind {
         query = query.s("type", kind.wire());
     }
@@ -343,7 +345,7 @@ pub(crate) fn mutate(target: &Target, operation: Mutation) -> Result<Document, E
             // The chosen URL is never assembled from user input: it must still be a result from
             // this item's provider. Enumerate the provider's signed results with a bounded page.
             let mut found = false;
-            for start in (0..1000).step_by(50) {
+            for start in (0..990).step_by(30) {
                 let page = search_signed(
                     &seat,
                     &item,

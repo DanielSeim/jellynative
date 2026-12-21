@@ -1734,6 +1734,24 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MediaArtworkRead { target, reply } => {
+                nj_base::task::spawn_small("media-artwork-read", move || {
+                    let _ = reply.send(crate::jf::image_editor::open(target));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaArtworkSearch { target, search, reply } => {
+                nj_base::task::spawn_small("media-artwork-search", move || {
+                    let _ = reply.send(crate::jf::image_editor::search(&target, &search));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaArtworkMutate { target, operation, reply } => {
+                nj_base::task::spawn_small("media-artwork-mutation", move || {
+                    let _ = reply.send(crate::jf::image_editor::mutate(&target, operation));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaMetadataRead { sid, binding, key, reply } => {
                 nj_base::task::spawn_small("media-metadata-read", move || {
                     let _ = reply.send(crate::jf::metadata_editor::open(sid, binding, &key));

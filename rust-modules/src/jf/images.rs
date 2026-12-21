@@ -271,6 +271,29 @@ fn item_image_path(rk: i64, slot: &str, carried: Option<String>, w: i64, h: i64)
     Some(format!("/Items/{owner}/Images/{image_type}{index}?maxWidth={w}&maxHeight={h}&quality=90"))
 }
 
+/// Server-selected provider artwork is a public HTTPS resource. It travels through the
+/// bounded image transport without the Jellyfin server's authorization or headers.
+const REMOTE_PREVIEW: &str = "jf-remote-image:";
+pub(crate) fn remote_preview(url: &str) -> String {
+    if public_preview(url).is_some() { format!("{REMOTE_PREVIEW}{url}") } else { String::new() }
+}
+pub(crate) fn remote_preview_url(path: &str) -> Option<(&str, &str)> {
+    public_preview(path.strip_prefix(REMOTE_PREVIEW)?)
+}
+fn public_preview(url: &str) -> Option<(&str, &str)> {
+    let (authority, path) = url.strip_prefix("https://")?.split_once('/')?;
+    // A provider preview never supplies credentials, literal IPs, arbitrary ports or fragments.
+    let host = authority.strip_suffix(":443").unwrap_or(authority);
+    if host.contains(['@', ':', '[', ']', '?', '#']) || !host.contains('.') ||
+        [".local", ".localhost", ".internal", ".lan", ".home"].iter().any(|suffix|host.to_ascii_lowercase().ends_with(suffix)) ||
+        host.parse::<std::net::Ipv4Addr>().is_ok() ||
+        !host.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-') ||
+        path.contains(['#', '\\', '\n', '\r', '\0']) || url.len() > 230 {
+        return None;
+    }
+    Some((authority, path))
+}
+
 /// The four ambient-wash corners from the backdrop's BlurHash, else the poster's.
 pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
     let pick = |slot: &str, tag: Option<&str>| {
@@ -291,6 +314,18 @@ pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
 #[cfg(test)]
 mod screensaver_tests {
     use super::*;
+
+    #[test]
+    fn provider_preview_cannot_attach_the_signed_server_credential_or_target_literal_addresses() {
+        let path=remote_preview("https://image.example.org/provider/cover.jpg");
+        assert_eq!(remote_preview_url(&path),Some(("image.example.org","provider/cover.jpg")));
+        for url in [
+            "http://image.example.org/cover.jpg", "https://viewer@image.example.org/cover.jpg",
+            "https://192.168.1.1/cover.jpg", "https://[::1]/cover.jpg", "https://nas.local/cover.jpg",
+            "https://image.example.org:8443/cover.jpg", "https://image.example.org/cover.jpg#target",
+        ] { assert!(remote_preview(url).is_empty()); }
+        assert!(remote_preview_url("/Items/fixture/Images/Primary?api_key=synthetic").is_none());
+    }
 
     #[test]
     fn blurhash_metadata_belongs_to_the_exact_artwork_tag() {
