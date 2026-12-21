@@ -559,5 +559,57 @@
   "jellyfin.player.info_reason_container": "Der Container wird nicht unterstützt",
   "jellyfin.player.info_reason_video_bitrate": "Die Bitrate des Videos wird nicht unterstützt",
   "jellyfin.player.info_reason_direct_error": "Es gab einen Fehler beim Start der Direktwiedergabe",
-  "jellyfin.player.secondary_subtitles": "Sekundäre Untertitel"
+  "jellyfin.player.secondary_subtitles": "Sekundäre Untertitel",
+  "jellyfin.media.refresh_title": {
+    "value": "Metadaten aktualisieren",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_mode": {
+    "value": "Aktualisierungsmodus",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_scan": {
+    "value": "Nach neuen und aktualisierten Dateien scannen",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_missing": {
+    "value": "Nach fehlenden Metadaten suchen",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_all": {
+    "value": "Alle Metadaten ersetzen",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_images": {
+    "value": "Vorhandene Bilder ersetzen",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_trickplay": {
+    "value": "Ersetzen vorhandener Trickplay-Bilder",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_help": {
+    "value": "Metadaten werden auf Basis der Einstellungen und Internetdienste, die im Dashboard aktiviert sind, aktualisiert.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_submit": {
+    "value": "Aktualisieren",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_queued": {
+    "value": "Aktualisierung eingereiht.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_pending": {
+    "value": "Metadatenaktualisierung wird angefordert…",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_failed": {
+    "value": "Die Metadatenaktualisierung konnte nicht eingereiht werden. Bitte erneut versuchen.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_refused": {
+    "value": "Du hast keine Berechtigung mehr, dieses Element zu aktualisieren.",
+    "description": "Native stock administrator metadata refresh form"
+  }
 }

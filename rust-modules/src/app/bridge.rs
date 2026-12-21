@@ -1728,6 +1728,12 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MediaRefresh { sid, binding, key, options, reply } => {
+                nj_base::task::spawn_small("media-refresh", move || {
+                    let _ = reply.send(crate::jf::media_refresh::refresh(sid, binding, &key, options));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaInfoRead { sid, binding, key, reply } => {
                 nj_base::task::spawn_small("media-info", move || {
                     let _ = reply.send(crate::jf::media_info::read(sid, binding, &key));

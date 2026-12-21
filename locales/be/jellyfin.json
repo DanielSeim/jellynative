@@ -559,5 +559,57 @@
   "jellyfin.player.info_reason_container": "Кантэйнер не падтрымліваецца",
   "jellyfin.player.info_reason_video_bitrate": "Бітрэйт відэа не падтрымліваецца",
   "jellyfin.player.info_reason_direct_error": "Узнікла памылка пры запуску прамога прайгравання",
-  "jellyfin.player.secondary_subtitles": "Дадатковыя субтытры"
+  "jellyfin.player.secondary_subtitles": "Дадатковыя субтытры",
+  "jellyfin.media.refresh_title": {
+    "value": "Абнавіць метададзеныя",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_mode": {
+    "value": "Рэжым абнаўлення",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_scan": {
+    "value": "Сканіраванне новых і абноўленых файлаў",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_missing": {
+    "value": "Пошук адсутных метададзеных",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_all": {
+    "value": "Замяніць усе метададзеныя",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_images": {
+    "value": "Замяніць існуючыя выявы",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_trickplay": {
+    "value": "Замяніць існуючыя выявы trickplay",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_help": {
+    "value": "Метададзеныя абнаўляюцца на аснове налад і інтэрнэт-сэрвісаў, уключаных на панэлі кіравання.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_submit": {
+    "value": "Абнавіць",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_queued": {
+    "value": "Абнавіць у чарзе.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_pending": {
+    "value": "Запытваецца абнаўленне метаданых…",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_failed": {
+    "value": "Не ўдалося дадаць абнаўленне метаданых у чаргу. Паўтарыце спробу.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_refused": {
+    "value": "У вас больш няма дазволу на абнаўленне гэтага элемента.",
+    "description": "Native stock administrator metadata refresh form"
+  }
 }

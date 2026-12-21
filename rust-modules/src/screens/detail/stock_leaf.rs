@@ -24,11 +24,14 @@ pub(super) const MENU_BACK_KEY: u32 = 24;
 pub(super) const MENU_DELETE: u32 = 27;
 pub(super) const MENU_DELETE_CANCEL: u32 = 28;
 pub(super) const MENU_DELETE_CONFIRM: u32 = 29;
-pub(super) const MENU_KEYS: [u32; 8] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY, MENU_DELETE, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM];
+pub(super) const MENU_REFRESH: u32 = 30;
+pub(super) const MENU_KEYS: [u32; 9] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY, MENU_DELETE, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM, MENU_REFRESH];
 pub(super) const MENU_BACK: Rect = Rect::new(29.0, 29.0, 60.0, 60.0);
 pub(super) fn menu_items(detail: &Detail, playlist: bool) -> Vec<u32> {
     [(detail.jellyfin_can_delete == Some(true) && matches!(detail.kind.as_str(), "movie" | "episode") && detail.has_own_file()).then_some(MENU_DELETE),
-        detail.has_own_file().then_some(MENU_INFO), playlist.then_some(MENU_PLAYLIST),
+        detail.has_own_file().then_some(MENU_INFO),
+        (detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_REFRESH),
+        playlist.then_some(MENU_PLAYLIST),
         hero::trailer_play(detail).is_some().then_some(MENU_TRAILER),
         (!detail.summary.is_empty() || !detail.has_own_file()).then_some(MENU_ABOUT)].into_iter().flatten().collect()
 }
@@ -49,6 +52,7 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
         let (icon, label) = match key {
             MENU_DELETE => (Icon::Delete, if detail.kind == "episode" { msg::jellyfin_media_delete_episode() } else { msg::jellyfin_media_delete_media() }),
             MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
+            MENU_REFRESH => (Icon::Restart, msg::jellyfin_media_refresh_title()),
             MENU_PLAYLIST => (Icon::PlaylistAdd, msg::jellyfin_playlist_add()),
             MENU_TRAILER => (Icon::Trailer, msg::browse_detail_trailer()),
             _ => (Icon::Info, msg::browse_detail_about()),

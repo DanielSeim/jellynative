@@ -2733,6 +2733,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::LibraryMenu(_)
                 | AppArg::AccountMenu
                 | AppArg::SyncPlayMenu
+                | AppArg::MetadataRefresh { .. }
                 | AppArg::NavigationSidebar { .. }
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)

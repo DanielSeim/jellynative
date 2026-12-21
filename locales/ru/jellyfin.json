@@ -559,5 +559,57 @@
   "jellyfin.player.info_reason_container": "Контейнер не поддерживается",
   "jellyfin.player.info_reason_video_bitrate": "Потоковая скорость видео не поддерживается",
   "jellyfin.player.info_reason_direct_error": "При запуске прямого воспроизведения произошла ошибка",
-  "jellyfin.player.secondary_subtitles": "Дополнительные субтитры"
+  "jellyfin.player.secondary_subtitles": "Дополнительные субтитры",
+  "jellyfin.media.refresh_title": {
+    "value": "Обновить метаданные",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_mode": {
+    "value": "Режим обновления",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_scan": {
+    "value": "Сканирование новых и изменённых файлов",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_missing": {
+    "value": "Поиск отсутствующих метаданных",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_all": {
+    "value": "Замена всех метаданных",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_images": {
+    "value": "Замена имеющихся изображений",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_trickplay": {
+    "value": "Заменять существующие изображения trickplay",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_help": {
+    "value": "Обновление метаданных определяются параметрами и интернет-услугами, которые включены в Панели.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_submit": {
+    "value": "Обновить",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_queued": {
+    "value": "Обновление в очереди.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_pending": {
+    "value": "Запрашивается обновление метаданных…",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_failed": {
+    "value": "Не удалось поставить обновление метаданных в очередь. Повторите попытку.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_refused": {
+    "value": "У вас больше нет разрешения на обновление этого элемента.",
+    "description": "Native stock administrator metadata refresh form"
+  }
 }
