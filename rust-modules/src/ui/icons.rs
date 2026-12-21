@@ -290,6 +290,8 @@ pub enum Icon {
     StockPreviousTrack,
     StockNextTrack,
     StockSettings,
+    StockGroups,
+    StockBack,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -345,6 +347,8 @@ fn src(id: Icon) -> &'static str {
         Icon::StockPreviousTrack => include_str!("../../../assets/icons/stock-previous-track.svg"),
         Icon::StockNextTrack => include_str!("../../../assets/icons/stock-next-track.svg"),
         Icon::StockSettings => include_str!("../../../assets/icons/stock-settings.svg"),
+        Icon::StockGroups => include_str!("../../../assets/icons/stock-groups.svg"),
+        Icon::StockBack => include_str!("../../../assets/icons/stock-back.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
         Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),

@@ -1693,7 +1693,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 // own doc says it exists to kill. Strictly the EDGE: as a steady state it also
                 // fired on a user who walked UP to the discs on purpose, yanking the ring back
                 // the same frame and making OK on a disc unreachable by remote.
-                player.hud.nav = HudNav::HOME;
+                player.hud.nav = HudNav::for_playback(&app.player.session);
             }
             player.hud.was_standin = !fr.ctrl.is_discs();
             player.publish();
@@ -1742,7 +1742,7 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 // linger timer. Keep their focus until the dialog itself leaves.
                 if !matches!(fr.ctrl, crate::appkit::player_hud::ControlSlot::StockUpNext(_))
                     && !player.hud.visible(&mut app.player.session, fr.now, paused_now) {
-                    player.hud.nav = HudNav::HOME;
+                    player.hud.nav = HudNav::for_playback(&app.player.session);
                 }
                 player.publish();
             }

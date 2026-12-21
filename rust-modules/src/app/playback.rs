@@ -421,6 +421,7 @@ pub(super) fn start_playback_with<R: PlaybackResources>(
     bridge.seed_player_hud(hud_ms);
     if let Some(player) = super::bridge::player_mut(pages) {
         player.hud = HudState::IDLE;
+        player.hud.nav = HudNav::for_playback(ps);
         player.scrub = Scrub::IDLE;
         player.up_next.reset();
         player.hud.extend(clock::now(), hud_ms);

@@ -31,7 +31,7 @@ mod overlay_tests;
 
 use std::borrow::Cow;
 
-use crate::screens::registry::{AppFx, AppLike, PlayerLike, PlayerReq};
+use crate::screens::registry::{AppFx, AppLike, ContentReq, PlayerLike, PlayerReq};
 use crate::ui::consts;
 use crate::ui::frame::Budget;
 use nj_machine::machine::{
@@ -127,6 +127,8 @@ pub(crate) struct PlayerScreen {
     entry: EntryId,
     /// The transport HUD's timer, cursor, dismissal and control-row edges.
     pub(crate) hud: HudState,
+    stock_nav: bool,
+    syncplay_group: (bool, bool),
     /// The scrub-seek gesture, including its preview position.
     pub(crate) scrub: Scrub,
     transport_tap: bool,
@@ -191,6 +193,8 @@ impl PlayerScreen {
         Self {
             entry,
             hud: HudState::IDLE,
+            stock_nav: false,
+            syncplay_group: (false, false),
             scrub: Scrub::IDLE,
             transport_tap: false,
             seek_burst: player_hud::SeekBurst::IDLE,
@@ -266,6 +270,29 @@ impl PlayerScreen {
         !self.transport || !player_hud::stock_transport(ps)
     }
 
+    fn group_access<H: PlayerLike + crate::screens::registry::MetadataLike>(cx: &Cx<'_, H>) -> (bool, bool) {
+        let ps = H::session(cx);
+        if player_hud::stock_transport(ps) && crate::route::cur_sid(ps) == crate::catalog::current_server()
+            && !crate::route::is_live_channel(ps) { H::detail_group(cx) } else { (false, false) }
+    }
+
+    fn sync_stock_controls<H: PlayerLike + crate::screens::registry::MetadataLike>(&mut self, cx: &Cx<'_, H>) {
+        let ps = H::session(cx);
+        let stock = player_hud::stock_transport(ps);
+        if stock != self.stock_nav {
+            self.stock_nav = stock;
+            self.hud.nav = input::HudNav::for_playback(ps);
+        }
+        self.syncplay_group = Self::group_access(cx);
+        if self.hud.nav.focus == 3 && !self.syncplay_group.0 { self.hud.nav.tab = 0; }
+    }
+
+    fn footer_enabled(&self, index: i32) -> bool {
+        if self.stock_nav && !matches!(self.slot, ControlSlot::StockUpNext(_)) {
+            self.slot.stock_footer_enabled(index, crate::player::duration_ns() > 0)
+        } else { self.slot.enabled(index) }
+    }
+
     /// Draw the image-subtitle display set — the render half this screen owns.
     pub(crate) fn draw_subtitle_bitmap(&mut self, hud_up: bool) {
         crate::appkit::player_hud::draw_subtitle_bitmap(&mut self.render.subs, hud_up);
@@ -298,6 +325,7 @@ impl PlayerScreen {
             meta,
             local_clock,
             stock_end_time,
+            self.syncplay_group,
         );
     }
 
@@ -563,6 +591,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
     /// this the stop landed on `key_ok`'s final `else` and toggled play/pause, and the drag flag
     /// was a field of the loop's pointer machine whose producer had become unreachable.
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        self.sync_stock_controls(cx);
         if self.repair_alert.visible() {
             match ev {
                 ScreenEvent::FocusMoved { to, .. } => {
@@ -617,7 +646,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                 // never from `draw_hud` — this row is not drawn on every frame of the route, so a
                 // spring advanced in the draw would run at a rate that depended on which overlay
                 // was open (`TransportRow::step`'s own doc).
-                if !self.slot.enabled(self.hud.nav.btn) { self.hud.nav.btn = self.slot.primary_btn(); }
+                if !self.footer_enabled(self.hud.nav.btn) { self.hud.nav.btn = self.slot.primary_btn(); }
                 self.row
                     .step(self.slot, self.hud.nav.focus, self.hud.nav.btn, tick.dt(), tick.ms);
                 // …and the Up Next countdown, which arms on APPEARANCE and is dropped with the
@@ -857,6 +886,7 @@ impl PlayerScreen {
         self.publish();
         match elem {
             player_hud::ELEM_TV_PLAY => {
+                if self.stock_nav { self.hud.nav.focus = 1; self.hud.nav.btn = player_hud::BTN_PLAY; }
                 Self::ask(fx, PlayerReq::Transport(None));
                 Handled::Yes
             }
@@ -864,7 +894,17 @@ impl PlayerScreen {
                 Self::ask(fx, PlayerReq::Exit);
                 Handled::Yes
             }
+            player_hud::ELEM_TV_GROUP if self.syncplay_group.0 => {
+                self.hud.nav.focus = 3;
+                self.hud.nav.tab = 1;
+                fx.push(Fx::App(AppFx::Content(ContentReq::SyncPlayOpen)));
+                Handled::Yes
+            }
             player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD => {
+                if self.stock_nav {
+                    self.hud.nav.focus = 1;
+                    self.hud.nav.btn = if elem == player_hud::ELEM_TV_FORWARD { player_hud::BTN_FORWARD } else { player_hud::BTN_REWIND };
+                }
                 self.click_jump(ps, elem == player_hud::ELEM_TV_FORWARD, now, fx);
                 Handled::Yes
             }
@@ -1075,7 +1115,7 @@ impl PlayerScreen {
             }
             Key::Ok => {
                 match edge {
-                    Edge::Down => self.key_ok(now, fx),
+                    Edge::Down => self.key_ok(ps, now, fx),
                     // …and the pointer button's own release, which the loop spells as this edge.
                     Edge::Up => self.handle_release(now, fx),
                     Edge::Repeat => {}
@@ -1090,10 +1130,19 @@ impl PlayerScreen {
     /// which the loop's existing commit-frame dispatch resolves through `activate_player_row`), the
     /// immediate tabs-row overlay open, or — everywhere else, exactly as the old ladder's `else`
     /// arm — a plain play/pause toggle. Port of `key_ok`'s `Route::Player` arm.
-    fn key_ok<H: AppLike>(&mut self, now: u32, fx: &mut Effects<'_, H>) {
+    fn key_ok<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession, now: u32, fx: &mut Effects<'_, H>) {
         let vis = self.hud.visible_at_press;
-        if vis && self.hud.nav.focus == 1 {
-            Self::ask(fx, PlayerReq::ArmControlRow);
+        if vis && self.stock_nav && self.hud.nav.focus == 3 {
+            if self.hud.nav.tab == 0 { Self::ask(fx, PlayerReq::Exit); }
+            else if self.syncplay_group.0 { fx.push(Fx::App(AppFx::Content(ContentReq::SyncPlayOpen))); }
+        } else if vis && self.hud.nav.focus == 1 {
+            match self.hud.nav.btn {
+                player_hud::BTN_PLAY if self.stock_nav => Self::ask(fx, PlayerReq::Transport(None)),
+                player_hud::BTN_REWIND | player_hud::BTN_FORWARD if self.stock_nav => {
+                    self.click_jump(ps, self.hud.nav.btn == player_hud::BTN_FORWARD, now, fx);
+                }
+                _ => Self::ask(fx, PlayerReq::ArmControlRow),
+            }
         } else if vis && self.hud.nav.focus == 2 {
             let kind = if self.hud.nav.tab == 0 {
                 Some(overlay::OverlayKind::Info)
@@ -1117,7 +1166,28 @@ impl PlayerScreen {
     fn key_updown(&mut self, key: consts::Key, now: u32, tabs_available: bool) {
         let vis = self.hud.visible_at_press;
         let mut hide = false;
-        if !vis {
+        if self.stock_nav {
+            if !vis {
+                self.hud.nav.focus = 1;
+                self.hud.nav.btn = player_hud::BTN_PLAY;
+            } else if matches!(key, consts::Key::Up) {
+                match self.hud.nav.focus {
+                    1 => self.hud.nav.focus = 0,
+                    0 => { self.hud.nav.focus = 3; self.hud.nav.tab = 0; }
+                    3 => { hide = true; self.hud.nav.focus = 1; self.hud.nav.btn = player_hud::BTN_PLAY; }
+                    _ => self.hud.nav.focus = 0,
+                }
+            } else {
+                match self.hud.nav.focus {
+                    3 => self.hud.nav.focus = 0,
+                    0 => {
+                        self.hud.nav.focus = 1;
+                        if !self.footer_enabled(self.hud.nav.btn) { self.hud.nav.btn = player_hud::BTN_PLAY; }
+                    }
+                    _ => {}
+                }
+            }
+        } else if !vis {
             self.hud.nav.focus = 0;
         } else if matches!(key, consts::Key::Up) {
             match self.hud.nav.focus {
@@ -1165,8 +1235,19 @@ impl PlayerScreen {
             self.scrub.drag = false;
             self.scrub.ns = -1;
         }
-        let act = input::scrub_press(self.hud.visible_at_press, self.hud.nav.focus, dur > 0);
         self.hud.extend(now, input::HUD_LINGER_MS);
+        if self.stock_nav {
+            if !self.hud.visible_at_press {
+                self.hud.nav.focus = 1;
+                self.hud.nav.btn = player_hud::BTN_PLAY;
+                return;
+            }
+            if self.hud.nav.focus == 3 {
+                self.hud.nav.tab = i32::from(fwd && self.syncplay_group.0);
+                return;
+            }
+        }
+        let act = input::scrub_press(self.hud.visible_at_press, self.hud.nav.focus, dur > 0);
         match act {
             input::ScrubPress::Reveal => {
                 self.hud.nav.focus = 0;
@@ -1177,7 +1258,8 @@ impl PlayerScreen {
                 }
             }
             input::ScrubPress::Row => {
-                self.hud.nav.btn = self.slot.neighbour(self.hud.nav.btn, fwd);
+                self.hud.nav.btn = if self.stock_nav { self.slot.stock_footer_neighbour(self.hud.nav.btn, fwd, dur > 0) }
+                    else { self.slot.neighbour(self.hud.nav.btn, fwd) };
             }
             input::ScrubPress::Tabs => {
                 let max_tab = if crate::appkit::chapters_panel::has_chapters(meta) { 1 } else { 0 };
@@ -1385,8 +1467,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             id: GROUP_TV_ACTIONS, kind: GroupKind::Free, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Screen; 4],
             extent: player_hud::TV_BACK_BUTTON.union(player_hud::tv_action_rect(player_hud::ELEM_TV_FORWARD,
-                player_hud::stock_left_pairs(H::session(cx), H::metadata(cx))).unwrap_or(player_hud::TV_FORWARD_BUTTON)),
-            len: if crate::player::duration_ns() > 0 { 4 } else { 2 }, elem: crate::ui::screen::ElemKind::Control,
+                player_hud::stock_left_pairs(H::session(cx), H::metadata(cx))).unwrap_or(player_hud::TV_FORWARD_BUTTON))
+                .union(if Self::group_access(cx).0 { player_hud::TV_GROUP_BUTTON } else { player_hud::TV_BACK_BUTTON }),
+            len: if Self::group_access(cx).0 { 5 } else if crate::player::duration_ns() > 0 { 4 } else { 2 }, elem: crate::ui::screen::ElemKind::Control,
         });
         // Every item of whatever occupies the row — the Up Next PAIR included, which is two
         // controls the D-pad walks and so two stops (`ControlSlot::item_rect`).
@@ -1443,7 +1526,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         }
         match *key {
             e if e == ELEM_SCRUB => Some(GROUP_SCRUB),
-            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK | player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD => Some(GROUP_TV_ACTIONS),
+            player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK | player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD | player_hud::ELEM_TV_GROUP => Some(GROUP_TV_ACTIONS),
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => Some(GROUP_ROW),
             e if (ELEM_TAB_BASE..ELEM_FAILURE_BASE).contains(&e) => Some(GROUP_TABS),
             e if (ELEM_FAILURE_BASE..ELEM_FAILURE_END).contains(&e) => Some(GROUP_FAILURE),
@@ -1473,6 +1556,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
             player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK => player_hud::tv_action_rect(*key,
                 player_hud::stock_left_pairs(H::session(cx), H::metadata(cx)))?,
+            player_hud::ELEM_TV_GROUP if Self::group_access(cx).0 => player_hud::TV_GROUP_BUTTON,
             player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD if crate::player::duration_ns() > 0 =>
                 player_hud::tv_action_rect(*key, player_hud::stock_left_pairs(H::session(cx), H::metadata(cx)))?,
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => {
@@ -1580,6 +1664,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
     }
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         // The frame's publication of the playback session (spec §2.3) — see `AppViews::session`.
+        self.sync_stock_controls(f.cx);
         let ps = H::session(f.cx);
         let now = f.cx.tick.ms;
         // Both subtitle paths lift clear of the transport for the same reason and by the same
