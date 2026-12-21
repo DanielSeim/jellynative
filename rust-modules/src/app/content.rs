@@ -910,6 +910,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::Account => {
                 if matches!(app.route(), AppArg::Music { page, .. } if page.uses_tv_header())
                     || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)))
+                    || matches!(app.route(), AppArg::LiveTv { .. })
                     || matches!(app.route(), AppArg::Content(ContentArg::Detail { sid, .. })
                         if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())) {
                     bridge::open_account_menu_with_return(&mut app.pages, Some(ret));
@@ -968,8 +969,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             }
             ContentReq::Back if matches!(app.route(), AppArg::Music { page: crate::screens::music::Page::Libraries, .. }) =>
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::Music), Some(ret)),
-            ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) =>
-                bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::LiveTv), Some(ret)),
+            ContentReq::Back if matches!(app.route(), AppArg::LiveTv { .. }) => {
+                if app.pages.nav.tabs.stack.depth() > 1 {
+                    bridge::nav_pop_with_return(&mut app.pages, ret);
+                } else {
+                    bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home, Some(HomeTab::LiveTv), Some(ret));
+                }
+            }
             ContentReq::Back if app.pages.nav.pending_surface().is_some() =>
                 app.pages.request_with_return(source, NavOp::Dismiss(app.pages.nav.pending_surface().unwrap()), ret),
             // The chrome question (`Nav::Back { bar }`) is not asked here any more: the container
@@ -1220,6 +1226,9 @@ fn home_item<'a>(view: crate::catalog_fetch::HubsView<'a>, sid: crate::catalog::
 
 /// Resolve the library tile by server and section before preparing its screen.
 fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::PmsMovie) -> Option<AppArg> {
+    if item.kind == crate::catalog_fetch::KIND_LIVE_TV_LIBRARY {
+        return Some(AppArg::LiveTv { sid: item.sid });
+    }
     if item.kind == crate::catalog_fetch::KIND_PLAYLIST_LIBRARY {
         return Some(AppArg::Playlists { sid: item.sid, item: None });
     }
@@ -1485,6 +1494,8 @@ mod library_publication_tests {
         assert_eq!((selected.sid, selected.key), (Some(b), 1));
         let missing = crate::catalog_fetch::PmsMovie { sec: 99, ..tile };
         assert!(home_library_target(&mut rig, &missing).is_none());
+        let live = crate::catalog_fetch::PmsMovie { sid: a, kind: crate::catalog_fetch::KIND_LIVE_TV_LIBRARY, ..Default::default() };
+        assert!(matches!(home_library_target(&mut rig, &live), Some(AppArg::LiveTv { sid }) if sid == a));
     }
 
     fn seed_detail_return(

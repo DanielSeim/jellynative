@@ -69,6 +69,7 @@ pub(crate) fn library(view: &BaseItemDto, sid: ServerId) -> Option<PmsMovie> {
         Some("musicvideos") => super::KIND_MUSIC_VIDEO_LIBRARY,
         Some("music") => super::KIND_MUSIC_LIBRARY,
         Some("playlists") => super::KIND_PLAYLIST_LIBRARY,
+        Some("livetv") => super::KIND_LIVE_TV_LIBRARY,
         _ => super::KIND_LIBRARY,
     };
     Some(PmsMovie { sid, sec, title, thumb, rk: sec.to_string(), kind, ..Default::default() })
@@ -220,6 +221,15 @@ mod tests {
         assert!(m.thumb.ends_with("/thumb/bbbbbbbbbbbbb000000000000000000c-sp"), "{}", m.thumb);
         assert!(m.still.ends_with("/thumb/aaaaaaaaaaaaa000000000000000000b-still"), "{}", m.still);
         assert_eq!(m.show_rk, ids::intern("bbbbbbbbbbbbb000000000000000000c").to_string());
+    }
+
+    #[test]
+    fn the_live_tv_user_view_is_a_library_destination() {
+        let view = dto(r#"{"Id":"aaaaaaaaaaaaa000000000000000000b","Type":"UserView","Name":"Live TV","CollectionType":"livetv"}"#);
+        let item = library(&view, ServerId::UNSET).expect("stock Live TV user view");
+        assert_eq!(item.kind, super::super::KIND_LIVE_TV_LIBRARY);
+        assert!(item.is_library_tile());
+        assert_eq!(item.rk, ids::intern(&view.id).to_string());
     }
 
     #[test]

@@ -879,7 +879,7 @@ impl Bridge {
         let route = &route;
         let draws_strip = Self::draws_chrome_for(route);
         let music_library = matches!(route, AppArg::Music { page, .. } if page.uses_tv_header());
-        let detail = matches!(route, AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)));
+        let detail = matches!(route, AppArg::LiveTv { .. } | AppArg::Content(ContentArg::Detail { .. } | ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)));
         if draws_strip || music_library || detail {
             self.chrome.note_live_tv(self.hubs.view().has_identifier(crate::jf::LIVE_SHELF));
             if let Some(io) = &self.home_io {
