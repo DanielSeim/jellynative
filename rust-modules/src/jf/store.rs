@@ -1359,6 +1359,26 @@ mod tests {
     }
 
     #[test]
+    fn saved_display_choices_survive_fresh_authentication_for_the_same_account() {
+        use crate::jf::preferences::{ArtworkPreferences, DisplayTheme, ScreensaverMode, ScreensaverPreferences};
+        let mut roster = Roster::default();
+        let mut first = user("a", "one");
+        first.library_page_size = Some(37);
+        first.screensaver = Some(ScreensaverPreferences { mode: ScreensaverMode::Logo,
+            idle_seconds: 30, interval_seconds: 7 });
+        first.artwork = Some(ArtworkPreferences { fast_fade: false, blurhash: false });
+        first.theme = Some(DisplayTheme::PurpleHaze);
+        let expected = display_preferences(&first);
+        roster.remember(first);
+        roster.remember(user("b", "two"));
+        assert_eq!(display_preferences(roster.current().unwrap()), Default::default());
+        roster.remember(user("a", "fresh"));
+        assert_eq!(display_preferences(roster.current().unwrap()), expected);
+        let restored = Roster::from_value(&roster.to_value().unwrap()).unwrap();
+        assert_eq!(display_preferences(restored.current().unwrap()), expected);
+    }
+
+    #[test]
     fn stock_theme_roundtrips_and_isolated_accounts_keep_their_defaults() {
         use crate::jf::preferences::DisplayTheme;
         let mut roster = Roster::default();
