@@ -184,7 +184,7 @@ fn stream(s: MediaStream) -> Stream {
     }
 }
 
-fn size(bytes: i64) -> String {
+pub(super) fn size(bytes: i64) -> String {
     let n = bytes.max(0) as f64;
     let (divisor, suffix) = if n >= 1024.0 * 1024.0 * 1024.0 {
         (1024.0 * 1024.0 * 1024.0, "GiB")

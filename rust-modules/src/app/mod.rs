@@ -112,6 +112,7 @@ pub(crate) use bootstrap::HomeIo;
 /// than in `ui/` because it is written from `player::Diag`, `route`, `plex::identity`, `tv`
 /// and `devcaps` — application facts — and because its state is now an `App` field.
 pub(crate) mod diagnostics;
+mod playback_information;
 pub(crate) mod words;
 pub(crate) mod clock;
 mod clock_notice;

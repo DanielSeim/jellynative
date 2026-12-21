@@ -360,6 +360,7 @@ pub(crate) struct Bridge {
     pub(super) video_shuffle: Option<super::content::PendingVideoShuffle>,
     pub(super) video_shuffle_failed: Option<(crate::catalog::ServerId, String)>,
     pub(super) syncplay: super::syncplay::Owner,
+    pub(super) playback_information: super::playback_information::Owner,
     /// **Is the hardware video plane bound?** `Player::video_plane_bound`, published here by the
     /// loop on its edges — the rig's own copy of the one bit, for the privileged call at draw
     /// entry (`clear_opaque_region`), which the `Rig` trait gives no argument.
@@ -592,6 +593,7 @@ impl Bridge {
             video_shuffle: None,
             video_shuffle_failed: None,
             syncplay: Default::default(),
+            playback_information: Default::default(),
             video_plane: false,
             measure: crate::ui::rec::Measurements::Live(measure),
             hubs: reads.hubs,
@@ -2350,6 +2352,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             u8::from(chap), if chap { sel } else { 0 },
             u8::from(more), if more { sel } else { 0 },
         );
+        rig.playback_information.probe(&mut out);
         return out;
     }
     if matches!(page.arg, AppArg::Home) {

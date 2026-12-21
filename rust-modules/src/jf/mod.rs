@@ -35,6 +35,7 @@ pub(crate) mod home_preferences;
 pub(crate) mod video_preferences;
 pub(crate) mod global_search;
 pub(crate) mod playback;
+pub(crate) mod playback_information;
 pub mod plaintext;
 pub(crate) mod playlists;
 pub(crate) mod favorites;

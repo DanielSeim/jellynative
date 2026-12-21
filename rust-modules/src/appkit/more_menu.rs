@@ -81,6 +81,7 @@ pub enum Action {
     None,
     /// flip [`crate::app::diagnostics`]'s overlay on/off
     ToggleStats,
+    TogglePlaybackInfo,
     /// select a rung of the playback-quality ladder ([`crate::route::set_quality`])
     SetQuality(crate::route::Quality),
     SetRepeat(VideoRepeat),
@@ -165,6 +166,7 @@ pub(crate) struct MoreMenuState {
     stock: bool,
     timing: bool,
     repeat: Option<VideoRepeat>,
+    auto_rate: Option<i64>,
     source_kbps: i64,
     /// The rung the root's Quality row reads out and the Quality page checks, as of the last build.
     current: crate::route::Quality,
@@ -187,6 +189,7 @@ impl FormId for Action {
             Action::None => 0,
             Action::ToggleStats => 1,
             Action::SendDiagnostics => 2,
+            Action::TogglePlaybackInfo => 6,
             Action::SetQuality(Quality::Auto) => 10,
             Action::SetQuality(Quality::Original) => 11,
             Action::SetQuality(Quality::P1080High) => 12,
@@ -232,10 +235,10 @@ fn root_form(
 ) -> MoreForm {
     if stock {
         use nj_platform::i18n::msg;
-        let current = stock_checked(rows, current);
+        let quality_value = stock_quality_value(ps, rows, current);
         let mut section = FormSection::new("").item_if(
             quality_offered(rows, forced), MoreRow::OpenQuality, RowKind::Nav(MorePage::Quality),
-            Action::None, Row::new(msg::widgets_menu_quality()).value(current.label()),
+            Action::None, Row::new(msg::widgets_menu_quality()).value(quality_value),
         ).item_if(
             crate::route::video_repeat_available(ps), MoreRow::OpenRepeat, RowKind::Nav(MorePage::Repeat),
             Action::None, Row::new(msg::jellyfin_player_repeat_mode()).value(repeat_label(crate::route::video_repeat(ps))),
@@ -244,7 +247,7 @@ fn root_form(
             Action::None, Row::new(msg::jellyfin_player_subtitle_offset()),
         );
         for a in rows.iter().copied().filter(|a| !matches!(a, Action::SetQuality(_))) {
-            let text = if a == Action::ToggleStats { msg::jellyfin_player_playback_info().into() } else { label(a).into_owned() };
+            let text = label(a).into_owned();
             section = section.item(MoreRow::Act(a), RowKind::Button, a, Row::new(text));
         }
         return Form::new().section(section);
@@ -318,13 +321,14 @@ impl MoreMenuState {
         let timing = stock && subtitle_offset_offered(ps);
         let repeat = (stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
         let current = crate::route::quality();
+        let auto_rate = if stock { stock_auto_rate(ps, current) } else { None };
         let rows = if stock { stock_rows_for(ps, forced, source_kbps, current) } else { rows_for(forced) };
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true; // a short action list — BODY labels, like the profile menu
         form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
         if stock { form.table.set_plain_row_height(77.0); }
         form.set_or_open(root_form(ps, &rows, forced, current, stock), None);
-        let mut st = MoreMenuState { form, rows, forced, stock, timing, repeat, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
+        let mut st = MoreMenuState { form, rows, forced, stock, timing, repeat, auto_rate, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
         // A quality entry (the failure screen's OK) opens straight on the Quality page with the
         // active rung focused, no slide: the viewer is fixing a bad decision, not browsing. Under
         // Force Direct Play there is no ladder, so it is the ordinary root.
@@ -439,13 +443,15 @@ impl MoreMenuState {
     ) -> bool {
         let timing = self.stock && subtitle_offset_offered(ps);
         let repeat = (self.stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
-        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing && repeat == self.repeat {
+        let auto_rate = if self.stock { stock_auto_rate(ps, current) } else { None };
+        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing && repeat == self.repeat && auto_rate == self.auto_rate {
             return false;
         }
         self.rows = rows;
         self.forced = forced;
         self.timing = timing;
         self.repeat = repeat;
+        self.auto_rate = auto_rate;
         self.current = current;
         if let Some(first) = self.pages.first().copied() {
             let page = self.pages.top().unwrap_or(MorePage::Quality);
@@ -765,7 +771,7 @@ fn stock_rows_for(ps: &crate::route::PlaybackSession, forced: bool, source_kbps:
             rows.insert(usize::from(rows.first() == Some(&Action::SetQuality(Quality::Auto))), Action::SetQuality(current));
         }
     }
-    rows.extend(rows_for(true));
+    rows.extend(rows_for(true).into_iter().map(|action| if action == Action::ToggleStats { Action::TogglePlaybackInfo } else { action }));
     rows
 }
 
@@ -781,9 +787,29 @@ fn stock_checked(rows: &[Action], current: crate::route::Quality) -> crate::rout
     }).unwrap_or(current)
 }
 
+/// The official quality readout appends the measured route to Auto. Zero represents direct
+/// playback; a positive value is the active route ceiling in kbps.
+fn stock_auto_rate(ps: &crate::route::PlaybackSession, current: crate::route::Quality) -> Option<i64> {
+    if current != crate::route::Quality::Auto || !crate::route::has_url(ps) { return None; }
+    if crate::route::is_transcoding(ps) { crate::route::active_quality_limit_kbps(ps) } else { Some(0) }
+}
+
+fn stock_quality_value(ps: &crate::route::PlaybackSession, rows: &[Action], current: crate::route::Quality) -> String {
+    let label = stock_checked(rows, current).label();
+    match stock_auto_rate(ps, current) {
+        Some(0) => format!("{label} - Direct"),
+        Some(limit) => rows.iter().find_map(|action| match action {
+            Action::SetQuality(crate::route::Quality::Stock(rate)) if rate.max_kbps().is_some_and(|cap|cap<=limit) => Some(rate.label()),
+            _ => None,
+        }).map_or(label.clone(), |rate| format!("{label} {rate}")),
+        None => label,
+    }
+}
+
 fn label(a: Action) -> std::borrow::Cow<'static, str> {
     match a {
         Action::ToggleStats => nj_platform::i18n::msg::widgets_menu_stats().into(),
+        Action::TogglePlaybackInfo => nj_platform::i18n::msg::jellyfin_player_playback_info().into(),
         // the rung names itself — rate and frame in one string, because the row already carries
         // the picker's leading mark (see this module's doc)
         Action::SetQuality(q) => q.label().into(),
@@ -820,7 +846,7 @@ fn is_on(a: Action) -> bool {
     match a {
         Action::ToggleStats => stats_on(),
         // a rung is not a switch — see `row_for`, which gives it the leading mark instead
-        Action::SetQuality(_) | Action::SetRepeat(_) | Action::SendDiagnostics | Action::None => false,
+        Action::SetQuality(_) | Action::SetRepeat(_) | Action::TogglePlaybackInfo | Action::SendDiagnostics | Action::None => false,
     }
 }
 
@@ -882,6 +908,15 @@ pub(crate) fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_auto_readout_describes_an_actual_direct_route() {
+        let mut ps = crate::route::PlaybackSession::default();
+        crate::route::set_url(&mut ps,"http://fixture.invalid/video");
+        let quality = crate::route::Quality::Auto;
+        let label=stock_quality_value(&ps,&[Action::SetQuality(quality)],quality);
+        assert!(label.ends_with(" - Direct"));
+    }
 
     #[test]
     fn stock_repeat_choices_keep_reference_order_and_selected_mode() {
@@ -977,7 +1012,7 @@ mod tests {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true;
         form.set_or_open(root_form(&ps, &rows, forced, current, false), None);
-        MoreMenuState { form, rows, forced, stock: false, timing: false, repeat: None, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
+        MoreMenuState { form, rows, forced, stock: false, timing: false, repeat: None, auto_rate: None, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
     }
 
     /// The same menu with the Quality page pushed (and its slide skipped).
@@ -1150,6 +1185,7 @@ mod tests {
             stock: false,
             timing: false,
             repeat: None,
+            auto_rate: None,
             source_kbps: 0,
             current: Quality::Auto,
             pages: PageStack::new(),
@@ -1441,6 +1477,7 @@ mod focus_tests {
             stock: false,
             timing: false,
             repeat: None,
+            auto_rate: None,
             source_kbps: 0,
             current: crate::route::Quality::Auto,
             pages: PageStack::new(),

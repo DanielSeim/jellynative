@@ -306,6 +306,12 @@ fn sessions() -> &'static Mutex<HashMap<String, Session>> {
     T.get_or_init(Default::default)
 }
 
+/// The actual negotiated source and play-session id, with no transport path or credential.
+pub(crate) fn information_identity(key: &str) -> Option<(String, String)> {
+    let source = session(key)?;
+    (!source.media_source_id.is_empty()).then_some((source.media_source_id, source.play_session_id))
+}
+
 fn session(key: &str) -> Option<Session> {
     sessions().lock().ok()?.get(key).cloned()
 }
