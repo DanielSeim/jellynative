@@ -628,6 +628,9 @@ pub const JELLYFIN_DIALOG_DIVIDER: [f32; 4] = rgb8(0x2f, 0x2f, 0x2f);
 pub const JELLYFIN_RECORDING_BUTTON: [f32; 4] = JELLYFIN_DIALOG_DIVIDER;
 /// Dark theme destructive confirmation button.
 pub const JELLYFIN_DELETE_BUTTON: [f32; 4] = rgb8(0xcb, 0x27, 0x2a);
+/// Stock recording status indicator and elapsed-recording progress color.
+pub const JELLYFIN_RECORDING_MARK: [f32; 4] = JELLYFIN_DELETE_BUTTON;
+pub const JELLYFIN_RECORDING_TRACK: [f32; 4] = with_a(rgb8(0x33, 0x33, 0x33), 0.8);
 /// Flat Dark TV movie detail surface.
 pub const JELLYFIN_GUIDE_SPORTS: [f32; 4] = rgb8(0x39, 0x49, 0xab);
 pub const JELLYFIN_GUIDE_MOVIE: [f32; 4] = rgb8(0x5e, 0x35, 0xb1);

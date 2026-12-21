@@ -140,6 +140,7 @@ enum ShelfLayout {
     Poster,
     WebOsPoster,
     HomeMusic,
+    ActiveRecording,
     Library,
     LibrarySmall,
     Resume,
@@ -152,7 +153,7 @@ enum ShelfLayout {
 impl ShelfLayout {
     fn is_favorite(self) -> bool { matches!(self, Self::FavoritePoster | Self::FavoriteLandscape | Self::FavoriteSquare(_)) }
 
-    fn is_webos_home(self) -> bool { matches!(self, Self::Library | Self::LibrarySmall | Self::WebOsPoster | Self::HomeMusic | Self::Resume | Self::NextUp) }
+    fn is_webos_home(self) -> bool { matches!(self, Self::Library | Self::LibrarySmall | Self::WebOsPoster | Self::HomeMusic | Self::ActiveRecording | Self::Resume | Self::NextUp) }
 
     fn heading_style(self) -> card_row::HeadingStyle {
         if self.is_webos_home() { card_row::HeadingStyle::WebOs }
@@ -161,7 +162,7 @@ impl ShelfLayout {
     }
 
     fn card_offset(self) -> f32 {
-        match self { Self::Library => 51.0, Self::LibrarySmall | Self::WebOsPoster | Self::HomeMusic | Self::Resume | Self::NextUp => 40.0,
+        match self { Self::Library => 51.0, Self::LibrarySmall | Self::WebOsPoster | Self::HomeMusic | Self::ActiveRecording | Self::Resume | Self::NextUp => 40.0,
             _ if self.is_favorite() => 18.0, _ => CARD_DY }
     }
 
@@ -183,7 +184,8 @@ impl ShelfLayout {
             Some(HubIdentity::Identifier { id: "home.mymedia.small", .. }) => Self::LibrarySmall,
             Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
             Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT, .. }) => Self::HomeMusic,
-            Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME | crate::jf::ACTIVE_RECORDINGS_SHELF, .. }) => Self::Resume,
+            Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. }) => Self::Resume,
+            Some(HubIdentity::Identifier { id: crate::jf::ACTIVE_RECORDINGS_SHELF, .. }) => Self::ActiveRecording,
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
@@ -204,7 +206,7 @@ impl ShelfLayout {
             Self::Library => Some(card_row::TileLabel::height(false)),
             Self::LibrarySmall => Some(0.0),
             Self::FavoriteSquare(group) => Some(card_row::TileLabel::height(music_favorite_has_subtitle(group))),
-            Self::WebOsPoster | Self::HomeMusic | Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
+            Self::WebOsPoster | Self::HomeMusic | Self::ActiveRecording | Self::Resume | Self::NextUp | Self::FavoritePoster | Self::FavoriteLandscape => Some(card_row::TileLabel::height(true)),
         }
     }
 }
@@ -225,7 +227,7 @@ impl HubProjection {
         match self.layout {
             ShelfLayout::Poster => &RowStyle::HOME,
             ShelfLayout::WebOsPoster => &RowStyle::WEBOS_POSTER,
-            ShelfLayout::HomeMusic => &RowStyle::WEBOS_SQUARE,
+            ShelfLayout::HomeMusic | ShelfLayout::ActiveRecording => &RowStyle::WEBOS_SQUARE,
             ShelfLayout::FavoritePoster => &RowStyle::JELLYFIN_POSTER,
             ShelfLayout::FavoriteSquare(_) => &RowStyle::JELLYFIN_SQUARE,
             ShelfLayout::FavoriteLandscape => &RowStyle::MY_MEDIA,
@@ -240,7 +242,7 @@ impl HubProjection {
 
     fn pitch(&self, band: f32) -> f32 {
         if self.layout.is_webos_home() {
-            match self.layout {ShelfLayout::WebOsPoster=>585.0,ShelfLayout::HomeMusic=>495.0,ShelfLayout::LibrarySmall=>285.0,_=>455.0}
+            match self.layout {ShelfLayout::WebOsPoster=>585.0,ShelfLayout::HomeMusic | ShelfLayout::ActiveRecording=>495.0,ShelfLayout::LibrarySmall=>285.0,_=>455.0}
         } else if let ShelfLayout::FavoriteSquare(group) = self.layout {
             music_favorite_pitch(group)
         } else if self.layout.is_favorite() {
@@ -1863,7 +1865,11 @@ impl HomeScreen {
                 }
                 if projection.layout.is_webos_home() {
                     let (title, caption) = home_tile_labels(view, item, projection.layout);
-                    card_row::draw_webos_tile(p, home_art(item, projection), rect, false, item.resume_frac());
+                    card_row::draw_webos_tile(p, home_art(item, projection), rect, false,
+                        if projection.layout == ShelfLayout::ActiveRecording { None } else { item.resume_frac() });
+                    if projection.layout == ShelfLayout::ActiveRecording {
+                        card_row::draw_webos_recording_mark(p, rect, item.recording_progress);
+                    }
                     card_row::draw_webos_tile_labels(p, rect, title, &caption, measure);
                     continue;
                 }
@@ -1911,7 +1917,11 @@ impl HomeScreen {
         }
         if projection.layout.is_webos_home() {
             let (title, caption) = home_tile_labels(view, item, projection.layout);
-            card_row::draw_webos_tile(p, home_art(item, projection), rect, true, item.resume_frac());
+            card_row::draw_webos_tile(p, home_art(item, projection), rect, true,
+                if projection.layout == ShelfLayout::ActiveRecording { None } else { item.resume_frac() });
+            if projection.layout == ShelfLayout::ActiveRecording {
+                card_row::draw_webos_recording_mark(p, rect, item.recording_progress);
+            }
             card_row::draw_webos_tile_labels(p, rect, title, &caption, measure);
             return;
         }
@@ -3074,6 +3084,12 @@ fn home_art<'a>(item: &'a PmsMovie, row: &HubProjection) -> Art<'a> {
     }
     let key = match row.layout {
         ShelfLayout::Poster => return Art::Poster(Some(tile_facts::of(item))),
+        ShelfLayout::ActiveRecording => {
+            let style = row.style();
+            let key = [&item.still, &item.art, &item.thumb].into_iter().find(|key| !key.is_empty()).unwrap_or(&item.thumb);
+            return Art::Jellyfin { sid: item.sid.raw(), key, res: (style.w as i32, style.h as i32),
+                title: &item.title, fallback: crate::ui::widgets::JellyfinCard::Media { icon: None, watched: false } };
+        }
         ShelfLayout::HomeMusic => {
             let style=row.style();
             return Art::Jellyfin{sid:item.sid.raw(),key:&item.thumb,res:(style.w as i32,style.h as i32),
@@ -3151,7 +3167,7 @@ fn home_tile_labels<'a>(view: HubsView<'a>, item: &'a PmsMovie, layout: ShelfLay
 }
 
 fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
-    if matches!(layout, ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::FavoriteLandscape
+    if matches!(layout, ShelfLayout::Resume | ShelfLayout::NextUp | ShelfLayout::ActiveRecording | ShelfLayout::FavoriteLandscape
         | ShelfLayout::FavoritePoster) && !item.show_title.is_empty() {
         let caption = if item.ep_index > 0 {
             Cow::Owned(format!("S{}:E{} {}", item.season_index, item.ep_index, item.title))
@@ -3159,7 +3175,7 @@ fn shelf_labels(item: &PmsMovie, layout: ShelfLayout) -> (&str, Cow<'_, str>) {
             Cow::Borrowed(item.title.as_str())
         };
         (&item.show_title, caption)
-    } else if (layout == ShelfLayout::Resume
+    } else if (matches!(layout, ShelfLayout::Resume | ShelfLayout::ActiveRecording)
         || (matches!(layout, ShelfLayout::FavoritePoster | ShelfLayout::WebOsPoster) && matches!(item.kind, 0 | 1))) && item.year > 0 {
         (&item.title, Cow::Owned(item.year.to_string()))
     } else {

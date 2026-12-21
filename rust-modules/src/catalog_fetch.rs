@@ -143,6 +143,9 @@ pub struct PmsMovie {
     pub(crate) child_count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) home_audio: Option<HomeAudio>,
+    /// Snapshot of the scheduled recording interval, independent of the viewer's play position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) recording_progress: Option<u16>,
 }
 
 impl PmsMovie {
@@ -1041,6 +1044,9 @@ fn project_jf(
                 item.show_title = it.series_name.as_deref().map(clean).unwrap_or_default();
                 item.season_index = it.parent_index_number.unwrap_or(0) as c_int;
                 item.ep_index = it.index_number.unwrap_or(0) as c_int;
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |time| time.as_secs() as i64);
+                item.recording_progress = jf_row::recording_progress(it, now);
                 // The in-progress endpoint can return virtual recordings with no artwork or tracks.
                 (!item.title.is_empty() && !item.rk.is_empty()).then_some(item)
             }).collect()

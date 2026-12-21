@@ -21,6 +21,17 @@ pub(crate) fn last_played(it: &BaseItemDto) -> i64 {
     it.user_data.as_ref().and_then(|u| u.last_played_date.as_deref()).map(convert::iso_to_unix).unwrap_or(0)
 }
 
+/// Stock progress measures the scheduled recording interval, in basis points. A recording
+/// without a valid interval still has its red recording indicator but no guessed progress.
+pub(crate) fn recording_progress(item: &BaseItemDto, now: i64) -> Option<u16> {
+    let start = convert::iso_to_unix(item.start_date.as_deref()?);
+    let end = convert::iso_to_unix(item.end_date.as_deref()?);
+    if start <= 0 || !(start < now && now < end) { return None; }
+    let elapsed = (now - start) as u128;
+    let duration = (end - start) as u128;
+    Some((elapsed * 10_000 / duration) as u16)
+}
+
 fn row_kind(jf_type: &str) -> c_int {
     match jf_type {
         "Series" => 1,
@@ -281,6 +292,16 @@ mod tests {
         let titles: Vec<&str> = built.shelves[0].items.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(titles, ["No Logo"]);
     }
+    #[test]
+    fn recording_progress_uses_the_scheduled_interval_only() {
+        let item = dto(r#"{"StartDate":"2026-12-01T10:00:00Z","EndDate":"2026-12-01T11:00:00Z"}"#);
+        let start = convert::iso_to_unix(item.start_date.as_deref().unwrap());
+        assert_eq!(recording_progress(&item, start), None);
+        assert_eq!(recording_progress(&item, start + 900), Some(2500));
+        assert_eq!(recording_progress(&item, start + 3600), None);
+        assert_eq!(recording_progress(&BaseItemDto::default(), start), None);
+    }
+
     #[test]
     fn an_active_virtual_recording_without_artwork_keeps_its_identity() {
         let recording = dto(r#"{"Id":"2123456789abcdef0123456789abcdef","Name":"Fixture News","Type":"Recording","SeriesName":"Fixture Series","IndexNumber":3,"ParentIndexNumber":2}"#);
