@@ -104,21 +104,22 @@ impl Layout {
     }
 
     pub(crate) fn rank(&self, hub: &str) -> Option<usize> {
+        let libraries = self.0.iter().position(|choice| matches!(choice, Section::Library | Section::LibrarySmall));
+        // Stock television Home always prepends its ordinary My Media shortcuts when neither
+        // library layout was chosen in the ten persisted section slots.
         if matches!(hub, "home.mymedia" | "home.mymedia.small") {
-            return self
-                .0
-                .iter()
-                .position(|choice| matches!(choice, Section::Library | Section::LibrarySmall));
+            return Some(libraries.unwrap_or(0));
         }
+        let shift = usize::from(libraries.is_none());
         let section = match hub {
             "home.continue" => Section::ContinueWatching,
             "home.audio.resume" => Section::ContinueListening,
             "home.nextup" => Section::NextUp,
             "home.livetv.onnow" => Section::LiveTv,
             id if id.contains(".recent") => Section::RecentlyAdded,
-            _ => return Some(self.0.len()),
+            _ => return Some(self.0.len() + shift),
         };
-        self.0.iter().position(|choice| *choice == section)
+        self.0.iter().position(|choice| *choice == section).map(|rank| rank + shift)
     }
 }
 
@@ -172,9 +173,10 @@ mod tests {
         assert_eq!(layout.rank("home.music.recent"), Some(6));
         layout.0[0] = Section::RecentlyAdded;
         layout.0[6] = Section::None;
-        assert_eq!(layout.rank("home.music.recent"), Some(0));
-        assert_eq!(layout.rank("home.mymedia"), None);
-        assert_eq!(layout.rank("home.continue"), Some(1));
+        assert_eq!(layout.rank("home.music.recent"), Some(1));
+        assert_eq!(layout.rank("home.mymedia"), Some(0));
+        assert_eq!(layout.rank("home.continue"), Some(2));
+        assert!(!layout.library_small());
     }
 }
 
