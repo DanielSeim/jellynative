@@ -7,7 +7,7 @@
 use super::ids;
 use super::models::BaseItemDto;
 use crate::catalog::{HexColor, UltraBlurColors};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
 
 /// Which item's Logo image stands for an interned key — an episode or season has none of its own
@@ -51,14 +51,59 @@ pub fn art_path(guid: &str, slot: &str, tag: Option<&str>) -> String {
     }
 }
 
+const BLURHASH_METADATA_CAP: usize = 4096;
+
+#[derive(Default)]
+struct BlurMetadata {
+    values: HashMap<String, String>,
+    order: VecDeque<String>,
+}
+
+fn blur_metadata() -> &'static Mutex<BlurMetadata> {
+    static CACHE: OnceLock<Mutex<BlurMetadata>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BlurMetadata::default()))
+}
+
+fn remember_blurhash(item: &BaseItemDto, path: &str, image_type: &str, tag: Option<&str>) {
+    if path.is_empty() { return; }
+    let Some(hash) = tag.and_then(|tag| item.image_blur_hashes.get(image_type)?.get(tag)) else { return; };
+    if !(6..=166).contains(&hash.len()) { return; }
+    let mut cache = blur_metadata().lock().unwrap_or_else(|error| error.into_inner());
+    if cache.values.contains_key(path) { return; }
+    if cache.values.len() >= BLURHASH_METADATA_CAP {
+        if let Some(old) = cache.order.pop_front() { cache.values.remove(&old); }
+    }
+    cache.order.push_back(path.to_owned());
+    cache.values.insert(path.to_owned(), hash.clone());
+}
+
+fn art_with_blurhash(item: &BaseItemDto, guid: &str, slot: &str, tag: Option<&str>) -> String {
+    let path = art_path(guid, slot, tag);
+    let image_type = match slot {
+        "thumb" => "Primary",
+        "thumbLand" => "Thumb",
+        "art" => "Backdrop",
+        "banner" => "Banner",
+        _ if slot.starts_with("art-") => "Backdrop",
+        _ => return path,
+    };
+    remember_blurhash(item,&path,image_type,tag);
+    path
+}
+
+/// The exact hash for the tagged artwork path a signed metadata response supplied.
+pub(crate) fn blurhash_for(path: &str) -> Option<String> {
+    blur_metadata().lock().unwrap_or_else(|error| error.into_inner()).values.get(path).cloned()
+}
+
 /// The item's own Primary image, `""` when it has none.
 pub fn primary(it: &BaseItemDto) -> String {
-    art_path(&it.id, "thumb", it.image_tags.get("Primary").map(String::as_str))
+    art_with_blurhash(it,&it.id, "thumb", it.image_tags.get("Primary").map(String::as_str))
 }
 
 /// The series' Primary image an episode or season carries, `""` when there is none.
 pub fn series_primary(it: &BaseItemDto) -> String {
-    art_path(it.series_id.as_deref().unwrap_or(""), "thumb", it.series_primary_image_tag.as_deref())
+    art_with_blurhash(it,it.series_id.as_deref().unwrap_or(""), "thumb", it.series_primary_image_tag.as_deref())
 }
 
 /// The poster an item wears as itself: its own Primary, or a season without one its series'.
@@ -82,9 +127,9 @@ pub fn poster_and_still(it: &BaseItemDto) -> (String, String) {
 /// The item's backdrop, else the one it inherits from its parent (an episode's series).
 pub fn backdrop(it: &BaseItemDto) -> String {
     match it.backdrop_image_tags.first() {
-        Some(tag) => art_path(&it.id, "art", Some(tag)),
+        Some(tag) => art_with_blurhash(it,&it.id, "art", Some(tag)),
         None => match (&it.parent_backdrop_item_id, it.parent_backdrop_image_tags.first()) {
-            (Some(owner), Some(tag)) => art_path(owner, "art", Some(tag)),
+            (Some(owner), Some(tag)) => art_with_blurhash(it,owner, "art", Some(tag)),
             _ => String::new(),
         },
     }
@@ -93,8 +138,8 @@ pub fn backdrop(it: &BaseItemDto) -> String {
 /// A particular original backdrop, including its index in the cache key and request.
 pub(crate) fn indexed_backdrop(it: &BaseItemDto, index: usize) -> String {
     let Some(tag) = it.backdrop_image_tags.get(index) else { return String::new(); };
-    if index == 0 { return art_path(&it.id, "art", Some(tag)); }
-    art_path(&it.id, &format!("art-{index}"), Some(tag))
+    if index == 0 { return art_with_blurhash(it,&it.id, "art", Some(tag)); }
+    art_with_blurhash(it,&it.id, &format!("art-{index}"), Some(tag))
 }
 
 /// Thumbnail selection for the TV playback rows, with inherited episode images enabled.
@@ -117,7 +162,7 @@ pub(crate) fn home_playback_image_with_episode(it: &BaseItemDto, episode_images:
     ];
     picks.into_iter().find_map(|(id, slot, tag)| {
         let tag = tag.filter(|tag| !tag.is_empty())?;
-        let key = art_path(id?, slot, Some(tag));
+        let key = art_with_blurhash(it,id?, slot, Some(tag));
         (!key.is_empty()).then_some(key)
     }).unwrap_or_default()
 }
@@ -146,8 +191,10 @@ fn playback_thumbnail_keeps_the_jellyfin_owner_and_image_type() {
 
 /// A person's portrait as a search hit carries it: keyed by the person's interned id alone.
 pub fn person_thumb(p: &BaseItemDto) -> String {
-    p.image_tags.get("Primary").map(|t| format!("/library/metadata/{}/thumb/{t}", ids::intern(&p.id)))
-        .unwrap_or_default()
+    let Some(tag) = p.image_tags.get("Primary") else { return String::new(); };
+    let key = format!("/library/metadata/{}/thumb/{tag}", ids::intern(&p.id));
+    remember_blurhash(p,&key,"Primary",Some(tag));
+    key
 }
 
 /// The artwork slot a Jellyfin USER's picture is held under — a user is not an item, so its
@@ -237,6 +284,17 @@ pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
 #[cfg(test)]
 mod screensaver_tests {
     use super::*;
+
+    #[test]
+    fn blurhash_metadata_belongs_to_the_exact_artwork_tag() {
+        let item: BaseItemDto = serde_json::from_value(serde_json::json!({
+            "Id": "c31f1e68c90f448b829d7f411b751e8a", "ImageTags": {"Primary":"specific"},
+            "ImageBlurHashes": {"Primary":{"specific":"00AAAB","other":"00AAAA"}}
+        })).unwrap();
+        let path = primary(&item);
+        assert_eq!(blurhash_for(&path).as_deref(),Some("00AAAB"));
+        assert_eq!(blurhash_for(&art_path(&item.id,"thumb",Some("other"))),None);
+    }
 
     #[test]
     fn an_indexed_backdrop_requests_the_matching_server_image() {

@@ -234,6 +234,7 @@ pub(crate) struct Adapters {
 pub(crate) struct App {
     last_input: u32,
     screensaver: screensaver::State,
+    artwork_checked_at: Option<u32>,
     loop_t: u32,
     iters_ct: i32,
     loop_shown: i32,

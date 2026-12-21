@@ -47,6 +47,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::hash::Hash;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use super::frame::{Budget, Class};
 use nj_machine::machine::{PosterKey, PresentHandle};
@@ -64,6 +65,21 @@ pub enum Warm {
     Full,
 }
 
+const BLUR_CAP: usize = 64;
+const BLUR_SIDE: u16 = 20;
+
+pub struct BlurPlaceholder {
+    pub key: u64,
+    pub rgba: Arc<[u8]>,
+}
+
+#[derive(Default)]
+pub(crate) struct CardImage {
+    pub image: (u32, f32, f32),
+    pub opacity: f32,
+    pub placeholder: u32,
+}
+
 /// The application's SOURCE half of image caching (spec §10), as the library sees it: an
 /// interning of `(server, path, w, h, png)` into an opaque [`PosterKey`], a fetch it starts on a
 /// miss, and a decoded image it hands back through [`accept`]. `srv` is the server's raw id —
@@ -78,6 +94,8 @@ pub trait Source {
     /// asking again next frame is how a deferred request is eventually honoured. Touches the
     /// source's LRU.
     fn probe(&self, srv: u16, path: &str, w: i32, h: i32, png: bool) -> Option<PosterKey>;
+    /// A signed metadata placeholder decoded by the application worker, never by the draw.
+    fn placeholder(&self, _srv: u16, _path: &str) -> Option<BlurPlaceholder> { None }
     /// The prefetch twin: start the fetch, take nothing, protect nothing.
     fn warm(&self, srv: u16, path: &str, w: i32, h: i32, png: bool) -> Warm;
     /// The AT-REST lookahead twin of [`warm`](Self::warm): the same request, but the claimed slot
@@ -117,9 +135,13 @@ thread_local! {
     static CACHE: RefCell<TexCache<PosterKey>> =
         RefCell::new(TexCache::with_budget(CACHE_CAP, TEX_RESIDENT_BYTES_MAX * render_area()));
     static SOURCE: Cell<Option<&'static dyn Source>> = const { Cell::new(None) };
+    static BLUR_CACHE: RefCell<TexCache<u64>> = RefCell::new(TexCache::with_budget(BLUR_CAP, BLUR_CAP * BLUR_SIDE as usize * BLUR_SIDE as usize * 4));
+    static FAST_FADE: Cell<bool> = const { Cell::new(true) };
+    static BLUR_ENABLED: Cell<bool> = const { Cell::new(true) };
 }
 
 static PENDING_BYTES: AtomicUsize = AtomicUsize::new(0);
+static BLUR_PENDING_BYTES: AtomicUsize = AtomicUsize::new(0);
 
 fn mutate_cache<R>(f: impl FnOnce(&mut TexCache<PosterKey>) -> R) -> R {
     CACHE.with(|c| {
@@ -128,6 +150,60 @@ fn mutate_cache<R>(f: impl FnOnce(&mut TexCache<PosterKey>) -> R) -> R {
         PENDING_BYTES.store(cache.pending.iter().map(|(_, d)| d.rgba.len()).sum(), Ordering::Release);
         result
     })
+}
+
+fn mutate_blur_cache<R>(f: impl FnOnce(&mut TexCache<u64>) -> R) -> R {
+    BLUR_CACHE.with(|c| {
+        let mut cache = c.borrow_mut();
+        let result = f(&mut cache);
+        BLUR_PENDING_BYTES.store(cache.pending.iter().map(|(_,d)| d.rgba.len()).sum(),Ordering::Release);
+        result
+    })
+}
+
+pub(crate) fn configure_artwork(fast_fade: bool, blurhash: bool) {
+    FAST_FADE.with(|value|value.set(fast_fade));
+    BLUR_ENABLED.with(|value|value.set(blurhash));
+}
+
+fn placeholder_on(srv: u16, path: &str) -> u32 {
+    if !BLUR_ENABLED.with(Cell::get) { return 0; }
+    let Some(placeholder) = with_source(|source| source.placeholder(srv,path),None) else { return 0; };
+    mutate_blur_cache(|cache| {
+        if let Some(texture) = cache.resolve(placeholder.key) { return texture.id; }
+        if cache.pending.len() < BLUR_CAP && !cache.pending.iter().any(|(key,_)|*key==placeholder.key)
+            && placeholder.rgba.len() == BLUR_SIDE as usize * BLUR_SIDE as usize * 4 {
+            cache.accept(PosterReady { key: placeholder.key, result: Ok(Decoded { w: BLUR_SIDE, h: BLUR_SIDE, rgba: placeholder.rgba.as_ref().into() }) });
+        }
+        0
+    })
+}
+
+/// Resolve visible card artwork and its actual fade from the first presentation of the texture.
+pub(crate) fn resolve_card_on(srv: u16, path: &str, w: i32, h: i32) -> CardImage {
+    if path.is_empty() { return CardImage::default(); }
+    let duration = if FAST_FADE.with(Cell::get) { 100 } else { 500 };
+    let now = super::card_motion::frame_ms();
+    let resolved = with_source(|source| source.probe(srv,path,w,h,false),None)
+        .and_then(|key| CACHE.with(|cache|cache.borrow_mut().resolve_card(key,now,duration)));
+    let (image,opacity) = resolved.filter(|(texture,_)|texture.id != 0).map_or(((0,0.0,0.0),0.0), |(texture,opacity)|((texture.id,texture.w as f32,texture.h as f32),opacity));
+    if image.0 != 0 && opacity < 1.0 { nj_machine::idle::invalidate(); }
+    let placeholder = if opacity < 1.0 { placeholder_on(srv,path) } else { 0 };
+    CardImage { image,opacity,placeholder }
+}
+
+/// CSS ease (`cubic-bezier(.25,.1,.25,1)`) evaluated in bounded, deterministic arithmetic.
+fn fade_ease(progress: f32) -> f32 {
+    if progress <= 0.0 || progress >= 1.0 { return progress.clamp(0.0,1.0); }
+    let (mut lo,mut hi)=(0.0,1.0);
+    for _ in 0..10 {
+        let t=(lo+hi)*0.5;
+        let x=0.75*t-0.75*t*t+t*t*t;
+        if x < progress { lo=t; } else { hi=t; }
+    }
+    let t=(lo+hi)*0.5;
+    let rest=1.0-t;
+    0.3*rest*rest*t+3.0*rest*t*t+t*t*t
 }
 
 /// One entry per source slot: the source's own eviction policy (`free` on recycle) is the one
@@ -352,21 +428,25 @@ pub fn free(key: PosterKey, up: &mut dyn Uploader) {
 /// The upload step, once per frame in the GL scope (§3.3 step 9). Returns how many landed.
 pub fn prepare(b: &mut Budget, up: &mut dyn Uploader, present: &mut PresentHandle<'_>, now_us: impl Fn() -> u64) -> usize {
     let (n, unresident) = mutate_cache(|c| {
-        let n = c.prepare(b, up, present, now_us);
+        let n = c.prepare(b, up, present, &now_us);
         (n, c.take_unresident().collect::<Vec<_>>())
     });
     for (key, refused) in unresident {
         with_source(|s| s.unresident(key, refused), ());
     }
-    n
+    n + mutate_blur_cache(|cache| {
+        let count = cache.prepare(b,up,present,&now_us);
+        for _ in cache.take_unresident() {}
+        count
+    })
 }
 
 /// Unuploaded pixels, published after queue mutations and readable by demand workers.
-pub fn pending_bytes() -> usize { PENDING_BYTES.load(Ordering::Acquire) }
+pub fn pending_bytes() -> usize { PENDING_BYTES.load(Ordering::Acquire) + BLUR_PENDING_BYTES.load(Ordering::Acquire) }
 
 /// Whether the upload queue holds work — what forces a present (§3.3 step 8).
 pub fn has_pending() -> bool {
-    CACHE.with(|c| c.borrow().has_pending())
+    CACHE.with(|c| c.borrow().has_pending()) || BLUR_CACHE.with(|c|c.borrow().has_pending())
 }
 
 /// Publish the upload queue to the frame budget, so §3.3 step 8's `has_queued_work()` is the
@@ -380,12 +460,13 @@ pub fn note_queued(b: &mut Budget) {
 
 /// The decoded bytes of every resident texture (lane B's `RenderSet` accumulator reads it).
 pub fn resident_bytes() -> usize {
-    CACHE.with(|c| c.borrow().resident_bytes())
+    CACHE.with(|c| c.borrow().resident_bytes()) + BLUR_CACHE.with(|c|c.borrow().resident_bytes())
 }
 
 /// Free every resident texture (app exit, GL thread).
 pub fn shutdown(up: &mut dyn Uploader) {
     mutate_cache(|c| c.drain_all(up));
+    mutate_blur_cache(|c|c.drain_all(up));
 }
 
 /// A decoded image: an OWNED render resource.
@@ -441,6 +522,7 @@ struct Entry {
     /// which always runs (and so reaches at least `1`) before the first `resolve` that could
     /// possibly touch a freshly-inserted entry — see [`TexCache::prepare`]'s doc.
     drawn_frame: u64,
+    fade_started: Option<u32>,
 }
 
 pub struct TexCache<K> {
@@ -599,9 +681,10 @@ impl<K: Copy + Eq + Hash> TexCache<K> {
                     old.tex = tex;
                     old.bytes = bytes;
                     old.last_used = self.clock;
+                    old.fade_started = None;
                 }
                 None => {
-                    self.resident.insert(key, Entry { tex, last_used: self.clock, bytes, drawn_frame: 0 });
+                    self.resident.insert(key, Entry { tex, last_used: self.clock, bytes, drawn_frame: 0, fade_started: None });
                 }
             }
             n += 1;
@@ -724,6 +807,14 @@ impl<K: Copy + Eq + Hash> TexCache<K> {
         })
     }
 
+    fn resolve_card(&mut self, k: K, now: u32, duration: u32) -> Option<(Tex,f32)> {
+        let texture = self.resolve(k)?;
+        let entry = self.resident.get_mut(&k)?;
+        let started = *entry.fade_started.get_or_insert(now);
+        let progress = now.wrapping_sub(started) as f32 / duration as f32;
+        Some((texture,fade_ease(progress)))
+    }
+
     pub fn resolve_wh(&mut self, k: K) -> Option<(u16, u16)> {
         self.resolve(k).map(|t| (t.w, t.h))
     }
@@ -791,6 +882,25 @@ mod tests {
                 h: 2,
                 rgba: vec![0; 16].into_boxed_slice(),
             }),
+        }
+    }
+
+    #[test]
+    fn stock_card_fade_uses_the_first_draw_and_configured_duration() {
+        for duration in [100,500] {
+            let mut cache: TexCache<u32> = TexCache::new(4);
+            let mut up = StubUp { next: 0, freed: vec![], warmed: vec![] };
+            let mut present = Present::new();
+            let mut budget = Budget::new();
+            budget.begin_frame(0);
+            cache.accept(ready(1));
+            assert_eq!(cache.prepare(&mut budget,&mut up,&mut PresentHandle(&mut present),||0),1);
+            assert_eq!(cache.resolve_card(1,1000,duration).unwrap().1,0.0);
+            let midpoint = cache.resolve_card(1,1000+duration/2,duration).unwrap().1;
+            assert!((0.79..0.82).contains(&midpoint));
+            assert!(cache.resolve_card(1,1000+duration-1,duration).unwrap().1 < 1.0);
+            assert_eq!(cache.resolve_card(1,1000+duration,duration).unwrap().1,1.0);
+            assert_eq!(cache.resolve_card(1,4000,duration).unwrap().1,1.0);
         }
     }
 
