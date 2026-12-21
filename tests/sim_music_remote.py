@@ -695,7 +695,12 @@ def exercise(binary, out):
         unblock_report.set()
         start_path, start_body = reports[0]
         assert start_path == "/Sessions/Playing" and start_body["ItemId"].replace("-", "") == track_id(2)
-        assert start_body["PlayMethod"] == "DirectPlay" and not start_body["CanSeek"]
+        assert start_body["PlayMethod"] == "DirectPlay" and start_body["CanSeek"]
+        queue_report = start_body["NowPlayingQueue"]
+        assert [row["Id"].replace("-", "") for row in queue_report] == [track_id(2), track_id(0)]
+        assert start_body["PlaylistItemId"] == queue_report[0]["PlaylistItemId"]
+        assert queue_report[0]["PlaylistItemId"] != queue_report[1]["PlaylistItemId"]
+        assert start_body["RepeatMode"] == "RepeatNone" and start_body["PlaybackOrder"] == "Default"
         send("stop")  # Stop closes the fullscreen player and restores the shelf.
         expect(page="suggestions")
         wait_for("player restores the frequently played card", lambda: focus().get("key", "").endswith(f":{frequent_first}"))
