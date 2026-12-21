@@ -665,6 +665,9 @@ impl ItemMenuScreen {
             }
             ItemMenuKind::Episode { mark } => build_episode(&self.arg.rk, *mark, jellyfin),
             ItemMenuKind::Season { mark } => build_season(&self.arg.rk, *mark),
+            ItemMenuKind::LiveChannel { binding } => Form::new().section(FormSection::new("")
+                .item(ItemRow::MediaInfo, RowKind::Button, Action::MediaInfo { rk: self.arg.rk.clone(), binding: *binding },
+                    Row::new(nj_platform::i18n::msg::jellyfin_detail_media_info()).licon(Icon::InfoFilled))),
             ItemMenuKind::MusicItem(menu) => build_audio(&self.arg.rk, menu.group, menu.binding, AudioMenuOptions {
                 can_queue: menu.can_queue, track_album: (menu.group == crate::jf::favorites::MusicGroup::Songs).then_some(!menu.row.album.is_empty()),
                 playlist: self.playlist_access, occurrence: self.occurrence.clone(), ..Default::default()

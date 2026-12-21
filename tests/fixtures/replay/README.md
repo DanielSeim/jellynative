@@ -586,3 +586,5 @@ The full signed channel schedule and nested programme channel link change the sc
 The stock programme category sort, artwork and settings editor state changes the screen shape to 6519736208844063766 and combined fingerprint to 9716907029269224212. All three anchors were recaptured and validated in [50740325630](https://github.com/DanielSeim/jellynative/actions/runs/50740325630).
 
 The stock DVR choice cursor and numeric input state changes the screen shape to 12297459402404101415 and combined fingerprint to 11351059723897962889. All three anchors were recaptured and validated in [50743230121](https://github.com/DanielSeim/jellynative/actions/runs/50743230121).
+
+The signed Live TV channel menu role changes the screen shape to 4100074450211838997 and combined fingerprint to 15407994117925030639. All three anchors were recaptured and validated in [50744862197](https://github.com/DanielSeim/jellynative/actions/runs/50744862197).
