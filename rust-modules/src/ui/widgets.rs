@@ -4789,6 +4789,7 @@ pub struct TransportButton {
     pub focused: bool,
     pub enabled: bool,
     jellyfin_tv: bool,
+    favorite: bool,
     /// WHICH GROUND this disc stands on — see [`ControlGround`]. It defaults to
     /// [`Keyed`](ControlGround::Keyed) like every other control face, even though this family's one
     /// caller is the player HUD: the default belongs to the WIDGET, and a widget that assumed its
@@ -4809,11 +4810,13 @@ impl TransportButton {
             enabled: true,
             ground: ControlGround::Keyed,
             jellyfin_tv: false,
+            favorite: false,
             palette: ControlPalette::default(),
             scale: 1.0,
         }
     }
     pub fn jellyfin_tv(mut self) -> Self { self.jellyfin_tv = true; self }
+    pub fn favorite(mut self, favorite: bool) -> Self { self.favorite = favorite; self }
     pub fn enabled(mut self, enabled: bool) -> Self { self.enabled = enabled; self }
     pub fn focused(mut self, f: bool) -> Self {
         self.focused = f;
@@ -4839,8 +4842,8 @@ impl View for TransportButton {
         let r = self.frame.scaled(self.scale);
         if self.jellyfin_tv {
             let icon = match self.which { 1 => Icon::LibraryMusic, 2 => Icon::SettingsGear,
-                3 => Icon::Previous, 4 => Icon::Next, _ => Icon::Cc };
-            let ink = if self.focused { theme::stock_accent() } else { theme::TEXT_PRIMARY };
+                3 => Icon::Previous, 4 => Icon::Next, 5 => Icon::FavoriteHeart, _ => Icon::Cc };
+            let ink = if self.focused { theme::stock_accent() } else if self.favorite { theme::DANGER } else { theme::TEXT_PRIMARY };
             let p = if self.enabled { p } else { p.alpha(theme::INK_DISABLED[3]) };
             let size = r.w * 0.55;
             crate::ui::icons::draw(p, icon, Rect::new(r.cx()-size*0.5,r.cy()-size*0.5,size,size), ink);

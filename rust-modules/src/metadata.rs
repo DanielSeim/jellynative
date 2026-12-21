@@ -12,8 +12,12 @@ pub(crate) mod track_names;
 use std::panic::catch_unwind;
 
 fn request_favorite(state: &mut MetadataState, sid: crate::catalog::ServerId, rk: String, on: bool) -> bool {
+    let current = state.current.as_ref().filter(|detail| detail.sid == sid && detail.rk == rk)
+        .and_then(|detail| detail.favorite);
+    let playing = state.playing.as_ref().filter(|item| item.sid == sid && item.rk == rk)
+        .and_then(|item| item.favorite);
     if state.favorite_jobs.iter().any(|job| job.sid == sid && job.rk == rk)
-        || !state.current.as_ref().is_some_and(|detail| detail.sid == sid && detail.rk == rk && detail.favorite.is_some_and(|value| value != on)) {
+        || !playing.or(current).is_some_and(|value| value != on) {
         return false;
     }
     let Some((binding, result)) = crate::jf::favorites::begin_write(sid, &rk, on) else { return false };
@@ -35,6 +39,9 @@ pub(crate) fn pump_favorites(state: &mut MetadataState, adapter: &std::sync::Arc
         changed = true;
         if result && crate::jf::favorites::binding(job.sid) == Some(job.binding) {
             saved = true;
+            if let Some(item) = state.playing.as_mut().filter(|item| item.sid == job.sid && item.rk == job.rk) {
+                item.favorite = Some(job.on);
+            }
             if let Some(detail) = state.current.as_mut().filter(|detail| detail.sid == job.sid && detail.rk == job.rk) {
                 detail.favorite = Some(job.on);
                 if detail_request_status(adapter, job.sid, &job.rk) == Some(true) {
@@ -2552,6 +2559,8 @@ pub(crate) struct PlayingItem {
     pub(crate) rk: String,
     /// The file version the playing tracks describe.
     pub(crate) part: String,
+    /// Signed viewer's favorite state for this leaf, when published by the server.
+    pub(crate) favorite: Option<bool>,
     pub(crate) audio: Vec<Stream>,
     pub(crate) subs: Vec<Stream>,
     pub(crate) video_fps: f64, // the played leaf's video fps (0 = unknown) — feeds the Load esInfo
@@ -2591,6 +2600,7 @@ impl PlayingItem {
             sid: crate::catalog::ServerId::from_raw(0),
             rk: "rk".into(),
             part: String::new(),
+            favorite: None,
             audio: Vec::new(),
             subs,
             video_fps: 0.0,
@@ -2639,6 +2649,7 @@ fn cached_playing(state: &MetadataState, sid: crate::catalog::ServerId, rk: &str
             sid,
             rk: rk.to_string(),
             part: d.part.clone(),
+            favorite: d.favorite,
             audio: d.audio.clone(),
             subs: d.subs.clone(),
             video_fps: d.video_fps,
@@ -2698,6 +2709,7 @@ pub(crate) fn fetch_playing_item(sid: crate::catalog::ServerId, rk: &str, part: 
         sid,
         rk: rk.to_string(),
         part: version.and_then(|m| m.part.first()).map(|p| p.key.clone()).unwrap_or_default(),
+        favorite: it.as_ref().and_then(|item| item.favorite),
         audio,
         subs,
         video_fps,
@@ -5420,6 +5432,7 @@ fn a_refused_or_stale_favorite_landing_keeps_the_loaded_value() {
     let mut state = MetadataState::default();
     let adapter = Arc::new(MetadataAdapter::default());
     state.current = Some(Detail { sid: ServerId::UNSET, rk: "fixture".into(), favorite: Some(false), ..Default::default() });
+    state.playing = Some(PlayingItem { sid: ServerId::UNSET, rk: "fixture".into(), favorite: Some(false), ..PlayingItem::with_subs(vec![]) });
     for result in [false, true] {
         let (send, receive) = mpsc::channel();
         state.favorite_jobs.push(FavoriteJob { sid: ServerId::UNSET, rk: "fixture".into(),
@@ -5428,6 +5441,7 @@ fn a_refused_or_stale_favorite_landing_keeps_the_loaded_value() {
         send.send(result).unwrap();
         assert_eq!(pump_favorites(&mut state, &adapter), (true, false));
         assert_eq!(state.current.as_ref().unwrap().favorite, Some(false));
+        assert_eq!(state.playing.as_ref().unwrap().favorite, Some(false));
         assert!(state.favorite_jobs.is_empty());
     }
 }
