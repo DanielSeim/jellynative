@@ -180,6 +180,7 @@ pub struct MediaStream {
     pub video_range: Option<String>,
     /// `SDR | HDR10 | HDR10Plus | HLG | DOVI | DOVIWithHDR10 | …`.
     pub video_range_type: Option<String>,
+    pub video_do_vi_title: Option<String>,
     /// The Dolby Vision configuration record, as the server's probe read it. Absent on a stream
     /// without Dolby Vision, and on a server too old to report it.
     pub dv_version_major: Option<i64>,

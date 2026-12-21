@@ -2173,5 +2173,153 @@
   "jellyfin.player.repeat_off": {
     "value": "None",
     "description": "Stock Jellyfin television video repeat mode."
+  },
+  "jellyfin.player.info_player": {
+    "value": "Player",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_play_method": {
+    "value": "Play method",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_protocol": {
+    "value": "Protocol",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_stream_type": {
+    "value": "Stream type",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_video": {
+    "value": "Video",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_video_heading": {
+    "value": "Video Info",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_resolution": {
+    "value": "Video resolution",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_dropped": {
+    "value": "Dropped frames",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_corrupted": {
+    "value": "Corrupted frames",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_original_heading": {
+    "value": "Original Media Info",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_container": {
+    "value": "Container",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_size": {
+    "value": "Size",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_bitrate": {
+    "value": "Bitrate",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_video_codec": {
+    "value": "Video codec",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_video_bitrate": {
+    "value": "Video bitrate",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_video_range": {
+    "value": "Video range type",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_audio_codec": {
+    "value": "Audio codec",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_audio_bitrate": {
+    "value": "Audio bitrate",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_channels": {
+    "value": "Audio channels",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_sample_rate": {
+    "value": "Audio sample rate",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_bit_depth": {
+    "value": "Audio bit depth",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_transcoding_heading": {
+    "value": "Transcoding Info",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_remuxing_heading": {
+    "value": "Remuxing Info",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_direct_streaming_heading": {
+    "value": "Direct Streaming Info",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_direct": {
+    "value": "Direct playing",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_direct_streaming": {
+    "value": "Direct streaming",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_remuxing": {
+    "value": "Remuxing",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_transcoding": {
+    "value": "Transcoding",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_progress": {
+    "value": "Transcoding progress",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_framerate": {
+    "value": "Transcoding framerate",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason": {
+    "value": "Reason for transcoding",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_container_bitrate": {
+    "value": "The video's bitrate exceeds the limit",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_audio_codec": {
+    "value": "The audio codec is not supported",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_video_codec": {
+    "value": "The video codec is not supported",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_container": {
+    "value": "The container is not supported",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_video_bitrate": {
+    "value": "The video's bitrate is not supported",
+    "description": "Stock Jellyfin television playback information."
+  },
+  "jellyfin.player.info_reason_direct_error": {
+    "value": "There was an error starting direct playback",
+    "description": "Stock Jellyfin television playback information."
   }
 }
