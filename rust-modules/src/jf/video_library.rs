@@ -314,6 +314,11 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
         if start != 0 { return None; }
         return random_page(library, query);
     }
+    page_limited(library, query, start, PAGE_SIZE)
+}
+
+fn page_limited(library: &Library, query: &Query, start: usize, limit: usize) -> Option<Page> {
+    if !(1..=usize::from(super::preferences::DisplayPreferences::MAX_PAGE_SIZE)).contains(&limit) { return None; }
     let seat = SignedIn::capture(library.sid).ok()?;
     if seat.binding() != library.binding || !seat.is_current() { return None; }
     let parent = ids::guid_of(library.section)?;
@@ -324,7 +329,7 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
         (Tab::Upcoming, _) => "/Shows/Upcoming", _ => "/Items",
     };
     let mut request = Q::new(endpoint).s("UserId", &seat.user).b("EnableTotalRecordCount", true)
-        .i("StartIndex", start as i64).i("Limit", PAGE_SIZE as i64);
+        .i("StartIndex", start as i64).i("Limit", limit as i64);
     if query.tab != Tab::Collections { request = request.s("ParentId", &parent); }
     if query.tab != Tab::Upcoming { request = request.s("IncludeItemTypes", item_type).b("Recursive", true); }
     if !facet_grid {
@@ -343,7 +348,7 @@ pub(crate) fn page(library: &Library, query: &Query, start: usize) -> Option<Pag
     if let Some(initial) = query.initial { request = request.s("NameStartsWithOrGreater", &initial.to_string()); }
     let result: QueryResult<BaseItemDto> = serde_json::from_slice(&seat.send(Method::Get, &request.build(), None).ok()?).ok()?;
     let total = usize::try_from(result.total_record_count).ok()?;
-    if result.start_index != start as i64 || result.items.len() > total.saturating_sub(start) { return None; }
+    if result.start_index != start as i64 || result.items.len() > limit || result.items.len() > total.saturating_sub(start) { return None; }
     let len = result.items.len();
     if len == 0 && start < total { return None; }
     let rows: Vec<_> = result.items.iter().map(|item| super::convert::item(item, library.section)).collect();
@@ -434,7 +439,7 @@ pub(crate) struct VisualPage {
 
 /// The stock TV Suggestions and facet tabs are shelves of actual library items. A facet page
 /// is loaded in small batches; its offset counts facets, independently of the visible posters.
-pub(crate) fn visual_page(library: &Library, query: &Query, start: usize) -> Option<VisualPage> {
+pub(crate) fn visual_page(library: &Library, query: &Query, start: usize, limit: Option<usize>) -> Option<VisualPage> {
     if query.tab.facet() && query.facet.is_none() {
         let answer = page(library, query, start)?;
         let total = answer.total;
@@ -482,5 +487,15 @@ pub(crate) fn visual_page(library: &Library, query: &Query, start: usize) -> Opt
         let total = shelves.len();
         return Some(VisualPage { page: Page { rows: Vec::new(), artwork: Default::default(), total, next: None }, shelves });
     }
-    Some(VisualPage { page: page(library, query, start)?, shelves: Vec::new() })
+    let page = if let Some(limit) = limit {
+        if query.sort == Sort::Random {
+            let mut answer = random_page(library, query)?;
+            if start > answer.total { return None; }
+            let rows = answer.rows.into_iter().skip(start).take(limit).collect::<Vec<_>>();
+            let artwork = rows.iter().filter_map(|row| answer.artwork.remove(&row.rating_key).map(|art| (row.rating_key.clone(), art))).collect();
+            let end = start + rows.len();
+            Page { rows, artwork, total: answer.total, next: (end < answer.total).then_some(end) }
+        } else { page_limited(library, query, start, limit)? }
+    } else { page(library, query, start)? };
+    Some(VisualPage { page, shelves: Vec::new() })
 }

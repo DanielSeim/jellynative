@@ -12,13 +12,14 @@ use nj_platform::i18n::msg;
 #[path = "video_library_filters.rs"]
 mod filters;
 
-pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]},facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,next:opt<u64>,loading:bool,failed:bool,top:u64,view:u8,save_failed:bool,pending_saves:[{tab:u32,view:u8,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]}}],menu:u8,filter_panel:{available:opt<u64>,loading:bool,failed:bool,expanded:u8}}";
+pub(crate) const SHAPE: &str = "VideoLibrary{entry:u32,instance:u32,library:Library,query:{tab:u32,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]},facet:opt<(u32,str)>,initial:opt<u32>},rows:[str],shelves:[{name:str,facet:opt<(u32,str)>,landscape:bool,start:u64,len:u64,left:u64}],total:u64,page_start:u64,page_size:u32,next:opt<u64>,loading:bool,failed:bool,top:u64,view:u8,save_failed:bool,pending_saves:[{tab:u32,view:u8,sort:u32,descending:bool,random_seed:u64,filters:{flags:u32,facets:[[str];4]}}],menu:u8,filter_panel:{available:opt<u64>,loading:bool,failed:bool,expanded:u8}}";
 const HEADER: GroupId = GroupId(1);
 const TOOLS: GroupId = GroupId(2);
 const GRID: GroupId = GroupId(3);
 const ALPHA: GroupId = GroupId(4);
 const MENU: GroupId = GroupId(5);
 const HEADINGS: GroupId = GroupId(6);
+const PAGER: GroupId = GroupId(7);
 const BACK: u32 = 1;
 const HOME: u32 = 2;
 const GROUP: u32 = 3;
@@ -32,6 +33,10 @@ const VIEW: u32 = 32;
 const SORT: u32 = 33;
 const FILTER: u32 = 34;
 const RETRY: u32 = 35;
+const PREVIOUS_PAGE: u32 = 36;
+const NEXT_PAGE: u32 = 37;
+const PREVIOUS_BOTTOM: u32 = 38;
+const NEXT_BOTTOM: u32 = 39;
 const LETTER: u32 = 64;
 const OPTION: u32 = 128;
 const DISMISS: u32 = 160;
@@ -76,6 +81,8 @@ pub(crate) struct LibraryScreen {
     artwork: std::collections::HashMap<String, LibraryArtwork>,
     shelves: Vec<ShelfView>,
     total: usize,
+    page_start: usize,
+    page_size: usize,
     next: Option<usize>,
     receipt: Option<std::sync::mpsc::Receiver<Option<VisualPage>>>,
     failed: bool,
@@ -99,6 +106,7 @@ impl LibraryScreen {
         let query = Query { tab, sort: preferences.sort, descending: preferences.descending,
             random_seed: preferences.random_seed, filters: preferences.filters, ..Default::default() };
         Self { entry, instance, library, query, rows: Vec::new(), artwork: Default::default(), shelves: Vec::new(), total: 0,
+            page_start: 0, page_size: usize::from(crate::jf::store::current_display_preferences().library_page_size),
             next: Some(0), receipt: None, failed: false, top: 0, view: preferences.view, save_failed: false, pending_saves: Vec::new(),
             menu: Menu::Closed, filter_panel: Default::default() }
     }
@@ -128,6 +136,47 @@ impl LibraryScreen {
     fn visible_rows(&self) -> usize { self.geometry().visible_rows }
     fn shelf_mode(&self) -> bool { self.query.tab == Tab::Suggestions || self.query.tab.facet() && self.query.facet.is_none() }
     fn grid_controls(&self) -> bool { !self.shelf_mode() && self.query.tab != Tab::Upcoming }
+    fn page_end(&self) -> Option<usize> {
+        (self.grid_controls() && self.page_size > 0).then(|| self.page_start.saturating_add(self.page_size))
+    }
+    fn page_controls(&self) -> bool {
+        self.page_end().is_some() && self.total > self.page_size
+    }
+    fn has_previous_page(&self) -> bool { self.page_controls() && self.page_start > 0 }
+    fn has_next_page(&self) -> bool { self.page_end().is_some_and(|end| end < self.total) }
+    fn page_range(&self) -> (usize, usize) {
+        if self.rows.is_empty() { return (0, 0); }
+        (self.page_start+1, self.page_end().map_or(self.page_start+self.rows.len(), |end| end.min(self.total)))
+    }
+    fn bottom_pager_y(&self) -> Option<f32> {
+        let geometry = self.geometry();
+        let rows = self.rows.len().div_ceil(geometry.columns);
+        if !self.page_controls() || self.next.is_some() || rows == 0 || rows > self.top + geometry.visible_rows { return None; }
+        let gap = if self.view == ViewMode::List { 20.0 } else { 3.2 };
+        Some((geometry.y + rows.saturating_sub(self.top) as f32 * geometry.pitch_y + gap).min(1000.0))
+    }
+    fn pager_keys(&self) -> Vec<u32> {
+        let mut keys = Vec::new();
+        if self.bottom_pager_y().is_some() {
+            if self.has_previous_page() { keys.push(PREVIOUS_BOTTOM); }
+            if self.has_next_page() { keys.push(NEXT_BOTTOM); }
+        }
+        keys
+    }
+    fn pager_rect(&self, elem: u32) -> Option<Rect> {
+        match elem {
+            PREVIOUS_PAGE if self.page_controls() => Some(Rect::new(696.1,208.0,75.0,75.0)),
+            NEXT_PAGE if self.page_controls() => Some(Rect::new(786.8,208.0,75.0,75.0)),
+            PREVIOUS_BOTTOM => Some(Rect::new(922.9,self.bottom_pager_y()?,75.0,75.0)),
+            NEXT_BOTTOM => Some(Rect::new(1013.6,self.bottom_pager_y()?,75.0,75.0)),
+            _ => None,
+        }
+    }
+    fn pager_enabled(&self, elem: u32) -> bool {
+        if self.failed { return false; }
+        match elem { PREVIOUS_PAGE | PREVIOUS_BOTTOM => self.has_previous_page(), NEXT_PAGE | NEXT_BOTTOM => self.has_next_page(), _ => false }
+    }
+
     fn shelf_index(&self, index: usize) -> Option<usize> {
         self.shelves.iter().position(|shelf| (shelf.start..shelf.start + shelf.len).contains(&index))
     }
@@ -235,6 +284,8 @@ impl LibraryScreen {
         if self.failed { return vec![RETRY]; }
         if !self.grid_controls() { return Vec::new(); }
         let mut keys = Vec::new();
+        if self.has_previous_page() { keys.push(PREVIOUS_PAGE); }
+        if self.has_next_page() { keys.push(NEXT_PAGE); }
         if crate::jf::video_library::playable(&self.library, &self.query) && !self.rows.is_empty() { keys.extend([PLAY, SHUFFLE]); }
         keys.extend([VIEW, SORT, FILTER]); keys
     }
@@ -300,14 +351,16 @@ impl LibraryScreen {
                 _ => Rect::new(738.0, 540.0 - self.menu_len() as f32 * 41.0 + index as f32 * 82.0, 444.0, 82.0),
             });
         }
+        let shift = if self.page_controls() { 90.7 } else { 0.0 };
         match elem {
+            PREVIOUS_PAGE | NEXT_PAGE | PREVIOUS_BOTTOM | NEXT_BOTTOM if self.pager_enabled(elem) => self.pager_rect(elem),
             BACK => Some(Rect::new(29.0, 22.0, 75.0, 75.0)), HOME => Some(Rect::new(120.0, 22.0, 75.0, 75.0)),
             GROUP if self.enabled(cx) => Some(widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1 + u32::from(H::music_player_available(cx)))),
             PLAYER if H::music_player_available(cx) => Some(widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1)),
             SEARCH => Some(widgets::TvLibraryChrome::SEARCH_FRAME), ACCOUNT => Some(widgets::TvLibraryChrome::ACCOUNT_FRAME),
-            PLAY if self.tool_keys().contains(&PLAY) => Some(Rect::new(787.0, 208.0, 75.0, 75.0)),
-            SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0, 208.0, 75.0, 75.0)),
-            VIEW if self.grid_controls() => Some(Rect::new(968.0, 208.0, 75.0, 75.0)), SORT if self.grid_controls() => Some(Rect::new(1059.0, 208.0, 75.0, 75.0)), FILTER if self.grid_controls() => Some(Rect::new(1150.0, 208.0, 75.0, 75.0)),
+            PLAY if self.tool_keys().contains(&PLAY) => Some(Rect::new(787.0+shift, 208.0, 75.0, 75.0)),
+            SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0+shift, 208.0, 75.0, 75.0)),
+            VIEW if self.grid_controls() => Some(Rect::new(968.0+shift, 208.0, 75.0, 75.0)), SORT if self.grid_controls() => Some(Rect::new(1059.0+shift, 208.0, 75.0, 75.0)), FILTER if self.grid_controls() => Some(Rect::new(1150.0+shift, 208.0, 75.0, 75.0)),
             RETRY if self.failed => Some(Rect::new(810.0, 540.0, 300.0, 82.0)),
             elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure, self.tab_track(cx)).get((elem-TAB) as usize).copied(),
             elem if self.grid_controls() && (LETTER..LETTER + LETTERS.len() as u32).contains(&elem) => Some(Rect::new(1862.0, 340.0 + (elem-LETTER) as f32 * 27.0, 35.0, 27.0)),
@@ -319,10 +372,15 @@ impl LibraryScreen {
     fn request<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.receipt.is_some() { return; }
         let Some(start) = self.next else { return };
+        let limit = self.page_end().map(|end| {
+            let remaining = end.saturating_sub(start);
+            if self.query.sort == Sort::Random { remaining } else { remaining.min(crate::jf::video_library::PAGE_SIZE) }
+        });
+        if limit == Some(0) { self.next = None; return; }
         let (reply, receipt) = std::sync::mpsc::channel();
         self.failed = false;
         self.receipt = Some(receipt);
-        fx.push(Fx::App(AppFx::VideoLibrary { library: self.library.clone(), query: self.query.clone(), start, reply }));
+        fx.push(Fx::App(AppFx::VideoLibrary { library: self.library.clone(), query: self.query.clone(), start, limit, reply }));
         fx.invalidate(Provenance::Input);
     }
 
@@ -334,10 +392,29 @@ impl LibraryScreen {
         fx.invalidate(Provenance::Input);
     }
 
-    fn reload<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+    fn load_page<H: SyncPlayLike>(&mut self, start: usize, fx: &mut Effects<'_, H>) {
         self.content(fx, ContentReq::VideoLibraryCancel);
-        self.receipt = None; self.rows.clear(); self.artwork.clear(); self.shelves.clear(); self.next = Some(0); self.total = 0; self.top = 0;
+        self.receipt = None; self.rows.clear(); self.artwork.clear(); self.shelves.clear();
+        self.page_start = start; self.next = Some(start); self.top = 0;
         self.request(fx);
+    }
+
+    fn reload<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.total = 0;
+        self.load_page(0, fx);
+    }
+
+    fn turn_page<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if self.receipt.is_some() || !self.pager_enabled(elem) { return; }
+        let previous = matches!(elem, PREVIOUS_PAGE | PREVIOUS_BOTTOM);
+        let start = if previous { self.page_start.saturating_sub(self.page_size) }
+            else { self.page_start.saturating_add(self.page_size) };
+        self.load_page(start, fx);
+        let preferred = if previous { PREVIOUS_PAGE } else { NEXT_PAGE };
+        let target = if self.pager_enabled(preferred) { preferred }
+            else if previous { NEXT_PAGE } else { PREVIOUS_PAGE };
+        fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::Elem(self.key(target)) }))));
+        fx.remember(TOOLS, target);
     }
 
     fn content<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) { fx.push(Fx::App(AppFx::Content(req))); }
@@ -385,6 +462,7 @@ impl LibraryScreen {
             PLAYER => self.content(fx, ContentReq::MusicShow),
             SEARCH => self.content(fx, ContentReq::MainTab(HomeTab::Search)), ACCOUNT => self.content(fx, ContentReq::Account),
             RETRY => self.request(fx),
+            PREVIOUS_PAGE | NEXT_PAGE | PREVIOUS_BOTTOM | NEXT_BOTTOM => self.turn_page(elem, fx),
             PLAY | SHUFFLE => self.content(fx, ContentReq::VideoLibraryQueue { library: self.library.clone(), query: self.query.clone(), shuffle: elem == SHUFFLE }),
             VIEW | SORT | FILTER => {
                 self.menu = if elem == VIEW { Menu::View } else if elem == SORT { Menu::Sort } else { Menu::Filter };
@@ -437,7 +515,7 @@ impl LogicalState for LibraryScreen {
             c.str(&shelf.name).bool(shelf.facet.is_some()); if let Some((tab,key))=&shelf.facet { c.u32(*tab as u32).str(key); }
             c.bool(shelf.landscape).u64(shelf.start as u64).u64(shelf.len as u64).u64(shelf.left as u64);
         }
-        c.u64(self.total as u64).bool(self.next.is_some()); if let Some(next) = self.next { c.u64(next as u64); }
+        c.u64(self.total as u64).u64(self.page_start as u64).u32(self.page_size as u32).bool(self.next.is_some()); if let Some(next) = self.next { c.u64(next as u64); }
         c.bool(self.receipt.is_some()).bool(self.failed).u64(self.top as u64).u8(self.view as u8).bool(self.save_failed);
         c.seq(self.pending_saves.len());
         for pending in &self.pending_saves {
@@ -450,7 +528,7 @@ impl LogicalState for LibraryScreen {
     }
     fn probe(&self, out: &mut String) {
         use std::fmt::Write;
-        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={} sort={:?} descending={} menu={:?} filter_active={} view={:?} save_failed={} save_pending={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed, self.query.sort, self.query.descending, self.menu, self.query.filters.active(), self.view, self.save_failed, self.pending_saves.iter().any(|pending| pending.tab == self.query.tab));
+        let _ = write!(out, "tab={:?} rows={} total={} busy={} failed={} sort={:?} descending={} menu={:?} filter_active={} view={:?} save_failed={} save_pending={} page_start={} page_size={}", self.query.tab, self.rows.len(), self.total, self.receipt.is_some(), self.failed, self.query.sort, self.query.descending, self.menu, self.query.filters.active(), self.view, self.save_failed, self.pending_saves.iter().any(|pending| pending.tab == self.query.tab), self.page_start, self.page_size);
     }
 }
 
@@ -459,6 +537,10 @@ impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Enter(_) => { if self.rows.is_empty() { self.request(fx); } }
+            ScreenEvent::Uncover => {
+                let size = usize::from(crate::jf::store::current_display_preferences().library_page_size);
+                if self.page_size != size { self.page_size = size; self.reload(fx); }
+            }
             ScreenEvent::App(crate::screens::registry::AppMsg::MediaDeleted { sid, key, binding }) if *sid == self.library.sid && *binding == self.library.binding => {
                 if self.rows.iter().any(|row| row.rating_key == *key) { self.reload(fx); }
             }
@@ -474,7 +556,15 @@ impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
                     self.receipt = None;
                     if let Some(answer) = result {
                         let initial = self.rows.is_empty() && self.query.tab == Tab::Items && !answer.page.rows.is_empty();
-                        self.total = answer.page.total; self.next = answer.page.next; self.artwork.extend(answer.page.artwork); self.rows.extend(answer.page.rows);
+                        self.total = answer.page.total;
+                        if self.page_size > 0 && self.page_start > 0 && self.page_start >= self.total {
+                            // A deleted last page returns to the last surviving server page.
+                            let last = (self.total.saturating_sub(1) / self.page_size) * self.page_size;
+                            self.load_page(last, fx);
+                            return Handled::Yes;
+                        }
+                        self.next = answer.page.next.filter(|next| self.page_end().is_none_or(|end| *next < end));
+                        self.artwork.extend(answer.page.artwork); self.rows.extend(answer.page.rows);
                         for shelf in answer.shelves {
                             let start = self.rows.len(); let len = shelf.rows.len();
                             self.rows.extend(shelf.rows);
@@ -524,16 +614,18 @@ impl<H: SyncPlayLike> Focusable<H> for LibraryScreen {
             out.push(group(MENU, kind, extent, self.menu_len())); return;
         }
         out.push(group(HEADER, GroupKind::Row { wrap: false }, HEADER_RECT, self.header_keys(cx).len()));
-        if !self.tool_keys().is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, Rect::new(750.0,208.0,475.0,75.0),self.tool_keys().len())); }
+        if !self.tool_keys().is_empty() { out.push(group(TOOLS, GroupKind::Row { wrap: false }, Rect::new(if self.page_controls() { 696.0 } else { 750.0 },208.0,if self.page_controls() { 635.0 } else { 475.0 },75.0),self.tool_keys().len())); }
         if !self.rows.is_empty() { out.push(group(GRID, GroupKind::Grid { cols: self.columns(), holes: &[] }, CARDS_CLIP, self.rows.len())); }
         if self.grid_controls() { out.push(group(ALPHA, GroupKind::Free, Rect::new(1862.0,340.0,35.0,729.0),LETTERS.len())); }
+        let pager = self.pager_keys();
+        if !pager.is_empty() { out.push(group(PAGER, GroupKind::Row { wrap: false }, Rect::new(922.9,self.bottom_pager_y().unwrap_or(1000.0),166.0,75.0),pager.len())); }
         let headings = self.shelves.iter().filter(|shelf| shelf.facet.is_some()).count();
         if headings > 0 { out.push(group(HEADINGS,GroupKind::Column,CARDS_CLIP,headings)); }
     }
     fn group_of(&self, elem: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         self.rect(*elem, cx)?;
         Some(if self.menu != Menu::Closed { MENU } else if self.header_keys(cx).contains(elem) { HEADER }
-            else if self.tool_keys().contains(elem) { TOOLS } else if self.index(*elem).is_some() { GRID }
+            else if self.tool_keys().contains(elem) { TOOLS } else if self.pager_keys().contains(elem) { PAGER } else if self.index(*elem).is_some() { GRID }
             else if (HEADING..HEADING+self.shelves.len() as u32).contains(elem) { HEADINGS } else { ALPHA })
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
@@ -563,7 +655,7 @@ impl<H: SyncPlayLike> Focusable<H> for LibraryScreen {
             return target.map_or(Step::Edge,|elem| Step::Move(self.key(elem)));
         }
         let keys = if group == HEADER { self.header_keys(cx) } else if group == TOOLS { self.tool_keys() }
-            else if group == ALPHA { (LETTER..LETTER + LETTERS.len() as u32).collect() } else { (OPTION..OPTION+self.menu_len() as u32).collect() };
+            else if group == PAGER { self.pager_keys() } else if group == ALPHA { (LETTER..LETTER + LETTERS.len() as u32).collect() } else { (OPTION..OPTION+self.menu_len() as u32).collect() };
         let Some(index) = keys.iter().position(|elem| *elem == key.elem) else { return Step::Edge };
         let next = match (group == ALPHA || group == MENU, dir) { (true, Dir::Up) | (false, Dir::Left) => index.checked_sub(1),
             (true, Dir::Down) | (false, Dir::Right) => Some(index + 1), _ => None };
@@ -583,7 +675,7 @@ impl<H: SyncPlayLike> Focusable<H> for LibraryScreen {
     }
     fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
         self.key(if group == GRID { CARD + self.visible().0 as u32 } else if group == HEADER { TAB + self.tab_index() as u32 }
-            else if group == TOOLS { self.tool_keys().first().copied().unwrap_or(TAB) } else if group == ALPHA { LETTER } else if group == HEADINGS { HEADING+self.top as u32 } else if self.menu == Menu::Filter { self.filter_view().first() } else { OPTION })
+            else if group == TOOLS { self.tool_keys().first().copied().unwrap_or(TAB) } else if group == PAGER { self.pager_keys().first().copied().unwrap_or(CARD) } else if group == ALPHA { LETTER } else if group == HEADINGS { HEADING+self.top as u32 } else if self.menu == Menu::Filter { self.filter_view().first() } else { OPTION })
     }
 }
 
@@ -642,8 +734,18 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                 Label::new(label.as_ptr(),size,ink).h(HAlign::Center).bold().draw(p,rect);
             }
         }
-        let count = msg::music_artist_range(&usize::from(!self.rows.is_empty()).to_string(), &self.rows.len().to_string(), &self.total.to_string());
-        if self.grid_controls() { text(p, f.measure, Rect::new(680.0,208.0,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
+        let (range_start, range_end) = self.page_range();
+        let count = msg::music_artist_range(&range_start.to_string(), &range_end.to_string(), &self.total.to_string());
+        if self.grid_controls() { text(p, f.measure, Rect::new(if self.page_controls() {589.3} else {680.0},208.0,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
+        for (elem, icon) in [(PREVIOUS_PAGE, Icon::BackArrow), (NEXT_PAGE, Icon::ForwardArrow), (PREVIOUS_BOTTOM, Icon::BackArrow), (NEXT_BOTTOM, Icon::ForwardArrow)] {
+            if let Some(rect) = self.pager_rect(elem) {
+                let ink = if focused == Some(elem) { theme::JELLYFIN_HEADER_ACTIVE }
+                    else if self.pager_enabled(elem) { theme::JELLYFIN_CARD_TITLE }
+                    else { theme::dim(theme::JELLYFIN_CARD_TITLE, 0.35) };
+                icons::draw(p, icon, Rect::new(rect.cx()-19.0,rect.cy()-19.0,38.0,38.0), ink);
+            }
+        }
+        if let Some(y) = self.bottom_pager_y() { text(p, f.measure, Rect::new(815.0,y,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
         let (first,last) = self.visible();
         for (index,shelf) in self.shelves.iter().enumerate().skip(self.top).take(2) {
             text(p,f.measure,self.heading_rect(index),&shelf.name,theme::size::DISPLAY,if focused==Some(HEADING+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE },false);
@@ -735,7 +837,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         if self.rows.is_empty() {
             let label = if self.failed { msg::jellyfin_library_retry() } else if self.receipt.is_some() { msg::browse_library_loading() } else { msg::jellyfin_library_empty() };
             text(p,f.measure,Rect::new(700.0,500.0,520.0,150.0),label,theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
-        } else if self.grid_controls() && self.next.is_none() && self.rows.len() <= self.columns() * self.visible_rows() {
+        } else if self.grid_controls() && !self.page_controls() && self.next.is_none() && self.rows.len() <= self.columns() * self.visible_rows() {
             let geometry = self.geometry();
             let rows = self.rows.len().div_ceil(geometry.columns);
             let bottom_gap = if self.view == ViewMode::List { 20.0 } else { 0.0 };
@@ -747,7 +849,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             text(p,f.measure,frame,&(*letter as char).to_string(),theme::size::CAPTION,if focused==Some(LETTER+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION },true);
         }
         let keys = if self.menu == Menu::Closed {
-            let mut keys = self.header_keys(f.cx); keys.extend(self.tool_keys()); keys.extend((first..last).map(|i| CARD+i as u32)); if self.grid_controls() { keys.extend(LETTER..LETTER+LETTERS.len() as u32); }
+            let mut keys = self.header_keys(f.cx); keys.extend(self.tool_keys()); keys.extend(self.pager_keys()); keys.extend((first..last).map(|i| CARD+i as u32)); if self.grid_controls() { keys.extend(LETTER..LETTER+LETTERS.len() as u32); }
             keys.extend(self.shelves.iter().enumerate().skip(self.top).take(2).filter(|(_, shelf)| shelf.facet.is_some()).map(|(index,_)| HEADING+index as u32)); keys
         } else {
             p.rrect(Rect::FULL,0.0,0.0,theme::scrim_black(0.65));
