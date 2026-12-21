@@ -1099,6 +1099,16 @@ impl Jf<'_> {
                 }
             }
         };
+        // A stock Jellyfin response can still offer an external subtitle after acknowledging the
+        // AlwaysBurnInSubtitleWhenTranscoding request (observed for a width-limited encode on
+        // 10.11.11). Re-negotiate once with only burned delivery if an actual encode was selected.
+        if method == PlayMethod::Transcode && (!video.copied || !audio.copied)
+            && subtitle_burn.always_transcoding && !ask.forced && !ask.burn
+            && ask.subtitle_index.is_some_and(|index| index >= 0)
+            && !matches!(subtitle.as_ref(), Some(SubtitleDelivery::Burned)) {
+            nj_base::eventlog::log("jf: selected conversion still offers a separate subtitle; requesting the preferred burned delivery");
+            return self.negotiate_offering(&Ask { burn: true, direct_play: false, direct_unproven: false, video_copy: false, ..*ask }, embed_bitmap);
+        }
         // A rendered subtitle requires a video encode even when no video-specific TranscodeReason
         // accompanies the subtitle policy. Use the negotiated target codec for the video lane.
         if matches!(subtitle.as_ref(), Some(SubtitleDelivery::Burned)) {
