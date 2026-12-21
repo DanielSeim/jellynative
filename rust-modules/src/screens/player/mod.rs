@@ -1385,7 +1385,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             id: GROUP_TV_ACTIONS, kind: GroupKind::Free, seat: Seat::First,
             reachable: AxisMask::BOTH, edge: [EdgeRule::Screen; 4],
             extent: player_hud::TV_BACK_BUTTON.union(player_hud::tv_action_rect(player_hud::ELEM_TV_FORWARD,
-                player_hud::stock_chapters(H::session(cx), H::metadata(cx))).unwrap_or(player_hud::TV_FORWARD_BUTTON)),
+                player_hud::stock_left_pairs(H::session(cx), H::metadata(cx))).unwrap_or(player_hud::TV_FORWARD_BUTTON)),
             len: if crate::player::duration_ns() > 0 { 4 } else { 2 }, elem: crate::ui::screen::ElemKind::Control,
         });
         // Every item of whatever occupies the row — the Up Next PAIR included, which is two
@@ -1397,10 +1397,10 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
             seat: Seat::First,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Screen; 4],
-            extent: if self.slot.is_discs() && (self.slot.enabled(player_hud::BTN_FAVORITE)
-                    || self.slot.enabled(player_hud::BTN_PREVIOUS_CHAPTER)) {
+            extent: if matches!(self.slot, ControlSlot::Discs(controls) if controls.stock)
+                    || self.slot.enabled(player_hud::BTN_FAVORITE) || self.slot.enabled(player_hud::BTN_PREVIOUS_CHAPTER) {
                 (0..self.slot.items()).filter(|&idx| self.slot.enabled(idx))
-                    .map(player_hud::disc_hit_rect).fold(player_hud::ctrl_row_hit_rect(), |extent, rect| extent.union(rect))
+                    .filter_map(|idx| self.slot.item_rect(&self.row, idx, cx.measure)).fold(player_hud::ctrl_row_hit_rect(), |extent, rect| extent.union(rect))
             } else { player_hud::ctrl_row_hit_rect() },
             len: row_len,
             elem: crate::ui::screen::ElemKind::Control,
@@ -1472,9 +1472,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Focusable<H> for Pl
         let rect = match *key {
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
             player_hud::ELEM_TV_PLAY | player_hud::ELEM_TV_BACK => player_hud::tv_action_rect(*key,
-                player_hud::stock_chapters(H::session(cx), H::metadata(cx)))?,
+                player_hud::stock_left_pairs(H::session(cx), H::metadata(cx)))?,
             player_hud::ELEM_TV_REWIND | player_hud::ELEM_TV_FORWARD if crate::player::duration_ns() > 0 =>
-                player_hud::tv_action_rect(*key, player_hud::stock_chapters(H::session(cx), H::metadata(cx)))?,
+                player_hud::tv_action_rect(*key, player_hud::stock_left_pairs(H::session(cx), H::metadata(cx)))?,
             e if (ELEM_ROW_BASE..ELEM_TAB_BASE).contains(&e) => {
                 if !self.slot.enabled((e - ELEM_ROW_BASE) as i32) { return None; }
                 self.slot.item_rect(&self.row, (e - ELEM_ROW_BASE) as i32, cx.measure)?

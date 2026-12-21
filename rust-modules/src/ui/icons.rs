@@ -283,6 +283,13 @@ pub enum Icon {
     StockFavorite,
     StockPreviousChapter,
     StockNextChapter,
+    StockPlay,
+    StockPause,
+    StockRewind,
+    StockFastForward,
+    StockPreviousTrack,
+    StockNextTrack,
+    StockSettings,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -331,6 +338,13 @@ fn src(id: Icon) -> &'static str {
         Icon::StockFavorite => include_str!("../../../assets/icons/stock-favorite.svg"),
         Icon::StockPreviousChapter => include_str!("../../../assets/icons/stock-previous-chapter.svg"),
         Icon::StockNextChapter => include_str!("../../../assets/icons/stock-next-chapter.svg"),
+        Icon::StockPlay => include_str!("../../../assets/icons/stock-play.svg"),
+        Icon::StockPause => include_str!("../../../assets/icons/stock-pause.svg"),
+        Icon::StockRewind => include_str!("../../../assets/icons/stock-rewind.svg"),
+        Icon::StockFastForward => include_str!("../../../assets/icons/stock-fast-forward.svg"),
+        Icon::StockPreviousTrack => include_str!("../../../assets/icons/stock-previous-track.svg"),
+        Icon::StockNextTrack => include_str!("../../../assets/icons/stock-next-track.svg"),
+        Icon::StockSettings => include_str!("../../../assets/icons/stock-settings.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
         Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),
