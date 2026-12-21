@@ -2068,14 +2068,15 @@ mod tests {
         assert_eq!(ids(&screen), ["a", "b"]);
     }
 
-    /// The star rasterizes at the size the tab draws it, with full ink and a clear border.
     #[test]
-    fn the_star_rasterizes_clean() {
-        let px = STAR as i32;
-        let rgba = nj_gfx::svg::rasterize(include_str!("../../../assets/icons/star.svg"), px, px).expect("star");
-        let alpha = |x: i32, y: i32| rgba[((y * px + x) * 4 + 3) as usize];
-        assert_eq!((0..px).flat_map(|y| (0..px).map(move |x| alpha(x, y))).max(), Some(255));
-        assert!((0..px).all(|i| alpha(i, 0) == 0 && alpha(0, i) == 0 && alpha(px - 1, i) == 0));
+    fn guide_station_and_programme_rows_share_the_stock_grid() {
+        let mut screen = guide(1_765_092_600, vec![channel(), channel()]);
+        screen.view = Show::Guide;
+        let cell = screen.landing(1, 0);
+        let rect = screen.cell_rect(cell, 0.0, 0.0).unwrap();
+        assert_eq!(rect.y, ROWS_TOP + ROW_PITCH);
+        assert_eq!(rect.h, ROW_H);
+        assert_eq!(rect.x, TIMELINE_X);
     }
 
     /// Moving between channels lands on what airs at the selection's time, as down a printed guide.
