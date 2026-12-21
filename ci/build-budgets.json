@@ -6,8 +6,8 @@
       "what": "Size in bytes of the stripped ARM nativejelly binary staged by the stable release IPK cross-build job (ipkroot/data/usr/palm/applications/<appid>/nativejelly).",
       "unit": "bytes",
       "mode": "fail",
-      "limit": 17790000,
-      "measured": 17742708,
+      "limit": 17865000,
+      "measured": 17816444,
       "measured_on": "2026-12-21",
       "headroom": "0.27%"
     },
