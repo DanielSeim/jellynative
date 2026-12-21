@@ -101,13 +101,19 @@ impl State {
     pub(super) fn programmes(&self, channel: &str) -> Option<&[Programme]> {
         self.data
             .as_ref()
-            .filter(|data| data.channel == ids::normalize(channel))
+            .filter(|data| {
+                data.channel.eq_ignore_ascii_case(channel)
+                    || data.channel == ids::normalize(channel)
+            })
             .map(|data| data.programmes.as_slice())
     }
     pub(super) fn clock(&self, channel: &str) -> Option<i64> {
         self.data
             .as_ref()
-            .filter(|data| data.channel == ids::normalize(channel))
+            .filter(|data| {
+                data.channel.eq_ignore_ascii_case(channel)
+                    || data.channel == ids::normalize(channel)
+            })
             .map(|data| data.read_unix_s)
     }
     pub(super) fn busy(&self) -> bool {

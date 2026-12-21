@@ -26,6 +26,7 @@ mod dvr;
 mod channel_filter;
 mod dvr_browser;
 mod guide_dates;
+mod channel_schedule;
 mod guide_settings;
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -53,7 +54,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]}}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -71,9 +72,11 @@ const FILTER_GROUP: GroupId = GroupId(10);
 const DVR_BROWSER:GroupId=GroupId(11);
 const GUIDE_DATES:GroupId=GroupId(12);
 const GUIDE_SETTINGS:GroupId=GroupId(13);
+const DETAIL_CHANNEL_GROUP:GroupId=GroupId(14);
+const DETAIL_CHANNEL_LINK:u32=30;
 const DETAIL_PLAY: u32 = 20;
 const DETAIL_FAVORITE: u32 = 21;
-const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 4096;
+const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 131072;
 const DETAIL_PROGRAM_TOP: f32 = 546.0;
 const DETAIL_PROGRAM_PITCH: f32 = 105.0;
 const DETAIL_PROGRAM_ROWS: usize = 5;
@@ -237,6 +240,8 @@ pub(crate) struct LiveTvScreen {
     guide_dates:guide_dates::Dates,
     guide_settings:guide_settings::State,
     detail: Option<DetailSelection>,
+    linked_details:Vec<(DetailSelection,usize)>,
+    channel_schedule:channel_schedule::State,
     restore: Option<u32>,
     detail_top: usize,
     /// The guide rows' vertical scroll (px), and the window's left edge (minutes after the axis
@@ -321,7 +326,7 @@ impl LiveTvScreen {
         Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, linked_details:Vec::new(), channel_schedule:channel_schedule::State::default(), restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
             list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
@@ -458,8 +463,8 @@ impl LiveTvScreen {
             return format!(" view={view} channel_filter={} favourite={} count={}", if expanded {"expanded"} else {"collapsed"},u8::from(self.favourites_only),self.rows.len());
         }
         if let Some(detail) = &self.detail {
-            return format!(" view={view} detail={} channel={} programme={}{}", if detail.programme.is_some() { "programme" } else { "channel" }, detail.channel_id,
-                detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()),self.dvr.probe());
+            return format!(" view={view} detail={} channel={} programme={} schedule_count={} schedule_busy={} schedule_failed={} link_depth={}{}", if detail.programme.is_some() { "programme" } else { "channel" }, detail.channel_id,
+                detail.programme.as_ref().map_or("-", |item| item.programme.id.as_str()),self.detail_programmes().len(),u8::from(self.channel_schedule.busy()),u8::from(self.channel_schedule.failed()),self.linked_details.len(),self.dvr.probe());
         }
         if self.view==Show::Programs {
             return self.programs.probe(focus.filter(|key|key.entry==self.entry).map_or(0,|key|key.elem));
@@ -789,6 +794,7 @@ impl LiveTvScreen {
         if let Some(expanded) = self.channel_filter { return channel_filter::rect(elem, expanded).map(|_| FILTER_GROUP); }
         if self.dvr.confirming(){return matches!(elem,dvr::KEEP|dvr::CANCEL).then_some(DVR_CONFIRM);}
         if self.detail.is_some() {
+            if elem==DETAIL_CHANNEL_LINK&&self.detail_programme().is_some(){return Some(DETAIL_CHANNEL_GROUP);}
             if self.dvr.actions().contains(&elem){return Some(DVR_ACTIONS);}
             if self.detail_actions().contains(&elem) { return Some(DETAIL_ACTIONS); }
             return self.detail_program_index(elem).map(|_| DETAIL_PROGRAMS);
@@ -812,6 +818,7 @@ impl LiveTvScreen {
         if self.channel_filter.is_some() { return self.key(channel_filter::HEADING); }
         if self.dvr.confirming(){return self.key(dvr::KEEP);}
         if self.detail.is_some() {
+            if group==Some(DETAIL_CHANNEL_GROUP)&&self.detail_programme().is_some(){return self.key(DETAIL_CHANNEL_LINK);}
             if group==Some(DVR_ACTIONS){if let Some(&elem)=self.dvr.actions().first(){return self.key(elem);}}
             if group == Some(DETAIL_PROGRAMS) && !self.detail_programmes().is_empty() {
                 return self.key(DETAIL_PROGRAM_FIRST + self.detail_top.min(self.detail_programmes().len()-1) as u32);
@@ -819,6 +826,7 @@ impl LiveTvScreen {
             if group != Some(CHROME) {
                 if let Some(&elem) = self.detail_actions().first() { return self.key(elem); }
                 if let Some(&elem)=self.dvr.actions().first(){return self.key(elem);}
+                if self.detail_programme().is_some(){return self.key(DETAIL_CHANNEL_LINK);}
             }
             return self.key(BACK);
         }
@@ -909,7 +917,28 @@ impl LiveTvScreen {
 
     fn detail_programmes(&self) -> &[Programme] {
         if self.detail_programme().is_some() { return &[]; }
-        self.detail_row().map_or(&[], |row| row.channel.programmes.as_slice())
+        self.detail_row().map_or(&[], |row|self.channel_schedule.programmes(&row.channel.item.id).unwrap_or(row.channel.programmes.as_slice()))
+    }
+
+    fn detail_clock(&self) -> i64 {
+        self.detail_row().and_then(|row|self.channel_schedule.clock(&row.channel.item.id)).unwrap_or(self.read_unix_s)
+    }
+
+    fn programme_meta(&self)->Option<(String,String)> {
+        let detail=self.detail_programme()?;let row=self.detail_row()?;
+        let start=detail.read_unix_s+detail.programme.start_ms.div_euclid(1000);
+        let end=detail.read_unix_s+detail.programme.end_ms.div_euclid(1000);
+        let date=format!("{} {} - {}",crate::ui::fmt::date_of_day(start,false),crate::ui::fmt::time_of_day(start,crate::ui::fmt::local_offset_s(start)),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)));
+        let text=if row.channel.number.is_empty(){date}else{format!("{date}    CH {}",row.channel.number)};
+        Some((text,row.movie.title.clone()))
+    }
+
+    fn detail_channel_rect(&self,measure:&dyn Measure)->Option<Rect>{
+        let (meta,name)=self.programme_meta()?;
+        let x=(623.0+measure.width_str(&meta,size::LABEL,false)+14.0).min(1620.0);
+        let w=(measure.width_str(&name,size::LABEL,false)+32.0).min(1853.0-x);
+        let y=177.0+if self.dvr.episode_line().is_some(){54.0}else{0.0};
+        Some(Rect::new(x,y,w.max(40.0),48.0))
     }
 
     fn detail_program_index(&self, elem: u32) -> Option<usize> {
@@ -938,12 +967,14 @@ impl LiveTvScreen {
         let programme = programme.and_then(|index| row.channel.programmes.get(index)).map(|programme| ProgrammeDetail {
             programme: programme.clone(), read_unix_s: self.read_unix_s,
         });
+        self.linked_details.clear();self.channel_schedule.close();
         let return_time = programme.as_ref().map(|detail| detail.read_unix_s * 1000 + detail.programme.start_ms);
         self.detail = Some(DetailSelection { channel_id: row.channel.item.id.clone(), programme,
             returning_to_channel: false, return_time, programme_index: 0,return_program:None });
         self.detail_top = 0;
         self.restore = None;
         self.jump = None;
+        if let Some(detail)=self.detail.as_ref().filter(|detail|detail.programme.is_none()){self.channel_schedule.open(self.sid,self.binding,&detail.channel_id,fx);}
         self.refresh_recording(fx);
         fx.invalidate(Provenance::Input);
     }
@@ -951,6 +982,7 @@ impl LiveTvScreen {
     fn open_recommended<H: AppLike>(&mut self, elem:u32, fx:&mut Effects<'_,H>) {
         let Some((card,read_unix_s))=self.programs.pick(elem) else {return};
         if !self.lineup.iter().any(|row|row.channel.item.id==card.channel_id) { return; }
+        self.linked_details.clear();self.channel_schedule.close();
         self.detail=Some(DetailSelection { channel_id:card.channel_id.clone(),programme:Some(ProgrammeDetail{programme:card.programme.clone(),read_unix_s}),
             returning_to_channel:false,return_time:None,programme_index:0,return_program:Some(elem) });
         self.detail_top=0;
@@ -962,13 +994,25 @@ impl LiveTvScreen {
 
     fn open_detail_programme<H: AppLike>(&mut self, index: usize, fx: &mut Effects<'_, H>) {
         let Some(programme) = self.detail_programmes().get(index).cloned() else { return };
+        let read_unix_s=self.detail_clock();
         let Some(detail) = self.detail.as_mut() else { return };
-        detail.programme = Some(ProgrammeDetail { programme, read_unix_s: self.read_unix_s });
+        detail.programme = Some(ProgrammeDetail { programme, read_unix_s });
         detail.returning_to_channel = true;
         detail.programme_index = index;
         self.restore = None;
         self.refresh_recording(fx);
         fx.invalidate(Provenance::Input);
+    }
+
+    fn open_channel_link<H:AppLike>(&mut self,fx:&mut Effects<'_,H>){
+        if self.detail_programme().is_none()||self.detail_row().is_none(){return;}
+        let Some(previous)=self.detail.take()else{return};
+        let channel=previous.channel_id.clone();
+        self.linked_details.push((previous,self.detail_top));
+        self.detail=Some(DetailSelection{channel_id:channel.clone(),programme:None,returning_to_channel:false,return_time:None,programme_index:0,return_program:None});
+        self.detail_top=0;self.restore=Some(if self.detail_playable(){DETAIL_PLAY}else{DETAIL_FAVORITE});
+        self.channel_schedule.open(self.sid,self.binding,&channel,fx);
+        self.refresh_recording(fx);fx.invalidate(Provenance::Input);
     }
 
     fn restore_recording_editor<H:AppLike>(&mut self,fx:&mut Effects<'_,H>){
@@ -1004,8 +1048,12 @@ impl LiveTvScreen {
             let programmes = self.detail_programmes();
             let actual = previous.as_deref().filter(|id| !id.is_empty()).and_then(|id| programmes.iter().position(|programme| programme.id == id));
             self.restore = (!programmes.is_empty()).then(|| DETAIL_PROGRAM_FIRST + actual.unwrap_or(index.min(programmes.len()-1)) as u32);
+        } else if let Some((previous,top))=self.linked_details.pop(){
+            self.detail=Some(previous);self.detail_top=top;self.restore=Some(DETAIL_CHANNEL_LINK);
+            self.refresh_recording(fx);
         } else {
             let detail = self.detail.take().expect("detail is open");
+            self.channel_schedule.close();
             if let Some(origin)=detail.return_program {
                 self.restore=detail.programme.as_ref().and_then(|programme|self.programs.find(origin,&programme.programme.id));
                 fx.invalidate(Provenance::Input);
@@ -1025,6 +1073,7 @@ impl LiveTvScreen {
 
     fn activate_detail<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         match elem {
+            DETAIL_CHANNEL_LINK=>self.open_channel_link(fx),
             DETAIL_PLAY if self.detail_playable() => {
                 if let Some(row) = self.detail_row() {
                     fx.push(Fx::App(AppFx::Content(ContentReq::Play { play: PlayIntent::Movie(row.movie.clone()), resume_ns: 0, tracks: None })));
@@ -1292,12 +1341,15 @@ impl LiveTvScreen {
                 Label::new(title.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(623.0,183.0,1200.0,45.0));54.0
             }else{0.0};
             let overview_y=self.dvr.overview_y(self.detail_playable()).max(453.0+shift);
-            let start=detail.read_unix_s + item.start_ms.div_euclid(1000);
-            let end=detail.read_unix_s + item.end_ms.div_euclid(1000);
-            let offset=crate::ui::fmt::local_offset_s(start);
-            let text = format!("{} {} - {}    {} {}",crate::ui::fmt::date_of_day(start,false),crate::ui::fmt::time_of_day(start,offset),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)),row.channel.number,row.movie.title);
-            let text=f.measure.fit_line(&text,1200.0,size::LABEL,false);
-            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,1200.0,48.0));
+            if let (Some((meta,name)),Some(link))=(self.programme_meta(),self.detail_channel_rect(f.measure)){
+                let text=f.measure.fit_line(&meta,link.x-623.0-8.0,size::LABEL,false);
+                Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,link.x-623.0-8.0,48.0));
+                let active=focused==Some(DETAIL_CHANNEL_LINK);
+                if active{p.rrect(link,5.0,5.0,theme::JELLYFIN_HEADER_ACTIVE);}
+                let title=f.measure.fit_line(&name,link.w-20.0,size::LABEL,false);
+                Label::new(title.as_ptr(),size::LABEL,if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE}).h(HAlign::Center).draw(p,link);
+                if f.records_stops()&&!self.dvr.confirming(){f.stop(p,Stop{key:self.key(DETAIL_CHANNEL_LINK),rect:link,rest_rect:link,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Press});}
+            }
             TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
                 .draw(p,Rect::new(623.0,overview_y,1200.0,130.0));
             if !item.genres.is_empty() {
@@ -1311,8 +1363,9 @@ impl LiveTvScreen {
             return;
         }
         let programmes=self.detail_programmes();
+        if self.channel_schedule.failed()||self.channel_schedule.busy(){let status=if self.channel_schedule.failed(){msg::jellyfin_livetv_failed()}else{msg::jellyfin_livetv_loading()};let text=f.measure.fit_line(status,600.0,size::LABEL,false);Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_CAPTION).draw(p,Rect::new(663.0,376.0,600.0,50.0));}
         if programmes.is_empty() { return; }
-        let start = self.read_unix_s + programmes[self.detail_top.min(programmes.len()-1)].start_ms.div_euclid(1000);
+        let start = self.detail_clock() + programmes[self.detail_top.min(programmes.len()-1)].start_ms.div_euclid(1000);
         let date = crate::ui::fmt::date_of_day(start,true);
         let date=f.measure.fit_line(&date,1190.0,size::DISPLAY,false);
         Label::new(date.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(663.0,432.0,1190.0,68.0));
@@ -1322,7 +1375,7 @@ impl LiveTvScreen {
             let rect=self.detail_program_rect(index,self.detail_top);
             let elem=DETAIL_PROGRAM_FIRST+index as u32;
             if focused==Some(elem) { clipped.rrect(rect,8.0,8.0,theme::JELLYFIN_DIALOG_FOCUS); }
-            let time=f.measure.fit_line(&self.clock(item.start_ms),rect.w-28.0,size::LABEL,false);
+            let absolute=self.detail_clock()+item.start_ms.div_euclid(1000);let time=f.measure.fit_line(&crate::ui::fmt::time_of_day(absolute,crate::ui::fmt::local_offset_s(absolute)),rect.w-28.0,size::LABEL,false);
             Label::new(time.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+6.0,rect.w-28.0,40.0));
             let text=f.measure.fit_line(&item.name,rect.w-28.0,size::LABEL,false);
             Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_CAPTION).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+42.0,rect.w-28.0,40.0));
@@ -1447,6 +1500,8 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                     else if let Some((id,time))=selected_guide{self.restore=self.rows.iter().position(|row|row.channel.item.id==id).map(|row|time.map_or_else(||Self::row_elem(row),|at|self.elem(self.landing(row,at)))).or(Some(guide_settings::MORE));}
                 }
                 self.programs.poll(fx);
+                let selected_schedule=cx.focus.current.filter(|key|key.entry==self.entry).and_then(|key|self.detail_program_index(key.elem)).and_then(|index|self.detail_programmes().get(index)).map(|item|item.id.clone());
+                if self.channel_schedule.poll(self.sid,self.binding,fx)&&self.detail_programme().is_none(){if let Some(id)=selected_schedule{if let Some(index)=self.detail_programmes().iter().position(|item|item.id==id){self.restore=Some(DETAIL_PROGRAM_FIRST+index as u32);}}}
                 self.dvr.poll(t.ms,fx);
                 let editing=self.dvr_browser.editor_open();
                 self.dvr_browser.poll(fx);
@@ -1532,6 +1587,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             return;
         }
         if self.detail.is_some() {
+            if self.detail_programme().is_some(){out.push(GroupSpec{id:DETAIL_CHANNEL_GROUP,kind:GroupKind::Row{wrap:false},seat:Seat::Projected,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:self.detail_channel_rect(cx.measure).unwrap_or(Rect::FULL),len:1,elem:ElemKind::Control});}
             if !self.detail_actions().is_empty() {
                 out.push(GroupSpec { id: DETAIL_ACTIONS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
                     reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: Rect::new(614.0,199.0,192.0,142.0),
@@ -1674,6 +1730,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             return Some(Placed { rect, rest_rect: rect, clip, index });
         }
         if self.detail.is_some() {
+            if *key==DETAIL_CHANNEL_LINK{let rect=self.detail_channel_rect(cx.measure)?;return Some(Placed{rect,rest_rect:rect,clip:Rect::FULL,index:None});}
             if let Some(rect) = self.detail_action_rect(*key) {
                 let index = self.detail_actions().iter().position(|elem| elem == key).map(|index| index as u32);
                 return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index });
@@ -1757,9 +1814,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
         if self.dvr_browser.editor_open(){if self.dvr_browser.count()>0{out.push(Link{from:CHROME,dir:Dir::Down,to:DVR_BROWSER});out.push(Link{from:DVR_BROWSER,dir:Dir::Up,to:CHROME});}return;}
         if self.detail.is_some() {
             let mut above = CHROME;
+            if self.detail_programme().is_some(){out.push(Link{from:CHROME,dir:Dir::Down,to:DETAIL_CHANNEL_GROUP});out.push(Link{from:DETAIL_CHANNEL_GROUP,dir:Dir::Up,to:CHROME});above=DETAIL_CHANNEL_GROUP;}
             if !self.detail_actions().is_empty() {
-                out.push(Link { from: CHROME, dir: Dir::Down, to: DETAIL_ACTIONS });
-                out.push(Link { from: DETAIL_ACTIONS, dir: Dir::Up, to: CHROME });
+                out.push(Link { from: above, dir: Dir::Down, to: DETAIL_ACTIONS });
+                out.push(Link { from: DETAIL_ACTIONS, dir: Dir::Up, to: above });
                 above = DETAIL_ACTIONS;
             }
             if !self.dvr.actions().is_empty(){out.push(Link{from:above,dir:Dir::Down,to:DVR_ACTIONS});out.push(Link{from:DVR_ACTIONS,dir:Dir::Up,to:above});above=DVR_ACTIONS;}
@@ -1837,6 +1895,12 @@ impl LogicalState for LiveTvScreen {
         self.dvr_browser.write(c);
         self.guide_dates.write(c);
         self.guide_settings.write(c);
+        self.channel_schedule.write(c);
+        c.u32(self.linked_details.len() as u32);
+        for (detail,top) in &self.linked_details{c.str(&detail.channel_id).bool(detail.returning_to_channel).option(detail.return_time,|c,at|{c.u64(at as u64);}).u32(detail.programme_index as u32).option(detail.return_program,|c,elem|{c.u32(elem);}).u32(*top as u32).option(detail.programme.as_ref(),|c,detail|{
+            let p=&detail.programme;c.str(&p.id).str(&p.name).str(&p.overview).str(&p.thumb).str(&p.episode_caption).u64(p.start_ms as u64).u64(p.end_ms as u64).u64(detail.read_unix_s as u64).u32(p.genres.len() as u32);for genre in &p.genres{c.str(genre);}guide_settings::write_flags(c,p.flags);
+        });}
+
     }
     fn probe(&self, out: &mut String) {
         let programmes: usize = self.rows.iter().map(|r| r.channel.programmes.len()).sum();
