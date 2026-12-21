@@ -743,6 +743,52 @@ impl TableView {
         }
     }
 
+    /// Fullscreen television choice list, centered with its title and sized to the longest label.
+    /// The 77px rows and 128px heading band are measured from the official LG TV action sheet.
+    pub(crate) fn webos_choice_frame(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        let row_width = self.sections.iter().flat_map(|section| &section.rows)
+            .map(|row| {
+                let label = measure.width_str(&row.label, theme::size::BODY, false);
+                let aside = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 32.0);
+                label / fit::HEADROOM + aside + 2.0 * SIDE + 140.0
+            }).fold(0.0f32, f32::max).clamp(280.0, 1640.0);
+        let height = self.measured_height().min(900.0);
+        Rect::new((1920.0 - row_width) * 0.5, (1080.0 + 128.0 - height) * 0.5, row_width, height)
+    }
+
+    pub(crate) fn draw_webos_choices(&self, p: crate::ui::Painter, frame: Rect,
+        title: &str, measure: &dyn nj_machine::machine::Measure) {
+        use crate::ui::{icons, label::{HAlign, Label}};
+        let title_frame = Rect::new(frame.x, frame.y - 108.0, frame.w, 128.0);
+        let heading = measure.fit_line(title, frame.w, theme::size::DISPLAY, false);
+        Label::new(heading.as_ptr(), theme::size::DISPLAY, theme::stock_text())
+            .h(HAlign::Center).draw(p, title_frame);
+        p.clip(frame);
+        let rows: Vec<_> = self.sections.iter().flat_map(|section| &section.rows).collect();
+        self.visible_row_frames(frame, |index, rect| {
+            let Some(row) = rows.get(index) else { return; };
+            let active = self.sel == index as i32;
+            if active { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
+            let ink = if active { theme::TINT_WHITE } else { theme::stock_text() };
+            if row.checked {
+                icons::draw(p, icons::Icon::Check, Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), ink);
+            }
+            let aside_w = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 28.0)
+                .min(rect.w * 0.4);
+            let label_rect = Rect::new(rect.x + 114.0, rect.y, (rect.w - 132.0 - aside_w).max(0.0), rect.h);
+            let label = measure.fit_line(&row.label, label_rect.w, theme::size::BODY, false);
+            let ink = if row.dim && !active { theme::stock_caption() } else { ink };
+            Label::new(label.as_ptr(), theme::size::BODY, ink).draw(p, label_rect);
+            if let Some(value) = row.readout() {
+                let value_frame = Rect::new(rect.x + rect.w - aside_w - 18.0, rect.y, aside_w, rect.h);
+                let text = measure.fit_line(value, value_frame.w, theme::size::CAPTION, false);
+                Label::new(text.as_ptr(), theme::size::CAPTION, if active { ink } else { theme::stock_caption() })
+                    .h(HAlign::Right).draw(p, value_frame);
+            }
+        });
+        p.clip_clear();
+    }
+
     /// The next SELECTABLE row from `i` in direction `delta` (−1/+1; 0 answers `i` itself if
     /// selectable), stepping over separators as `move_sel` does; `None` at the ends.
     pub fn next_selectable(&self, i: i32, delta: i32) -> Option<i32> {

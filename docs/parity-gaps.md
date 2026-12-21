@@ -17,6 +17,8 @@ claim by finding an existing implementation under another name, in another file,
 trigger, or in the data layer. 209 gaps claimed, 209 confirmed, 0 refuted. Three claims were then
 spot-checked by hand (`widgets.rs:511`, `metadata.rs:64`, `detail.rs:1180`) and all held.
 
+The signed JellyNative player now uses fullscreen stock Jellyfin Audio and primary Subtitles choice sheets. The Plex findings below remain historical. See [the verified JellyNative implementation](jellynative-implementation.md#fullscreen-video-track-choices).
+
 ## Native Jelly update — 29 October 2026
 
 The BIF/scrub-thumbnail entries below are historical Plex audit findings. Native Jelly now

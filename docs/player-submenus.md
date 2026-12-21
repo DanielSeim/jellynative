@@ -13,6 +13,8 @@ scene) and PR 5 (More -> Quality on the shared `ui::page_stack::PageStack`, the 
 scene) are what this repository has. The replay anchors were re-recorded for PR 2 and again for PR 5
 because the overlay's state shape changed on purpose.
 
+**JellyNative update:** the signed Jellyfin track root uses fullscreen TV sheets with source-ordered server captions and a Back arrow. The legacy grouped track menu and the native advanced subtitle drill-ins retain the design described below. See [current JellyNative track choices](jellynative-implementation.md#fullscreen-video-track-choices).
+
 ## Behaviour
 
 - **Subtitles root:** a Subtitles section (Off plus single-track languages), one section per
