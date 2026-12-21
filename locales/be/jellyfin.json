@@ -690,7 +690,7 @@
   "jellyfin.identify.help": "Увядзіце адзін або некалькі крытэрыяў пошуку. Выдаліце крытэрыі, каб павялічыць вынікі пошуку.",
   "jellyfin.identify.name": "Імя",
   "jellyfin.identify.year": "Год",
-  "jellyfin.identify.provider": "￼ Ідэнтыфікатар",
+  "jellyfin.identify.provider": "{name} Ідэнтыфікатар",
   "jellyfin.identify.results": "Вынікі пошуку",
   "jellyfin.identify.replace_images": "Замяніць існуючыя выявы",
   "jellyfin.identify.search": "Пошук",

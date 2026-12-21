@@ -2839,8 +2839,11 @@
     "description": "Stock television Identify dialog"
   },
   "jellyfin.identify.provider": {
-    "value": "￼ Id",
-    "description": "Stock television Identify dialog"
+    "value": "{name} Id",
+    "description": "Stock television Identify dialog",
+    "args": {
+      "name": "str"
+    }
   },
   "jellyfin.identify.results": {
     "value": "Search Results",

@@ -690,7 +690,7 @@
   "jellyfin.identify.help": "Introduce uno o más parámetros de búsqueda. Borra parámetros para aumentar el número de resultados de la búsqueda.",
   "jellyfin.identify.name": "Nombre",
   "jellyfin.identify.year": "Año",
-  "jellyfin.identify.provider": "￼ id",
+  "jellyfin.identify.provider": "{name} id",
   "jellyfin.identify.results": "Resultados de la búsqueda",
   "jellyfin.identify.replace_images": "Reemplazar imágenes existentes",
   "jellyfin.identify.search": "Buscar",

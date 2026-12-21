@@ -374,7 +374,7 @@ impl IdentifyScreen {
                             kind
                         });
                     }
-                    msg::jellyfin_identify_provider().replace('\u{fffc}', &name)
+                    msg::jellyfin_identify_provider(&name)
                 })
                 .unwrap_or_default(),
         }

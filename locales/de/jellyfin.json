@@ -690,7 +690,7 @@
   "jellyfin.identify.help": "Gib ein oder mehrere Suchkriterien ein. Entferne Kriterien, um die Suchergebnisse zu erweitern.",
   "jellyfin.identify.name": "Name",
   "jellyfin.identify.year": "Jahr",
-  "jellyfin.identify.provider": "￼-ID",
+  "jellyfin.identify.provider": "{name}-ID",
   "jellyfin.identify.results": "Suchergebnisse",
   "jellyfin.identify.replace_images": "Vorhandene Bilder ersetzen",
   "jellyfin.identify.search": "Suche",
