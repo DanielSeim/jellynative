@@ -343,5 +343,9 @@
   "jellyfin.user.episode_home_images": "Utilizar las imágenes de los episodios en las secciones \"A continuación\" y \"Seguir viendo\"",
   "jellyfin.user.episode_home_images_help": "Las secciones \"A continuación\" y \"Seguir viendo\" utilizarán las imágenes de los episodios como miniaturas en lugar de la miniatura principal de la serie.",
   "jellyfin.user.backdrops": "Imágenes de fondo",
-  "jellyfin.user.backdrops_help": "Mostrar imágenes de fondo en algunas páginas mientras se explora la biblioteca."
+  "jellyfin.user.backdrops_help": "Mostrar imágenes de fondo en algunas páginas mientras se explora la biblioteca.",
+  "jellyfin.user.next_up_days": "Máximos días en \"A continuación\"",
+  "jellyfin.user.next_up_days_help": "Establece el máximo número de días en el que una serie estará en \"A continuación\" sin haberla visto.",
+  "jellyfin.user.next_up_rewatch": "Activar Volver a ver",
+  "jellyfin.user.next_up_rewatch_help": "Mostrar episodios vistos en la sección 'Volver a ver'."
 }

@@ -59,4 +59,6 @@ The account Display preference for episode images on Continue Watching and Next 
 
 The account Display Backdrops option now draws dimmed, server-provided artwork on the native movie, series, season and episode detail pages. Stock reference 50693203008 and native proof 50695134411 verified the default dark surface, enabled image colors and account persistence. Other stock page backgrounds and physical display acceptance remain open.
 
+The native Display page now implements stock Next Up age and rewatch preferences, including the 365-day default, 0–1000 day numeric validation and actual server query filtering. Stock proof 50695090373 and native proof 50696174292 verified the real Home card sets, rejection of out-of-range input and durable signed-account selection. Physical remote keyboard acceptance remains pending.
+
 See the [foundation audit](docs/jellynative-foundation.md) for verification status and the [implementation plan](docs/jellynative-implementation.md) for the work packages and acceptance tests.

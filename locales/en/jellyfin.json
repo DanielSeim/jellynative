@@ -1441,5 +1441,21 @@
   "jellyfin.user.backdrops_help": {
     "value": "Display the backdrops in the background of some pages while browsing the library.",
     "description": "Stock display preference for library page backdrops"
+  },
+  "jellyfin.user.next_up_days": {
+    "value": "Max days in 'Next Up'",
+    "description": "Stock display preferences for the Home Next Up shelf"
+  },
+  "jellyfin.user.next_up_days_help": {
+    "value": "Set the maximum amount of days a show should stay in the 'Next Up' list without watching it.",
+    "description": "Stock display preferences for the Home Next Up shelf"
+  },
+  "jellyfin.user.next_up_rewatch": {
+    "value": "Enable Rewatching in Next Up",
+    "description": "Stock display preferences for the Home Next Up shelf"
+  },
+  "jellyfin.user.next_up_rewatch_help": {
+    "value": "Enable showing already watched episodes in 'Next Up' sections.",
+    "description": "Stock display preferences for the Home Next Up shelf"
   }
 }

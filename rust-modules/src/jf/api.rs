@@ -895,9 +895,12 @@ impl<'a> Jf<'a> {
     }
 
     fn next_up_items(&self, count: i64) -> Option<Vec<BaseItemDto>> {
+        let preferences = super::store::next_up(&self.origin().server_url(), &self.token());
+        let cutoff = super::ticks::next_up_cutoff(preferences.days);
         let next = self.items(Q::new(NEXT_UP_PATH).i("Limit", count).s("Fields", PLAYABLE_FIELDS)
             .s("ImageTypeLimit", "1").s("EnableImageTypes", "Primary,Backdrop,Banner,Thumb")
-            .b("EnableTotalRecordCount", false).b("EnableResumable", false).b("EnableRewatching", false))?;
+            .s("NextUpDateCutoff", &cutoff).b("EnableTotalRecordCount", false)
+            .b("EnableResumable", false).b("EnableRewatching", preferences.rewatch))?;
         Some(self.without_hidden(next.items))
     }
 

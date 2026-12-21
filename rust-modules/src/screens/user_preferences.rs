@@ -40,6 +40,7 @@ const SEARCH: u32 = 4;
 const ACCOUNT: u32 = 5;
 const PLAYER: u32 = 7;
 const ROW: u32 = 16;
+const NEXT_UP_DAYS_ROW: u32 = ROW + 3;
 const FIELD: u32 = 64;
 const SUBMIT: u32 = 68;
 const HOME_FIXED_ROWS: usize = 12;
@@ -59,6 +60,8 @@ enum Action {
     NextVideoOverlay,
     EpisodeHomeImages,
     DetailBackdrops,
+    NextUpDays,
+    NextUpRewatch,
     LimitSupportedResolution,
     DtsToggle,
     TruehdToggle,
@@ -74,13 +77,15 @@ enum Action {
 }
 
 impl Action {
-    fn checkbox_help(self) -> Option<&'static str> {
+    fn form_help(self) -> Option<&'static str> {
         match self {
             Self::RememberAudio => Some(msg::jellyfin_user_remember_audio_help()),
             Self::RememberSubtitle => Some(msg::jellyfin_user_remember_subtitle_help()),
             Self::NextVideoOverlay => Some(msg::jellyfin_user_next_video_overlay_help()),
             Self::EpisodeHomeImages => Some(msg::jellyfin_user_episode_home_images_help()),
             Self::DetailBackdrops => Some(msg::jellyfin_user_backdrops_help()),
+            Self::NextUpDays => Some(msg::jellyfin_user_next_up_days_help()),
+            Self::NextUpRewatch => Some(msg::jellyfin_user_next_up_rewatch_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
             Self::TruehdToggle => Some(msg::jellyfin_user_enable_truehd_help()),
@@ -234,6 +239,8 @@ impl PreferencesScreen {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
                 row(msg::jellyfin_user_backdrops(), Icon::Check, Action::DetailBackdrops),
+                row(msg::jellyfin_user_next_up_days(), Icon::SettingsGear, Action::NextUpDays),
+                row(msg::jellyfin_user_next_up_rewatch(), Icon::Check, Action::NextUpRewatch),
                 row(msg::jellyfin_user_episode_home_images(), Icon::Check, Action::EpisodeHomeImages),
             ],
             Page::Home => std::iter::once(row(msg::jellyfin_user_home_orientation(), Icon::Home,
@@ -476,8 +483,14 @@ impl PreferencesScreen {
                     y
                 },
             }
-        } else if self.preferences.page == Page::Display && index == 1 {
-            580.0
+        } else if self.preferences.page == Page::Display {
+            match index {
+                0 => 377.0,
+                1 => 580.0,
+                2 => 738.0,
+                3 => 1052.0,
+                _ => 1210.0 + (index - 4) as f32 * 158.0,
+            }
         } else if self.preferences.page == Page::Subtitles && index >= 2 {
             775.0 + (index - 2) as f32 * 158.0
         } else {
@@ -642,6 +655,9 @@ impl PreferencesScreen {
             DirectPlayMode, EpisodeNavigation, InstantDpadSeeking, NextEpisodeMode,
         };
         match action {
+            Action::NextUpDays => if self.editing == Some(NEXT_UP_DAYS_ROW) {
+                self.fields[0].text().to_owned()
+            } else { crate::jf::store::current_next_up().days.to_string() },
             Action::Settings(SettingsPage::RootBack) => match crate::route::root_back() {
                 crate::catalog::session::RootBack::PlatformHome => {
                     msg::settings_root_back_home().into()
@@ -811,6 +827,21 @@ impl PreferencesScreen {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !crate::jf::store::current_detail_backdrops(), reply,
             },
+            Action::NextUpDays | Action::NextUpRewatch => {
+                use crate::jf::home_preferences::{NextUp, NextUpChange};
+                let change = if matches!(action, Action::NextUpDays) {
+                    let Some(days) = self.fields[0].text().parse::<u16>().ok().filter(|days| *days <= NextUp::MAX_DAYS) else {
+                        self.result = Some(false);
+                        fx.invalidate(Provenance::Input);
+                        return;
+                    };
+                    self.close_keyboard(fx);
+                    NextUpChange::Days(days)
+                } else {
+                    NextUpChange::Rewatch(!crate::jf::store::current_next_up().rewatch)
+                };
+                PreferenceCmd::NextUp { sid: self.preferences.sid, binding: self.preferences.binding, change, reply }
+            }
             Action::NextVideoOverlay => PreferenceCmd::NextVideoOverlay {
                 sid: self.preferences.sid, binding: self.preferences.binding,
                 enabled: !next_video_overlay_enabled(), reply,
@@ -820,7 +851,7 @@ impl PreferencesScreen {
             _ => return,
         };
         self.receipt = Some(receipt);
-        self.refresh_home_on_receipt = matches!(action, Action::EpisodeHomeImages);
+        self.refresh_home_on_receipt = matches!(action, Action::EpisodeHomeImages | Action::NextUpDays | Action::NextUpRewatch);
         self.result = None;
         fx.push(Fx::App(AppFx::Preferences(command)));
         fx.invalidate(Provenance::Input);
@@ -855,6 +886,13 @@ impl PreferencesScreen {
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
                         Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops => self.save_install_toggle(row.action, fx),
+                        Action::NextUpDays => {
+                            let value = crate::jf::store::current_next_up().days.to_string();
+                            let len = value.len();
+                            self.fields[0] = TextBuffer::new(value, len);
+                            self.open_keyboard(elem, fx);
+                        }
+                        Action::NextUpRewatch => self.save_install_toggle(row.action, fx),
                         Action::SignOut => fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSignOut))),
                         Action::SwitchUser => {
                             fx.push(Fx::App(AppFx::Loop(LoopReq::AccountSwitchUser)))
@@ -867,6 +905,17 @@ impl PreferencesScreen {
         }
     }
     fn edit<H: SyncPlayLike>(&mut self, edit: &TextEdit, fx: &mut Effects<'_, H>) {
+        if self.preferences.page == Page::Display && self.editing == Some(NEXT_UP_DAYS_ROW) {
+            match edit {
+                TextEdit::Commit(value) if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) && self.fields[0].text().len() + value.len() <= 4 => self.fields[0].insert(value),
+                TextEdit::Commit(_) => {},
+                _ => self.fields[0].edit(edit),
+            }
+            self.result = None;
+            fx.invalidate(Provenance::Input);
+            return;
+        }
+
         let Some(index) = self
             .editing
             .and_then(|elem| elem.checked_sub(FIELD))
@@ -958,6 +1007,7 @@ impl LogicalState for PreferencesScreen {
         });
         c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_detail_backdrops), |c, enabled| { c.bool(enabled); });
+        c.option((self.preferences.page == Page::Display).then(crate::jf::store::current_next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
         c.option((self.preferences.page == Page::Playback).then(crate::jf::store::current_video_bitrates), |c, choices| {
             use crate::jf::video_preferences::VideoNetwork;
             for network in [VideoNetwork::Home, VideoNetwork::Internet] {
@@ -988,6 +1038,8 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " date_locale={} applied_date_locale={}",
                 crate::jf::store::current_date_locale().tag(), nj_platform::i18n::current().date_locale().tag());
             let _ = write!(out, " episode_home_images={} backdrops={}", crate::jf::store::current_episode_home_images(), crate::jf::store::current_detail_backdrops());
+            let next_up = crate::jf::store::current_next_up();
+            let _ = write!(out, " next_up_days={} next_up_rewatch={}", next_up.days, next_up.rewatch);
         }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
@@ -1109,7 +1161,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                             self.scroll = self.scroll.saturating_sub((230.0 - rect.y) as u32);
                         }
                         let help_height = self.rows().get((to.elem - ROW) as usize)
-                            .is_some_and(|row| row.action.checkbox_help().is_some());
+                            .is_some_and(|row| row.action.form_help().is_some());
                         let bottom = rect.y + rect.h + if help_height { 68.0 } else { 0.0 };
                         if bottom > 990.0 {
                             self.scroll = self.scroll.saturating_add((bottom - 990.0) as u32);
@@ -1135,10 +1187,13 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         } else if *key == Key::Back {
                             self.close_keyboard(fx);
                         } else if *key == Key::Ok {
-                            self.close_keyboard(fx);
-                            if self.preferences.page == Page::QuickConnect {
+                            if self.preferences.page == Page::Display && elem == NEXT_UP_DAYS_ROW {
+                                self.save_install_toggle(Action::NextUpDays, fx);
+                            } else if self.preferences.page == Page::QuickConnect {
+                                self.close_keyboard(fx);
                                 self.submit(fx);
                             } else {
+                                self.close_keyboard(fx);
                                 let next = if elem < FIELD + 2 { elem + 1 } else { SUBMIT };
                                 fx.push(Fx::Deliver(
                                     MachineId::Instance(self.instance),
@@ -1608,7 +1663,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
                         }
                     }
-                    if self.account_failed || self.account_receipt.is_some() || self.preferences.page == Page::Playback && (self.receipt.is_some() || self.result == Some(false)) {
+                    if self.account_failed || self.account_receipt.is_some() || matches!(self.preferences.page, Page::Playback | Page::Display) && (self.receipt.is_some() || self.result == Some(false)) {
                         let message = if self.account_failed || self.result == Some(false) {
                             msg::jellyfin_user_failed()
                         } else {
@@ -1628,6 +1683,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     for (index, row) in rows.iter().enumerate() {
                         let elem = ROW + index as u32;
                         let rect = self.rect(elem, f.cx).unwrap();
+                        if matches!(row.action, Action::NextUpDays) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::browse_home_hub_next_up(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                        }
                         if matches!(row.action, Action::AutoNextEpisode) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::jellyfin_user_playback_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
@@ -1675,7 +1734,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
                             continue;
                         }
-                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
+                        if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_)) {
                             let library_index = row.action.home_library_index();
                             let library = library_index.and_then(|index| self.home_libraries().get(index));
                             if let Some(library) = library {
@@ -1701,6 +1760,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Action::NextVideoOverlay => next_video_overlay_enabled(),
                                 Action::EpisodeHomeImages => crate::jf::store::current_episode_home_images(),
                                 Action::DetailBackdrops => crate::jf::store::current_detail_backdrops(),
+                                Action::NextUpRewatch => crate::jf::store::current_next_up().rewatch,
                                 Action::DtsToggle => crate::route::dts_passthrough().is_on(),
                                 Action::TruehdToggle => crate::route::truehd_passthrough().is_on(),
                                 _ => self.account_prefs().is_some_and(|prefs| match row.action {
@@ -1732,7 +1792,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 theme::JELLYFIN_CARD_TITLE,
                                 false,
                             );
-                            if let Some(help) = row.action.checkbox_help() {
+                            if let Some(help) = row.action.form_help() {
                                 TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x + 4.0, rect.y + rect.h - 3.0, rect.w - 4.0, 68.0));
@@ -1776,6 +1836,17 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             theme::JELLYFIN_CARD_TITLE,
                             false,
                         );
+                        if matches!(row.action, Action::NextUpDays) {
+                            let help = if self.result == Some(false) && selected {
+                                msg::jellyfin_user_failed()
+                            } else { msg::jellyfin_user_next_up_days_help() };
+                            {
+                                TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                    .with_measure(f.measure).max_lines(2)
+                                    .draw(p, Rect::new(rect.x, rect.y + rect.h + 3.0, rect.w, 68.0));
+                            }
+                            continue;
+                        }
                         icons::draw(
                             p,
                             Icon::ChevronDown,

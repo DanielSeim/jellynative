@@ -51,6 +51,30 @@ pub fn now_utc() -> i64 {
     UNIX_EPOCH_TICKS.saturating_add(i64::try_from(since_epoch).unwrap_or(i64::MAX - UNIX_EPOCH_TICKS))
 }
 
+/// Format Unix milliseconds as the UTC ISO timestamp accepted by Jellyfin.
+pub(super) fn format_utc_ms(millis: i64) -> String {
+    let seconds = millis.div_euclid(1000);
+    let day = seconds.div_euclid(86_400) + 719_468;
+    let era = day.div_euclid(146_097);
+    let doe = day - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let date = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year + i64::from(month <= 2);
+    let within = seconds.rem_euclid(86_400);
+    format!("{year:04}-{month:02}-{date:02}T{:02}:{:02}:{:02}.{:03}Z",
+        within / 3600, within % 3600 / 60, within % 60, millis.rem_euclid(1000))
+}
+
+/// The earliest last-played date for the Home Next Up request.
+pub(super) fn next_up_cutoff(days: u16) -> String {
+    let now = (now_utc() - UNIX_EPOCH_TICKS) / TICKS_PER_MS;
+    format_utc_ms(now - i64::from(days) * 86_400_000)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
