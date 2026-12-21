@@ -1,5 +1,5 @@
-//! The Live TV tab: the channels of the signed-in Jellyfin server, in two views the tab's toolbar
-//! switches between ([`Show`]).
+//! The Live TV page: the channels of the signed-in Jellyfin server, in two views selected using
+//! its television header tabs ([`Show`]).
 //!
 //! * **Channels**, the one the tab opens on: a list of every channel in the server's order — its logo,
 //!   number and name, the programme on now with how far it has aired and how long is left — beside a
@@ -12,7 +12,7 @@
 //!   starts), and what it is about.
 //!
 //! Pressing a channel, or any of its programmes, watches the channel now: a channel plays live, and
-//! the tab offers no recordings. Switching views keeps the selected channel: the toolbar hands it to
+//! the page offers no recordings. Switching views keeps the selected channel: the header hands it to
 //! the other view's group (`Fx::Remember`), which seats on it.
 //!
 //! In the guide, Left and Right walk a channel's programmes, and the window follows in half-hour steps once the
@@ -33,7 +33,7 @@ use crate::catalog::ServerId;
 use crate::catalog_fetch::PmsMovie;
 use crate::jf::livetv::{Channel, Error, Guide, Programme};
 use crate::appkit::channel_entry::{self, NumberEntry};
-use crate::screens::registry::{tile_facts, AppFx, AppLike, ContentReq, HomeTab, PlayIntent};
+use crate::screens::registry::{tile_facts, AppFx, AppLike, ContentReq, HomeTab, MetadataLike, PlayIntent, SyncPlayLike};
 use crate::ui::card_row;
 use crate::ui::consts::{MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
 use crate::ui::frame::Budget;
@@ -61,6 +61,14 @@ pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
 const TOOLS: GroupId = GroupId(1);
 const GUIDE: GroupId = GroupId(2);
 const LIST: GroupId = GroupId(3);
+const CHROME: GroupId = GroupId(4);
+const BACK: u32 = 1;
+const HOME: u32 = 2;
+const GROUP: u32 = 3;
+const PLAYER: u32 = 4;
+const SEARCH: u32 = 5;
+const ACCOUNT: u32 = 6;
+const HEADER_FRAME: Rect = Rect::new(0.0, 0.0, SCR_W, 117.0);
 const RETRY: u32 = 12;
 /// The toolbar's two view switches.
 const SHOW_CHANNELS: u32 = 13;
@@ -529,12 +537,50 @@ impl LiveTvScreen {
         (now, ch.programmes.iter().filter(move |p| p.start_ms > age))
     }
 
-    /// The toolbar: the two view switches over channels, or Retry while there are none to show.
+    /// The content controls: Retry while there are no channels, or the favourites filter.
     fn tools(&self) -> &'static [u32] {
         if self.has_retry() { &[RETRY] } else if self.rows.is_empty() { &[] }
         else if self.favourites_only || self.lineup.iter().any(|row| row.channel.favourite) {
-            &[SHOW_CHANNELS, SHOW_GUIDE, SHOW_FAVOURITES]
-        } else { &[SHOW_CHANNELS, SHOW_GUIDE] }
+            &[SHOW_FAVOURITES]
+        } else { &[] }
+    }
+
+    fn header_keys<H: SyncPlayLike>(cx: &Cx<'_, H>) -> Vec<u32> {
+        let mut keys = vec![BACK, HOME, SHOW_GUIDE, SHOW_CHANNELS];
+        if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied { keys.push(GROUP); }
+        if H::music_player_available(cx) { keys.push(PLAYER); }
+        keys.extend([SEARCH, ACCOUNT]);
+        keys
+    }
+
+    fn header_track<H: SyncPlayLike>(cx: &Cx<'_, H>) -> Rect {
+        let auxiliary = u32::from(H::music_player_available(cx))
+            + u32::from(H::syncplay(cx).access != crate::jf::syncplay::Access::Denied);
+        let end = widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, auxiliary).x;
+        Rect::new(432.0, 0.0, (end - 432.0).max(0.0), HEADER_FRAME.h)
+    }
+
+    fn header_tabs<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> [(&'static str, Rect); 2] {
+        let labels = [msg::jellyfin_livetv_guide(), msg::jellyfin_livetv_channels()];
+        let selected = usize::from(self.view == Show::Channels);
+        let focused = cx.focus.current.filter(|key| key.entry == self.entry)
+            .and_then(|key| match key.elem { SHOW_GUIDE => Some(0), SHOW_CHANNELS => Some(1), _ => None });
+        let frames = widgets::TvLibraryTabs::tab_frames_in(labels, selected, focused, cx.measure, Self::header_track(cx));
+        [(labels[0], frames[0]), (labels[1], frames[1])]
+    }
+
+    fn header_rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
+        Some(match elem {
+            BACK => Rect::new(29.0, 22.0, 75.0, 75.0),
+            HOME => Rect::new(120.0, 22.0, 75.0, 75.0),
+            SHOW_GUIDE => self.header_tabs(cx)[0].1,
+            SHOW_CHANNELS => self.header_tabs(cx)[1].1,
+            GROUP if H::syncplay(cx).access != crate::jf::syncplay::Access::Denied => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1 + u32::from(H::music_player_available(cx))),
+            PLAYER if H::music_player_available(cx) => widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, 1),
+            SEARCH => widgets::TvLibraryChrome::SEARCH_FRAME,
+            ACCOUNT => widgets::TvLibraryChrome::ACCOUNT_FRAME,
+            _ => return None,
+        })
     }
 
     fn tool_label(elem: u32) -> &'static std::ffi::CStr {
@@ -643,7 +689,8 @@ impl LiveTvScreen {
 
     /// Show `view`, handing it the channel selected in the one it replaces so it seats there.
     fn switch<H: AppLike>(&mut self, view: Show, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
-        if view == self.view || self.rows.is_empty() { return; }
+        if view == self.view { return; }
+        if self.rows.is_empty() { self.view = view; fx.invalidate(Provenance::Input); return; }
         let channel = self.selected_channel(focus).unwrap_or(0);
         self.view = view;
         match view {
@@ -723,10 +770,10 @@ impl LiveTvScreen {
     /// Where focus seats in the view on show: its selection, else its first channel; the toolbar
     /// seats on the switch for that view.
     fn seat_key<H: AppLike>(&self, group: Option<GroupId>, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.rows.is_empty() { return self.key(RETRY); }
-        if group == Some(TOOLS) {
+        if group == Some(CHROME) || (self.rows.is_empty() && self.tools().is_empty()) {
             return self.key(if self.view == Show::Channels { SHOW_CHANNELS } else { SHOW_GUIDE });
         }
+        if group == Some(TOOLS) || self.rows.is_empty() { return self.key(self.tools()[0]); }
         match self.view {
             Show::Channels => self.key(Self::row_elem(self.list_selection(&cx.focus).unwrap_or(0))),
             Show::Guide => {
@@ -819,13 +866,16 @@ impl LiveTvScreen {
     }
 
     fn activate<H: AppLike>(&mut self, elem: u32, focus: &FocusRead<u32>, fx: &mut Effects<'_, H>) {
-        if elem >= crate::ui::dispatch::STRIP_BASE {
-            let request = match HomeTab::from_strip_elem(elem) {
-                Some(HomeTab::LiveTv) => return,
-                Some(tab) => ContentReq::MainTab(tab),
-                None if elem == crate::ui::dispatch::STRIP_BASE + 4 => ContentReq::Account,
-                None => return,
-            };
+        let request = match elem {
+            BACK => Some(ContentReq::Back),
+            HOME => Some(ContentReq::MainTab(HomeTab::Home)),
+            SEARCH => Some(ContentReq::MainTab(HomeTab::Search)),
+            ACCOUNT => Some(ContentReq::Account),
+            GROUP => Some(ContentReq::SyncPlayOpen),
+            PLAYER => Some(ContentReq::MusicShow),
+            _ => None,
+        };
+        if let Some(request) = request {
             fx.push(Fx::App(AppFx::Content(request)));
             return;
         }
@@ -1071,16 +1121,37 @@ impl LiveTvScreen {
         }
     }
 
+    fn draw_header<H: MetadataLike + SyncPlayLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
+        let p = f.painter.alpha(f.page_alpha);
+        let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
+        let keys = Self::header_keys(f.cx);
+        let tabs = self.header_tabs(f.cx);
+        widgets::TvLibraryTabs { frame: HEADER_FRAME, viewport: Self::header_track(f.cx), title: msg::widgets_player_live_tv(), tabs: &tabs,
+            selected: usize::from(self.view == Show::Channels), focused: match focused { Some(SHOW_GUIDE) => Some(0), Some(SHOW_CHANNELS) => Some(1), _ => None } }.draw(p, f.measure);
+        for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup)] {
+            if let Some(frame) = self.header_rect(elem, f.cx) {
+                let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
+                crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-19.0, frame.cy()-19.0, 38.0, 38.0),
+                    if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+            }
+        }
+        if let Some(frame) = self.header_rect(PLAYER, f.cx) { widgets::TvLibraryChrome::draw_audio_player(p, frame, focused == Some(PLAYER)); }
+        widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME, widgets::TvLibraryChrome::CLOCK_FRAME], [focused == Some(SEARCH), focused == Some(ACCOUNT)], 38.0, size::LABEL);
+        if f.records_stops() {
+            for elem in keys {
+                let rect = self.header_rect(elem, f.cx).expect("available header control");
+                let clip = if matches!(elem, SHOW_GUIDE | SHOW_CHANNELS) { Self::header_track(f.cx) } else { HEADER_FRAME };
+                f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip, hover: Hover::Focus, activate: Activate::Direct });
+            }
+        }
+    }
+
     /// The heading and the toolbar, then the view on show.
-    fn draw_page<H: AppLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
+    fn draw_page<H: MetadataLike + SyncPlayLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let focus_elem = f.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
         let p = f.painter.alpha(f.page_alpha);
         let width = SCR_W - 2.0 * MARGIN_X;
-        let heading_w = if self.tools().is_empty() { width }
-            else { self.tools_extent(f.measure).x - MARGIN_X - space::LG };
-        let heading = f.measure.fit_line(msg::widgets_player_live_tv(), heading_w, size::LABEL, true);
-        Label::new(heading.as_ptr(), size::LABEL, theme::TEXT_SECONDARY).bold()
-            .draw(p, Rect::new(MARGIN_X, HEADER, heading_w, TOOLS_H));
+        self.draw_header(f);
         for &elem in self.tools() {
             let rect = self.tool_rect(elem, f.measure);
             let on = focus_elem == Some(elem);
@@ -1174,7 +1245,7 @@ impl LiveTvScreen {
 /// Each channel's number, in the page's order: what number entry types against.
 fn numbers(rows: &[Row]) -> impl Iterator<Item = &str> + Clone { rows.iter().map(|row| row.channel.number.as_str()) }
 
-impl<H: AppLike> Machine<H> for LiveTvScreen {
+impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
@@ -1231,10 +1302,13 @@ impl<H: AppLike> Machine<H> for LiveTvScreen {
     }
 }
 
-impl<H: AppLike> Focusable<H> for LiveTvScreen {
+impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+        out.push(GroupSpec { id: CHROME, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
+            reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: HEADER_FRAME,
+            len: Self::header_keys(cx).len(), elem: ElemKind::Control });
         if !self.tools().is_empty() {
-            // Entered on the switch for the view on show (`seat`), not on whichever was last.
+            // Content actions remain separate from page navigation and the channel content.
             out.push(GroupSpec { id: TOOLS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
                 reachable: AxisMask::BOTH, edge: [EdgeRule::Stop; 4], extent: self.tools_extent(cx.measure),
                 len: self.tools().len(), elem: ElemKind::Control });
@@ -1251,8 +1325,15 @@ impl<H: AppLike> Focusable<H> for LiveTvScreen {
             None => {}
         }
     }
-    fn group_of(&self, key: &u32, _: &Cx<'_, H>) -> Option<GroupId> { self.group(*key) }
-    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
+    fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        if self.header_rect(*key, cx).is_some() { Some(CHROME) } else { self.group(*key) }
+    }
+    fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
+        let header = Self::header_keys(cx);
+        if let Some(index) = header.iter().position(|&elem| elem == key.elem) {
+            let next = match dir { Dir::Left => index.checked_sub(1), Dir::Right => (index + 1 < header.len()).then_some(index + 1), _ => None };
+            return next.map_or(Step::Edge, |index| Step::Move(self.key(header[index])));
+        }
         let tools = self.tools();
         if let Some(i) = tools.iter().position(|&e| e == key.elem) {
             let next = match dir {
@@ -1286,6 +1367,11 @@ impl<H: AppLike> Focusable<H> for LiveTvScreen {
         next.map_or(Step::Edge, |c| Step::Move(self.key(self.elem(c))))
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
+        if let Some(rect) = self.header_rect(*key, cx) {
+            let clip = if matches!(*key, SHOW_GUIDE | SHOW_CHANNELS) { Self::header_track(cx) } else { HEADER_FRAME };
+            let index = Self::header_keys(cx).iter().position(|elem| elem == key).map(|index| index as u32);
+            return Some(Placed { rect, rest_rect: rect, clip, index });
+        }
         if let Some(cell) = self.cell(*key) {
             let (scroll, pan) = if at == At::Drawn { (self.scroll.pos, self.pan.pos) }
                 else { self.targets(self.selection(&cx.focus)) };
@@ -1311,7 +1397,7 @@ impl<H: AppLike> Focusable<H> for LiveTvScreen {
                 Show::Guide => self.elem(self.landing(at, self.age_ms())),
             });
         }
-        if self.group(want.elem).is_some() { return want; }
+        if self.group_of(&want.elem, cx).is_some() { return want; }
         // The selected programme has ended: what its channel airs now takes its place.
         match (self.view, self.lapsed(want.elem)) {
             (Show::Guide, Some(cell)) => self.key(self.elem(cell)),
@@ -1321,23 +1407,20 @@ impl<H: AppLike> Focusable<H> for LiveTvScreen {
     fn seat(&self, group: GroupId, _: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> { self.seat_key(Some(group), cx) }
 }
 
-impl<H: AppLike> Screen<H> for LiveTvScreen {
+impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn name(&self) -> &'static str { NAME }
-    fn strip_reachable(&self) -> bool { true }
+    fn strip_reachable(&self) -> bool { false }
     fn as_any(&self) -> Option<&dyn std::any::Any> { Some(self) }
     fn links(&self, out: &mut Vec<Link>) {
-        use crate::ui::containers::tabs::STRIP;
-        // Down from the strip goes straight to the channels; Up from the channels' top reaches the
-        // toolbar, and Up again the strip.
-        match self.content() {
-            Some(content) => {
-                out.push(Link { from: STRIP, dir: Dir::Down, to: content });
-                out.push(Link { from: content, dir: Dir::Up, to: TOOLS });
-                out.push(Link { from: TOOLS, dir: Dir::Down, to: content });
-            }
-            None => out.push(Link { from: STRIP, dir: Dir::Down, to: TOOLS }),
+        if !self.tools().is_empty() {
+            out.push(Link { from: CHROME, dir: Dir::Down, to: TOOLS });
+            out.push(Link { from: TOOLS, dir: Dir::Up, to: CHROME });
         }
-        out.push(Link { from: TOOLS, dir: Dir::Up, to: STRIP });
+        if let Some(content) = self.content() {
+            let above = if self.tools().is_empty() { CHROME } else { TOOLS };
+            out.push(Link { from: above, dir: Dir::Down, to: content });
+            out.push(Link { from: content, dir: Dir::Up, to: above });
+        }
     }
     fn state(&self) -> &dyn LogicalState { self }
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
@@ -1574,7 +1657,7 @@ mod tests {
     fn the_toolbar_switches_views_and_each_view_owns_its_elements() {
         let screen = guide(1_765_092_600, vec![channel(), channel()]);
         assert_eq!(screen.view, Show::Channels);
-        assert_eq!(screen.tools(), &[SHOW_CHANNELS, SHOW_GUIDE]);
+        assert!(screen.tools().is_empty());
         assert!(screen.tool_checked(SHOW_CHANNELS) && !screen.tool_checked(SHOW_GUIDE));
         assert_eq!(screen.group(LiveTvScreen::row_elem(1)), Some(LIST));
         let cell = screen.landing(1, 0);
@@ -1649,10 +1732,10 @@ mod tests {
     #[test]
     fn the_favourites_switch_shows_only_the_favourite_channels() {
         let mut screen = guide(1_765_092_600, vec![named("a", "1", false), named("b", "2", false)]);
-        assert_eq!(screen.tools(), &[SHOW_CHANNELS, SHOW_GUIDE], "no favourite, no switch");
+        assert!(screen.tools().is_empty(), "no favourite, no switch");
         let sent = marks_sent(|fx| screen.toggle_favourite(1, fx));
         assert_eq!(sent, [("b".to_owned(), true)]);
-        assert_eq!(screen.tools(), &[SHOW_CHANNELS, SHOW_GUIDE, SHOW_FAVOURITES]);
+        assert_eq!(screen.tools(), &[SHOW_FAVOURITES]);
         marks_sent(|fx| screen.filter(true, fx));
         assert!(screen.tool_checked(SHOW_FAVOURITES));
         assert_eq!(ids(&screen), ["b"]);

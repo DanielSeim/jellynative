@@ -910,6 +910,7 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
             ContentReq::Account => {
                 if matches!(app.route(), AppArg::Music { page, .. } if page.uses_tv_header())
                     || matches!(app.route(), AppArg::Content(ContentArg::VideoLibrary(_) | ContentArg::UserPreferences(_) | ContentArg::GlobalSearch(_)))
+                    || matches!(app.route(), AppArg::LiveTv { .. })
                     || matches!(app.route(), AppArg::Content(ContentArg::Detail { sid, .. })
                         if crate::catalog::client_for(sid).is_some_and(|client| client.jf().is_some())) {
                     bridge::open_account_menu_with_return(&mut app.pages, Some(ret));

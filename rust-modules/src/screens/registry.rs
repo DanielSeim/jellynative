@@ -2004,7 +2004,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
     fn chrome(&self) -> Chrome {
         match self {
             AppArg::Home | AppArg::Library | AppArg::Search | AppArg::Playlists { item: None, .. }
-            | AppArg::LiveTv { .. } | AppArg::Music { page: crate::screens::music::Page::Libraries, .. } => Chrome::TabBar,
+            | AppArg::Music { page: crate::screens::music::Page::Libraries, .. } => Chrome::TabBar,
             AppArg::Login
             | AppArg::Profiles
             | AppArg::Onboard
@@ -2013,6 +2013,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::Music { .. }
             | AppArg::Settings(_)
             | AppArg::FirstRunConsent(_)
+            | AppArg::LiveTv { .. }
             | AppArg::LibraryMenu(_)
             | AppArg::Playlists { item: Some(_), .. }
             | AppArg::AccountMenu
@@ -2760,11 +2761,11 @@ mod arg_tests {
     /// stated as a rule.
     #[test]
     fn the_profile_chip_is_offered_on_exactly_the_bar_wearing_pages() {
-        for r in [AppArg::Home, AppArg::Library, AppArg::Search, AppArg::Playlists { sid: crate::catalog::ServerId::UNSET, item: None },
-            AppArg::LiveTv { sid: crate::catalog::ServerId::UNSET }] {
+        for r in [AppArg::Home, AppArg::Library, AppArg::Search, AppArg::Playlists { sid: crate::catalog::ServerId::UNSET, item: None }] {
             assert!((r.chrome() == Chrome::TabBar), "a bar-wearing page carries the chip");
         }
         for r in [
+            AppArg::LiveTv { sid: crate::catalog::ServerId::UNSET },
             AppArg::Content(crate::screens::registry::ContentArg::Detail {
                 sid: crate::catalog::ServerId::UNSET, rk: String::new(),
             }),
