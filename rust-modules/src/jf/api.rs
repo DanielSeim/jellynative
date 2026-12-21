@@ -37,6 +37,8 @@ pub struct JfShelf {
 
 /// Home's Live TV shelf: the server's channels with what each has on now ([`live_shelf`]).
 pub const LIVE_SHELF: &str = "home.livetv.onnow";
+pub const ACTIVE_RECORDINGS_SHELF: &str = "home.livetv.active";
+const ACTIVE_RECORDINGS_PATH: &str = "/LiveTv/Recordings?IsInProgress=true";
 pub const HOME_AUDIO_RESUME: &str = "home.audio.resume";
 pub const HOME_MUSIC_RECENT: &str = "home.music.recent";
 pub const MY_MEDIA_SHELF: &str = "home.mymedia";
@@ -752,7 +754,13 @@ impl<'a> Jf<'a> {
     /// Home shelves from the signed-in user's views and activity.
     pub fn home_shelves(&self, count: i64) -> Option<JfHome> {
         let uid = self.user_id()?;
-        let (views, latest, channels, next, audio) = std::thread::scope(|s| {
+        let want_recordings = super::store::home_active_recordings(&self.origin().server_url(), &self.token());
+        let (views, latest, channels, next, audio, recordings) = std::thread::scope(|s| {
+            let recordings = want_recordings.then(|| nj_base::task::beside(s, "home-active-recordings", || {
+                self.get::<QueryResult<BaseItemDto>>(&Q::new("/LiveTv/Recordings").s("UserId", &uid)
+                    .i("Limit", count).s("Fields", "PrimaryImageAspectRatio")
+                    .b("EnableTotalRecordCount", false).b("IsInProgress", true).build())
+            }));
             let audio = nj_base::task::beside(s, "home-resume-audio", || self.continue_listening_items(count));
             let next = nj_base::task::beside(s, "home-next-up", || self.next_up_items(count));
             let user = nj_base::task::beside(s, "home-account", || self.get::<super::models::UserDto>("/Users/Me"));
@@ -786,7 +794,7 @@ impl<'a> Jf<'a> {
                 })))
             }).collect();
             let latest = asks.into_iter().map(|(sec, ask)| (sec, ask.finish())).collect::<Vec<_>>();
-            Some((views.items, latest, channels.finish(), next.finish(), audio.finish()))
+            Some((views.items, latest, channels.finish(), next.finish(), audio.finish(), recordings.map(|ask| ask.finish())))
         })?;
         // The TV home puts live channels and Next Up before the recently added library rows.
         let live_answered = channels.is_some();
@@ -803,6 +811,18 @@ impl<'a> Jf<'a> {
                 items: libraries,
                 ..Default::default()
             }));
+        }
+        match recordings {
+            Some(Some(result)) if !result.items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {
+                identifier: ACTIVE_RECORDINGS_SHELF.into(),
+                title: "Active Recordings".into(),
+                key: ACTIVE_RECORDINGS_PATH.into(),
+                items: result.items,
+                ..Default::default()
+            })),
+            Some(None) => out.push(JfHomeShelf::Unanswered { identifier: ACTIVE_RECORDINGS_SHELF,
+                key: ACTIVE_RECORDINGS_PATH.into() }),
+            _ => {},
         }
         match audio {
             Some(items) if !items.is_empty() => out.push(JfHomeShelf::Items(JfShelf {

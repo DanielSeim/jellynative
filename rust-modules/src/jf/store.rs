@@ -1039,6 +1039,14 @@ pub(crate) fn current_home_layout() -> Option<super::home_preferences::Layout> {
     roster.current().and_then(|user| user.home_layout.clone())
 }
 
+/// Only the captured signed Home owner may request its optional Active Recordings shelf.
+pub(crate) fn home_active_recordings(server: &str, token: &str) -> bool {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().filter(|user| user.server == server && !token.is_empty() && user.token == token)
+        .and_then(|user| user.home_layout.as_ref())
+        .is_some_and(|layout| layout.0.contains(&super::home_preferences::Section::ActiveRecordings))
+}
+
 /// The storage worker calls this with the account captured by the picker. Publish the layout
 /// only after the account's existing private roster persistence accepts it.
 pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,

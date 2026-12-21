@@ -284,13 +284,24 @@ pub fn live_part(channel_guid: &str) -> String {
     format!("{LIVE_PART}{}", ids::normalize(channel_guid))
 }
 
-/// Whether `part` is a channel's ([`live_part`]): the playback is live, so the route offers direct
-/// play and lets the server decide, and the negotiation names no media source.
-pub fn is_live_part(part: &str) -> bool {
+/// A signed in-progress recording is a growing stream. Its catalogue item and active recorder
+/// media source have different IDs. This part identity lets PlaybackInfo select its actual source
+/// and lets the native streaming path use the endless MPEG-TS offer, like an opened tuner stream.
+pub fn active_recording_part(recording_guid: &str) -> String {
+    format!("{ACTIVE_RECORDING_PART}{}", ids::normalize(recording_guid))
+}
+
+pub fn is_live_channel_part(part: &str) -> bool {
     part.starts_with(LIVE_PART)
 }
 
+/// Live sources use streaming policy and no catalogue placeholder MediaSourceId.
+pub fn is_live_part(part: &str) -> bool {
+    is_live_channel_part(part) || part.starts_with(ACTIVE_RECORDING_PART)
+}
+
 const LIVE_PART: &str = "/LiveTv/Channels/";
+const ACTIVE_RECORDING_PART: &str = "/LiveTv/Recordings/";
 
 /// The queue kind of a Live TV channel ([`channel`]): CH▲ / CH▼ tune its queue neighbours.
 pub const CHANNEL_KIND: &str = "channel";
@@ -537,7 +548,13 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         parent_thumb,
         art,
         grandparent_thumb: grand_thumb,
-        media: it.media_sources.iter().map(|s| media(&it.id, s)).collect(),
+        media: it.media_sources.iter().map(|source| {
+            let mut media = media(&it.id, source);
+            if it.kind == "Recording" && source.is_infinite_stream {
+                media.part[0].key = active_recording_part(&it.id);
+            }
+            media
+        }).collect(),
         genre: it.genres.iter().map(|g| Tag { tag: g.clone(), ..Default::default() }).collect(),
         director: people(&["Director"]),
         writer: people(&["Writer"]),
@@ -702,6 +719,22 @@ mod tests {
             assert!(key.ends_with(&format!("MediaSourceId={id}")), "{key}");
         }
         assert_eq!(media_source_id("/library/parts/5/1/f.mkv"), None, "a Plex-shaped part names none");
+    }
+
+    #[test]
+    fn virtual_growing_recording_uses_live_transport_without_channel_tuning() {
+        let mut dto: BaseItemDto = serde_json::from_str(r#"{"Id":"2123456789abcdef0123456789abcdef","Name":"Fixture Recording","Type":"Recording","MediaSources":[{"Id":"3123456789abcdef0123456789abcdef","Container":"ts","IsInfiniteStream":true,"SupportsDirectStream":true}]}"#).unwrap();
+        let active = item(&dto, 0);
+        let part = &active.media[0].part[0].key;
+        assert_eq!(part, &active_recording_part(&dto.id));
+        assert!(is_live_part(part) && !is_live_channel_part(part));
+        assert!(media_source_id(part).is_none());
+        dto.kind = "Movie".into();
+        dto.media_sources[0].is_infinite_stream = false;
+        let recorded = item(&dto, 0);
+        let part = &recorded.media[0].part[0].key;
+        assert!(!is_live_part(part));
+        assert_eq!(media_source_id(part), Some(dto.media_sources[0].id.as_str()));
     }
 
     #[test]

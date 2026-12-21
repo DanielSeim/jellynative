@@ -647,7 +647,7 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Machine<H> for Play
                     // channel key, so it acts whatever the transport shows, a failed channel
                     // included: that is the moment a viewer most wants the next one.
                     InputKind::Key { sym, wcode, edge, .. }
-                        if crate::route::is_live(ps) && consts::page_dir(*sym, *wcode).is_some() =>
+                        if crate::route::is_live_channel(ps) && consts::page_dir(*sym, *wcode).is_some() =>
                     {
                         if *edge == Edge::Down {
                             Self::ask(fx, PlayerReq::Tune { up: consts::page_dir(*sym, *wcode) == Some(-1) });
@@ -689,7 +689,7 @@ impl PlayerScreen {
     /// memory) and let the badge's timeout take the channel it shows.
     fn step_channel_entry<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession, now_ms: u32,
         fx: &mut Effects<'_, H>) {
-        if !crate::route::is_live(ps) {
+        if !crate::route::is_live_channel(ps) {
             self.channel_entry.cancel();
             return;
         }
@@ -706,7 +706,7 @@ impl PlayerScreen {
     /// key on; any other key closes the badge first.
     fn channel_key<H: AppLike>(&mut self, ps: &crate::route::PlaybackSession, key: consts::Key, sym: u32,
         edge: Edge, now_ms: u32, fx: &mut Effects<'_, H>) -> Option<Handled> {
-        if !crate::route::is_live(ps) { return None; }
+        if !crate::route::is_live_channel(ps) { return None; }
         if let Some(d) = channel_entry::digit(sym) {
             if edge == Edge::Down {
                 if !self.channel_entry.open() && d == 0 && channel_entry::zero_is_free(channel_numbers(ps)) {

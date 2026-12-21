@@ -143,6 +143,9 @@ pub struct PmsMovie {
     pub(crate) child_count: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) home_audio: Option<HomeAudio>,
+    /// Snapshot of the scheduled recording interval, independent of the viewer's play position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) recording_progress: Option<u16>,
 }
 
 impl PmsMovie {
@@ -1034,6 +1037,20 @@ fn project_jf(
             shelf.items.iter().filter_map(|it| jf_row::library(it, sid)).collect()
         } else if matches!(shelf.identifier.as_str(), crate::jf::HOME_AUDIO_RESUME | crate::jf::HOME_MUSIC_RECENT) {
             shelf.items.iter().enumerate().filter_map(|(index,item)| jf_row::home_audio(item,sid,shelf.section,index)).collect()
+        } else if shelf.identifier == crate::jf::ACTIVE_RECORDINGS_SHELF {
+            shelf.items.iter().filter_map(|it| {
+                let mut item = jf_row::row(it, sid, shelf.section);
+                item.still = crate::jf::images::home_playback_image(it);
+                item.show_title = it.series_name.as_deref().map(clean).unwrap_or_default();
+                item.season_index = it.parent_index_number.unwrap_or(0) as c_int;
+                item.ep_index = it.index_number.unwrap_or(0) as c_int;
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |time| time.as_secs() as i64);
+                item.recording_progress = jf_row::recording_progress(it, now);
+                item.part = crate::jf::convert::active_recording_part(&it.id);
+                // The in-progress endpoint can return virtual recordings with no artwork or tracks.
+                (!item.title.is_empty() && !item.rk.is_empty()).then_some(item)
+            }).collect()
         } else if shelf.identifier == crate::jf::NEXT_UP_SHELF {
             shelf.items.iter().filter_map(|it| playback(it, shelf.section)).collect()
         } else {

@@ -786,6 +786,18 @@ pub(crate) fn draw_webos_tile(p: Painter, art: Art, rect: Rect, focused: bool, r
     if let Some(frac) = resume { resume_bar(p, rect, frac, 5.0); }
 }
 
+/// A recording card uses the stock red circle and the scheduled recording progress, never a
+/// watched/resume marker. Both overlays stay inside the card's existing artwork allocation.
+pub(crate) fn draw_webos_recording_mark(p: Painter, rect: Rect, progress: Option<u16>) {
+    let mark = Rect::new(rect.x + rect.w - 42.0, rect.y + 13.0, 29.0, 29.0);
+    p.rrect(mark, 14.5, 14.5, theme::JELLYFIN_RECORDING_MARK);
+    if let Some(progress) = progress {
+        crate::ui::widgets::progress_bar_colored(p, rect, 5.0, 7.0,
+            f32::from(progress) / 10_000.0, theme::JELLYFIN_RECORDING_MARK,
+            theme::JELLYFIN_RECORDING_TRACK);
+    }
+}
+
 pub(crate) fn draw_webos_tile_labels(p: Painter, rect: Rect, title: &str, caption: &str,
     measure: &dyn nj_machine::machine::Measure) {
     draw_webos_tile_label_lines(p, rect, title, [caption], measure);

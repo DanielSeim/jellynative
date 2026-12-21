@@ -1363,6 +1363,11 @@ const SCRIM_CORNER_BANDS: usize = 3;
 ///   the focus pop moved the geometry. Splitting the band at the played fraction removes the overlap
 ///   rather than trying to tune around it.
 pub(crate) fn progress_bar(p: Painter, card: Rect, rad: f32, h: f32, frac: f32) {
+    progress_bar_colored(p, card, rad, h, frac, theme::RESUME_FILL, theme::RESUME_TRACK);
+}
+
+pub(crate) fn progress_bar_colored(p: Painter, card: Rect, rad: f32, h: f32, frac: f32,
+    fill: [f32; 4], track: [f32; 4]) {
     let snap = |y: f32| nj_gfx::gfx::snap(y + p.dy) - p.dy;
     let bottom = card.y + card.h;
     let top = snap(bottom - h.min(card.h));
@@ -1377,11 +1382,11 @@ pub(crate) fn progress_bar(p: Painter, card: Rect, rad: f32, h: f32, frac: f32) 
         .clamp(card.x, right);
     if split > card.x {
         p.clip(Rect::new(card.x, top, split - card.x, bottom - top));
-        p.rrect(card, rad, rad, theme::RESUME_FILL);
+        p.rrect(card, rad, rad, fill);
     }
     if split < right {
         p.clip(Rect::new(split, top, right - split, bottom - top));
-        p.rrect(card, rad, rad, theme::RESUME_TRACK);
+        p.rrect(card, rad, rad, track);
     }
     p.clip_clear();
 }

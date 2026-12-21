@@ -121,6 +121,7 @@ pub(crate) fn localized_hub_title(scope: Scope<'_>, hub_identifier: &str, pms_ti
     match (scope, hub_identifier) {
         (Scope::Home { .. }, "home.ondeck" | "home.onDeck") => msg::browse_home_hub_on_deck().to_string(),
         (Scope::Home { .. }, "home.mymedia") => msg::browse_home_hub_my_media().to_string(),
+        (Scope::Home { .. }, "home.livetv.active") => msg::jellyfin_livetv_active_recordings().to_string(),
         (Scope::Home { .. }, "home.audio.resume") => msg::browse_home_hub_continue_listening().to_string(),
         (Scope::Home { .. }, "home.nextup") => msg::browse_home_hub_next_up().to_string(),
         (Scope::Home { .. }, "home.playlists") => msg::browse_home_hub_recent_playlists().to_string(),

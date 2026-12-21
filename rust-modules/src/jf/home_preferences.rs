@@ -14,12 +14,14 @@ pub(crate) enum Section {
     #[default]
     None,
     LibrarySmall,
+    ActiveRecordings,
 }
 
 impl Section {
-    pub(crate) const OPTIONS: [Self; 8] = [
+    pub(crate) const OPTIONS: [Self; 9] = [
         Self::Library,
         Self::LibrarySmall,
+        Self::ActiveRecordings,
         Self::ContinueWatching,
         Self::ContinueListening,
         Self::RecentlyAdded,
@@ -33,6 +35,7 @@ impl Section {
         match self {
             Self::Library => msg::browse_home_hub_my_media(),
             Self::LibrarySmall => msg::jellyfin_user_home_small_library(),
+            Self::ActiveRecordings => msg::jellyfin_livetv_active_recordings(),
             Self::ContinueWatching => msg::browse_home_continue_watching(),
             Self::ContinueListening => msg::jellyfin_user_home_listening(),
             Self::RecentlyAdded => msg::jellyfin_user_home_recent(),
@@ -112,6 +115,7 @@ impl Layout {
         }
         let shift = usize::from(libraries.is_none());
         let section = match hub {
+            "home.livetv.active" => Section::ActiveRecordings,
             "home.continue" => Section::ContinueWatching,
             "home.audio.resume" => Section::ContinueListening,
             "home.nextup" => Section::NextUp,
@@ -177,6 +181,9 @@ mod tests {
         assert_eq!(layout.rank("home.mymedia"), Some(0));
         assert_eq!(layout.rank("home.continue"), Some(2));
         assert!(!layout.library_small());
+        assert_eq!(layout.rank("home.livetv.active"), None);
+        layout.0[1] = Section::ActiveRecordings;
+        assert_eq!(layout.rank("home.livetv.active"), Some(2));
     }
 }
 
