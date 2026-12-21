@@ -1734,5 +1734,92 @@
   "jellyfin.livetv.guide_hd": {
     "value": "HD",
     "description": "Stock Live TV guide programme indicators"
+  },
+  "jellyfin.livetv.category_sort": {
+    "value": "Sort",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_sort_by": {
+    "value": "Sort by",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_sort_order": {
+    "value": "Sort order",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_ascending": {
+    "value": "Ascending",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_descending": {
+    "value": "Descending",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_air_date": {
+    "value": "Air date",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_name": {
+    "value": "Name",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_community_rating": {
+    "value": "Community rating",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_parental_rating": {
+    "value": "Parental rating",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_release_date": {
+    "value": "Release date",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_runtime": {
+    "value": "Runtime",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_sort_value": {
+    "value": "Sort by {name}",
+    "description": "Stock Live TV category sort and view settings",
+    "args": {
+      "name": "str"
+    }
+  },
+  "jellyfin.livetv.category_image_type": {
+    "value": "Image type",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_show_title": {
+    "value": "Show the title",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_primary": {
+    "value": "Primary",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_banner": {
+    "value": "Banner",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_disc": {
+    "value": "Disc",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_logo": {
+    "value": "Logo",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_thumb": {
+    "value": "Thumb",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_list": {
+    "value": "List",
+    "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.livetv.category_filters": {
+    "value": "Filters",
+    "description": "Stock Live TV category sort and view settings"
   }
 }

@@ -1820,9 +1820,14 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::LiveProgramPage {sid,binding,section,start,reply} => {
+            AppFx::LiveProgramOptions {sid,binding,section,options,reply}=>{
+                let _=nj_base::storage_worker::submit_retained(move||{
+                    let _=reply.send(crate::jf::livetv::program_preferences::save(sid,binding,section,options));nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::LiveProgramPage {sid,binding,section,start,options,reply} => {
                 nj_base::task::spawn_small("live-program-page", move || {
-                    let _=reply.send(crate::jf::livetv::program_page(sid,binding,section,start));
+                    let _=reply.send(crate::jf::livetv::program_page(sid,binding,section,start,options));
                     nj_machine::idle::invalidate();
                 });
             }
