@@ -714,6 +714,9 @@ fn header_impl(style: &TextStyle, preview: bool) -> String {
     if preview {
         // The official settings overlay scales subtitle font size to 170% and constrains text
         // to 70% of the screen width. Keep the line number and direction with the enlarged face.
+        // A separate stock Console comparison measured the native Plex Mono glyph width about
+        // seven percent wider than the browser's Console family, at the same cap height.
+        let preview_width = if style.appearance.font == crate::catalog::session::SubtitleFont::Console { 93 } else { 100 };
         let preview_scale = scale * 1.7;
         let preview_fs = number(text_style::font_size(preview_scale));
         let align = if style.default_caption_top() { 8 } else { 2 };
@@ -721,11 +724,11 @@ fn header_impl(style: &TextStyle, preview: bool) -> String {
             .min(1080.0 - 3.0 * text_style::CAPTION_LINE_PITCH * preview_scale).max(0.0).round() as u32;
         h.push_str(&format!(
             "Style: PreviewInline,{font},{fs},{color},{color},{outline_color},{shadow_color},\
-             {bold},0,0,0,100,100,0,0,1,{outline},{shadow},4,304,304,0,-1\n",
+             {bold},0,0,0,{preview_width},100,0,0,1,{outline},{shadow},4,304,304,0,-1\n",
         ));
         h.push_str(&format!(
             "Style: PreviewFull,{font},{preview_fs},{color},{color},{outline_color},{shadow_color},\
-             {bold},0,0,0,100,100,0,0,1,{outline},{shadow},{align},288,288,{margin_v},-1\n",
+             {bold},0,0,0,{preview_width},100,0,0,1,{outline},{shadow},{align},288,288,{margin_v},-1\n",
         ));
     }
     h.push_str("\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");
