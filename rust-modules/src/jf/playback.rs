@@ -1435,8 +1435,8 @@ impl Jf<'_> {
         })
     }
 
-    /// A bounded episode neighbourhood in the server's series order. Every episode start
-    /// refreshes it, so Previous survives Next/Up Next without retaining a stale Plex queue.
+    /// A signed ordinary episode starts a complete ordered suffix from the selected episode.
+    /// If capture fails, the bounded neighbourhood supplies only the selected and following items.
     /// A Live TV channel's queue is the server's whole channel lineup, in its order
     /// ([`channel_queue`]): CH▲ / CH▼ tune its neighbours and the player's number entry types any
     /// channel in it, whatever `continuous` says.

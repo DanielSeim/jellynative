@@ -25,9 +25,9 @@ impl Client {
     }
 
     /// The queue a play starts. Best-effort: None on failure — the reports still work, just
-    /// without queue positions (and the player without an Up Next). `continuous` asks Jellyfin
-    /// for the preceding/current/following episodes; trailer extras omit it so EOS never advances
-    /// into a featurette. Each start refreshes this bounded window, retained as [`QueueRow`]s.
+    /// without queue positions (and the player without an Up Next). For signed ordinary episodes,
+    /// `continuous` captures the selected episode and ordered successor episodes as [`QueueRow`]s.
+    /// Trailer extras omit it so EOS never advances into a featurette.
     pub fn create_play_queue(&self, rating_key: &str, continuous: bool) -> Option<PlayQueueResult> {
         let j = self.jf()?;
         j.create_play_queue(self.id(), rating_key, continuous)
