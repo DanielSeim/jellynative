@@ -44,6 +44,15 @@ pub(super) fn execute(command: PreferenceCmd) {
                 nj_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::DisplayPreferences { sid, binding, language, choices, reply } => {
+            let _ = nj_base::storage_worker::submit_retained(move || {
+                let saved = crate::jf::preferences::change_display(sid, binding, choices)
+                    && crate::jf::favorites::binding(sid) == Some(binding)
+                    && (nj_platform::i18n::saved_preference() == language || crate::catalog::session::set_language(language));
+                let _ = reply.send(saved);
+                nj_machine::idle::invalidate();
+            });
+        }
         PreferenceCmd::DateLocale { target, choice, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(target.change(choice));
@@ -83,24 +92,6 @@ pub(super) fn execute(command: PreferenceCmd) {
         PreferenceCmd::SegmentAction { target, action, reply } => {
             let _ = nj_base::storage_worker::submit_retained(move || {
                 let _ = reply.send(target.change(action));
-                nj_machine::idle::invalidate();
-            });
-        }
-        PreferenceCmd::EpisodeHomeImages { sid, binding, enabled, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::jf::preferences::change_episode_home_images(sid, binding, enabled));
-                nj_machine::idle::invalidate();
-            });
-        }
-        PreferenceCmd::DetailBackdrops { sid, binding, enabled, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::jf::preferences::change_detail_backdrops(sid, binding, enabled));
-                nj_machine::idle::invalidate();
-            });
-        }
-        PreferenceCmd::NextUp { sid, binding, change, reply } => {
-            let _ = nj_base::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::jf::home_preferences::change_next_up(sid, binding, change));
                 nj_machine::idle::invalidate();
             });
         }
