@@ -120,6 +120,8 @@ pub(crate) struct PlaybackSession {
     account_next_episode_mode: Option<NextEpisodeMode>,
     pub(crate) stock_next_overlay: Option<StockNextOverlay>,
     video_repeat: crate::catalog::VideoRepeat,
+    /// Adjacent signed group occurrences, projected by the SyncPlay owner.
+    group_video_neighbours: Option<(bool, bool)>,
     /// The first occurrence of this signed queue, retained across its automatic successors.
     repeat_origin: Option<(PlaybackRequest, (u32, u32))>,
     segment_previous_ms: Option<i64>,
@@ -487,6 +489,7 @@ impl PlaybackSession {
         account_next_episode_mode: None,
         stock_next_overlay: None,
         video_repeat: crate::catalog::VideoRepeat::Off,
+        group_video_neighbours: None,
         repeat_origin: None,
         segment_previous_ms: None,
         jail_load_blocked: false,
@@ -572,6 +575,7 @@ impl PlaybackSession {
             account_next_episode_mode,
             stock_next_overlay,
             video_repeat,
+            group_video_neighbours,
             repeat_origin: _,
             segment_previous_ms,
             jail_load_blocked,
@@ -638,6 +642,7 @@ impl PlaybackSession {
             account_next_episode_mode: *account_next_episode_mode,
             stock_next_overlay: *stock_next_overlay,
             video_repeat: *video_repeat,
+            group_video_neighbours: *group_video_neighbours,
             repeat_origin: None,
             segment_previous_ms: *segment_previous_ms,
             jail_load_blocked: *jail_load_blocked,
@@ -7321,7 +7326,12 @@ fn explicit_video_neighbour(ps: &PlaybackSession, forward: bool) -> Option<(&Exp
     Some((queue, index))
 }
 
+pub(crate) fn set_group_video_neighbours(ps: &mut PlaybackSession, neighbours: Option<(bool, bool)>) {
+    ps.group_video_neighbours = neighbours;
+}
+
 pub(crate) fn video_neighbours(ps: &PlaybackSession) -> (bool, bool) {
+    if let Some(neighbours) = ps.group_video_neighbours { return neighbours; }
     if explicit_queue_active(ps) {
         (explicit_video_neighbour(ps, false).is_some(), explicit_video_neighbour(ps, true).is_some())
     } else { episode_neighbours(ps) }
@@ -7626,6 +7636,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             account_next_episode_mode: plan.account_next_episode_mode,
             stock_next_overlay: plan.stock_next_overlay,
             video_repeat: s.video_repeat,
+            group_video_neighbours: s.group_video_neighbours,
             repeat_origin: s.repeat_origin.take(),
             segment_previous_ms: s.segment_previous_ms,
             jail_load_blocked: false,

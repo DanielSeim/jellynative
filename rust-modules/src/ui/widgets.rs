@@ -4789,6 +4789,7 @@ pub struct TransportButton {
     pub focused: bool,
     pub enabled: bool,
     jellyfin_tv: bool,
+    stock_material: bool,
     favorite: bool,
     /// WHICH GROUND this disc stands on — see [`ControlGround`]. It defaults to
     /// [`Keyed`](ControlGround::Keyed) like every other control face, even though this family's one
@@ -4810,12 +4811,14 @@ impl TransportButton {
             enabled: true,
             ground: ControlGround::Keyed,
             jellyfin_tv: false,
+            stock_material: false,
             favorite: false,
             palette: ControlPalette::default(),
             scale: 1.0,
         }
     }
     pub fn jellyfin_tv(mut self) -> Self { self.jellyfin_tv = true; self }
+    pub fn stock_material(mut self, stock: bool) -> Self { self.stock_material = stock; self }
     pub fn favorite(mut self, favorite: bool) -> Self { self.favorite = favorite; self }
     pub fn enabled(mut self, enabled: bool) -> Self { self.enabled = enabled; self }
     pub fn focused(mut self, f: bool) -> Self {
@@ -4841,12 +4844,15 @@ impl View for TransportButton {
         use crate::ui::icons::Icon;
         let r = self.frame.scaled(self.scale);
         if self.jellyfin_tv {
-            let icon = match self.which { 1 => Icon::LibraryMusic, 2 => Icon::SettingsGear,
-                3 => Icon::Previous, 4 => Icon::Next, 5 => Icon::StockFavorite,
+            let icon = match self.which { 1 => Icon::LibraryMusic,
+                2 if self.stock_material => Icon::StockSettings,
+                3 if self.stock_material => Icon::StockPreviousTrack,
+                4 if self.stock_material => Icon::StockNextTrack,
+                2 => Icon::SettingsGear, 3 => Icon::Previous, 4 => Icon::Next, 5 => Icon::StockFavorite,
                 6 => Icon::StockPreviousChapter, 7 => Icon::StockNextChapter, _ => Icon::StockClosedCaption };
-            let ink = if self.focused { theme::stock_accent() } else if self.favorite { theme::DANGER } else { theme::TEXT_PRIMARY };
+            let ink = if self.focused { theme::stock_accent() } else if self.favorite { theme::JELLYFIN_FAVORITE } else { theme::TEXT_PRIMARY };
             let p = if self.enabled { p } else { p.alpha(theme::INK_DISABLED[3]) };
-            let size = r.w * 0.55;
+            let size = if self.stock_material { self.frame.w * 0.6 * if self.focused { 1.3 } else { 1.0 } } else { r.w * 0.55 };
             crate::ui::icons::draw(p, icon, Rect::new(r.cx()-size*0.5,r.cy()-size*0.5,size,size), ink);
             return;
         }

@@ -619,6 +619,7 @@ pub const JELLYFIN_LYRICS_FOCUS: [f32; 4] = rgb8(0x33, 0x33, 0x33);
 pub const JELLYFIN_LIBRARY_BUTTON: [f32; 4] = rgb8(0x30, 0x30, 0x30);
 pub const JELLYFIN_SEARCH_FIELD: [f32; 4] = rgb8(0x27, 0x27, 0x27);
 pub const JELLYFIN_HEADER_ACTIVE: [f32; 4] = JELLYFIN_CARD_CYAN;
+pub const JELLYFIN_FAVORITE: [f32; 4] = rgb8(0xcc, 0x33, 0x33);
 pub const JELLYFIN_SLIDER_TRACK: [f32; 4] = rgb8(0x55, 0x55, 0x55);
 /// Dark theme focus halo on a television dialog radio control.
 pub const JELLYFIN_DIALOG_FOCUS: [f32; 4] = rgb8(0x0b, 0x35, 0x44);
