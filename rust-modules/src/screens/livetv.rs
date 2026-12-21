@@ -1344,7 +1344,7 @@ impl LiveTvScreen {
             let icon = match elem { DETAIL_PLAY=>Icon::Play, DETAIL_FAVORITE=>Icon::FavoriteHeart, _=>Icon::MoreVertical };
             let ink = if elem==DETAIL_PLAY || active { theme::TINT_WHITE }
                 else if elem==DETAIL_FAVORITE && row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
-            let side = if elem==DETAIL_MORE { 32.0 } else if active { 47.0 } else { 40.0 };
+            let side = if elem==DETAIL_MORE { 40.0 } else if active { 47.0 } else { 40.0 };
             crate::ui::icons::draw(p, icon, Rect::new(rect.cx()-side/2.0,rect.cy()-side/2.0,side,side),ink);
             if f.records_stops() && !self.dvr.confirming() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
         }
