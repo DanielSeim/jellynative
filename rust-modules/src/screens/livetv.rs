@@ -50,12 +50,12 @@ use crate::ui::icons::Icon;
 use crate::ui::widgets::{self, Art, Button};
 use crate::ui::{Env, Painter, Rect, View};
 use nj_machine::machine::{Canon, Cx, Edge, Effects, EntryId, FocusKey, FocusRead, Fx, GroupId, Handled,
-    InputKind, Key, LogicalState, Machine, Measure};
+    InputKind, InstanceId, Key, LogicalState, Machine, Measure};
 use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],options:{sort:u32,descending:bool,image:u32,show_title:bool},editor:?{mode:u32,initial:options,draft:options,picker:?u32,busy:bool,failed:bool},return_toolbar:?u32,page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str,flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],options:{sort:u32,descending:bool,image:u32,show_title:bool},editor:?{mode:u32,initial:options,draft:options,picker:?u32,busy:bool,failed:bool},return_toolbar:?u32,page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,choice:?{field:u32,top:u32},padding_input:?{row:u32,text:str,caret:u32,invalid:bool},settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str],flags:{category:u32,hd:bool,live:bool,premiere:bool,repeat:bool,series:bool}}]}]}},guide_settings:{current:{recent:bool,favourite_first:bool,hd:bool,live:bool,new:bool,premiere:bool,repeat:bool,colors:bool,movies:bool,sports:bool,kids:bool,news:bool},requested:?options,editor:?options,failed:bool,busy:bool,focus:u32,scroll:f32,order:?[str]},channel_schedule:{wanted:?str,requested:?str,busy:bool,failed:bool,data:?{channel:str,clock:i64,programmes:[programme]}},linked_details:[{channel:str,return_channel:bool,return_time:?i64,programme_index:u32,return_program:?u32,top:u32,programme:?programme_detail}]}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -315,7 +315,7 @@ fn programme_at(programmes: &[Programme], at: i64, after: i64) -> Option<usize> 
 fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
 impl LiveTvScreen {
-    pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
+    pub(crate) fn new(entry: EntryId, instance: InstanceId, sid: ServerId) -> Self {
         use crate::jf::home_preferences::{Landing, LandingKind, LandingTarget};
         let binding=crate::jf::favorites::binding(sid);
         let landing=binding.map(|binding|LandingTarget{sid,binding,library:0,kind:LandingKind::LiveTv}.current());
@@ -327,7 +327,7 @@ impl LiveTvScreen {
         Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, linked_details:Vec::new(), channel_schedule:channel_schedule::State::default(), restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            view, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(instance,sid,binding), guide_dates:guide_dates::Dates::new(), guide_settings:guide_settings::State::new(sid,binding), detail: None, linked_details:Vec::new(), channel_schedule:channel_schedule::State::default(), restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
             list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
@@ -1561,6 +1561,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 None => return Handled::No,
             },
             ScreenEvent::Input(input) => match &input.kind {
+                kind if self.dvr_browser.input(kind,fx)=>{},
                 InputKind::Key { key: key @ (Key::Left | Key::Right), edge:Edge::Down, .. } if self.dvr_browser.editor_open() && cx.focus.current.is_some_and(|focus|self.dvr_browser.adjust(focus.elem,if *key==Key::Left{-1}else{1},fx))=>{},
                 InputKind::Key { key, sym, edge, .. } if self.programs.editor_title().is_none() && !self.guide_settings.editing() && self.channel_filter.is_none() && self.view.dvr().is_none() && !self.dvr_browser.editor_open() && self.number_key(*key, *sym, *edge, &cx.focus) => {
                     fx.invalidate(Provenance::Input);
@@ -1990,7 +1991,7 @@ mod tests {
     }
 
     fn guide(read_unix_s: i64, channels: Vec<Channel>) -> LiveTvScreen {
-        let mut screen = LiveTvScreen::new(EntryId(7), ServerId::UNSET);
+        let mut screen = LiveTvScreen::new(EntryId(7), InstanceId(7), ServerId::UNSET);
         screen.binding = Some((1, 1));
         screen.landed = Some(0);
         screen.view=Show::Channels;
@@ -2041,7 +2042,7 @@ mod tests {
     /// view's controls belong to it alone.
     #[test]
     fn the_toolbar_switches_views_and_each_view_owns_its_elements() {
-        assert_eq!(LiveTvScreen::new(EntryId(1),ServerId::UNSET).view,Show::Programs);
+        assert_eq!(LiveTvScreen::new(EntryId(1),InstanceId(1),ServerId::UNSET).view,Show::Programs);
         let screen = guide(1_765_092_600, vec![channel(), channel()]);
         assert_eq!(screen.view, Show::Channels);
         assert_eq!(screen.tools(), &[SHOW_FAVOURITES]);

@@ -2259,7 +2259,7 @@ where
                 Box::new(crate::screens::playlists::PlaylistsScreen::new_audio(entry, id, *sid, *binding, intent.clone())),
             AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
-            AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
+            AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, id, *sid)),
             AppArg::NavigationSidebar { tabs, selected } => Box::new(
                 crate::screens::navigation_sidebar::NavigationSidebar::new(entry, tabs, *selected)),
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
