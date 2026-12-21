@@ -391,35 +391,7 @@ impl Roster {
         }
     }
 
-    /// Publish all local Home choices in one roster write. The old values remain authoritative if
-/// persistence fails, and only the currently active signed account can be changed.
-pub(crate) fn set_home_preferences(server: &str, user_id: &str,
-    layout: super::home_preferences::Layout, orientation: Option<super::home_preferences::Orientation>,
-    landings: Vec<(String, Option<super::home_preferences::Landing>)>,
-    live_tv: Option<Option<super::home_preferences::Landing>>) -> bool {
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get_mut(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let previous = (user.home_layout.clone(), user.home_orientation, user.library_landing.clone(), user.live_tv_landing);
-        user.home_layout = Some(layout);
-        user.home_orientation = orientation;
-        for (id, choice) in landings {
-            let key = super::ids::normalize(&id);
-            user.library_landing.retain(|entry| super::ids::normalize(&entry.library) != key);
-            if let Some(choice) = choice { user.library_landing.push(LibraryLanding { library: key, choice }); }
-        }
-        if let Some(choice) = live_tv { user.live_tv_landing = choice; }
-        if (user.home_layout.clone(), user.home_orientation, user.library_landing.clone(), user.live_tv_landing) == previous { return true; }
-        if persist(roster) { true } else {
-            let user = &mut roster.users[index];
-            (user.home_layout, user.home_orientation, user.library_landing, user.live_tv_landing) = previous;
-            false
-        }
-    })
-}
-
-/// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
+    /// Stop keeping the user `user_id` (on `server`). The active one leaves nobody active.
     pub fn forget(&mut self, server: &str, user_id: &str) -> bool {
         let probe = Stored { server: server.to_owned(), user_id: user_id.to_owned(), ..Stored::default() };
         let Some(i) = self.users.iter().position(|u| u.same_user(&probe)) else { return false };
@@ -1107,6 +1079,34 @@ pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
         roster.users[index].home_layout = Some(layout);
         if persist(roster) { true } else {
             roster.users[index].home_layout = old;
+            false
+        }
+    })
+}
+
+/// Publish all local Home choices in one roster write. The old values remain authoritative if
+/// persistence fails, and only the currently active signed account can be changed.
+pub(crate) fn set_home_preferences(server: &str, user_id: &str,
+    layout: super::home_preferences::Layout, orientation: Option<super::home_preferences::Orientation>,
+    landings: Vec<(String, Option<super::home_preferences::Landing>)>,
+    live_tv: Option<Option<super::home_preferences::Landing>>) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get_mut(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let previous = (user.home_layout.clone(), user.home_orientation, user.library_landing.clone(), user.live_tv_landing);
+        user.home_layout = Some(layout);
+        user.home_orientation = orientation;
+        for (id, choice) in landings {
+            let key = super::ids::normalize(&id);
+            user.library_landing.retain(|entry| super::ids::normalize(&entry.library) != key);
+            if let Some(choice) = choice { user.library_landing.push(LibraryLanding { library: key, choice }); }
+        }
+        if let Some(choice) = live_tv { user.live_tv_landing = choice; }
+        if (user.home_layout.clone(), user.home_orientation, user.library_landing.clone(), user.live_tv_landing) == previous { return true; }
+        if persist(roster) { true } else {
+            let user = &mut roster.users[index];
+            (user.home_layout, user.home_orientation, user.library_landing, user.live_tv_landing) = previous;
             false
         }
     })
