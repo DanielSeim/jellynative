@@ -1179,7 +1179,7 @@ fn favorites_headings_use_the_jellyfin_tv_type_scale() {
     assert_eq!(ShelfLayout::Poster.heading_style().font(), (theme::size::HEADLINE, 1));
     card_row::heading_flow(layout.heading_style(), "Artists", "",
         |_, _, _, _, ink| {
-            assert_eq!(ink, theme::JELLYFIN_CARD_TITLE);
+            assert_eq!(ink, theme::with_a(theme::TINT_WHITE, 0.8));
             1.0
         });
 }
