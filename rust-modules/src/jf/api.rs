@@ -536,7 +536,18 @@ impl<'a> Jf<'a> {
     pub fn metadata(&self, rk: &str) -> Option<Metadata> {
         let guid = self.guid(rk)?;
         let uid = self.user_id()?;
-        let it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        let mut it: BaseItemDto = self.get(&Q::new(format!("/Items/{guid}")).s("userId", &uid).build())?;
+        // A virtual DVR recording's item DTO can advertise a placeholder media source with
+        // no tracks. The same read-only playback-info endpoint used by stock detail obtains
+        // the playable source from the server's media-source manager.
+        if it.kind == "Recording" {
+            let path = Q::new(format!("/Items/{guid}/PlaybackInfo")).s("userId", &uid).build();
+            if let Some(info) = self.get::<PlaybackInfoResponse>(&path) {
+                if info.error_code.is_none() && !info.media_sources.is_empty() {
+                    it.media_sources = info.media_sources;
+                }
+            }
+        }
         let mut m = convert::item(&it, 0);
         if matches!(it.kind.as_str(), "Movie" | "Episode" | "Video") {
             if let Some(segs) = self.get::<QueryResult<MediaSegmentDto>>(&format!("/MediaSegments/{guid}")) {

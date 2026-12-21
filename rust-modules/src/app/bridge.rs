@@ -1802,6 +1802,18 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::LiveDvrCatalogue {sid,binding,listing,start,reply} => {
+                nj_base::task::spawn_small("live-dvr-catalogue",move||{
+                    let _=reply.send(crate::jf::livetv::dvr::browse::page(sid,binding,listing,start));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::LiveDvrEdit {sid,binding,command,reply} => {
+                nj_base::task::spawn_small("live-dvr-editor",move||{
+                    let _=reply.send(crate::jf::livetv::dvr::browse::edit(sid,binding,command));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::LiveProgrammeTimers {sid,binding,programme,reply} => {
                 nj_base::task::spawn_small("live-recording-state",move||{
                     let _=reply.send(crate::jf::livetv::dvr::programme(sid,binding,&programme));

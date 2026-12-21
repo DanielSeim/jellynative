@@ -23,7 +23,7 @@ use crate::catalog::{
 /// `Type` → the Plex `type` the app switches on.
 pub fn kind(jf_type: &str) -> &'static str {
     match jf_type {
-        "Movie" => "movie",
+        "Movie" | "Recording" => "movie",
         "Series" => "show",
         "Season" => "season",
         "Episode" => "episode",
