@@ -173,13 +173,20 @@ mod tests {
     #[test]
     fn presentation_holds_at_the_claim_offset_for_the_whole_flight() {
         let mut rig = Rig::playing();
+        // Sample the running sink at dispatch. Its millisecond clock can tick while
+        // the test thread is descheduled between setup and the actual Pause.
+        let started = std::time::Instant::now();
+        let (claim_at, was_running) = rig.position();
+        assert!(was_running);
         engage(&mut rig.pa, 7);
         let (held_at, running) = rig.position();
+        let elapsed_ns = (started.elapsed().as_millis() as i64 + 1) * 1_000_000;
+        assert!((claim_at..=claim_at + elapsed_ns).contains(&held_at),
+            "Pause jumped outside the running clock interval at claim dispatch");
         rig.wait();
         let (later, still_running) = rig.position();
         assert!(!running && !still_running, "the sink clock must be stopped during the flight");
         assert_eq!(held_at, later, "the position advanced during the flight");
-        assert_eq!(held_at, CLAIM_OFFSET_NS, "and it stopped AT the claim offset");
         assert!(TX.paused.load(Acquire), "the feed gate is the viewer's Pause gate");
     }
 
