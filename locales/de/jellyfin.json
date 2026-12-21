@@ -534,8 +534,6 @@
   "jellyfin.player.info_dropped": "Ausgelassene Frames",
   "jellyfin.player.info_corrupted": "Fehlerhafte Frames",
   "jellyfin.player.info_original_heading": "Original Medium-Information",
-  "jellyfin.player.info_container": "Container",
-  "jellyfin.player.info_size": "Größe",
   "jellyfin.player.info_bitrate": "Bitrate",
   "jellyfin.player.info_video_codec": "Videocodec",
   "jellyfin.player.info_video_bitrate": "Video-Bitrate",

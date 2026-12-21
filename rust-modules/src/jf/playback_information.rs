@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{catalog::ServerId, http::Method};
 use nj_platform::i18n::msg;
+use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Target {
@@ -103,12 +104,12 @@ fn original(source: &MediaSourceInfo, audio: Option<i64>) -> Vec<Row> {
     let mut rows = Vec::new();
     text(
         &mut rows,
-        msg::jellyfin_player_info_container(),
+        msg::jellyfin_media_info_container(),
         source.container.clone(),
     );
     text(
         &mut rows,
-        msg::jellyfin_player_info_size(),
+        msg::jellyfin_media_info_size(),
         source
             .size
             .filter(|size| *size > 0)
@@ -182,41 +183,6 @@ fn original(source: &MediaSourceInfo, audio: Option<i64>) -> Vec<Row> {
     rows
 }
 
-#[derive(Default, serde::Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct ItemIdentity {
-    id: String,
-}
-#[derive(Default, serde::Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct PlayState {
-    media_source_id: String,
-    play_session_id: String,
-    play_method: String,
-}
-#[derive(Default, serde::Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct TranscodingInfo {
-    video_codec: Option<String>,
-    audio_codec: Option<String>,
-    is_video_direct: bool,
-    is_audio_direct: bool,
-    audio_channels: Option<i64>,
-    bitrate: Option<i64>,
-    completion_percentage: Option<f64>,
-    framerate: Option<f64>,
-    transcode_reasons: Vec<String>,
-}
-#[derive(Default, serde::Deserialize)]
-#[serde(default, rename_all = "PascalCase")]
-struct SessionInfo {
-    device_id: String,
-    user_id: String,
-    now_playing_item: Option<ItemIdentity>,
-    play_state: Option<PlayState>,
-    transcoding_info: Option<TranscodingInfo>,
-}
-
 fn reason(value: &str) -> String {
     match value {
         "ContainerBitrateExceedsLimit" => msg::jellyfin_player_info_reason_container_bitrate(),
@@ -230,17 +196,18 @@ fn reason(value: &str) -> String {
     .into()
 }
 
-fn conversion(info: TranscodingInfo, source_fps: Option<f64>) -> (MethodName, Vec<Row>) {
-    let method = if (info.is_video_direct || info.video_codec.as_ref().is_none_or(String::is_empty))
-        && info.is_audio_direct
-    {
+fn conversion(info: &Value, source_fps: Option<f64>) -> (MethodName, Vec<Row>) {
+    let video_direct = info["IsVideoDirect"].as_bool() == Some(true);
+    let audio_direct = info["IsAudioDirect"].as_bool() == Some(true);
+    let video_codec = info["VideoCodec"].as_str();
+    let method = if (video_direct || video_codec.is_none_or(str::is_empty)) && audio_direct {
         MethodName::Remux
-    } else if info.is_video_direct {
+    } else if video_direct {
         MethodName::DirectStream
     } else {
         MethodName::Transcode
     };
-    let codec = |name: Option<String>, direct| {
+    let codec = |name: Option<&str>, direct| {
         name.filter(|name| !name.is_empty()).map(|name| {
             if direct {
                 format!("{} (direct)", name.to_uppercase())
@@ -253,32 +220,38 @@ fn conversion(info: TranscodingInfo, source_fps: Option<f64>) -> (MethodName, Ve
     text(
         &mut rows,
         msg::jellyfin_player_info_video_codec(),
-        codec(info.video_codec, info.is_video_direct),
+        codec(video_codec, video_direct),
     );
     text(
         &mut rows,
         msg::jellyfin_player_info_audio_codec(),
-        codec(info.audio_codec, info.is_audio_direct),
+        codec(info["AudioCodec"].as_str(), audio_direct),
     );
     if method == MethodName::Transcode {
         number(
             &mut rows,
             msg::jellyfin_player_info_channels(),
-            info.audio_channels,
+            info["AudioChannels"].as_i64(),
             "",
         );
-        bitrate(&mut rows, msg::jellyfin_player_info_bitrate(), info.bitrate);
+        bitrate(
+            &mut rows,
+            msg::jellyfin_player_info_bitrate(),
+            info["Bitrate"].as_i64(),
+        );
         text(
             &mut rows,
             msg::jellyfin_player_info_progress(),
-            info.completion_percentage
+            info["CompletionPercentage"]
+                .as_f64()
                 .filter(|n| n.is_finite() && *n > 0.0)
                 .map(|n| format!("{n:.1}%")),
         );
         text(
             &mut rows,
             msg::jellyfin_player_info_framerate(),
-            info.framerate
+            info["Framerate"]
+                .as_f64()
                 .filter(|n| n.is_finite() && *n > 0.0)
                 .map(
                     |n| match source_fps.filter(|fps| fps.is_finite() && *fps > 0.0) {
@@ -287,7 +260,13 @@ fn conversion(info: TranscodingInfo, source_fps: Option<f64>) -> (MethodName, Ve
                     },
                 ),
         );
-        for (index, item) in info.transcode_reasons.iter().enumerate() {
+        for (index, item) in info["TranscodeReasons"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .enumerate()
+        {
             text(
                 &mut rows,
                 if index == 0 {
@@ -318,25 +297,22 @@ fn same_id(left: &str, right: &str) -> bool {
     guid(left) && guid(right) && ids::normalize(left) == ids::normalize(right)
 }
 
-fn own_session(
-    session: &SessionInfo,
-    device: &str,
-    user: &str,
-    item: &str,
-    target: &Target,
-) -> bool {
-    session.device_id == device
-        && same_id(&session.user_id, user)
-        && session
-            .now_playing_item
-            .as_ref()
-            .is_some_and(|playing| same_id(&playing.id, item))
-        && session.play_state.as_ref().is_some_and(|state| {
-            state.play_method == "Transcode"
-                && same_id(&state.media_source_id, &target.source)
-                && (state.play_session_id.is_empty()
-                    || state.play_session_id == target.play_session)
-        })
+fn own_session(session: &Value, device: &str, user: &str, item: &str, target: &Target) -> bool {
+    let state = &session["PlayState"];
+    session["DeviceId"].as_str() == Some(device)
+        && session["UserId"]
+            .as_str()
+            .is_some_and(|id| same_id(id, user))
+        && session["NowPlayingItem"]["Id"]
+            .as_str()
+            .is_some_and(|id| same_id(id, item))
+        && state["PlayMethod"].as_str() == Some("Transcode")
+        && state["MediaSourceId"]
+            .as_str()
+            .is_some_and(|id| same_id(id, &target.source))
+        && state["PlaySessionId"]
+            .as_str()
+            .is_none_or(|id| id.is_empty() || id == target.play_session)
 }
 
 pub(crate) fn read(target: &Target) -> Option<Snapshot> {
@@ -378,17 +354,20 @@ pub(crate) fn read(target: &Target) -> Option<Snapshot> {
         let client = crate::catalog::client_for(target.sid)?.jf()?;
         let device = client.identity().device_id;
         let path = Q::new("/Sessions").s("DeviceId", &device).build();
+        // The narrow device query normally returns one row. Reuse the JSON value decoder
+        // already used by the catalog, and project only the validated session's display fields.
         result.conversion = seat
             .send(Method::Get, &path, None)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Vec<SessionInfo>>(&bytes).ok())
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
             .and_then(|sessions| {
-                sessions
-                    .into_iter()
-                    .find(|session| own_session(session, &device, &seat.user, &guid, target))
-            })
-            .and_then(|session| session.transcoding_info)
-            .map(|info| conversion(info, fps));
+                let session = sessions
+                    .as_array()?
+                    .iter()
+                    .find(|session| own_session(session, &device, &seat.user, &guid, target))?;
+                let info = &session["TranscodingInfo"];
+                info.is_object().then(|| conversion(info, fps))
+            });
     }
     seat.is_current().then_some(result)
 }
@@ -423,18 +402,18 @@ mod tests {
             audio: None,
             transcoding: true,
         };
-        let mut session: SessionInfo = serde_json::from_value(serde_json::json!({
+        let mut session = serde_json::json!({
             "DeviceId":"device","UserId":"viewer","NowPlayingItem":{"Id":"movie"},
             "PlayState":{"MediaSourceId":"source-X","PlayMethod":"Transcode","PlaySessionId":"play"},
             "TranscodingInfo":{"VideoCodec":"h264","AudioCodec":"aac","Bitrate":420000,"IsAudioDirect":true}
-        })).unwrap();
+        });
         assert!(own_session(&session, "device", "viewer", "movie", &target));
         assert!(!own_session(&session, "other", "viewer", "movie", &target));
         assert!(!own_session(&session, "device", "other", "movie", &target));
         assert!(!own_session(&session, "device", "viewer", "other", &target));
-        session.play_state.as_mut().unwrap().media_source_id = "source-Y".into();
+        session["PlayState"]["MediaSourceId"] = serde_json::json!("source-Y");
         assert!(!own_session(&session, "device", "viewer", "movie", &target));
-        let (mode, rows) = conversion(session.transcoding_info.unwrap(), None);
+        let (mode, rows) = conversion(&session["TranscodingInfo"], None);
         assert_eq!(mode, MethodName::Transcode);
         assert!(rows.iter().any(|row| row.value == "420 kbps"));
         assert!(rows.iter().any(|row| row.value == "AAC (direct)"));

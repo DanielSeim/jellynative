@@ -534,8 +534,6 @@
   "jellyfin.player.info_dropped": "Пропущенные кадры",
   "jellyfin.player.info_corrupted": "Испорченные кадры",
   "jellyfin.player.info_original_heading": "Об оригинальных медиаданных",
-  "jellyfin.player.info_container": "Контейнер",
-  "jellyfin.player.info_size": "Размер",
   "jellyfin.player.info_bitrate": "Потоковая скорость",
   "jellyfin.player.info_video_codec": "Видео кодек",
   "jellyfin.player.info_video_bitrate": "Потоковая скорость видео",

@@ -126,7 +126,11 @@ impl Owner {
             }
         }
         if due(now, self.next_request) && self.pending.is_none() {
-            if let Some(target) = self.target.clone() {
+            if let Some(target) = self
+                .target
+                .clone()
+                .filter(|target| target.transcoding || self.snapshot.original.is_empty())
+            {
                 self.next_request = now.wrapping_add(10_000).max(1);
                 let (sender, receiver) = mpsc::channel();
                 if nj_base::task::spawn_small("jf-playback-information", move || {

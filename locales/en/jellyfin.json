@@ -2214,14 +2214,6 @@
     "value": "Original Media Info",
     "description": "Stock Jellyfin television playback information."
   },
-  "jellyfin.player.info_container": {
-    "value": "Container",
-    "description": "Stock Jellyfin television playback information."
-  },
-  "jellyfin.player.info_size": {
-    "value": "Size",
-    "description": "Stock Jellyfin television playback information."
-  },
   "jellyfin.player.info_bitrate": {
     "value": "Bitrate",
     "description": "Stock Jellyfin television playback information."
