@@ -935,10 +935,10 @@ impl LiveTvScreen {
 
     fn detail_channel_rect(&self,measure:&dyn Measure)->Option<Rect>{
         let (meta,name)=self.programme_meta()?;
-        let x=(623.0+measure.width_str(&meta,size::LABEL,false)+14.0).min(1620.0);
-        let w=(measure.width_str(&name,size::LABEL,false)+32.0).min(1853.0-x);
-        let y=177.0+if self.dvr.episode_line().is_some(){54.0}else{0.0};
-        Some(Rect::new(x,y,w.max(40.0),48.0))
+        let x=(623.0+measure.width_str(&meta,size::LABEL,false)+8.0).min(1620.0);
+        let w=(measure.width_str(&name,size::HEADLINE,false)+10.0).min(1853.0-x);
+        let y=175.0+if self.dvr.episode_line().is_some(){54.0}else{0.0};
+        Some(Rect::new(x,y,w.max(40.0),44.0))
     }
 
     fn detail_program_index(&self, elem: u32) -> Option<usize> {
@@ -1340,14 +1340,15 @@ impl LiveTvScreen {
                 let title=f.measure.fit_line(episode,1200.0,size::HEADLINE,true);
                 Label::new(title.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(623.0,183.0,1200.0,45.0));54.0
             }else{0.0};
-            let overview_y=self.dvr.overview_y(self.detail_playable()).max(453.0+shift);
+            let overview_y=if !self.detail_playable()&&self.dvr.actions().is_empty(){326.0+shift}else{self.dvr.overview_y(self.detail_playable()).max(453.0+shift)};
             if let (Some((meta,name)),Some(link))=(self.programme_meta(),self.detail_channel_rect(f.measure)){
                 let text=f.measure.fit_line(&meta,link.x-623.0-8.0,size::LABEL,false);
                 Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,link.x-623.0-8.0,48.0));
                 let active=focused==Some(DETAIL_CHANNEL_LINK);
-                if active{p.rrect(link,5.0,5.0,theme::JELLYFIN_HEADER_ACTIVE);}
-                let title=f.measure.fit_line(&name,link.w-20.0,size::LABEL,false);
-                Label::new(title.as_ptr(),size::LABEL,if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE}).h(HAlign::Center).draw(p,link);
+                if active{p.rrect(Rect::new(link.x,link.cy()-19.0,link.w,38.0),1.0,1.0,theme::JELLYFIN_HEADER_ACTIVE);}
+                let font=if active{size::HEADLINE}else{size::LABEL};
+                let title=f.measure.fit_line(&name,link.w-6.0,font,false);
+                Label::new(title.as_ptr(),font,if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE}).h(HAlign::Center).draw(p,link);
                 if f.records_stops()&&!self.dvr.confirming(){f.stop(p,Stop{key:self.key(DETAIL_CHANNEL_LINK),rect:link,rest_rect:link,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Press});}
             }
             TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
