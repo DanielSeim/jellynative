@@ -59,7 +59,6 @@
   "music.suggestion.added": "Недавно добавленная музыка",
   "music.suggestion.recent": "Недавно прослушанное",
   "music.suggestion.frequent": "Часто прослушиваемое",
-  "music.search": "Поиск в музыкальной библиотеке",
   "music.artist_range": "{first}-{last} из {total}",
   "music.artist.view": "Выбрать вид",
   "music.artist.view.list": "Список",

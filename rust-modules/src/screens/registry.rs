@@ -67,15 +67,6 @@ pub(crate) enum AppFx {
         want_detail: bool,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
     },
-    MusicSearch {
-        sid: crate::catalog::ServerId,
-        binding: crate::jf::music::Binding,
-        library: i64,
-        kind: crate::jf::music::SearchKind,
-        start: usize,
-        term: String,
-        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page<crate::jf::music::SearchRow>>>,
-    },
     MusicSuggestions {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -2701,7 +2692,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Synchronized lyrics page participates in the recording census.
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xdf26_9e2f_dc4e_9cf4;
+// The stock shared Search replaces the retired music-library search state.
+const SCREEN_SHAPES_PIN: u64 = 0x0840_1620_3e15_1e3d;
 
 #[cfg(test)]
 mod arg_tests {

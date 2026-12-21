@@ -59,7 +59,6 @@
   "music.suggestion.added": "Kürzlich hinzugefügte Musik",
   "music.suggestion.recent": "Kürzlich gespielt",
   "music.suggestion.frequent": "Häufig gespielt",
-  "music.search": "Musikbibliothek durchsuchen",
   "music.artist_range": "{first}-{last} von {total}",
   "music.artist.view": "Ansicht auswählen",
   "music.artist.view.list": "Liste",
