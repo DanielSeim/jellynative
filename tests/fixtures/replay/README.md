@@ -602,3 +602,5 @@ The stock subtitle line slider and preview change the screen shape to 7779845003
 The stock subtitle styling mode and shadow options change the screen shape to 5416722291504704470 and combined fingerprint to 2821717254331084828. The three anchors were recaptured and validated in [50766428819](https://github.com/DanielSeim/jellynative/actions/runs/50766428819).
 
 The stock subtitle font choices change the screen shape to 11511821155399080580 and combined fingerprint to 1909283651786986098. The three anchors were recaptured and validated in [50769200578](https://github.com/DanielSeim/jellynative/actions/runs/50769200578).
+
+The generic scoped account draft picker changes the screen shape to 15672874742789662071 and combined fingerprint to 11847858965942249689. The three anchors were recaptured and validated in [50774265766](https://github.com/DanielSeim/jellynative/actions/runs/50774265766).

@@ -19,8 +19,8 @@
 use super::*;
 use crate::ui::decision_prompt::{DecisionPrompt, PromptStep};
 use crate::ui::screen::{At, Dir, Focusable, GroupSpec, Placed, Step};
-use super::super::family::{ALERT_GROUP, SubtitleDraftTarget};
-use super::super::registry::SubtitleChoice;
+use super::super::family::{ALERT_GROUP, PreferenceDraftTarget};
+use super::super::registry::PreferenceDraftChoice;
 use super::super::registry::ALERT;
 
 /// The Retry row's focus key: above any option position (the language list is a few hundred rows).
@@ -39,7 +39,7 @@ struct PickerState {
     field: PickerKind, selected: u32, io: Io, quality: Quality, direct_play: DirectPlayMode,
     /// Position of the checked option (`u32::MAX` while none is).
     checked: u32, confirming: bool, affirmative: bool, alert_scroll: u32, native: bool,
-    draft: Option<SubtitleDraftTarget>,
+    draft: Option<PreferenceDraftTarget>,
 }
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
@@ -58,7 +58,7 @@ impl LogicalState for PickerState {
     }
 }
 
-pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,subtitle_draft:opt<{owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32}>,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>,network_bitrate:if_selected<{sid:u32,instance:u32,token:u32,network:u8}>,segment_action:if_selected<{sid:u32,instance:u32,token:u32,kind:u8}>}";
+pub(crate) const SHAPE: &str = "PickerV1{field:u8,selection:u32,busy:bool,status:str,quality:u8,direct_play:u8,checked:u32,confirm:bool,affirm:bool,alert_scroll:u32,native:bool,preference_draft:opt<{owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32}>,library_landing:if_selected<{sid:u32,instance:u32,token:u32,library:u64,kind:u8}>,playback_skip:if_selected<{sid:u32,instance:u32,token:u32,direction:u8}>,date_locale:if_selected<{sid:u32,instance:u32,token:u32}>,network_bitrate:if_selected<{sid:u32,instance:u32,token:u32,network:u8}>,segment_action:if_selected<{sid:u32,instance:u32,token:u32,kind:u8}>}";
 
 pub(crate) struct PickerPage {
     entry: EntryId,
@@ -93,7 +93,7 @@ impl PickerPage {
     pub(crate) fn native(entry: EntryId, field: PickerKind) -> Self {
         Self::with_layout(entry,field,true)
     }
-    pub(crate) fn subtitle_draft(entry: EntryId, target: SubtitleDraftTarget) -> Self {
+    pub(crate) fn draft(entry: EntryId, target: PreferenceDraftTarget) -> Self {
         let mut picker = Self::native(entry, target.field);
         picker.state.draft = Some(target);
         picker.rebuild(true);
@@ -268,19 +268,21 @@ impl PickerPage {
         if let Some(target) = self.state.draft {
             if crate::jf::favorites::binding(target.sid) != Some(target.binding) { self.pop(fx); return; }
             let choice = match (target.field, value) {
-                (PickerKind::SubtitleLanguage, Value::Language(value)) => SubtitleChoice::Language(value),
-                (PickerKind::SubtitleMode, Value::Mode(value)) => SubtitleChoice::Mode(value),
-                (PickerKind::SubtitleWeight, Value::SubtitleWeight(value)) => SubtitleChoice::Weight(value),
-                (PickerKind::SubtitleColor, Value::SubtitleColor(value)) => SubtitleChoice::Color(value),
-                (PickerKind::SubtitleStyling, Value::SubtitleStyling(value)) => SubtitleChoice::Styling(value),
-                (PickerKind::SubtitleShadow, Value::SubtitleShadow(value)) => SubtitleChoice::Shadow(value),
-                (PickerKind::SubtitleFont, Value::SubtitleFont(value)) => SubtitleChoice::Font(value),
-                (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => SubtitleChoice::Burn(value),
-                (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => SubtitleChoice::Size(value),
-                (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => SubtitleChoice::Position(value),
+                (PickerKind::DisplayLanguage, Value::DisplayLanguage(value)) => PreferenceDraftChoice::DisplayLanguage(value),
+                (PickerKind::DateTimeLocale(expected), Value::DateTimeLocale(actual, value)) if expected == actual => PreferenceDraftChoice::DateLocale(value),
+                (PickerKind::SubtitleLanguage, Value::Language(value)) => PreferenceDraftChoice::Language(value),
+                (PickerKind::SubtitleMode, Value::Mode(value)) => PreferenceDraftChoice::Mode(value),
+                (PickerKind::SubtitleWeight, Value::SubtitleWeight(value)) => PreferenceDraftChoice::Weight(value),
+                (PickerKind::SubtitleColor, Value::SubtitleColor(value)) => PreferenceDraftChoice::Color(value),
+                (PickerKind::SubtitleStyling, Value::SubtitleStyling(value)) => PreferenceDraftChoice::Styling(value),
+                (PickerKind::SubtitleShadow, Value::SubtitleShadow(value)) => PreferenceDraftChoice::Shadow(value),
+                (PickerKind::SubtitleFont, Value::SubtitleFont(value)) => PreferenceDraftChoice::Font(value),
+                (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => PreferenceDraftChoice::Burn(value),
+                (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => PreferenceDraftChoice::Size(value),
+                (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => PreferenceDraftChoice::Position(value),
                 _ => return,
             };
-            fx.push(Fx::App(AppFx::SubtitleDraftPick { target, choice }));
+            fx.push(Fx::App(AppFx::PreferenceDraftPick { target, choice }));
             self.pop(fx);
             return;
         }

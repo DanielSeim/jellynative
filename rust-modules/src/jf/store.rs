@@ -851,17 +851,43 @@ pub(crate) fn current_episode_home_images() -> bool {
     roster.current().and_then(|user| user.episode_home_images).unwrap_or(false)
 }
 
-pub(crate) fn set_episode_home_images(server: &str, user_id: &str, enabled: bool) -> bool {
-    set_optional_flag(server, user_id, enabled, |user| &mut user.episode_home_images)
+fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences {
+    super::preferences::DisplayPreferences {
+        date_locale: user.date_locale,
+        detail_backdrops: user.detail_backdrops.unwrap_or(false),
+        next_up: user.next_up.unwrap_or_default(),
+        episode_home_images: user.episode_home_images.unwrap_or(false),
+    }
+}
+
+pub(crate) fn current_display_preferences() -> super::preferences::DisplayPreferences {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().map_or_else(Default::default, display_preferences)
+}
+
+pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: super::preferences::DisplayPreferences) -> bool {
+    if choices.next_up.days > super::home_preferences::NextUp::MAX_DAYS { return false; }
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get_mut(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        if display_preferences(user) == choices { return true; }
+        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images);
+        user.date_locale = choices.date_locale;
+        user.detail_backdrops = Some(choices.detail_backdrops);
+        user.next_up = Some(choices.next_up);
+        user.episode_home_images = Some(choices.episode_home_images);
+        if persist(roster) { true } else {
+            let user = &mut roster.users[index];
+            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images) = old;
+            false
+        }
+    })
 }
 
 pub(crate) fn current_detail_backdrops() -> bool {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
     roster.current().and_then(|user| user.detail_backdrops).unwrap_or(false)
-}
-
-pub(crate) fn set_detail_backdrops(server: &str, user_id: &str, enabled: bool) -> bool {
-    set_optional_flag(server, user_id, enabled, |user| &mut user.detail_backdrops)
 }
 
 pub(crate) fn next_up(server: &str, token: &str) -> super::home_preferences::NextUp {
@@ -873,28 +899,6 @@ pub(crate) fn next_up(server: &str, token: &str) -> super::home_preferences::Nex
 pub(crate) fn current_next_up() -> super::home_preferences::NextUp {
     let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
     roster.current().and_then(|user| user.next_up).unwrap_or_default()
-}
-
-pub(crate) fn change_next_up(server: &str, user_id: &str, change: super::home_preferences::NextUpChange) -> bool {
-    use super::home_preferences::{NextUp, NextUpChange};
-    with_roster(|roster| {
-        let Some(index) = roster.active else { return false; };
-        let Some(user) = roster.users.get(index) else { return false; };
-        if user.server != server || user.user_id != user_id { return false; }
-        let old = user.next_up;
-        let mut next = old.unwrap_or_default();
-        match change {
-            NextUpChange::Days(days) if days <= NextUp::MAX_DAYS => next.days = days,
-            NextUpChange::Days(_) => return false,
-            NextUpChange::Rewatch(rewatch) => next.rewatch = rewatch,
-        }
-        if old == Some(next) { return true; }
-        roster.users[index].next_up = Some(next);
-        if persist(roster) { true } else {
-            roster.users[index].next_up = old;
-            false
-        }
-    })
 }
 
 pub(crate) fn current_date_locale() -> nj_platform::i18n::DateLocale {

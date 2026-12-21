@@ -541,18 +541,20 @@ pub(crate) struct DateLocaleTarget {
     pub(crate) binding: super::music::Binding,
 }
 
-pub(crate) fn change_episode_home_images(sid: crate::catalog::ServerId, binding: super::music::Binding, enabled: bool) -> bool {
-    let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return false; };
-    if session.binding() != binding || !session.is_current() { return false; }
-    let Some(client) = crate::catalog::client_for(sid) else { return false; };
-    super::store::set_episode_home_images(&client.origin().server_url(), &session.user, enabled)
+/// Account-local display choices written together by the native Display form.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DisplayPreferences {
+    pub date_locale: nj_platform::i18n::DateLocale,
+    pub detail_backdrops: bool,
+    pub next_up: super::home_preferences::NextUp,
+    pub episode_home_images: bool,
 }
 
-pub(crate) fn change_detail_backdrops(sid: crate::catalog::ServerId, binding: super::music::Binding, enabled: bool) -> bool {
+pub(crate) fn change_display(sid: crate::catalog::ServerId, binding: super::music::Binding, choices: DisplayPreferences) -> bool {
     let Ok(session) = super::signed_in::SignedIn::capture(sid) else { return false; };
     if session.binding() != binding || !session.is_current() { return false; }
     let Some(client) = crate::catalog::client_for(sid) else { return false; };
-    super::store::set_detail_backdrops(&client.origin().server_url(), &session.user, enabled)
+    super::store::set_display_preferences(&client.origin().server_url(), &session.user, choices)
 }
 
 impl DateLocaleTarget {

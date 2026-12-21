@@ -219,7 +219,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
     Ok(match effect {
         AppFx::Session(command) => json!({"session":wire(command)?}),
         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
-        AppFx::SubtitleDraftPick { .. } | AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
+        AppFx::PreferenceDraftPick { .. } | AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
         AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicItemFavorite { .. } | AppFx::MusicSongFavoriteRead { .. } | AppFx::MusicLyrics { .. } | AppFx::MusicRefreshPlaylist { .. } | AppFx::MusicPlaylistAccessRead { .. } | AppFx::MusicPlaylistOccurrenceRead { .. } | AppFx::MusicAlbumRead { .. } | AppFx::MusicAlbumArtistRead { .. } | AppFx::MediaInfoRead { .. } | AppFx::MediaDelete { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } => return Err("unsupported controlled music effect"),
         AppFx::Playlist { .. } | AppFx::AudioPlaylist { .. } => return Err("unsupported controlled playlist effect"),
         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),

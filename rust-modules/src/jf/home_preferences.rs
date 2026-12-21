@@ -138,16 +138,6 @@ impl NextUp {
     pub(crate) const MAX_DAYS: u16 = 1000;
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum NextUpChange { Days(u16), Rewatch(bool) }
-
-pub(crate) fn change_next_up(sid: crate::catalog::ServerId, binding: super::music::Binding, change: NextUpChange) -> bool {
-    let Ok(seat) = super::signed_in::SignedIn::capture(sid) else { return false; };
-    if seat.binding() != binding || !seat.is_current() { return false; }
-    let Some(client) = crate::catalog::client_for(sid) else { return false; };
-    super::store::change_next_up(&client.origin().server_url(), &seat.user, change)
-}
-
 pub(crate) fn change(
     sid: crate::catalog::ServerId,
     binding: super::music::Binding,

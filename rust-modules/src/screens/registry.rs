@@ -39,7 +39,7 @@ pub(crate) mod tile_facts;
 
 /// The application's effects (spec §3.1). `Store` since phase 4; `Consent` and `Loop` since 5b.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SubtitleChoice {
+pub(crate) enum PreferenceDraftChoice {
     Language(String),
     Mode(crate::jf::preferences::SubtitleMode),
     Size(crate::catalog::session::SubtitleSize),
@@ -50,10 +50,12 @@ pub(crate) enum SubtitleChoice {
     Styling(crate::catalog::session::SubtitleStylingMode),
     Shadow(crate::catalog::session::SubtitleTextShadow),
     Font(crate::catalog::session::SubtitleFont),
+    DisplayLanguage(nj_platform::i18n::Preference),
+    DateLocale(nj_platform::i18n::DateLocale),
 }
 
 pub(crate) enum AppFx {
-    SubtitleDraftPick { target: super::family::SubtitleDraftTarget, choice: SubtitleChoice },
+    PreferenceDraftPick { target: super::family::PreferenceDraftTarget, choice: PreferenceDraftChoice },
     GlobalSearch { scope: crate::jf::global_search::Scope, query: String, reply: std::sync::mpsc::Sender<Option<crate::jf::global_search::Results>> },
     UserPreferenceAction { preferences: crate::jf::user_preferences::Preferences, request: crate::jf::user_preferences::Request, reply: std::sync::mpsc::Sender<bool> },
     VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
@@ -362,13 +364,11 @@ pub(crate) enum PreferenceCmd {
     SubtitleSize { size: crate::catalog::session::SubtitleSize, reply: std::sync::mpsc::Sender<bool> },
     SubtitlePosition { position: crate::catalog::session::SubtitlePosition, reply: std::sync::mpsc::Sender<bool> },
     Language { language: nj_platform::i18n::Preference, reply: std::sync::mpsc::Sender<bool> },
+    DisplayPreferences { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, language: nj_platform::i18n::Preference, choices: crate::jf::preferences::DisplayPreferences, reply: std::sync::mpsc::Sender<bool> },
     DateLocale { target: crate::jf::preferences::DateLocaleTarget, choice: nj_platform::i18n::DateLocale, reply: std::sync::mpsc::Sender<bool> },
     NetworkBitrate { target: crate::jf::video_preferences::BitrateTarget, choice: crate::jf::video_preferences::VideoBitrate, reply: std::sync::mpsc::Sender<bool> },
     SegmentAction { target: crate::jf::video_preferences::SegmentTarget, action: crate::jf::video_preferences::SegmentAction, reply: std::sync::mpsc::Sender<bool> },
     NextVideoOverlay { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
-    EpisodeHomeImages { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
-    DetailBackdrops { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, enabled: bool, reply: std::sync::mpsc::Sender<bool> },
-    NextUp { sid: crate::catalog::ServerId, binding: crate::jf::music::Binding, change: crate::jf::home_preferences::NextUpChange, reply: std::sync::mpsc::Sender<bool> },
     VideoResolution { resolution: crate::catalog::session::VideoResolutionLimit, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoCodec { codec: crate::catalog::session::PreferredVideoCodec, reply: std::sync::mpsc::Sender<bool> },
     PreferredVideoAudioCodec { codec: crate::catalog::session::PreferredVideoAudioCodec, reply: std::sync::mpsc::Sender<bool> },
@@ -1541,7 +1541,7 @@ pub(crate) enum DetailRefreshPhase {
 
 /// The application's messages (spec §3.1).
 pub(crate) enum AppMsg {
-    SubtitleDraftPick { target: super::family::SubtitleDraftTarget, choice: SubtitleChoice },
+    PreferenceDraftPick { target: super::family::PreferenceDraftTarget, choice: PreferenceDraftChoice },
     Session(crate::auth::owner::SessionEvent),
     Consent(ConsentCmd),
     RestartReply { #[allow(dead_code)] correlation: u32, #[allow(dead_code)] accepted: bool },
@@ -2025,7 +2025,7 @@ pub(crate) enum AppArg {
     FirstRunConsent(u8),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8},PlaybackSkip:{sid:u32,instance:u32,token:u32,direction:u8},DateTimeLocale:{sid:u32,instance:u32,token:u32},NetworkBitrate:{sid:u32,instance:u32,token:u32,network:u8},SegmentAction:{sid:u32,instance:u32,token:u32,kind:u8}}),SubtitleDraftPicker({owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8},PlaybackSkip:{sid:u32,instance:u32,token:u32,direction:u8},DateTimeLocale:{sid:u32,instance:u32,token:u32},NetworkBitrate:{sid:u32,instance:u32,token:u32,network:u8},SegmentAction:{sid:u32,instance:u32,token:u32,kind:u8}}),PreferenceDraftPicker({owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
@@ -2792,7 +2792,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0x9fc2_3459_3d63_9a84;
+const SCREEN_SHAPES_PIN: u64 = 0xd981_3c8a_452b_6577;
 
 #[cfg(test)]
 mod arg_tests {
