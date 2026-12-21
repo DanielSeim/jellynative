@@ -150,6 +150,12 @@ pub(crate) enum AppFx {
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::AlbumFacets>>,
     },
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
+    LiveChannelSchedule {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        channel: String,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::channel_schedule::Schedule, crate::jf::livetv::Error>>,
+    },
     LiveGuideSettings {
         sid: crate::catalog::ServerId,
         binding: (u32,u32),
