@@ -90,6 +90,13 @@ pub fn backdrop(it: &BaseItemDto) -> String {
     }
 }
 
+/// A particular original backdrop, including its index in the cache key and request.
+pub(crate) fn indexed_backdrop(it: &BaseItemDto, index: usize) -> String {
+    let Some(tag) = it.backdrop_image_tags.get(index) else { return String::new(); };
+    if index == 0 { return art_path(&it.id, "art", Some(tag)); }
+    art_path(&it.id, &format!("art-{index}"), Some(tag))
+}
+
 /// Thumbnail selection for the TV playback rows, with inherited episode images enabled.
 pub fn home_playback_image(it: &BaseItemDto) -> String {
     home_playback_image_with_episode(it, false)
@@ -192,6 +199,7 @@ pub fn jf_image_path(src: &str, w: i64, h: i64, png: bool) -> Option<String> {
 
 /// `/Items/{owner}/Images/{type}?…` for an item's artwork slot, without its tag or format.
 fn item_image_path(rk: i64, slot: &str, carried: Option<String>, w: i64, h: i64) -> Option<String> {
+    let backdrop_index = slot.strip_prefix("art-").and_then(|index| index.parse::<u32>().ok());
     let image_type = match slot {
         "thumb" => "Primary",
         "art" => "Backdrop",
@@ -199,12 +207,14 @@ fn item_image_path(rk: i64, slot: &str, carried: Option<String>, w: i64, h: i64)
         "thumbLand" => "Thumb",
         "banner" => "Banner",
         "disc" => "Disc",
+        _ if backdrop_index.is_some() => "Backdrop",
         _ => return None,
     };
     let owner = if slot == "clearLogo" { logo_owner(rk) } else { None }
         .or(carried)
         .or_else(|| ids::guid_of(rk))?;
-    Some(format!("/Items/{owner}/Images/{image_type}?maxWidth={w}&maxHeight={h}&quality=90"))
+    let index = backdrop_index.map_or_else(String::new, |index| format!("/{index}"));
+    Some(format!("/Items/{owner}/Images/{image_type}{index}?maxWidth={w}&maxHeight={h}&quality=90"))
 }
 
 /// The four ambient-wash corners from the backdrop's BlurHash, else the poster's.
