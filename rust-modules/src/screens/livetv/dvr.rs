@@ -455,7 +455,9 @@ impl Dvr {
             (KEEP, msg::jellyfin_livetv_keep_recording()),
             (CANCEL, msg::jellyfin_livetv_cancel_recording()),
         ] {
-            let rect = self.rect(elem, false).expect("confirmation control");
+            let Some(rect) = self.rect(elem, false) else {
+                continue;
+            };
             let focused = active == Some(elem);
             p.rrect(
                 rect,
