@@ -258,6 +258,7 @@ impl Dates {
             Label::new(label.as_ptr(), font, ink)
                 .h(HAlign::Center)
                 .draw(p, Rect::new(rect.x, rect.y + 4.0, rect.w, 36.0));
+            let number = f.measure.fit_line(&number, rect.w, font, false);
             Label::new(number.as_ptr(), font, ink)
                 .h(HAlign::Center)
                 .draw(p, Rect::new(rect.x, rect.y + 33.0, rect.w, 36.0));
