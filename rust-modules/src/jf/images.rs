@@ -233,3 +233,23 @@ pub fn ultra_blur(it: &BaseItemDto) -> Option<UltraBlurColors> {
         bottom_left: HexColor(c[3]),
     })
 }
+
+#[cfg(test)]
+mod screensaver_tests {
+    use super::*;
+
+    #[test]
+    fn an_indexed_backdrop_requests_the_matching_server_image() {
+        let item: BaseItemDto = serde_json::from_value(serde_json::json!({
+            "Id": "4e91828694d046fda08480cd2a98e521", "BackdropImageTags": ["first", "second"]
+        })).unwrap();
+        let first = indexed_backdrop(&item, 0);
+        let second = indexed_backdrop(&item, 1);
+        assert_ne!(first, second);
+        assert!(jf_image_path(&first,1920,1080,false).unwrap().contains("/Images/Backdrop?maxWidth=1920"));
+        let request = jf_image_path(&second,1920,1080,false).unwrap();
+        assert!(request.contains("/Images/Backdrop/1?maxWidth=1920"));
+        assert!(request.ends_with("&tag=second"));
+        assert!(indexed_backdrop(&item,2).is_empty());
+    }
+}
