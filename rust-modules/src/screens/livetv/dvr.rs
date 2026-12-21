@@ -62,6 +62,7 @@ impl Dvr {
     pub(super) fn open<H: AppLike>(
         &mut self,
         sid: ServerId,
+        binding: Option<(u32, u32)>,
         programme: &str,
         fx: &mut Effects<'_, H>,
     ) {
@@ -69,7 +70,7 @@ impl Dvr {
         if programme.is_empty() {
             return;
         }
-        let Some(binding) = crate::jf::favorites::binding(sid) else {
+        let Some(binding) = binding else {
             return;
         };
         self.context = Some(Context {

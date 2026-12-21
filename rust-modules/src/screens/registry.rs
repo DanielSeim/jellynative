@@ -152,6 +152,7 @@ pub(crate) enum AppFx {
     /// Read the Live TV guide of `sid` ([`crate::jf::livetv::guide`]) off the loop.
     LiveGuide {
         sid: crate::catalog::ServerId,
+        binding: (u32, u32),
         reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::Guide, crate::jf::livetv::Error>>,
     },
     /// Mark Live TV channel `channel` (its item id) a favourite of `sid`'s user (`on`), or unmark
@@ -179,6 +180,7 @@ pub(crate) enum AppFx {
     },
     LiveFavourite {
         sid: crate::catalog::ServerId,
+        binding: (u32, u32),
         channel: String,
         on: bool,
         reply: std::sync::mpsc::Sender<(String, bool, bool)>,

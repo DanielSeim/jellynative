@@ -1790,9 +1790,9 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::LiveGuide { sid, reply } => {
+            AppFx::LiveGuide { sid, binding, reply } => {
                 nj_base::task::spawn_small("live-guide", move || {
-                    let _ = reply.send(crate::jf::livetv::guide(sid));
+                    let _ = reply.send(crate::jf::livetv::guide(sid, binding));
                     nj_machine::idle::invalidate();
                 });
             }
@@ -1814,9 +1814,9 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::LiveFavourite { sid, channel, on, reply } => {
+            AppFx::LiveFavourite { sid, binding, channel, on, reply } => {
                 nj_base::task::spawn_small("live-favourite", move || {
-                    let taken = crate::jf::livetv::set_favourite(sid, &channel, on).is_ok();
+                    let taken = crate::jf::livetv::set_favourite(sid, binding, &channel, on).is_ok();
                     let _ = reply.send((channel, on, taken));
                     nj_machine::idle::invalidate();
                 });

@@ -153,9 +153,17 @@ struct Page {
     total_record_count:usize,
 }
 
-/// Read the guide from `sid`'s signed-in user. A server with no Live TV answers no channels.
-pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
+fn capture(sid: ServerId, binding: (u32, u32)) -> Result<SignedIn, Error> {
     let session = SignedIn::capture(sid)?;
+    if session.binding() != binding {
+        return Err(Error::Forbidden);
+    }
+    Ok(session)
+}
+
+/// Read the guide from `sid`'s signed-in user. A server with no Live TV answers no channels.
+pub(crate) fn guide(sid: ServerId, binding: (u32, u32)) -> Result<Guide, Error> {
+    let session = capture(sid, binding)?;
     let read = |path: String| -> Result<Vec<BaseItemDto>, Error> {
         let body = session.send(Method::Get, &path, None)?;
         Ok(serde_json::from_slice::<Page>(&body).map_err(|_| Error::Failed)?.items)
@@ -208,8 +216,7 @@ fn program_card(item:&BaseItemDto,section:ProgramSection,now_s:i64)->Option<Prog
 
 /// The stock expanded category list, bound to the account that selected the heading.
 pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize)->Result<ProgramPage,Error>{
-    let session=SignedIn::capture(sid)?;
-    if session.binding()!=binding {return Err(Error::Forbidden);}
+    let session=capture(sid,binding)?;
     let response=session.send(Method::Get,&section.request(&session.user,Some(start)),None)?;
     let page:Page=serde_json::from_slice(&response).map_err(|_|Error::Failed)?;
     let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs() as i64);
@@ -270,8 +277,8 @@ fn assemble(channels: Vec<BaseItemDto>, upcoming: &[BaseItemDto], now_s: i64) ->
 
 /// Mark channel `id` a favourite of `sid`'s signed-in user (`on`), or unmark it:
 /// `POST`/`DELETE /UserFavoriteItems/{id}`, the server's own favourites, which every client shares.
-pub(crate) fn set_favourite(sid: ServerId, id: &str, on: bool) -> Result<(), Error> {
-    let session = SignedIn::capture(sid)?;
+pub(crate) fn set_favourite(sid: ServerId, binding: (u32, u32), id: &str, on: bool) -> Result<(), Error> {
+    let session = capture(sid, binding)?;
     let path = Q::new(format!("/UserFavoriteItems/{}", super::ids::normalize(id))).s("userId", &session.user).build();
     session.send(if on { Method::Post } else { Method::Delete }, &path, None)?;
     Ok(())
