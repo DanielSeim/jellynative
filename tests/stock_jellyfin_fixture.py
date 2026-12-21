@@ -172,7 +172,10 @@ def run_contract(root, env_path):
         return all(field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1",
                            token=token), "TotalRecordCount") == total for kind, total in kinds)
 
-    wait_for(counts, "the official server did not index every fixture")
+    # Hosted runners can take longer than the ordinary HTTP readiness wait to
+    # index the 63 audio tracks and generated video sources. Keep the exact
+    # assertions while allowing a bounded four minutes for indexing.
+    wait_for(counts, "the official server did not index every fixture", timeout=240)
     # Counts become visible before the scan commits its remaining metadata work.
     # A playlist created/deleted during that work can race the library scanner.
     def library_scan_idle():
@@ -180,7 +183,7 @@ def run_contract(root, env_path):
         scan = next((task for task in tasks if field(task, "Key") == "RefreshLibrary"), None)
         return scan is not None and field(scan, "State") == "Idle"
 
-    wait_for(library_scan_idle, "the official Jellyfin library scan did not finish")
+    wait_for(library_scan_idle, "the official Jellyfin library scan did not finish", timeout=240)
     user_id = field(field(signed, "User"), "Id")
     for kind in ("Movie", "Series"):
         rows = field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1", token=token), "Items")
