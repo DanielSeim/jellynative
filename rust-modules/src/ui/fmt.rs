@@ -92,21 +92,29 @@ pub(crate) fn local_offset_s(unix_s: i64) -> i64 {
     i64::from(tm.tm_gmtoff)
 }
 
-/// The local time of day at `unix_s` (UTC seconds) under `offset_s` ([`local_offset_s`]) — "18:30",
-/// on the 24-hour clock.
+/// A minute on the television clock, including the account's 12-hour or 24-hour convention.
+pub(crate) fn clock_minute(minute: i64, twelve_hour: bool) -> String {
+    let (h,m) = (minute.div_euclid(60).rem_euclid(24),minute.rem_euclid(60));
+    if twelve_hour {
+        let suffix=if h<12 { "AM" } else { "PM" };
+        format!("{}:{m:02} {suffix}",(h+11)%12+1)
+    } else { format!("{h:02}:{m:02}") }
+}
+
+/// The local time of day under the account's configured clock and date locale.
 pub(crate) fn time_of_day(unix_s: i64, offset_s: i64) -> String {
-    let s = (unix_s + offset_s).rem_euclid(86_400);
-    nj_platform::i18n::current().localized_time(s / 60)
-        .unwrap_or_else(|| format!("{:02}:{:02}", s / 3600, s % 3600 / 60))
+    let minute=(unix_s+offset_s).div_euclid(60);
+    let locale=nj_platform::i18n::current();
+    locale.localized_time(minute).unwrap_or_else(|| clock_minute(minute,locale.twelve_hour_clock()))
 }
 
 /// Calendar date at an absolute instant, using the account's configured date locale.
-pub(crate) fn date_of_day(unix_s: i64) -> String {
+pub(crate) fn date_of_day(unix_s: i64, long: bool) -> String {
     let t = unix_s as libc::time_t;
     // SAFETY: localtime_r writes only into the supplied tm, which lives through this call.
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() { return String::new(); }
-    nj_platform::i18n::current().date(tm.tm_year + 1900, (tm.tm_mon+1) as u8, tm.tm_mday as u8).unwrap_or_default()
+    nj_platform::i18n::current().date_with_weekday(tm.tm_year + 1900, (tm.tm_mon+1) as u8, tm.tm_mday as u8, long).unwrap_or_default()
 }
 
 /// Playback clock — "1:23:45" past the hour, else "3:45" (scrubber clocks, chapter stamps).
@@ -239,12 +247,17 @@ mod tests {
     /// A time of day is the local wall clock: the offset applies, and it wraps past midnight.
     #[test]
     fn a_time_of_day_reads_on_the_local_clock() {
+        let _lock = nj_base::testlock::serial();
+        let locale = nj_platform::i18n::current();
+        let expected = |minute| locale.localized_time(minute).unwrap_or_else(|| super::clock_minute(minute,locale.twelve_hour_clock()));
         let t = super::time_of_day;
-        let utc_0730 = 1_765_092_600; // 2025-12-07T07:30:00Z
-        assert_eq!(t(utc_0730, 0), "07:30");
-        assert_eq!(t(utc_0730, 11 * 3600), "18:30");
-        assert_eq!(t(utc_0730, -8 * 3600), "23:30");
-        assert_eq!(t(utc_0730, 5 * 3600 + 45 * 60), "13:15");
+        let utc_0730 = 1_765_092_600;
+        assert_eq!(t(utc_0730,0),expected(450));
+        assert_eq!(t(utc_0730,11*3600),expected(18*60+30));
+        assert_eq!(t(utc_0730,-8*3600),expected(23*60+30));
+        assert_eq!(t(utc_0730,5*3600+45*60),expected(13*60+15));
+        assert_eq!(super::clock_minute(450,false),"07:30");
+        assert_eq!(super::clock_minute(450,true),"7:30 AM");
     }
 
     /// The mapping is fed PMS's own values, and PMS string-encodes them — including the ones that

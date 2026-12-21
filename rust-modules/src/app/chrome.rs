@@ -45,14 +45,7 @@ fn tv_key(control: TvHomeControl) -> u32 {
 }
 
 pub(super) fn tv_clock(minute: i64, twelve_hour: bool) -> String {
-    let (h, m) = (minute.div_euclid(60).rem_euclid(24), minute.rem_euclid(60));
-    if twelve_hour {
-        let suffix = if h < 12 { "AM" } else { "PM" };
-        let hour = (h + 11) % 12 + 1;
-        format!("{hour}:{m:02} {suffix}")
-    } else {
-        format!("{h:02}:{m:02}")
-    }
+    crate::ui::fmt::clock_minute(minute,twelve_hour)
 }
 
 impl ChromeSnapshot {
@@ -62,13 +55,8 @@ impl ChromeSnapshot {
         if !self.tv_home && !music_library { return; }
         let Some(now) = nj_platform::unix_seconds() else { return };
         self.clock_now = Some(now);
-        use nj_platform::i18n::{self, Clock};
-        let locale = i18n::current();
-        let twelve_hour = match locale.clock() {
-            Clock::H12 => true,
-            Clock::H24 => false,
-            Clock::Locale => locale.format_locale().eq_ignore_ascii_case("en-US"),
-        };
+        let locale = nj_platform::i18n::current();
+        let twelve_hour = locale.twelve_hour_clock();
         let minute = now.div_euclid(60);
         let date_locale = locale.date_locale();
         if self.clock_key == Some((minute, twelve_hour, date_locale)) { return; }

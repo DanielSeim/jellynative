@@ -2690,7 +2690,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
 // The stock shared Search replaces the retired music-library search state.
-const SCREEN_SHAPES_PIN: u64 = 0x0840_1620_3e15_1e3d;
+const SCREEN_SHAPES_PIN: u64 = 0xfc15_dc08_834e_535b;
 
 #[cfg(test)]
 mod arg_tests {

@@ -1069,7 +1069,7 @@ impl LiveTvScreen {
             let start=detail.read_unix_s + item.start_ms.div_euclid(1000);
             let end=detail.read_unix_s + item.end_ms.div_euclid(1000);
             let offset=crate::ui::fmt::local_offset_s(start);
-            let text = format!("{} {} - {}    {} {}",crate::ui::fmt::date_of_day(start),crate::ui::fmt::time_of_day(start,offset),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)),row.channel.number,row.movie.title);
+            let text = format!("{} {} - {}    {} {}",crate::ui::fmt::date_of_day(start,false),crate::ui::fmt::time_of_day(start,offset),crate::ui::fmt::time_of_day(end,crate::ui::fmt::local_offset_s(end)),row.channel.number,row.movie.title);
             let text=f.measure.fit_line(&text,1200.0,size::LABEL,false);
             Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0,1200.0,48.0));
             TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
@@ -1085,7 +1085,7 @@ impl LiveTvScreen {
         let programmes=self.detail_programmes();
         if programmes.is_empty() { return; }
         let start = self.read_unix_s + programmes[self.detail_top.min(programmes.len()-1)].start_ms.div_euclid(1000);
-        let date = crate::ui::fmt::date_of_day(start);
+        let date = crate::ui::fmt::date_of_day(start,true);
         let date=f.measure.fit_line(&date,1190.0,size::DISPLAY,false);
         Label::new(date.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(663.0,432.0,1190.0,68.0));
         let _scope=f.clip(p,DETAIL_PROGRAM_CLIP);
