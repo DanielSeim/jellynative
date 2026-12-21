@@ -159,12 +159,27 @@ def run_contract(root, env_path):
     assert field(info, "StartupWizardCompleted")
     signed = request("/Users/AuthenticateByName", "POST", {"Username": user, "Pw": password})
     token = field(signed, "AccessToken")
-    for name, kind, path in [("Fixture Movies", "movies", "/media/movies"), ("Fixture Series", "tvshows", "/media/shows"),
-                              ("Fixture Music", "music", "/media/music"), ("Fixture Books", "books", "/media/books")]:
-        query = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": path})
+    libraries = [
+        ("Fixture Movies", "movies", "/media/movies", ("Movie",)),
+        ("Fixture Series", "tvshows", "/media/shows", ("Series", "Season", "Episode")),
+        ("Fixture Music", "music", "/media/music", ("MusicArtist", "MusicAlbum", "Audio")),
+        ("Fixture Books", "books", "/media/books", ("Book", "AudioBook")),
+    ]
+    for name, kind, path, item_types in libraries:
+        query = urllib.parse.urlencode({"name": name, "collectionType": kind, "paths": path, "refreshLibrary": "false"})
+        # Jellyfin 10.11 stores remote provider configuration on TypeOptions, not LibraryOptions.
         request("/Library/VirtualFolders?" + query, "POST", {"LibraryOptions": {
-            "EnableRealtimeMonitor": False, "MetadataFetchers": [], "ImageFetchers": [],
-            "SaveLocalMetadata": False}}, token=token)
+            "EnableRealtimeMonitor": False, "SaveLocalMetadata": False,
+            "TypeOptions": [{"Type": item_type, "MetadataFetchers": [], "ImageFetchers": []}
+                            for item_type in item_types],
+        }}, token=token)
+
+    def scan_task():
+        tasks = request("/ScheduledTasks", token=token)
+        return next((task for task in tasks if field(task, "Key") == "RefreshLibrary"), None)
+
+    initial_scan = scan_task() or {}
+    initial_end = field(field(initial_scan, "LastExecutionResult") or {}, "EndTimeUtc")
     request("/Library/Refresh", "POST", token=token)
 
     def counts():
@@ -176,15 +191,36 @@ def run_contract(root, env_path):
     # index the 63 audio tracks and generated video sources. Keep the exact
     # assertions while allowing a bounded four minutes for indexing.
     wait_for(counts, "the official server did not index every fixture", timeout=240)
-    # Counts become visible before the scan commits its remaining metadata work.
-    # A playlist created/deleted during that work can race the library scanner.
-    def library_scan_idle():
-        tasks = request("/ScheduledTasks", token=token)
-        scan = next((task for task in tasks if field(task, "Key") == "RefreshLibrary"), None)
-        return scan is not None and field(scan, "State") == "Idle"
+    # A queued RefreshLibrary task can still report Idle before it starts. Wait
+    # for a new successful execution, including the metadata commit.
+    def library_scan_complete():
+        scan = scan_task() or {}
+        result = field(scan, "LastExecutionResult") or {}
+        end = field(result, "EndTimeUtc")
+        return (field(scan, "State") == "Idle" and field(result, "Status") == "Completed"
+                and end is not None and end != initial_end)
 
-    wait_for(library_scan_idle, "the official Jellyfin library scan did not finish", timeout=240)
+    wait_for(library_scan_complete, "the requested official Jellyfin library scan did not complete", timeout=240)
     user_id = field(field(signed, "User"), "Id")
+
+    def indexed_facets():
+        views = field(request("/UserViews?" + urllib.parse.urlencode({"userId": user_id}), token=token), "Items")
+        by_name = {field(view, "Name"): field(view, "Id") for view in views}
+        for name, kind, endpoint, expected in [
+            ("Fixture Movies", "Movie", "/Genres", {"Drama", "Adventure"}),
+            ("Fixture Music", "Audio", "/MusicGenres", {"Instrumental"}),
+        ]:
+            parent = by_name.get(name)
+            if not parent:
+                return False
+            query = urllib.parse.urlencode({"UserId": user_id, "ParentId": parent,
+                                           "IncludeItemTypes": kind, "Recursive": "true"})
+            rows = field(request(endpoint + "?" + query, token=token), "Items")
+            if {field(row, "Name") for row in rows} != expected:
+                return False
+        return True
+
+    wait_for(indexed_facets, "the official server did not commit the fixture genre facets", timeout=120)
     for kind in ("Movie", "Series"):
         rows = field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1", token=token), "Items")
         item_id = field(rows[0], "Id")
