@@ -173,6 +173,14 @@ def run_contract(root, env_path):
                            token=token), "TotalRecordCount") == total for kind, total in kinds)
 
     wait_for(counts, "the official server did not index every fixture")
+    # Counts become visible before the scan commits its remaining metadata work.
+    # A playlist created/deleted during that work can race the library scanner.
+    def library_scan_idle():
+        tasks = request("/ScheduledTasks", token=token)
+        scan = next((task for task in tasks if field(task, "Key") == "RefreshLibrary"), None)
+        return scan is not None and field(scan, "State") == "Idle"
+
+    wait_for(library_scan_idle, "the official Jellyfin library scan did not finish")
     user_id = field(field(signed, "User"), "Id")
     for kind in ("Movie", "Series"):
         rows = field(request(f"/Items?recursive=true&includeItemTypes={kind}&limit=1", token=token), "Items")
