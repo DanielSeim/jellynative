@@ -1,16 +1,12 @@
-//! The Live TV page: the channels of the signed-in Jellyfin server, in two views selected using
-//! its television header tabs ([`Show`]).
+//! Live TV for the signed-in Jellyfin server, with native Programs, Guide and Channels tabs.
 //!
-//! * **Channels**: a six-column television card grid with the channel logo, number, name and
-//!   current programme. Moving focus does not start a tuner.
-//! * **Guide**: the programme guide as a timeline — one row a channel, its logo, name and number at
-//!   the left and its programmes laid along a time axis two hours wide — under a readout of the
-//!   selected programme: its name, its channel, its times, how long is left in it (or until it
-//!   starts), and what it is about.
+//! Programs displays the six stock recommendation and category shelves. Channels displays
+//! station cards with their logos and current programmes. The Guide displays a time axis
+//! with programme cells and a readout of the selected programme.
 //!
-//! Pressing a channel, or any of its programmes, watches the channel now: a channel plays live, and
-//! the page offers no recordings. Switching views keeps the selected channel: the header hands it to
-//! the other view's group (`Fx::Remember`), which seats on it.
+//! Selecting a programme or channel opens its detail. Playback requires an explicit Play
+//! action. Programme details expose recording and cancellation according to the signed
+//! account's Live TV management permission and the server's timer state.
 //!
 //! In the guide, Left and Right walk a channel's programmes, and the window follows in half-hour steps once the
 //! selection starts more than an hour past its left edge. Up and Down change channel and land on
