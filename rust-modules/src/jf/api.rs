@@ -540,7 +540,7 @@ impl<'a> Jf<'a> {
         // The DVR recording catalogue can expose a newly completed media item before the
         // ordinary item response includes its source list. Ask for the same actual media
         // sources explicitly before rendering or dispatching a native playback intent.
-        if it.media_sources.is_empty() && matches!(it.kind.as_str(), "Movie" | "Episode" | "Video" | "Recording") {
+        if it.media_sources.is_empty() && it.kind == "Recording" {
             if let Some(full)=self.get::<BaseItemDto>(&Q::new(format!("/Items/{guid}")).s("userId",&uid).s("Fields","MediaSources,MediaStreams").build()) {
                 if super::ids::normalize(&full.id)==super::ids::normalize(&it.id) {
                     it.media_sources=full.media_sources;
