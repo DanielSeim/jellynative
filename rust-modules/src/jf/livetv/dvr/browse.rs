@@ -99,7 +99,24 @@ fn media(item: BaseItemDto, kind: Kind) -> Option<Tile> {
         .into_iter()
         .find(|art| !art.is_empty())
         .unwrap_or_default();
-    let secondary = item.series_name.clone().unwrap_or_default();
+    let mut name = item.name.clone();
+    let mut secondary = item
+        .production_year
+        .map(|year| year.to_string())
+        .unwrap_or_default();
+    if let Some(series) = item.series_name.as_deref().filter(|name| !name.is_empty()) {
+        name = series.to_owned();
+        if let (Some(season), Some(episode)) = (item.parent_index_number, item.index_number) {
+            secondary = format!("S{season}:E{episode} - {}", item.name);
+        } else {
+            secondary = item.name.clone();
+        }
+    }
+    let channel_art = images::art_path(
+        item.channel_id.as_deref().unwrap_or(""),
+        "thumb",
+        item.channel_primary_image_tag.as_deref(),
+    );
     let id = ids::rating_key(&identity);
     if id.is_empty() {
         return None;
@@ -107,11 +124,11 @@ fn media(item: BaseItemDto, kind: Kind) -> Option<Tile> {
     Some(Tile {
         kind,
         id,
-        name: item.name,
+        name,
         secondary,
         artwork,
-        channel: String::new(),
-        channel_art: String::new(),
+        channel: item.channel_name.unwrap_or_default(),
+        channel_art,
         any_time: false,
         any_channel: false,
         start: time(item.start_date.as_deref()),

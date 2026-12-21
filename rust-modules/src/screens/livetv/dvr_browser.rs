@@ -36,6 +36,8 @@ struct Group {
     cards: Vec<Tile>,
     columns: usize,
     horizontal: bool,
+    scheduled: bool,
+    centered: bool,
     left: usize,
 }
 struct Page {
@@ -53,6 +55,9 @@ struct Editor {
     kind: Kind,
     id: String,
     settings: Option<Settings>,
+    draft: Option<Settings>,
+    closing: bool,
+    allow_cancel: bool,
     receipt: Option<Receiver<Result<Edited, Error>>>,
     failed: bool,
     confirm: bool,
@@ -116,7 +121,7 @@ impl Page {
                     if let Some(group) = self
                         .groups
                         .last_mut()
-                        .filter(|group| group.horizontal && group.title == title)
+                        .filter(|group| group.scheduled && group.title == title)
                     {
                         group.cards.push(card);
                     } else {
@@ -125,10 +130,22 @@ impl Page {
                             cards: vec![card],
                             columns: 4,
                             horizontal: true,
+                            scheduled: true,
+                            centered: false,
                             left: 0,
                         });
                     }
                 }
+            } else if shelf.section == Section::Active {
+                self.groups.push(Group {
+                    title: heading(Section::Active).map(str::to_owned),
+                    cards: shelf.cards,
+                    columns: 4,
+                    horizontal: true,
+                    scheduled: false,
+                    centered: false,
+                    left: 0,
+                });
             } else {
                 let columns = if shelf.section == Section::Series {
                     6
@@ -152,6 +169,9 @@ impl Page {
                         cards: row,
                         columns,
                         horizontal: false,
+                        scheduled: false,
+                        centered: shelf.section == Section::Series
+                            || !matches!(self.listing, Listing::Tab(_)),
                         left: 0,
                     });
                     first = false;
@@ -180,8 +200,10 @@ impl Page {
     fn group_height(group: &Group) -> f32 {
         let cards = if group.columns == 6 {
             544.0
-        } else if group.horizontal {
+        } else if group.scheduled {
             360.0
+        } else if group.horizontal {
+            435.0
         } else {
             380.0
         };
@@ -211,14 +233,24 @@ impl Page {
         } else {
             (393.0, 221.0, 451.0)
         };
-        let origin = if row.horizontal {
-            76.0
-        } else {
+        let origin = if row.centered {
             76.0 + (row.columns - row.cards.len()) as f32 * pitch * 0.5
+        } else {
+            76.0
         };
         Rect::new(
             origin + (index as f32 - left as f32) * pitch,
-            self.y(group, top) + 24.0 + if row.title.is_some() { 73.0 } else { 0.0 },
+            self.y(group, top)
+                + 24.0
+                + if row.title.is_some() {
+                    if row.horizontal {
+                        73.0
+                    } else {
+                        89.0
+                    }
+                } else {
+                    0.0
+                },
             width,
             height,
         )
@@ -409,9 +441,20 @@ impl Browser {
         editor.receipt = None;
         match result {
             Ok(Edited::Settings(settings)) => {
-                let first = editor.settings.is_none();
-                editor.settings = Some(settings);
-                if first {
+                if editor.closing {
+                    let origin = editor.origin;
+                    if let Some(page) = self.pages.last_mut() {
+                        if let Some((group, index)) = page.position(origin) {
+                            let card = &mut page.groups[group].cards[index];
+                            card.any_time = settings.any_time;
+                            card.any_channel = settings.any_channel;
+                        }
+                    }
+                    self.editor = None;
+                    self.pending = Some(origin);
+                } else {
+                    editor.draft = Some(settings.clone());
+                    editor.settings = Some(settings);
                     self.pending = Some(FIELD_FIRST);
                 }
             }
@@ -421,6 +464,7 @@ impl Browser {
                 self.request(0, fx);
             }
             Err(_) => {
+                editor.closing = false;
                 editor.failed = true;
             }
         }
@@ -460,7 +504,7 @@ impl Browser {
             return if editor.confirm {
                 2
             } else if editor.settings.is_some() {
-                Self::fields(editor.kind) + 1
+                Self::fields(editor.kind) + usize::from(editor.allow_cancel)
             } else if editor.failed {
                 1
             } else {
@@ -489,7 +533,7 @@ impl Browser {
                 matches!(elem, KEEP | CONFIRM)
             } else if editor.settings.is_some() {
                 elem >= FIELD_FIRST && elem < FIELD_FIRST + Self::fields(editor.kind) as u32
-                    || elem == CANCEL
+                    || elem == CANCEL && editor.allow_cancel
             } else {
                 editor.failed && elem == RETRY
             };
@@ -525,11 +569,28 @@ impl Browser {
             } else {
                 editor.first.min(row).max(row.saturating_sub(4))
             };
+            let field = if editor.kind == Kind::Timer {
+                row + 5
+            } else {
+                row
+            };
+            let width = if field == 5 {
+                1253.0
+            } else if field == 6 {
+                1274.0
+            } else {
+                1430.0
+            };
+            let y = if editor.kind == Kind::Timer {
+                222.0
+            } else {
+                239.0
+            };
             return Some(Rect::new(
                 245.0,
-                239.0 + (row as f32 - top as f32) * 156.0,
-                1430.0,
-                69.0,
+                y + (row as f32 - top as f32) * 158.0,
+                width,
+                65.0,
             ));
         }
         let page = self.pages.last()?;
@@ -573,7 +634,9 @@ impl Browser {
             return match dir {
                 Dir::Up if elem == CANCEL => Some(FIELD_FIRST + fields - 1),
                 Dir::Up if elem > FIELD_FIRST && elem < FIELD_FIRST + fields => Some(elem - 1),
-                Dir::Down if elem + 1 == FIELD_FIRST + fields => Some(CANCEL),
+                Dir::Down if elem + 1 == FIELD_FIRST + fields && editor.allow_cancel => {
+                    Some(CANCEL)
+                }
                 Dir::Down if elem >= FIELD_FIRST && elem + 1 < FIELD_FIRST + fields => {
                     Some(elem + 1)
                 }
@@ -590,11 +653,23 @@ impl Browser {
             if editor.confirm {
                 editor.confirm = false;
                 self.pending = Some(CANCEL);
-            } else {
-                let origin = editor.origin;
-                self.editor = None;
-                self.pending = Some(origin);
+                fx.invalidate(Provenance::Input);
+                return true;
             }
+            if let (Some(before), Some(after)) = (&editor.settings, &editor.draft) {
+                if before != after {
+                    let command = Edit::Save {
+                        before: before.clone(),
+                        after: after.clone(),
+                    };
+                    editor.closing = true;
+                    self.edit(command, fx);
+                    return true;
+                }
+            }
+            let origin = editor.origin;
+            self.editor = None;
+            self.pending = Some(origin);
             fx.invalidate(Provenance::Input);
             return true;
         }
@@ -608,6 +683,32 @@ impl Browser {
         }
         false
     }
+
+    pub(super) fn open_editor<H: AppLike>(
+        &mut self,
+        kind: Kind,
+        id: String,
+        origin: u32,
+        allow_cancel: bool,
+        fx: &mut Effects<'_, H>,
+    ) {
+        self.editor = Some(Editor {
+            kind,
+            id: id.clone(),
+            settings: None,
+            draft: None,
+            closing: false,
+            allow_cancel,
+            receipt: None,
+            failed: false,
+            confirm: false,
+            first: 0,
+            origin,
+        });
+        self.pending = None;
+        self.edit(Edit::Load { kind, id }, fx);
+    }
+
     pub(super) fn adjust<H: AppLike>(
         &mut self,
         elem: u32,
@@ -620,7 +721,7 @@ impl Browser {
         if editor.confirm || editor.receipt.is_some() {
             return false;
         }
-        let Some(before) = editor.settings.clone() else {
+        let Some(before) = editor.draft.clone() else {
             return false;
         };
         let Some(field) = elem
@@ -646,7 +747,10 @@ impl Browser {
             _ => return false,
         }
         if after != before {
-            self.edit(Edit::Save { before, after }, fx);
+            if let Some(editor) = self.editor.as_mut() {
+                editor.draft = Some(after);
+            }
+            fx.invalidate(Provenance::Input);
         }
         true
     }
@@ -663,7 +767,7 @@ impl Browser {
                 self.edit(command, fx);
                 return;
             }
-            if elem == CANCEL {
+            if elem == CANCEL && editor.allow_cancel {
                 editor.confirm = true;
                 self.pending = Some(KEEP);
                 fx.invalidate(Provenance::Input);
@@ -739,23 +843,7 @@ impl Browser {
                 self.request(0, fx);
             }
             Kind::Timer | Kind::SeriesTimer if page.managed => {
-                self.editor = Some(Editor {
-                    kind: card.kind,
-                    id: card.id.clone(),
-                    settings: None,
-                    receipt: None,
-                    failed: false,
-                    confirm: false,
-                    first: 0,
-                    origin: elem,
-                });
-                self.edit(
-                    Edit::Load {
-                        kind: card.kind,
-                        id: card.id,
-                    },
-                    fx,
-                );
+                self.open_editor(card.kind, card.id, elem, true, fx);
             }
             _ => {}
         }
@@ -823,6 +911,7 @@ impl Browser {
         elem: u32,
         focused: bool,
         scheduled: bool,
+        active: bool,
     ) {
         let artwork = Art::Jellyfin {
             sid: self.sid.raw(),
@@ -896,6 +985,14 @@ impl Browser {
                 [times.as_str(), channel],
                 f.measure,
             );
+        } else if active {
+            card_row::draw_webos_tile_label_lines(
+                p,
+                rect,
+                &card.name,
+                [card.secondary.as_str(), times.as_str(), channel],
+                f.measure,
+            );
         } else {
             card_row::draw_webos_tile_labels(p, rect, &card.name, &card.secondary, f.measure);
         }
@@ -916,7 +1013,7 @@ impl Browser {
         focused: Option<u32>,
     ) {
         let p = f.painter.alpha(f.page_alpha);
-        let Some(settings) = &editor.settings else {
+        let Some(settings) = &editor.draft else {
             let label = if editor.failed {
                 msg::settings_retry()
             } else {
@@ -966,7 +1063,9 @@ impl Browser {
         ];
         let _scope = f.clip(p, CLIP);
         let p = p.clipped(CLIP);
-        for row in editor.first..(editor.first + 5).min(row_count + 1) {
+        for row in
+            editor.first..(editor.first + 5).min(row_count + usize::from(editor.allow_cancel))
+        {
             let elem = if row == row_count {
                 CANCEL
             } else {
@@ -1016,15 +1115,15 @@ impl Browser {
                     let text = f.measure.fit_line(title, rect.w, size::LABEL, false);
                     Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
                         .draw(p, Rect::new(rect.x, rect.y - 49.0, rect.w, 44.0));
-                    let visual = if on { rect.inset(-3.0) } else { rect };
+                    let visual = rect;
                     if on {
                         p.rrect(visual, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE);
                     }
                     p.rrect(
-                        if on { visual.inset(2.0) } else { rect },
+                        if on { visual.inset(4.0) } else { rect },
                         6.0,
                         6.0,
-                        theme::JELLYFIN_RECORDING_BUTTON,
+                        theme::JELLYFIN_SEARCH_FIELD,
                     );
                     let text = f
                         .measure
@@ -1041,8 +1140,8 @@ impl Browser {
                     if !suffix.is_empty() {
                         let text = f.measure.fit_line(suffix, 270.0, size::CAPTION, false);
                         Label::new(text.as_ptr(), size::CAPTION, theme::JELLYFIN_CARD_CAPTION)
-                            .h(HAlign::Right)
-                            .draw(p, Rect::new(rect.x + rect.w - 290.0, rect.y, 260.0, rect.h));
+                            .h(HAlign::Left)
+                            .draw(p, Rect::new(rect.x + rect.w + 16.0, rect.y, 185.0, rect.h));
                     } else {
                         icons::draw(
                             p,
@@ -1184,8 +1283,15 @@ impl Browser {
                 } else {
                     theme::JELLYFIN_CARD_TITLE
                 };
-                Label::new(text.as_ptr(), size::DISPLAY, ink)
-                    .draw(p, Rect::new(63.0, y - 18.0, 1700.0, 74.0));
+                Label::new(text.as_ptr(), size::DISPLAY, ink).draw(
+                    p,
+                    Rect::new(
+                        63.0,
+                        if group.horizontal { y - 18.0 } else { y },
+                        1700.0,
+                        74.0,
+                    ),
+                );
                 if more {
                     let width = f.measure.width(&text, size::DISPLAY, false);
                     icons::draw(
@@ -1220,7 +1326,8 @@ impl Browser {
                     rect,
                     elem,
                     focus == Some(elem),
-                    group.horizontal,
+                    group.scheduled,
+                    group.horizontal && !group.scheduled,
                 );
             }
         }
@@ -1262,6 +1369,8 @@ impl Browser {
                     c.str(title);
                 })
                 .bool(group.horizontal)
+                .bool(group.scheduled)
+                .bool(group.centered)
                 .u32(group.columns as u32)
                 .u32(group.left as u32)
                 .u32(group.cards.len() as u32);
@@ -1287,12 +1396,29 @@ impl Browser {
         c.option(self.editor.as_ref(), |c, editor| {
             c.u32(editor.kind as u32)
                 .str(&editor.id)
+                .bool(editor.closing)
+                .bool(editor.allow_cancel)
                 .bool(editor.receipt.is_some())
                 .bool(editor.failed)
                 .bool(editor.confirm)
                 .u32(editor.first as u32)
                 .u32(editor.origin);
             c.option(editor.settings.as_ref(), |c, settings| {
+                c.str(&settings.id)
+                    .str(&settings.name)
+                    .str(&settings.channel)
+                    .option(settings.start, |c, time| {
+                        c.u64(time as u64);
+                    })
+                    .u64(settings.pre_seconds as u64)
+                    .u64(settings.post_seconds as u64)
+                    .bool(settings.new_only)
+                    .bool(settings.skip_existing)
+                    .bool(settings.any_channel)
+                    .bool(settings.any_time)
+                    .u64(settings.keep_up_to as u64);
+            });
+            c.option(editor.draft.as_ref(), |c, settings| {
                 c.str(&settings.id)
                     .str(&settings.name)
                     .str(&settings.channel)

@@ -21,7 +21,9 @@ pub(super) const RECORD: u32 = 22;
 pub(super) const SERIES: u32 = 23;
 pub(super) const KEEP: u32 = 24;
 pub(super) const CANCEL: u32 = 25;
-pub(super) const ACTION_FRAME: Rect = Rect::new(623.0, 287.0, 270.0, 445.0);
+pub(super) const SINGLE_SETTINGS: u32 = 28;
+pub(super) const SERIES_SETTINGS: u32 = 29;
+pub(super) const ACTION_FRAME: Rect = Rect::new(623.0, 287.0, 560.0, 445.0);
 pub(super) const CONFIRM_FRAME: Rect = Rect::new(590.0, 355.0, 740.0, 350.0);
 
 struct Context {
@@ -163,10 +165,33 @@ impl Dvr {
         if !status.can_manage {
             return &[];
         }
-        if status.is_series {
-            &[SERIES, RECORD]
-        } else {
-            &[RECORD]
+        match (
+            status.is_series,
+            status.series.is_some(),
+            status.single.is_some(),
+        ) {
+            (true, true, true) => &[SERIES, SERIES_SETTINGS, RECORD, SINGLE_SETTINGS],
+            (true, true, false) => &[SERIES, SERIES_SETTINGS, RECORD],
+            (true, false, true) => &[SERIES, RECORD, SINGLE_SETTINGS],
+            (true, false, false) => &[SERIES, RECORD],
+            (false, _, true) => &[RECORD, SINGLE_SETTINGS],
+            _ => &[RECORD],
+        }
+    }
+
+    pub(super) fn settings_target(
+        &self,
+        elem: u32,
+    ) -> Option<(crate::jf::livetv::dvr::browse::Kind, String)> {
+        use crate::jf::livetv::dvr::browse::Kind;
+        let status = self.status.as_ref()?;
+        if !status.can_manage || self.receipt.is_some() {
+            return None;
+        }
+        match elem {
+            SINGLE_SETTINGS => status.single.clone().map(|id| (Kind::Timer, id)),
+            SERIES_SETTINGS => status.series.clone().map(|id| (Kind::SeriesTimer, id)),
+            _ => None,
         }
     }
 
@@ -241,7 +266,7 @@ impl Dvr {
             }
             return true;
         }
-        if !self.actions().contains(&elem) {
+        if self.settings_target(elem).is_some() || !self.actions().contains(&elem) {
             return false;
         }
         if self.receipt.is_some() {
@@ -287,7 +312,7 @@ impl Dvr {
         }
         let offset = if playing { 112.0 } else { 0.0 };
         let y = if self.is_series() {
-            if elem == SERIES {
+            if matches!(elem, SERIES | SERIES_SETTINGS) {
                 341.0
             } else {
                 464.0
@@ -295,7 +320,16 @@ impl Dvr {
         } else {
             287.0
         };
-        Some(Rect::new(623.0, y + offset, 270.0, 85.0))
+        Some(Rect::new(
+            if matches!(elem, SINGLE_SETTINGS | SERIES_SETTINGS) {
+                907.0
+            } else {
+                623.0
+            },
+            y + offset,
+            270.0,
+            85.0,
+        ))
     }
 
     pub(super) fn overview_y(&self, playing: bool) -> f32 {
@@ -341,6 +375,36 @@ impl Dvr {
                 };
                 let s = if focused == Some(elem) { 1.2 } else { 1.0 };
                 let drawn = rect.scaled(s);
+                if matches!(elem, SINGLE_SETTINGS | SERIES_SETTINGS) {
+                    let label = if elem == SERIES_SETTINGS {
+                        msg::jellyfin_livetv_series_settings()
+                    } else {
+                        msg::jellyfin_livetv_timer_settings()
+                    };
+                    let ink = if focused == Some(elem) {
+                        theme::JELLYFIN_HEADER_ACTIVE
+                    } else {
+                        theme::JELLYFIN_CARD_TITLE
+                    };
+                    let text = f.measure.fit_line(label, drawn.w - 24.0, size::LABEL, true);
+                    Label::new(text.as_ptr(), size::LABEL, ink)
+                        .bold()
+                        .draw(p, drawn);
+                    if !self.confirming() && f.records_stops() {
+                        f.stop(
+                            p,
+                            Stop {
+                                key: FocusKey { entry, elem },
+                                rect: drawn,
+                                rest_rect: rect,
+                                clip: Rect::FULL,
+                                hover: Hover::Focus,
+                                activate: Activate::Direct,
+                            },
+                        );
+                    }
+                    continue;
+                }
                 p.rrect(
                     drawn,
                     5.0,

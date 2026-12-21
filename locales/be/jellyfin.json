@@ -389,6 +389,7 @@
   "jellyfin.livetv.minutes_after": "хвілін пасля",
   "jellyfin.livetv.air_time": "Эфірны час",
   "jellyfin.livetv.channels_label": "Каналы",
-  "jellyfin.livetv.save_settings": "Захаваць",
-  "jellyfin.livetv.all_recordings": "Усе запісы"
+  "jellyfin.livetv.all_recordings": "Усе запісы",
+  "jellyfin.livetv.timer_settings": "Налады",
+  "jellyfin.livetv.series_settings": "Налады серыі"
 }

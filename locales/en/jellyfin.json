@@ -1622,12 +1622,16 @@
     "value": "Channels",
     "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
   },
-  "jellyfin.livetv.save_settings": {
-    "value": "Save",
-    "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
-  },
   "jellyfin.livetv.all_recordings": {
     "value": "All Recordings",
     "description": "Live TV DVR catalogue and recording options using Jellyfin Web labels"
+  },
+  "jellyfin.livetv.timer_settings": {
+    "value": "Settings",
+    "description": "Live TV programme recording options button"
+  },
+  "jellyfin.livetv.series_settings": {
+    "value": "Series settings",
+    "description": "Live TV programme recording options button"
   }
 }

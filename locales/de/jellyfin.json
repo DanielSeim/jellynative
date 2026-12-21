@@ -389,6 +389,7 @@
   "jellyfin.livetv.minutes_after": "Minuten nach",
   "jellyfin.livetv.air_time": "Ausstrahlungszeit",
   "jellyfin.livetv.channels_label": "Kanäle",
-  "jellyfin.livetv.save_settings": "Speichern",
-  "jellyfin.livetv.all_recordings": "Alle Aufnahmen"
+  "jellyfin.livetv.all_recordings": "Alle Aufnahmen",
+  "jellyfin.livetv.timer_settings": "Einstellungen",
+  "jellyfin.livetv.series_settings": "Serieneinstellungen"
 }
