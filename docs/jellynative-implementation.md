@@ -892,3 +892,7 @@ Display stages Theme Songs and Theme Videos with the other account-local choices
 ### Fullscreen video track choices
 
 The [stock LG NativeShell reference](https://github.com/DanielSeim/jellynative/actions/runs/50824619622) and [signed native proof](https://github.com/DanielSeim/jellynative/actions/runs/50837534965) verify the fullscreen Audio and Subtitles sheets. The native root uses the server DisplayTitle in source order, centered 77px rows, the top-left Back arrow, and checked selection. Actual German audio and subtitle choices advance the native video session. The measured stock labels use 27 logical pixels; native uses the hint-safe 28px body rung to pass the ARM fallback font audit. The native primary subtitle sheet also retains Timing, Style and Download subtitles. Secondary subtitle playback and exact on-device typography and composition remain open.
+
+### Fullscreen video settings choices
+
+The [stock reference](https://github.com/DanielSeim/jellynative/actions/runs/50824619622) and [native signed proof](https://github.com/DanielSeim/jellynative/actions/runs/50837539303) verified the fullscreen settings interaction, Quality selector, actual Subtitle Offset timing handoff and advancing server-transcoded video after lowering quality. The existing playback diagnostics are reachable from Playback Info. The stock Repeat Mode, Aspect Ratio, Playback Speed, exact source-relative Quality choices and stock presentation of playback data are tracked separately. Physical playback and composition remain pending.
