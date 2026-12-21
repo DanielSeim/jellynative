@@ -183,7 +183,7 @@ impl ShelfLayout {
             Some(HubIdentity::Identifier { id: "home.mymedia.small", .. }) => Self::LibrarySmall,
             Some(HubIdentity::Identifier { id: NEXT_UP_SHELF, .. }) => Self::NextUp,
             Some(HubIdentity::Identifier { id: crate::jf::HOME_MUSIC_RECENT, .. }) => Self::HomeMusic,
-            Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. }) => Self::Resume,
+            Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME | crate::jf::ACTIVE_RECORDINGS_SHELF, .. }) => Self::Resume,
             Some(HubIdentity::ContinueWatching) if library_home => Self::Resume,
             Some(HubIdentity::Identifier { id: "favorite.episodes" | "favorite.videos" | "favorite.musicvideos", .. }) =>
                 Self::FavoriteLandscape,
@@ -1600,7 +1600,9 @@ impl HomeScreen {
                     return;
                 }
                 let identity = self.rows.get(row).and_then(|h| h.identity.borrowed());
-                if matches!(identity, Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. })) {
+                if matches!(identity, Some(HubIdentity::Identifier { id: crate::jf::ACTIVE_RECORDINGS_SHELF, .. })) {
+                    (item, HomeReq::Play { sid: item.sid, rk: item.rk.clone(), resume_ns: 0 })
+                } else if matches!(identity, Some(HubIdentity::Identifier { id: crate::jf::HOME_AUDIO_RESUME, .. })) {
                     (item, HomeReq::Play { sid: item.sid, rk: item.rk.clone(),
                         resume_ns: item.resume_ms.saturating_mul(1_000_000) })
                 } else if matches!(identity, Some(HubIdentity::ContinueWatching)) {

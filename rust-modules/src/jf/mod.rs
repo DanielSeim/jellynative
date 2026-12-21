@@ -49,7 +49,7 @@ pub mod ticks;
 pub(crate) mod trickplay;
 pub(crate) mod url;
 
-pub use api::{Jf, JfHomeShelf, JfPage, JfSearch, JfShelf, HOME_AUDIO_RESUME, HOME_MUSIC_RECENT, LIVE_SHELF, MY_MEDIA_SHELF, NEXT_UP_SHELF, SEARCH_GROUPS};
+pub use api::{Jf, JfHomeShelf, JfPage, JfSearch, JfShelf, ACTIVE_RECORDINGS_SHELF, HOME_AUDIO_RESUME, HOME_MUSIC_RECENT, LIVE_SHELF, MY_MEDIA_SHELF, NEXT_UP_SHELF, SEARCH_GROUPS};
 
 #[cfg(test)]
 pub(crate) mod live_tests;

@@ -282,6 +282,22 @@ mod tests {
         assert_eq!(titles, ["No Logo"]);
     }
     #[test]
+    fn an_active_virtual_recording_without_artwork_keeps_its_identity() {
+        let recording = dto(r#"{"Id":"2123456789abcdef0123456789abcdef","Name":"Fixture News","Type":"Recording","SeriesName":"Fixture Series","IndexNumber":3,"ParentIndexNumber":2}"#);
+        let shelf = crate::jf::JfShelf { identifier: crate::jf::ACTIVE_RECORDINGS_SHELF.into(),
+            title: "Active Recordings".into(), key: "/LiveTv/Recordings?IsInProgress=true".into(),
+            items: vec![recording.clone()], ..Default::default() };
+        let built = super::super::project_jf(&[crate::jf::JfHomeShelf::Items(shelf)], &[], ServerId::from_raw(2), false);
+        let row = &built.shelves[0].items[0];
+        assert_eq!(row.rk, ids::rating_key(&recording.id));
+        assert_eq!(row.sid, ServerId::from_raw(2));
+        assert_eq!(row.title, "Fixture News");
+        assert_eq!(row.show_title, "Fixture Series");
+        assert_eq!((row.season_index, row.ep_index), (2, 3));
+        assert!(row.still.is_empty() && row.part.is_empty());
+    }
+
+    #[test]
     fn home_episode_images_apply_to_continue_watching_and_next_up() {
         let episode = dto(r#"{"Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Name":"Episode","Type":"Episode","SeriesId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","SeriesName":"Show","SeriesThumbImageTag":"series-art","ImageTags":{"Primary":"episode-art"}}"#);
         for (enabled, owner, slot) in [(false,"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Thumb"),
