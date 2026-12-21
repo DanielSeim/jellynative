@@ -145,6 +145,21 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC4
+
+The [RC4 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50752149282/artifacts/17417382126) was built from exact source `f6efbb5245325b19a81ed7f6ab8da6dd2a42e8de`. Its ARMv7 IPK is 23,280,890 bytes with SHA-256
+
+```
+cc352c879c2bd9981942d580e2c279ca2f41355213827bedbcf4cd7330e1e9e2  io.github.danielseim.jellynative_1.0.0_arm.ipk
+b4e224bfded7385e952f947c13903a2efe2f9bf1338f492cf031ec21ddac38f9  nativejelly-source-1.0.0.tar.gz
+```
+
+- [Exact host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/50752886382) passed (5,671 default and 5,801 host-simulator unit tests; zero failed and 43 ignored in each suite).
+- [Official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/50752890420) and [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/50752152330) passed against that source. macOS replay was excluded.
+- [Package and source verification](https://github.com/DanielSeim/jellynative/actions/runs/50752149282) passed the firmware compatibility gates, the manifest hash check, isolated offline reconstruction and promotion rehearsal. The rebuilt IPK hash is `da0024ad1f75769fefa8205d755b85cc6a1e1dc06e343bc76cb747b96898282c`. The rebuild was not bit-identical; only the native executable differs inside the package. Verify and use the original IPK digest for acceptance.
+
+RC4 includes the stock Live TV navigation, programme and channel detail, guide, recording management and settings, completed recording playback, and permission-gated media deletion that followed RC3. The candidate release notes' earlier DVR wording predates these proofs. Remaining administrative and appearance parity work is tracked in the roadmap. Physical acceptance of this exact IPK, including rootless installation, physical playback, FLAC, remote, rollback and performance, remains pending. Stable publication and the Homebrew catalog detail-page check remain conditional on that acceptance.
+
 ### Release candidate RC3
 
 The [RC3 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50703826365/artifacts/17398660109) was built from exact source `bd15cc93d90efd6cc523882ca29983180f5c61cf`. Its ARMv7 IPK is 23,002,668 bytes with SHA-256
