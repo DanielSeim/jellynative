@@ -369,6 +369,10 @@ impl Roster {
             if s.episode_home_images.is_none() { s.episode_home_images = old.episode_home_images; }
             if s.detail_backdrops.is_none() { s.detail_backdrops = old.detail_backdrops; }
             if s.next_up.is_none() { s.next_up = old.next_up; }
+            if s.library_page_size.is_none() { s.library_page_size = old.library_page_size; }
+            if s.screensaver.is_none() { s.screensaver = old.screensaver; }
+            if s.artwork.is_none() { s.artwork = old.artwork; }
+            if s.theme.is_none() { s.theme = old.theme; }
             if s.live_guide.is_none() { s.live_guide = old.live_guide; }
             if s.live_program_options.is_none() { s.live_program_options = old.live_program_options; }
         }
