@@ -600,3 +600,5 @@ The six text sizes and the staged weight and color add the screen shape 11603982
 The stock subtitle line slider and preview change the screen shape to 7779845003883875534 and combined fingerprint to 18108163691554206432. All three anchors were recaptured and validated in [50763060918](https://github.com/DanielSeim/jellynative/actions/runs/50763060918).
 
 The stock subtitle styling mode and shadow options change the screen shape to 5416722291504704470 and combined fingerprint to 2821717254331084828. The three anchors were recaptured and validated in [50766428819](https://github.com/DanielSeim/jellynative/actions/runs/50766428819).
+
+The stock subtitle font choices change the screen shape to 11511821155399080580 and combined fingerprint to 1909283651786986098. The three anchors were recaptured and validated in [50769200578](https://github.com/DanielSeim/jellynative/actions/runs/50769200578).
