@@ -383,6 +383,25 @@ pub(crate) fn page(
     })
 }
 
+fn patch<T: PartialEq + serde::Serialize>(
+    obj: &mut serde_json::Map<String, serde_json::Value>,
+    field: &str,
+    before: &T,
+    after: &T,
+    current: &T,
+) -> Result<(), Error> {
+    if before != after {
+        if current != before {
+            return Err(Error::Failed);
+        }
+        obj.insert(
+            field.into(),
+            serde_json::to_value(after).map_err(|_| Error::Failed)?,
+        );
+    }
+    Ok(())
+}
+
 /// Update only stock form fields; preserve fresh server-owned identity and unrelated preferences.
 pub(crate) fn save(
     sid: ServerId,
@@ -401,14 +420,6 @@ pub(crate) fn save(
     let mut raw: serde_json::Value = get(&session, &path)?;
     let current = settings(before.kind, &before.id, &raw)?;
     let obj = raw.as_object_mut().ok_or(Error::Failed)?;
-    macro_rules! field {
-        (:literal,:ident) => {
-            if before.!=after. {
-                if current.!=before.{return Err(Error::Failed);}
-                obj.insert(.into(),serde_json::json!(after.));
-            }
-        };
-    }
     if after.pre_seconds < 0
         || after.post_seconds < 0
         || after.pre_seconds > i32::MAX as i64
@@ -417,14 +428,56 @@ pub(crate) fn save(
     {
         return Err(Error::Failed);
     }
-    field!("PrePaddingSeconds", pre_seconds);
-    field!("PostPaddingSeconds", post_seconds);
+    patch(
+        obj,
+        "PrePaddingSeconds",
+        &before.pre_seconds,
+        &after.pre_seconds,
+        &current.pre_seconds,
+    )?;
+    patch(
+        obj,
+        "PostPaddingSeconds",
+        &before.post_seconds,
+        &after.post_seconds,
+        &current.post_seconds,
+    )?;
     if before.kind == Kind::SeriesTimer {
-        field!("RecordNewOnly", new_only);
-        field!("SkipEpisodesInLibrary", skip_existing);
-        field!("RecordAnyChannel", any_channel);
-        field!("RecordAnyTime", any_time);
-        field!("KeepUpTo", keep_up_to);
+        patch(
+            obj,
+            "RecordNewOnly",
+            &before.new_only,
+            &after.new_only,
+            &current.new_only,
+        )?;
+        patch(
+            obj,
+            "SkipEpisodesInLibrary",
+            &before.skip_existing,
+            &after.skip_existing,
+            &current.skip_existing,
+        )?;
+        patch(
+            obj,
+            "RecordAnyChannel",
+            &before.any_channel,
+            &after.any_channel,
+            &current.any_channel,
+        )?;
+        patch(
+            obj,
+            "RecordAnyTime",
+            &before.any_time,
+            &after.any_time,
+            &current.any_time,
+        )?;
+        patch(
+            obj,
+            "KeepUpTo",
+            &before.keep_up_to,
+            &after.keep_up_to,
+            &current.keep_up_to,
+        )?;
     }
     let body = serde_json::to_vec(&raw).map_err(|_| Error::Failed)?;
     session.send(Method::Post, &path, Some(&body))?;
