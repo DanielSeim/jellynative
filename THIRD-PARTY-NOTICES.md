@@ -239,6 +239,18 @@ added (family and full name "PlxSubs" and "Inter", under non-English language ID
 selects them as fallbacks. The recipe is `tools/cut-noto-subs.py`; the manifest
 `fonts/subs/manifest.json` records every input and output hash.
 
+**Selectable subtitle appearance fonts** — unmodified TrueType files in `pkg/fonts/subs`.
+The files and their SHA-256 values are pinned in `pkg/fonts/subs/manifest.json` to Google Fonts
+commit `ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9`. All are distributed under the
+SIL Open Font License 1.1, the full license text shipped as `OFL.txt`.
+
+- Courier Prime: Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime).
+- PT Serif: Copyright (c) 2010, ParaType Ltd. (http://www.paratype.com/public), with Reserved Font Names PT Sans, PT Serif and ParaType.
+- IBM Plex Mono: Copyright © 2017 IBM Corp. with Reserved Font Name Plex.
+- Kaushan Script: Copyright (c) 2011, Pablo Impallari (www.impallari.com), and Copyright (c) 2011, Igino Marini (www.ikern.com), with Reserved Font Name Kaushan Script.
+- Comic Neue: Copyright 2014 The Comic Neue Project Authors (https://github.com/crozynski/comicneue).
+- Alegreya Sans SC: Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans).
+
 ### 2.4 Rust code statically linked into `nativejelly`
 
 The application core is Rust. The Rust standard library is compiled from source

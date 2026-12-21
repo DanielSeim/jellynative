@@ -2083,5 +2083,106 @@
    "zh-TW",
    "ko"
   ]
- }
+ },
+ "appearance_faces": [
+  {
+   "file": "CourierPrime-Regular.ttf",
+   "family": "Courier Prime",
+   "choice": "typewriter",
+   "sha256": "72f793376f8e2841656bf21d77a5de010f2929bd6956a22ee848ad0c7eb978af",
+   "bytes": 71188,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/courierprime/CourierPrime-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "CourierPrime-Bold.ttf",
+   "family": "Courier Prime",
+   "choice": "typewriter",
+   "sha256": "ff1f38786c849d1c41fa8e447960abdb2bd75fdfb0cfcdeb524fad65a5af3638",
+   "bytes": 72856,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/courierprime/CourierPrime-Bold.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "PT_Serif-Web-Regular.ttf",
+   "family": "PT Serif",
+   "choice": "print",
+   "sha256": "a4951fade06ff8f09b7673aa81ffb65a8cd409e24d3289a6dc670bc4dda2557a",
+   "bytes": 359048,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "PT_Serif-Web-Bold.ttf",
+   "family": "PT Serif",
+   "choice": "print",
+   "sha256": "038ba7336bd7ea14f12ad155bed51a4345cac5153275d521dec3ba04021c526e",
+   "bytes": 339996,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ptserif/PT_Serif-Web-Bold.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "IBMPlexMono-Regular.ttf",
+   "family": "IBM Plex Mono",
+   "choice": "console",
+   "sha256": "6a3412f058c7d8dfd9170c41e85ade48e5156ecb89356110ca57a0a27734af46",
+   "bytes": 135580,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/IBMPlexMono-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "IBMPlexMono-Bold.ttf",
+   "family": "IBM Plex Mono",
+   "choice": "console",
+   "sha256": "ac27abd6450a64dd94467580a02fe6235156d5b92f2926ebbc8e7489df64e0be",
+   "bytes": 137784,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexmono/IBMPlexMono-Bold.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "KaushanScript-Regular.ttf",
+   "family": "Kaushan Script",
+   "choice": "cursive",
+   "sha256": "6d8d379d9bba98178bee476d68114c8f83812c18005ecccf679e70f60e03d8f6",
+   "bytes": 210672,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/kaushanscript/KaushanScript-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "ComicNeue-Regular.ttf",
+   "family": "Comic Neue",
+   "choice": "casual",
+   "sha256": "a0ee5a37c8b27c4db0700137d928598b1e23b0089e1546a8961909176b779360",
+   "bytes": 57248,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/comicneue/ComicNeue-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "ComicNeue-Bold.ttf",
+   "family": "Comic Neue",
+   "choice": "casual",
+   "sha256": "3e7e5fccfd7e0788f317b43312151c1bd5cf058c9697a8d83eac3939050bd61e",
+   "bytes": 55716,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/comicneue/ComicNeue-Bold.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "AlegreyaSansSC-Regular.ttf",
+   "family": "Alegreya Sans SC",
+   "choice": "small_caps",
+   "sha256": "0c5d4abcdd83af0ce9f5d4ca49f226c2b3030d2a83adf92cb5a5c2638c8e68b0",
+   "bytes": 267620,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alegreyasanssc/AlegreyaSansSC-Regular.ttf",
+   "license": "OFL-1.1"
+  },
+  {
+   "file": "AlegreyaSansSC-Bold.ttf",
+   "family": "Alegreya Sans SC",
+   "choice": "small_caps",
+   "sha256": "1f7f1ca33c4ae013a94d374106fd4044820b3d915e7f7a22182ddaf49b9c7912",
+   "bytes": 275612,
+   "source": "https://github.com/google/fonts/blob/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alegreyasanssc/AlegreyaSansSC-Bold.ttf",
+   "license": "OFL-1.1"
+  }
+ ]
 }
