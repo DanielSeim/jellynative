@@ -118,6 +118,8 @@ pub mod size {
     pub const JELLYFIN_CARD_TITLE: c_int = 20;
     /// Dates and parent titles under a Jellyfin TV card title.
     pub const JELLYFIN_CARD_CAPTION: c_int = 17;
+    /// Row captions in the official Jellyfin TV fullscreen playback action sheets (27 CSS px).
+    pub const JELLYFIN_ACTION_SHEET: c_int = 27;
     /// Full-bleed hero title — the home + detail hero headline.
     pub const HERO: c_int = 72;
     /// Full-card display title — the post-play (Up Next) card's episode name
