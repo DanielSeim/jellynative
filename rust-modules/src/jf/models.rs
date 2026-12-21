@@ -282,6 +282,8 @@ pub struct BaseItemDto {
     pub current_program: Option<Box<BaseItemDto>>,
     /// The channel a Live TV programme airs on.
     pub channel_id: Option<String>,
+    pub is_series: Option<bool>,
+    pub episode_title: Option<String>,
     pub official_rating: Option<String>,
     pub community_rating: Option<f64>,
     pub critic_rating: Option<f64>,

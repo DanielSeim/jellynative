@@ -982,7 +982,7 @@ impl LiveTvScreen {
         p.rrect(rect, LIST_RADIUS, LIST_RADIUS, theme::JELLYFIN_HEADER);
         let art = Rect::new(rect.x + 13.0, rect.y + 13.0, 240.0, 240.0);
         if !widgets::draw_contained_art(p, art, row.movie.sid.raw(), &row.movie.thumb, 0.0) {
-            crate::ui::icons::draw(p, Icon::LibraryTv, Rect::new(art.cx()-50.0,art.cy()-50.0,100.0,100.0), theme::JELLYFIN_CARD_ICON);
+            crate::ui::icons::draw(p, Icon::LibraryLiveTv, Rect::new(art.cx()-50.0,art.cy()-50.0,100.0,100.0), theme::JELLYFIN_CARD_ICON);
         }
         let name = if row.channel.number.is_empty() { row.movie.title.clone() }
             else { format!("{} {}", row.channel.number, row.movie.title) };
@@ -1543,7 +1543,7 @@ impl LogicalState for LiveTvScreen {
             for p in &ch.programmes {
                 c.str(&p.id).str(&p.name).u64(p.start_ms as u64).u64(p.end_ms as u64).u32(p.genres.len() as u32);
                 for genre in &p.genres { c.str(genre); }
-                c.str(&p.thumb);
+                c.str(&p.thumb).str(&p.episode_caption);
             }
         }
         c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.pan.pos).f32(self.pan.vel)
@@ -1555,7 +1555,7 @@ impl LogicalState for LiveTvScreen {
                 let p = &detail.programme;
                 c.str(&p.id).str(&p.name).str(&p.overview).u32(p.genres.len() as u32);
                 for genre in &p.genres { c.str(genre); }
-                c.str(&p.thumb).u64(p.start_ms as u64).u64(p.end_ms as u64).u64(detail.read_unix_s as u64);
+                c.str(&p.thumb).str(&p.episode_caption).u64(p.start_ms as u64).u64(p.end_ms as u64).u64(detail.read_unix_s as u64);
             });
             c.bool(detail.returning_to_channel).option(detail.return_time, |c, at| { c.u64(at as u64); }).u32(detail.programme_index as u32).option(detail.return_program,|c,elem|{c.u32(elem);});
         }).option(self.restore, |c, elem| { c.u32(elem); }).u32(self.detail_top as u32);

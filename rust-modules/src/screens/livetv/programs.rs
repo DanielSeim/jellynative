@@ -26,9 +26,7 @@ const LIST_FIRST: u32 = FIRST + 512;
 const LIST_PREVIOUS: u32 = FIRST + 1024;
 const LIST_NEXT: u32 = FIRST + 1025;
 const LIST_RETRY: u32 = FIRST + 1026;
-const LIST_COLUMNS: usize = 6;
-const LIST_TOP: f32 = 321.0;
-const LIST_PITCH: f32 = 500.0;
+const LIST_TOP: f32 = 352.0;
 pub(super) const CLIP: Rect = Rect::new(0.0, 117.0, 1920.0, 963.0);
 const TOP: f32 = 213.0;
 const LEFT: f32 = 76.0;
@@ -56,6 +54,14 @@ pub(super) struct Programs {
     left: [usize; 6],
     listing: Option<Listing>,
     pending: Option<u32>,
+}
+
+fn columns(section: ProgramSection) -> usize {
+    if section == ProgramSection::Movies {
+        6
+    } else {
+        4
+    }
 }
 
 fn label(section: ProgramSection) -> &'static str {
@@ -395,19 +401,21 @@ impl Programs {
             }
             let index = self.list_index(elem)?;
             let count = listing.page.as_ref()?.cards.len();
+            let columns = columns(listing.section);
             let next = match dir {
-                Dir::Left => (index % LIST_COLUMNS > 0).then(|| index - 1),
-                Dir::Right => (index % LIST_COLUMNS + 1 < LIST_COLUMNS && index + 1 < count)
-                    .then_some(index + 1),
+                Dir::Left => (index % columns > 0).then(|| index - 1),
+                Dir::Right => {
+                    (index % columns + 1 < columns && index + 1 < count).then_some(index + 1)
+                }
                 Dir::Up => {
-                    if index >= LIST_COLUMNS {
-                        Some(index - LIST_COLUMNS)
+                    if index >= columns {
+                        Some(index - columns)
                     } else {
                         return actions.first().copied();
                     }
                 }
-                Dir::Down => (index / LIST_COLUMNS + 1 < count.div_ceil(LIST_COLUMNS))
-                    .then_some((index + LIST_COLUMNS).min(count - 1)),
+                Dir::Down => (index / columns + 1 < count.div_ceil(columns))
+                    .then_some((index + columns).min(count - 1)),
             };
             return next.map(|index| LIST_FIRST + index as u32);
         }
@@ -439,17 +447,13 @@ impl Programs {
     }
 
     fn visible(shelf: usize) -> usize {
-        if shelf == 0 {
-            4
-        } else {
-            6
-        }
+        columns(ProgramSection::ALL[shelf])
     }
 
     pub(super) fn focus(&mut self, elem: u32) {
         if let Some(index) = self.list_index(elem) {
             if let Some(listing) = &mut self.listing {
-                listing.top = index / LIST_COLUMNS;
+                listing.top = index / columns(listing.section);
             }
             return;
         }
@@ -468,12 +472,23 @@ impl Programs {
     }
 
     fn section_height(&self, shelf: usize) -> f32 {
-        if self.shelves[shelf].cards.is_empty() {
-            118.0
-        } else if shelf == 0 {
-            490.0
+        let shelf = &self.shelves[shelf];
+        if shelf.cards.is_empty() {
+            return 118.0;
+        }
+        let base = if shelf.section == ProgramSection::Movies {
+            632.0
         } else {
-            610.0
+            490.0
+        };
+        base + if shelf
+            .cards
+            .iter()
+            .any(|card| !card.programme.episode_caption.is_empty())
+        {
+            31.0
+        } else {
+            0.0
         }
     }
 
@@ -487,25 +502,50 @@ impl Programs {
     }
 
     fn rect_at(&self, shelf: usize, index: usize, top: usize, left: usize) -> Rect {
-        let (w, h, pitch) = if shelf == 0 {
+        let (w, h, pitch) = if Self::visible(shelf) == 4 {
             (393.0, 221.0, 451.0)
         } else {
             (241.0, 362.0, 299.0)
         };
         Rect::new(
             LEFT + (index as f32 - left as f32) * pitch,
-            self.heading_y_at(shelf, top) + 108.0,
+            self.heading_y_at(shelf, top)
+                + 108.0
+                + if self.shelves[shelf]
+                    .cards
+                    .iter()
+                    .any(|card| !card.programme.episode_caption.is_empty())
+                    && self.shelves[shelf].cards[index]
+                        .programme
+                        .episode_caption
+                        .is_empty()
+                {
+                    15.0
+                } else {
+                    0.0
+                },
             w,
             h,
         )
     }
 
     fn list_rect(&self, index: usize, top: usize) -> Rect {
+        let listing = self.listing.as_ref().expect("category list");
+        let count = listing.page.as_ref().expect("category page").cards.len();
+        let columns = columns(listing.section);
+        let (w, h, pitch, row_pitch) = if columns == 4 {
+            (390.0, 219.0, 448.3, 408.0)
+        } else {
+            (241.0, 362.0, 298.9, 515.0)
+        };
+        let row = index / columns;
+        let in_row = (count - row * columns).min(columns);
+        let x = LEFT + (columns - in_row) as f32 * pitch * 0.5;
         Rect::new(
-            76.0 + (index % LIST_COLUMNS) as f32 * 299.0,
-            LIST_TOP + (index / LIST_COLUMNS) as f32 * LIST_PITCH - top as f32 * LIST_PITCH,
-            241.0,
-            362.0,
+            x + (index % columns) as f32 * pitch,
+            LIST_TOP + (row as f32 - top as f32) * row_pitch,
+            w,
+            h,
         )
     }
 
@@ -517,7 +557,7 @@ impl Programs {
                     if drawn {
                         self.listing.as_ref()?.top
                     } else {
-                        index / LIST_COLUMNS
+                        index / columns(self.listing.as_ref()?.section)
                     },
                 ));
             }
@@ -643,14 +683,9 @@ impl Programs {
         let clip = Rect::new(0.0, LIST_TOP - 20.0, 1920.0, 1080.0 - LIST_TOP + 20.0);
         let _scope = f.clip(p, clip);
         let clipped = p.clipped(clip);
-        let first = listing.top * LIST_COLUMNS;
-        for (index, card) in page
-            .cards
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(LIST_COLUMNS * 3)
-        {
+        let columns = columns(listing.section);
+        let first = listing.top * columns;
+        for (index, card) in page.cards.iter().enumerate().skip(first).take(columns * 3) {
             let elem = LIST_FIRST + index as u32;
             let rect = self.list_rect(index, listing.top);
             self.draw_program_card(
@@ -691,7 +726,7 @@ impl Programs {
             res: (rect.w as i32, rect.h as i32),
             title: &card.programme.name,
             fallback: JellyfinCard::Media {
-                icon: Some(Icon::LibraryTv),
+                icon: Some(Icon::LibraryLiveTv),
                 watched: false,
             },
         };
@@ -700,7 +735,16 @@ impl Programs {
         let on_now = section == ProgramSection::OnNow;
         let progress = (on_now && start <= now && now < end)
             .then(|| (now - start) as f32 / (end - start).max(1) as f32);
-        card_row::draw_webos_tile(p, art, rect, focused == Some(elem), progress);
+        card_row::draw_webos_tile(p, art, rect, focused == Some(elem), None);
+        if let Some(frac) = progress {
+            crate::ui::widgets::meter(
+                p,
+                Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 8.0),
+                frac,
+                theme::JELLYFIN_HEADER_ACTIVE,
+                theme::GUIDE_PROGRESS_TRACK,
+            );
+        }
         let time = |ms: i64| {
             fmt::time_of_day(
                 ms.div_euclid(1000),
@@ -708,18 +752,34 @@ impl Programs {
             )
         };
         let times = format!("{} - {}", time(start), time(end));
-        let caption = if on_now {
+        let caption = if on_now && self.listing.is_none() {
             times
         } else {
             format!(
                 "{} {}",
                 fmt::date_of_day(start.div_euclid(1000), false),
-                times
+                time(start)
             )
         };
-        card_row::draw_webos_tile_labels(p, rect, &card.programme.name, &caption, f.measure);
+        card_row::draw_webos_tile_label_lines(
+            p,
+            rect,
+            &card.programme.name,
+            [&card.programme.episode_caption, &caption],
+            f.measure,
+        );
         if f.records_stops() {
-            let hit = Rect::new(rect.x - 13.0, rect.y - 13.0, rect.w + 26.0, rect.h + 107.0);
+            let hit = Rect::new(
+                rect.x - 13.0,
+                rect.y - 13.0,
+                rect.w + 26.0,
+                rect.h
+                    + if card.programme.episode_caption.is_empty() {
+                        107.0
+                    } else {
+                        142.0
+                    },
+            );
             f.stop(
                 p,
                 Stop {
@@ -871,6 +931,7 @@ impl Programs {
             .str(&card.programme.id)
             .str(&card.programme.name)
             .str(&card.programme.overview)
+            .str(&card.programme.episode_caption)
             .str(&card.programme.thumb)
             .u32(card.programme.genres.len() as u32);
         for genre in &card.programme.genres {

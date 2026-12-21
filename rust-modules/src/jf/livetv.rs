@@ -24,6 +24,7 @@ pub(crate) struct Programme {
     pub overview: String,
     pub genres: Vec<String>,
     pub thumb: String,
+    pub episode_caption: String,
     /// When it starts and ends, in milliseconds from the moment the guide was read; a programme
     /// on air now starts at or before 0.
     pub start_ms: i64,
@@ -216,6 +217,22 @@ pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection
     Ok(ProgramPage{section,cards,start,received,total,read_unix_s})
 }
 
+fn episode_caption(p: &BaseItemDto) -> String {
+    if !p.is_series.unwrap_or(false) {
+        return String::new();
+    }
+    let number = match (p.parent_index_number, p.index_number) {
+        (Some(season), Some(episode)) => format!("S{season}:E{episode}"),
+        (None, Some(episode)) => format!("E{episode}"),
+        _ => String::new(),
+    };
+    match (number.is_empty(), p.episode_title.as_deref().filter(|title| !title.is_empty())) {
+        (false, Some(title)) => format!("{number} - {title}"),
+        (true, Some(title)) => title.to_owned(),
+        (_, None) => number,
+    }
+}
+
 fn convert_programme(p: &BaseItemDto, now_s: i64) -> Option<Programme> {
         let start = iso_to_unix(p.start_date.as_deref()?);
         let end = iso_to_unix(p.end_date.as_deref()?);
@@ -225,6 +242,7 @@ fn convert_programme(p: &BaseItemDto, now_s: i64) -> Option<Programme> {
             overview: p.overview.clone().unwrap_or_default(),
             genres: p.genres.clone(),
             thumb: super::images::primary(p),
+            episode_caption: episode_caption(p),
             start_ms: (start - now_s) * 1000,
             end_ms: (end - now_s) * 1000,
         })

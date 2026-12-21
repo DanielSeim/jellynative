@@ -788,9 +788,14 @@ pub(crate) fn draw_webos_tile(p: Painter, art: Art, rect: Rect, focused: bool, r
 
 pub(crate) fn draw_webos_tile_labels(p: Painter, rect: Rect, title: &str, caption: &str,
     measure: &dyn nj_machine::machine::Measure) {
+    draw_webos_tile_label_lines(p, rect, title, [caption], measure);
+}
+
+pub(crate) fn draw_webos_tile_label_lines<const N: usize>(p: Painter, rect: Rect, title: &str,
+    captions: [&str; N], measure: &dyn nj_machine::machine::Measure) {
     use crate::ui::label::{HAlign, Label};
     let y = rect.y + rect.h + 12.0;
-    for (index, text) in [title, caption].into_iter().enumerate() {
+    for (index, text) in std::iter::once(title).chain(captions.into_iter().filter(|text| !text.is_empty())).enumerate() {
         if text.is_empty() { continue; }
         let size = if index == 0 { theme::size::LABEL } else { theme::size::CAPTION };
         let measured = measure.fit_line(text, rect.w, size, false);
