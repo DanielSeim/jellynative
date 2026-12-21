@@ -25,6 +25,7 @@ mod programs;
 mod dvr;
 mod channel_filter;
 mod dvr_browser;
+mod guide_dates;
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -34,9 +35,9 @@ use crate::jf::livetv::{Channel, Error, Guide, Programme};
 use crate::appkit::channel_entry::{self, NumberEntry};
 use crate::screens::registry::{tile_facts, AppFx, AppLike, ContentReq, HomeTab, MetadataLike, PlayIntent, SyncPlayLike};
 use crate::ui::card_row;
-use crate::ui::consts::{MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
+use crate::ui::consts::{MARGIN_X, SCR_H, SCR_W};
 use crate::ui::frame::Budget;
-use crate::ui::label::{HAlign, Label, VAlign};
+use crate::ui::label::{HAlign, Label};
 use crate::ui::poster_grid::STYLE;
 use crate::ui::route_screen::RouteGround;
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind,
@@ -52,7 +53,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}}}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>},dvr_browser:{busy:bool,requested:u32,failed:bool,pending:?u32,pages:[{listing:enum,title:?str,top:u32,total:u64,start:u64,received:u64,managed:bool,origin:?u32,groups:[{title:?str,horizontal:bool,scheduled:bool,centered:bool,columns:u32,left:u32,cards:[{kind:u32,id:str,name:str,secondary:str,artwork:str,channel:str,channel_art:str,any_time:bool,any_channel:bool,start:?i64,end:?i64}]}]}],editor:?{kind:u32,id:str,closing:bool,allow_cancel:bool,busy:bool,failed:bool,confirm:bool,first:u32,origin:u32,settings:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64},draft:?{id:str,name:str,channel:str,start:?i64,pre:i64,post:i64,new_only:bool,skip_existing:bool,any_channel:bool,any_time:bool,keep:i64}}},guide_dates:{today:i64,selected:u32,left:u32,failed:bool,busy:bool,requested:?{start:i64,end:i64},days:[{start:i64,end:i64}],data:?{start:i64,end:i64,read:i64,channels:[{id:str,programmes:[{id:str,name:str,episode:str,overview:str,thumb:str,start:i64,end:i64,genres:[str]}]}]}}}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -68,6 +69,7 @@ const DVR_ACTIONS:GroupId=GroupId(8);
 const DVR_CONFIRM:GroupId=GroupId(9);
 const FILTER_GROUP: GroupId = GroupId(10);
 const DVR_BROWSER:GroupId=GroupId(11);
+const GUIDE_DATES:GroupId=GroupId(12);
 const DETAIL_PLAY: u32 = 20;
 const DETAIL_FAVORITE: u32 = 21;
 const DETAIL_PROGRAM_FIRST: u32 = crate::ui::dispatch::STRIP_BASE - 4096;
@@ -109,40 +111,31 @@ const MAX_CHANNELS: usize = ((crate::ui::dispatch::STRIP_BASE - FIRST) >> SLOT_B
 const HEADER: f32 = widgets::TOP_BAR_BOTTOM + space::LG;
 const TOOLS_H: f32 = 64.0;
 const TITLE: f32 = HEADER + 62.0;
-const META: f32 = TITLE + 80.0;
-const SUMMARY: f32 = META + space::LG;
-/// The time axis's band, then the channel rows under it.
-const AXIS_TOP: f32 = SUMMARY + 64.0;
-const AXIS_H: f32 = 44.0;
-const ROWS_TOP: f32 = AXIS_TOP + AXIS_H + space::XS;
-const ROW_H: f32 = 84.0;
-const ROW_GAP: f32 = space::XS;
-const ROW_PITCH: f32 = ROW_H + ROW_GAP;
-/// How many rows fit whole above the bottom margin.
-const ROWS: usize = ((SCR_H - MARGIN_Y - ROWS_TOP + ROW_GAP) / ROW_PITCH) as usize;
-const ROWS_CLIP: Rect = Rect::new(0.0, ROWS_TOP - space::XS, SCR_W, SCR_H - ROWS_TOP + space::XS);
-/// The guide's channel column: its logo on a card, then its name over its number.
-const LOGO_W: f32 = 148.0;
-const NAME_X: f32 = MARGIN_X + LOGO_W + space::SM;
-const NAME_W: f32 = 220.0;
-const TIMELINE_X: f32 = NAME_X + NAME_W + space::SM;
-const TIMELINE_W: f32 = SCR_W - MARGIN_X - TIMELINE_X;
-/// The seam between two cells, a cell's inner margin and its corner.
-const SEAM: f32 = 4.0;
-const CELL_PAD: f32 = space::SM;
-const CELL_RADIUS: f32 = 10.0;
-/// A half-hour mark's label box on the axis.
-const MARK_W: f32 = 160.0;
+
+/// Stock Guide date strip, half-hour timeline and channel rows at 1920x1080.
+const GUIDE_LEFT:f32=78.0;
+const AXIS_TOP:f32=260.0;
+const AXIS_H:f32=67.0;
+const ROWS_TOP:f32=336.0;
+const ROW_H:f32=80.0;
+const ROW_PITCH:f32=80.0;
+const ROWS:usize=((SCR_H-ROWS_TOP)/ROW_PITCH) as usize;
+const ROWS_CLIP:Rect=Rect::new(0.0,ROWS_TOP,SCR_W,SCR_H-ROWS_TOP);
+const TIMELINE_X:f32=307.0;
+const TIMELINE_W:f32=1549.0;
+const SEAM:f32=1.0;
+const CELL_PAD:f32=20.0;
+const MARK_W:f32=160.0;
 
 /// A favourite channel's star, in the list and the guide's channel column.
 const STAR: f32 = 28.0;
 const MINUTE_MS: i64 = 60_000;
 const HALF_HOUR_MS: i64 = 30 * MINUTE_MS;
 /// How much time the timeline spans across the screen.
-const WINDOW_MS: i64 = 4 * HALF_HOUR_MS;
+const WINDOW_MS: i64 = 144 * MINUTE_MS;
 /// The window holds still while the selection starts within this long of its left edge.
-const LEAD_MS: i64 = WINDOW_MS - 2 * HALF_HOUR_MS;
-const PX_PER_MS: f32 = TIMELINE_W / WINDOW_MS as f32;
+const LEAD_MS: i64 = 2 * HALF_HOUR_MS;
+const PX_PER_MS: f32 = 324.0 / HALF_HOUR_MS as f32;
 
 /// Stock television channel grid: six square-art cards per row, with the current programme
 /// and its time beneath the station name. An artwork slot contains the whole channel logo.
@@ -241,6 +234,7 @@ pub(crate) struct LiveTvScreen {
     programs: programs::Programs,
     dvr:dvr::Dvr,
     dvr_browser:dvr_browser::Browser,
+    guide_dates:guide_dates::Dates,
     detail: Option<DetailSelection>,
     restore: Option<u32>,
     detail_top: usize,
@@ -258,6 +252,7 @@ pub(crate) struct LiveTvScreen {
 }
 
 /// The selected cell's readout, in the words the screen draws.
+#[cfg(test)]
 #[derive(Debug, PartialEq, Eq)]
 struct Readout {
     title: String,
@@ -268,6 +263,7 @@ struct Readout {
 /// What `programme` of `channel` (named `name`) reads `age_ms` after its guide landed: the
 /// programme's name, then the channel, its times on `clock`, how long is left in it (or until it
 /// starts), and its description. A channel with no programme reads as itself.
+#[cfg(test)]
 fn readout(channel: &Channel, name: &str, programme: Option<&Programme>, age_ms: i64, clock: impl Fn(i64) -> String)
     -> Readout {
     let mut meta = Vec::new();
@@ -317,7 +313,7 @@ impl LiveTvScreen {
         Self { entry, sid, binding, lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
-            view: Show::Programs, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
+            view: Show::Programs, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), dvr_browser:dvr_browser::Browser::new(sid,binding), guide_dates:guide_dates::Dates::new(), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
             list_scroll: crate::ui::Spring::at(0.0),
             typing: NumberEntry::default(), jump: None }
     }
@@ -332,11 +328,19 @@ impl LiveTvScreen {
         self.landed.map_or(0, |at| i64::from(self.now.wrapping_sub(at)))
     }
 
-    fn origin(&self) -> i64 { origin_ms(self.read_unix_s, self.offset_s, self.age_ms()) }
+    fn origin(&self) -> i64 {
+        if self.guide_dates.is_future(){return self.guide_dates.selected_start().map_or(0,|start|(start-self.read_unix_s)*1000);}
+        if self.guide_dates.len()>0 {
+            let age=self.age_ms();let local=(self.read_unix_s+self.offset_s)*1000+age;
+            return age-local.rem_euclid(2*HALF_HOUR_MS);
+        }
+        origin_ms(self.read_unix_s,self.offset_s,self.age_ms())
+    }
 
     /// Programme time `ms` on the TV's clock.
     fn clock(&self, ms: i64) -> String {
-        crate::ui::fmt::time_of_day(self.read_unix_s + ms.div_euclid(1000), self.offset_s)
+        let absolute=self.read_unix_s+ms.div_euclid(1000);
+        crate::ui::fmt::time_of_day(absolute,crate::ui::fmt::local_offset_s(absolute))
     }
 
     fn slot(&self, p: &Programme) -> u32 {
@@ -443,6 +447,7 @@ impl LiveTvScreen {
         if self.view==Show::Programs {
             return self.programs.probe(focus.filter(|key|key.entry==self.entry).map_or(0,|key|key.elem));
         }
+        if self.view==Show::Guide {if let Some(index)=focus.filter(|key|key.entry==self.entry).and_then(|key|self.guide_dates.index(key.elem)){return format!(" view={view} day_index={index} day_start={} day_busy={} day_failed={}",self.guide_dates.selected_start().unwrap_or(0),u8::from(self.guide_dates.busy()),u8::from(self.guide_dates.failed()));}}
         let row = focus.filter(|k| k.entry == self.entry).and_then(|k| self.row_of(k.elem));
         match (row, self.focused(focus)) {
             (Some(channel), _) => format!(" view={view} ch={channel} prog=row"),
@@ -459,7 +464,7 @@ impl LiveTvScreen {
     /// The guide's selection: the focused cell, or while focus is up on the strip, the one the
     /// guide will seat on again — so the readout, the scroll and the window stay with it.
     fn selection(&self, focus: &FocusRead<u32>) -> Option<Cell> {
-        self.focused(focus.current).or_else(|| {
+        self.focused(focus.current).or_else(||focus.current.filter(|key|key.entry==self.entry).and_then(|key|self.row_of(key.elem)).map(|channel|self.landing(channel,self.age_ms()))).or_else(|| {
             let elem = focus.remembered(GUIDE)?;
             self.cell(elem).or_else(|| self.lapsed(elem))
         })
@@ -605,6 +610,7 @@ impl LiveTvScreen {
     fn show(&mut self) {
         let only = self.favourites_only && self.view != Show::Programs;
         self.rows = self.lineup.iter().filter(|row| !only || row.channel.favourite).cloned().collect();
+        if self.view==Show::Guide{self.guide_dates.apply(&mut self.rows,self.read_unix_s);}
     }
 
     /// Show only the favourites (`on`) or every channel, each view starting on its first.
@@ -679,6 +685,7 @@ impl LiveTvScreen {
         if let Some(tab)=view.dvr(){ self.dvr_browser.open(tab,fx); self.typing.cancel(); return; }
         self.dvr_browser=dvr_browser::Browser::new(self.sid,self.binding);
         self.show();
+        if view==Show::Guide { self.guide_dates.request(self.sid,self.binding,fx); }
         if self.rows.is_empty() { fx.invalidate(Provenance::Input); return; }
         let channel = selected.and_then(|at| self.rows.iter().position(|row| row.at==at)).unwrap_or(0);
         match view {
@@ -725,6 +732,8 @@ impl LiveTvScreen {
                 self.failed = false;
                 self.landed = Some(self.now);
                 self.read_unix_s = guide.read_unix_s;
+                self.guide_dates.replace(guide.range,guide.read_unix_s);
+                if self.view==Show::Guide{self.guide_dates.request(self.sid,self.binding,fx);}
                 self.programs.replace(guide.programs,guide.read_unix_s);
                 self.offset_s = crate::ui::fmt::local_offset_s(guide.read_unix_s);
                 self.lineup = guide.channels.into_iter().take(MAX_CHANNELS).enumerate().map(|(at, channel)| Row {
@@ -763,11 +772,12 @@ impl LiveTvScreen {
             if self.detail_actions().contains(&elem) { return Some(DETAIL_ACTIONS); }
             return self.detail_program_index(elem).map(|_| DETAIL_PROGRAMS);
         }
+        if self.view==Show::Guide && self.guide_dates.index(elem).is_some(){return Some(GUIDE_DATES);}
         if self.tools().contains(&elem) { return Some(TOOLS); }
         match self.view {
             Show::Programs => self.programs.contains(elem).then_some(PROGRAMS),
             Show::Channels => self.row_of(elem).map(|_| LIST),
-            Show::Guide => self.cell(elem).map(|_| GUIDE),
+            Show::Guide => (self.cell(elem).is_some()||self.row_of(elem).is_some()).then_some(GUIDE),
             _=>self.dvr_browser.contains(elem).then_some(DVR_BROWSER),
         }
     }
@@ -776,6 +786,7 @@ impl LiveTvScreen {
     /// seats on the switch for that view.
     fn seat_key<H: AppLike>(&self, group: Option<GroupId>, cx: &Cx<'_, H>) -> FocusKey<u32> {
         if self.dvr_browser.editor_open(){return self.key(if group==Some(CHROME){BACK}else{self.dvr_browser.first().unwrap_or(BACK)});}
+        if group==Some(GUIDE_DATES)&&self.view==Show::Guide{return self.key(self.guide_dates.selected().unwrap_or(SHOW_GUIDE));}
         if self.channel_filter.is_some() { return self.key(channel_filter::HEADING); }
         if self.dvr.confirming(){return self.key(dvr::KEEP);}
         if self.detail.is_some() {
@@ -980,7 +991,7 @@ impl LiveTvScreen {
                 self.restore = Some(match self.view {
                     Show::Programs => self.programs.first().unwrap_or(SHOW_PROGRAMS),
                     Show::Channels => Self::row_elem(channel),
-                    Show::Guide => self.elem(self.landing(channel, detail.return_time.map_or(self.age_ms(), |at| at-self.read_unix_s*1000))),
+                    Show::Guide => if detail.return_time.is_none(){Self::row_elem(channel)}else{self.elem(self.landing(channel, detail.return_time.map_or(self.age_ms(), |at| at-self.read_unix_s*1000)))},
                     _=>self.tab_key(),
                 });
             }
@@ -1044,41 +1055,44 @@ impl LiveTvScreen {
             SHOW_FAVOURITES => return self.filter(!self.favourites_only, fx),
             _ => {}
         }
+        if self.view==Show::Guide&&self.guide_dates.index(elem).is_some(){
+            self.guide_dates.select(elem,self.sid,self.binding,fx);
+            self.show();
+            self.scroll=crate::ui::Spring::at(0.0);
+            self.pan=crate::ui::Spring::at(0.0);
+            if !self.rows.is_empty(){fx.remember(GUIDE,self.elem(self.landing(0,self.age_ms())));}
+            return;
+        }
         match self.view {
             Show::Programs => if !self.programs.activate(elem,self.sid,self.binding,fx) { self.open_recommended(elem,fx); },
             Show::Channels => if let Some(channel) = self.row_of(elem) { self.open_detail(channel, None, fx); },
-            Show::Guide => if let Some(cell) = self.cell(elem) { self.open_detail(cell.channel, cell.programme, fx); },
+            Show::Guide => if let Some(channel)=self.row_of(elem){self.open_detail(channel,None,fx);}else if let Some(cell) = self.cell(elem) { self.open_detail(cell.channel, cell.programme, fx); },
             _=>self.dvr_browser.activate(elem,fx),
         }
     }
 
-    /// The guide's channel column: the logo, then the channel's name over its number.
-    fn draw_channel(&self, p: Painter, channel: usize, measure: &dyn Measure) {
-        let row = &self.rows[channel];
-        let y = self.row_y(channel, self.scroll.pos);
-        let logo = Rect::new(MARGIN_X, y, LOGO_W, ROW_H);
-        card_row::draw_tile(p, Art::Poster(Some(tile_facts::of(&row.movie))), logo, 1.0, &STYLE, None);
-        let name_w = if row.channel.favourite { NAME_W - STAR - space::XS } else { NAME_W };
-        let name = measure.fit_line(&row.movie.title, name_w, size::LABEL, true);
-        let label = Label::new(name.as_ptr(), size::LABEL, theme::TEXT_PRIMARY).bold().h(HAlign::Left);
-        let half = ROW_H / 2.0;
-        if row.channel.favourite {
-            let top = if row.channel.number.is_empty() { y + (ROW_H - STAR) / 2.0 } else { y + space::XS + (half - space::XS - STAR) / 2.0 };
-            crate::ui::icons::draw(p, Icon::Star, Rect::new(NAME_X + NAME_W - STAR, top, STAR, STAR), theme::TEXT_SECONDARY);
+    /// Stock guide channel row: number and contained station artwork. A channel header is
+    /// itself a remote-focusable link to that exact channel.
+    fn draw_channel(&self,p:Painter,channel:usize,focused:bool,measure:&dyn Measure)->Rect{
+        let row=&self.rows[channel];
+        let rect=Rect::new(GUIDE_LEFT,self.row_y(channel,self.scroll.pos),TIMELINE_X-GUIDE_LEFT,ROW_H);
+        let ground=if focused{theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_MOVIE_BACKGROUND};
+        p.rrect(rect,0.0,0.0,ground);
+        let ink=if focused{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+        let number=measure.fit_line(&row.channel.number,120.0,size::HEADLINE,false);
+        Label::new(number.as_ptr(),size::HEADLINE,ink).draw(p,Rect::new(rect.x+30.0,rect.y,120.0,rect.h));
+        let art=Rect::new(TIMELINE_X-56.0,rect.y+12.0,37.0,55.0);
+        if !row.movie.thumb.is_empty(){
+            widgets::card(p,art,Art::Jellyfin{sid:self.sid.raw(),key:&row.movie.thumb,res:(37,55),title:&row.movie.title,
+                fallback:widgets::JellyfinCard::Media{icon:Some(Icon::LibraryLiveTv),watched:false}},0.0,false,1.0,0.0);
+        }else{
+            let label=measure.fit_line(&row.movie.title,127.0,size::CAPTION,false);
+            Label::new(label.as_ptr(),size::CAPTION,ink).draw(p,Rect::new(rect.x+82.0,rect.y,130.0,rect.h));
         }
-        if row.channel.number.is_empty() {
-            label.draw(p, Rect::new(NAME_X, y, name_w, ROW_H));
-        } else {
-            label.draw(p, Rect::new(NAME_X, y + space::XS, name_w, half - space::XS));
-            let number = measure.fit_line(&row.channel.number, NAME_W, size::CAPTION, false);
-            Label::new(number.as_ptr(), size::CAPTION, theme::TEXT_SECONDARY).h(HAlign::Left)
-                .draw(p, Rect::new(NAME_X, y + half, NAME_W, half - space::XS));
-        }
+        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::JELLYFIN_HEADER);
+        rect
     }
 
-    /// A channel list row: the logo, the number and name, then the programme on now with the time
-    /// left in it over a meter of how far it has aired — or the next one, or that there is no
-    /// The stock square station art is contained within a rounded card, above three caption lines.
     fn draw_channel_card(&self, p: Painter, channel: usize, focused: bool, measure: &dyn Measure) -> Rect {
         let row = &self.rows[channel];
         let rect = self.list_rect(channel, self.list_scroll.pos);
@@ -1108,54 +1122,36 @@ impl LiveTvScreen {
         rect
     }
 
-    /// Draws `cell`, and answers where it landed; nothing when it is off the window.
-    fn draw_cell(&self, p: Painter, cell: Cell, focused: bool, press: f32, measure: &dyn Measure) -> Option<Rect> {
-        let rect = self.cell_rect(cell, self.scroll.pos, self.pan.pos)?;
-        let programme = self.programme(cell);
-        let airing = programme.is_none_or(|p| p.start_ms <= self.age_ms());
-        let (fill, ink, sub) = if focused { (theme::ACCENT, theme::INK_ON_ACCENT, theme::INK_ON_ACCENT) }
-            else if airing { (theme::GUIDE_CELL_AIRING, theme::TEXT_PRIMARY, theme::TEXT_SECONDARY) }
-            else { (theme::GUIDE_CELL, theme::TEXT_READING, theme::TEXT_TERTIARY) };
-        let drawn = if focused { rect.scaled(press) } else { rect };
-        p.rrect(drawn, CELL_RADIUS, CELL_RADIUS, fill);
-        let inner = rect.w - 2.0 * CELL_PAD;
-        if inner < CELL_PAD { return Some(drawn); }
-        let (name, times) = match programme {
-            Some(pr) => (pr.name.as_str(), format!("{} – {}", self.clock(pr.start_ms), self.clock(pr.end_ms))),
-            None => (msg::jellyfin_livetv_nothing_on(), String::new()),
-        };
-        let line = measure.fit_line(name, inner, size::LABEL, focused);
-        let mut label = Label::new(line.as_ptr(), size::LABEL, ink).h(HAlign::Left);
-        if focused { label = label.bold(); }
-        let x = rect.x + CELL_PAD;
-        if times.is_empty() {
-            label.draw(p, Rect::new(x, rect.y, inner, ROW_H));
-        } else {
-            // The name in the upper half, its times in the lower.
-            let half = ROW_H / 2.0;
-            label.draw(p, Rect::new(x, rect.y + space::XS, inner, half - space::XS));
-            let when = measure.fit_line(&times, inner, size::CAPTION, false);
-            Label::new(when.as_ptr(), size::CAPTION, sub).h(HAlign::Left)
-                .draw(p, Rect::new(x, rect.y + half, inner, half - space::XS));
+    /// Draw the native stock Guide programme cell without a secondary time label.
+    fn draw_cell(&self,p:Painter,cell:Cell,focused:bool,_press:f32,measure:&dyn Measure)->Option<Rect>{
+        let rect=self.cell_rect(cell,self.scroll.pos,self.pan.pos)?;
+        let programme=self.programme(cell);
+        let airing=programme.is_some_and(|item|item.start_ms<=self.age_ms()&&item.end_ms>self.age_ms());
+        let fill=if focused{theme::JELLYFIN_HEADER_ACTIVE}else if airing{theme::JELLYFIN_HEADER}else{theme::JELLYFIN_MOVIE_BACKGROUND};
+        p.rrect(rect,0.0,0.0,fill);
+        let ink=if focused{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+        if rect.w>2.0*CELL_PAD{
+            let name=programme.map_or(msg::jellyfin_livetv_nothing_on(),|item|item.name.as_str());
+            let text=measure.fit_line(name,rect.w-2.0*CELL_PAD,size::LABEL,false);
+            Label::new(text.as_ptr(),size::LABEL,ink).draw(p,Rect::new(rect.x+CELL_PAD,rect.y,rect.w-2.0*CELL_PAD,rect.h));
         }
-        Some(drawn)
+        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::JELLYFIN_HEADER);
+        Some(rect)
     }
 
-    /// The half-hour marks across the window, each labelled with its time on the TV's clock.
-    fn draw_axis(&self, p: Painter, measure: &dyn Measure) {
-        let origin = self.origin();
-        let left = origin + (self.pan.pos * MINUTE_MS as f32) as i64;
-        let mut mark = origin + (left - origin).div_euclid(HALF_HOUR_MS) * HALF_HOUR_MS;
-        while mark <= left + WINDOW_MS {
-            let x = self.x_of(mark, self.pan.pos);
-            if x >= TIMELINE_X - 1.0 && x + MARK_W / 2.0 <= TIMELINE_X + TIMELINE_W {
-                let text = measure.fit_line(&self.clock(mark), MARK_W, size::CAPTION, false);
-                Label::new(text.as_ptr(), size::CAPTION, theme::TEXT_SECONDARY).h(HAlign::Left)
-                    .draw(p, Rect::new(x + space::XS, AXIS_TOP, MARK_W, AXIS_H));
-                p.rrect(Rect::new(x, AXIS_TOP + space::XS, 2.0, AXIS_H - 2.0 * space::XS), 1.0, 1.0,
-                    theme::TEXT_SEPARATOR);
+    /// The official guide prints the local time at each half-hour boundary.
+    fn draw_axis(&self,p:Painter,measure:&dyn Measure){
+        let origin=self.origin();
+        let left=origin+(self.pan.pos*MINUTE_MS as f32) as i64;
+        let mut mark=origin+(left-origin).div_euclid(HALF_HOUR_MS)*HALF_HOUR_MS;
+        while mark<=left+WINDOW_MS+HALF_HOUR_MS{
+            let x=self.x_of(mark,self.pan.pos);
+            if x>=TIMELINE_X-1.0&&x<=SCR_W+MARK_W*0.5{
+                let text=measure.fit_line(&self.clock(mark).to_lowercase(),MARK_W,size::HEADLINE,false);
+                Label::new(text.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+                    .draw(p,Rect::new(x-MARK_W*0.5+13.0,AXIS_TOP,MARK_W,AXIS_H));
             }
-            mark += HALF_HOUR_MS;
+            mark+=HALF_HOUR_MS;
         }
     }
 
@@ -1342,51 +1338,31 @@ impl LiveTvScreen {
         }
     }
 
-    /// The programme guide under the selected programme's readout.
-    fn draw_guide<H: AppLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        let focused = self.focused(f.focus.current);
-        let p = f.painter.alpha(f.page_alpha);
-        let width = SCR_W - 2.0 * MARGIN_X;
-        // Before the guide first takes focus the readout is the first channel's programme on now.
-        let shown = self.selection(&f.focus).or_else(|| Some(self.landing(0, self.age_ms())));
-        if let Some(cell) = shown {
-            let row = &self.rows[cell.channel];
-            let info = readout(&row.channel, &row.movie.title, self.programme(cell), self.age_ms(), |ms| self.clock(ms));
-            let title = f.measure.fit_line(&info.title, width, size::DISPLAY, true);
-            Label::new(title.as_ptr(), size::DISPLAY, theme::TEXT_PRIMARY).bold().v(VAlign::CapTop)
-                .draw(p, Rect::new(MARGIN_X, TITLE, width, 0.0));
-            let line = f.measure.fit_line(&info.meta, width, size::LABEL, false);
-            Label::new(line.as_ptr(), size::LABEL, theme::TEXT_SECONDARY)
-                .draw(p, Rect::new(MARGIN_X, META, width, 0.0));
-            TextView::new(&info.overview, size::BODY, theme::TEXT_READING).with_measure(f.measure)
-                .leading(39.0).max_lines(1).draw(p, Rect::new(MARGIN_X, SUMMARY, width, 44.0));
+    /// Stock Guide date strip and timeline, with the station column retained as a focus target.
+    fn draw_guide<H:AppLike>(&mut self,f:&mut DrawFrame<'_,'_,H>){
+        let p=f.painter.alpha(f.page_alpha);
+        self.guide_dates.draw(self.entry,f);
+        self.draw_axis(p,f.measure);
+        if self.guide_dates.failed()||self.guide_dates.busy(){
+            let status=if self.guide_dates.failed(){msg::jellyfin_livetv_failed()}else{msg::jellyfin_livetv_loading()};
+            let text=f.measure.fit_line(status,600.0,size::CAPTION,false);
+            Label::new(text.as_ptr(),size::CAPTION,theme::JELLYFIN_CARD_CAPTION).h(HAlign::Right).draw(p,Rect::new(1256.0,118.0,600.0,34.0));
         }
-        self.draw_axis(p, f.measure);
-        let now_x = self.x_of(self.age_ms(), self.pan.pos);
-        let _scope = f.clip(p, ROWS_CLIP);
-        let clipped = p.clipped(ROWS_CLIP);
-        let first = (self.scroll.pos / ROW_PITCH).floor().max(0.0) as usize;
-        let press = press_scale(f.press.scale);
-        for channel in first..(first + ROWS + 2).min(self.rows.len()) {
-            self.draw_channel(clipped, channel, f.measure);
-            for cell in self.cells(channel) {
-                let on = focused == Some(cell);
-                let Some(rect) = self.draw_cell(clipped, cell, on, if on { press } else { 1.0 }, f.measure)
-                    else { continue };
-                if f.records_stops() {
-                    let rest = self.cell_rect(cell, self.scroll.pos, self.pan.pos).unwrap_or(rect);
-                    f.stop(clipped, Stop { key: self.key(self.elem(cell)), rect, rest_rect: rest, clip: ROWS_CLIP,
-                        hover: Hover::Focus, activate: Activate::Press });
-                }
+        let focused=self.focused(f.focus.current);
+        let station=f.focus.current.filter(|key|key.entry==self.entry).and_then(|key|self.row_of(key.elem));
+        let _scope=f.clip(p,ROWS_CLIP);
+        let clipped=p.clipped(ROWS_CLIP);
+        let first=(self.scroll.pos/ROW_PITCH).floor().max(0.0) as usize;
+        for channel in first..(first+ROWS+2).min(self.rows.len()){
+            let rect=self.draw_channel(clipped,channel,station==Some(channel),f.measure);
+            if f.records_stops(){f.stop(clipped,Stop{key:self.key(Self::row_elem(channel)),rect,rest_rect:rect,clip:ROWS_CLIP,hover:Hover::Focus,activate:Activate::Press});}
+            for cell in self.cells(channel){
+                let Some(rect)=self.draw_cell(clipped,cell,focused==Some(cell),1.0,f.measure)else{continue};
+                if f.records_stops(){f.stop(clipped,Stop{key:self.key(self.elem(cell)),rect,rest_rect:rect,clip:ROWS_CLIP,hover:Hover::Focus,activate:Activate::Press});}
             }
         }
-        // The "now" rule, over the cells, from the axis down through the last row.
-        if (TIMELINE_X..TIMELINE_X + TIMELINE_W).contains(&now_x) {
-            let top = ROWS_TOP - space::XS;
-            let bottom = (self.row_y(self.rows.len(), self.scroll.pos) - ROW_GAP).min(SCR_H);
-            p.rrect(Rect::new(now_x - 1.5, top, 3.0, bottom - top), 1.5, 1.5, theme::GUIDE_NOW_LINE);
-        }
     }
+
 }
 
 /// Each channel's number, in the page's order: what number entry types against.
@@ -1401,6 +1377,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
                 let minute = self.age_ms() / MINUTE_MS;
                 self.now = t.ms;
                 self.poll(fx);
+                if self.guide_dates.poll(self.sid,self.binding,fx)&&self.view==Show::Guide{self.show();self.scroll=crate::ui::Spring::at(0.0);self.pan=crate::ui::Spring::at(0.0);if !self.rows.is_empty(){fx.remember(GUIDE,self.elem(self.landing(0,self.age_ms())));}}
                 self.programs.poll(fx);
                 self.dvr.poll(t.ms,fx);
                 let editing=self.dvr_browser.editor_open();
@@ -1440,6 +1417,7 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 if self.view==Show::Programs && self.detail.is_none() { self.programs.focus(to.elem); }
+                if self.view==Show::Guide {self.guide_dates.focus(to.elem);}
                 if self.view.dvr().is_some()||self.dvr_browser.editor_open(){self.dvr_browser.focus(to.elem);}
                 if self.detail.is_some() {
                     if let Some(index) = self.detail_program_index(to.elem) {
@@ -1498,6 +1476,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             }
             return;
         }
+        if self.view==Show::Guide&&self.guide_dates.len()>0{out.push(GroupSpec{id:GUIDE_DATES,kind:GroupKind::Row{wrap:false},seat:Seat::Remembered,reachable:AxisMask::BOTH,edge:[EdgeRule::Stop;4],extent:guide_dates::FRAME,len:self.guide_dates.len(),elem:ElemKind::Control});}
         if !self.tools().is_empty() {
             // Content actions remain separate from page navigation and the channel content.
             out.push(GroupSpec { id: TOOLS, kind: GroupKind::Row { wrap: false }, seat: Seat::Projected,
@@ -1565,6 +1544,16 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
             }
             return Step::Edge;
         }
+        if self.view==Show::Guide{
+            if let Some(index)=self.guide_dates.index(key.elem){
+                let target=match dir{Dir::Left=>index.checked_sub(1),Dir::Right=>(index+1<self.guide_dates.len()).then_some(index+1),_=>None};
+                return target.map_or(Step::Edge,|index|Step::Move(self.key(key.elem-self.guide_dates.index(key.elem).unwrap_or(0) as u32+index as u32)));
+            }
+            if let Some(channel)=self.row_of(key.elem){
+                let target=match dir{Dir::Up=>channel.checked_sub(1).map(Self::row_elem),Dir::Down=>(channel+1<self.rows.len()).then(||Self::row_elem(channel+1)),Dir::Right=>Some(self.elem(self.landing(channel,self.origin()+(self.pan.pos*MINUTE_MS as f32) as i64))),_=>None};
+                return target.map_or(Step::Edge,|elem|Step::Move(self.key(elem)));
+            }
+        }
         let tools = self.tools();
         if let Some(i) = tools.iter().position(|&e| e == key.elem) {
             let next = match dir {
@@ -1598,7 +1587,7 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                 .then(|| self.landing(cell.channel + 1, self.cursor(cell))),
             _ => None,
         };
-        next.map_or(Step::Edge, |c| Step::Move(self.key(self.elem(c))))
+        next.map_or_else(||if dir==Dir::Left{Step::Move(self.key(Self::row_elem(cell.channel)))}else{Step::Edge},|c|Step::Move(self.key(self.elem(c))))
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         if let Some(expanded) = self.channel_filter {
@@ -1624,6 +1613,14 @@ impl<H: MetadataLike + SyncPlayLike> Focusable<H> for LiveTvScreen {
                 return Some(Placed { rect, rest_rect: rect, clip: DETAIL_PROGRAM_CLIP, index: Some(index as u32) });
             }
             return None;
+        }
+        if self.view==Show::Guide {
+            if let Some(rect)=self.guide_dates.rect(*key,at==At::Drawn){return Some(Placed{rect,rest_rect:rect,clip:guide_dates::FRAME,index:None});}
+            if let Some(channel)=self.row_of(*key){
+                let scroll=if at==At::Drawn{self.scroll.pos}else{self.targets(Some(self.landing(channel,self.age_ms()))).0};
+                let rect=Rect::new(GUIDE_LEFT,self.row_y(channel,scroll),TIMELINE_X-GUIDE_LEFT,ROW_H);
+                return Some(Placed{rect,rest_rect:rect,clip:ROWS_CLIP,index:Some(channel as u32)});
+            }
         }
         if self.view==Show::Programs {
             if let Some(rect)=self.programs.rect(*key,at==At::Drawn) { return Some(Placed{rect,rest_rect:rect,clip:programs::CLIP,index:None}); }
@@ -1699,6 +1696,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
             }
             return;
         }
+        if self.view==Show::Guide&&self.guide_dates.len()>0{
+            out.push(Link{from:CHROME,dir:Dir::Down,to:GUIDE_DATES});out.push(Link{from:GUIDE_DATES,dir:Dir::Up,to:CHROME});
+            let above=if self.tools().is_empty(){GUIDE_DATES}else{out.push(Link{from:GUIDE_DATES,dir:Dir::Down,to:TOOLS});out.push(Link{from:TOOLS,dir:Dir::Up,to:GUIDE_DATES});TOOLS};
+            if self.content().is_some(){out.push(Link{from:above,dir:Dir::Down,to:GUIDE});out.push(Link{from:GUIDE,dir:Dir::Up,to:above});}return;
+        }
         if !self.tools().is_empty() {
             out.push(Link { from: CHROME, dir: Dir::Down, to: TOOLS });
             out.push(Link { from: TOOLS, dir: Dir::Up, to: CHROME });
@@ -1713,8 +1715,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        if self.view != Show::Guide || self.detail.is_some() { f.painter.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND); }
-        else { self.ground.draw_default(f.painter); }
+        f.painter.rrect(Rect::FULL,0.0,0.0,theme::JELLYFIN_MOVIE_BACKGROUND);
         self.ground_ready = f.page_alpha >= 0.995;
         self.draw_page(f);
         if let Some(expanded)=self.channel_filter { channel_filter::draw(f,self.entry,expanded,self.favourites_only); }
@@ -1761,6 +1762,7 @@ impl LogicalState for LiveTvScreen {
         self.programs.write(c);
         self.dvr.write(c);
         self.dvr_browser.write(c);
+        self.guide_dates.write(c);
     }
     fn probe(&self, out: &mut String) {
         let programmes: usize = self.rows.iter().map(|r| r.channel.programmes.len()).sum();
@@ -1905,7 +1907,7 @@ mod tests {
         let mut guide_view = guide(1_765_092_600, vec![channel(), channel()]);
         guide_view.view = Show::Guide;
         assert_eq!(guide_view.group(guide_view.elem(cell)), Some(GUIDE));
-        assert_eq!(guide_view.group(LiveTvScreen::row_elem(1)), None);
+        assert_eq!(guide_view.group(LiveTvScreen::row_elem(1)), Some(GUIDE));
         assert!(guide_view.tool_checked(SHOW_GUIDE));
         // No channels: the toolbar is Retry alone.
         let none = guide(1_765_092_600, vec![]);
