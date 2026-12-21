@@ -127,6 +127,17 @@ pub(crate) enum AppFx {
         options: crate::jf::media_refresh::Options,
         reply: std::sync::mpsc::Sender<crate::jf::media_refresh::Outcome>,
     },
+    MediaMetadataRead {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        key: String,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::metadata_editor::Document, crate::jf::metadata_editor::Error>>,
+    },
+    MediaMetadataSave {
+        document: crate::jf::metadata_editor::Document,
+        draft: crate::jf::metadata_editor::Draft,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::metadata_editor::Document, crate::jf::metadata_editor::Error>>,
+    },
     MediaInfoRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1276,6 +1287,7 @@ pub(crate) enum ContentReq {
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     LiveChannelMenu { key: String, binding: crate::jf::music::Binding },
+    MediaMetadataEdited { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     Music(crate::screens::music::Page),
     MusicItemMenu { row: Box<crate::jf::music::Row>, binding: crate::jf::music::Binding,
@@ -1381,6 +1393,7 @@ pub(crate) enum ContentPanel {
     /// Add the movie on this details page to a custom video playlist.
     AddToPlaylist,
     MetadataRefresh { binding: crate::jf::music::Binding },
+    MetadataEditor { binding: crate::jf::music::Binding },
     SubtitleEditor { binding: crate::jf::music::Binding },
     /// *Track information* (`screens::tracks_panel`), opened at 1-based `page`. Every interactive
     /// opening passes 1; `/tmp/nativejelly-tracks=<n>` is the only caller that does not, and it is
@@ -1450,6 +1463,11 @@ impl ContentPanel {
             Self::AddToPlaylist => {
                 let (sid, rk) = subject?;
                 (Style::Opaque { snapshot: true }, AppArg::Playlists { sid, item: Some(rk.to_owned()) })
+            }
+            Self::MetadataEditor { binding } => {
+                let (sid, rk) = subject?;
+                if crate::jf::music::binding(sid) != Some(binding) { return None; }
+                (Style::Opaque { snapshot: true }, AppArg::MetadataEditor { sid, rk: rk.to_owned(), binding })
             }
             Self::SubtitleEditor { binding } => {
                 let (sid, rk) = subject?;
@@ -1997,6 +2015,7 @@ pub(crate) enum AppArg {
     AccountMenu,
     SyncPlayMenu,
     MetadataRefresh { sid: crate::catalog::ServerId, rk: String, binding: crate::jf::music::Binding },
+    MetadataEditor { sid: crate::catalog::ServerId, rk: String, binding: crate::jf::music::Binding },
     SubtitleEditor { sid: crate::catalog::ServerId, rk: String, binding: crate::jf::music::Binding },
     NavigationSidebar { tabs: Vec<HomeTab>, selected: HomeTab },
     Playlists { sid: crate::catalog::ServerId, item: Option<String> },
@@ -2080,7 +2099,7 @@ pub(crate) enum AppArg {
 pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8},PlaybackSkip:{sid:u32,instance:u32,token:u32,direction:u8},DateTimeLocale:{sid:u32,instance:u32,token:u32},NetworkBitrate:{sid:u32,instance:u32,token:u32,network:u8},SegmentAction:{sid:u32,instance:u32,token:u32,kind:u8}}),PreferenceDraftPicker({owner:u32,sid:u32,binding:(u32,u32),field:u8,selected:u32})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,MetadataRefresh{sid:u32,rk:str,binding:(u32,u32)},SubtitleEditor{sid:u32,rk:str,binding:(u32,u32)},NavigationSidebar{tabs:[u32],selected:u32},\
+     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,MetadataRefresh{sid:u32,rk:str,binding:(u32,u32)},SubtitleEditor{sid:u32,rk:str,binding:(u32,u32)},MetadataEditor{sid:u32,rk:str,binding:(u32,u32)},NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},LiveChannel{binding:(u32,u32)},MusicItem{group:u8,binding:(u32,u32),can_queue:bool,row:MusicRow,source:MusicListing,query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64}}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -2114,6 +2133,7 @@ impl LogicalState for AppArg {
             Self::AccountMenu => { c.u32(8); }
             Self::SyncPlayMenu => { c.u32(42); }
             Self::MetadataRefresh { sid, rk, binding } => { c.u32(46).u32(u32::from(sid.raw())).str(rk).u32(binding.0).u32(binding.1); }
+            Self::MetadataEditor { sid, rk, binding } => { c.u32(48).u32(u32::from(sid.raw())).str(rk).u32(binding.0).u32(binding.1); }
             Self::SubtitleEditor { sid, rk, binding } => { c.u32(47).u32(u32::from(sid.raw())).str(rk).u32(binding.0).u32(binding.1); }
             Self::NavigationSidebar { tabs, selected } => {
                 c.u32(38).seq(tabs.len());
@@ -2165,6 +2185,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             | AppArg::SyncPlayMenu
             | AppArg::MetadataRefresh { .. }
             | AppArg::SubtitleEditor { .. }
+            | AppArg::MetadataEditor { .. }
             | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::PlayerOverlay(_)
@@ -2204,6 +2225,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::SyncPlayMenu => 42,
             AppArg::MetadataRefresh { .. } => 46,
             AppArg::SubtitleEditor { .. } => 47,
+            AppArg::MetadataEditor { .. } => 48,
             AppArg::NavigationSidebar { .. } => 38,
             // One id for all three entry points (a card, an episode still, a season tab): they are
             // three row sets of ONE screen, and `same_instance` must never let the container think
@@ -2257,7 +2279,7 @@ impl crate::ui::screen::ScreenArg for AppArg {
         if let (Self::Playlists { sid: a, item: left }, Self::Playlists { sid: b, item: right }) = (self, other) {
             return a == b && left == right;
         }
-        if matches!(self, Self::MetadataRefresh { .. } | Self::SubtitleEditor { .. }) || matches!(other, Self::MetadataRefresh { .. } | Self::SubtitleEditor { .. }) {
+        if matches!(self, Self::MetadataRefresh { .. } | Self::SubtitleEditor { .. } | Self::MetadataEditor { .. }) || matches!(other, Self::MetadataRefresh { .. } | Self::SubtitleEditor { .. } | Self::MetadataEditor { .. }) {
             return self == other;
         }
         if let (Self::PlayerOverlay(a), Self::PlayerOverlay(b)) = (self, other) {
@@ -2355,6 +2377,7 @@ where
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
             AppArg::SyncPlayMenu => Box::new(crate::screens::syncplay_menu::SyncPlayMenu::new(entry, id)),
             AppArg::MetadataRefresh { sid, rk, binding } => Box::new(crate::screens::metadata_refresh::RefreshScreen::new(entry, id, *sid, rk.clone(), *binding)),
+            AppArg::MetadataEditor { sid, rk, binding } => Box::new(crate::screens::metadata_editor::MetadataEditor::new(entry, id, *sid, rk.clone(), *binding)),
             AppArg::SubtitleEditor { sid, rk, binding } => {
                 let part=H::metadata(cx).current().filter(|d| d.sid==*sid && d.rk==*rk).map(|d|d.part.clone()).unwrap_or_default();
                 Box::new(crate::screens::subtitle_editor::SubtitleEditor::new(entry,id,crate::jf::subtitles::Target {sid:*sid,rk:rk.clone(),part},*binding))
@@ -2540,6 +2563,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AccountMenu,
         AppArg::SyncPlayMenu,
         AppArg::MetadataRefresh { sid: crate::catalog::ServerId::UNSET, rk: "1".into(), binding: (0, 0) },
+        AppArg::MetadataEditor { sid: crate::catalog::ServerId::UNSET, rk: "1".into(), binding: (0, 0) },
         AppArg::SubtitleEditor { sid: crate::catalog::ServerId::UNSET, rk: "1".into(), binding: (0, 0) },
         AppArg::NavigationSidebar { tabs: vec![HomeTab::Home], selected: HomeTab::Home },
         AppArg::ItemMenu(ItemMenuArg {
@@ -2595,6 +2619,7 @@ pub(crate) fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::SyncPlayMenu
             | AppArg::MetadataRefresh { .. }
             | AppArg::SubtitleEditor { .. }
+            | AppArg::MetadataEditor { .. }
             | AppArg::NavigationSidebar { .. }
             | AppArg::ItemMenu(_)
             | AppArg::AltSources(_)
@@ -2693,6 +2718,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::music::queue_menu::SHAPE,
     crate::screens::metadata_refresh::SHAPE,
     crate::screens::subtitle_editor::SHAPE,
+    crate::screens::metadata_editor::SHAPE,
 ];
 
 /// The pin over [`SCREEN_SHAPES`] — bump it in the same edit that adds an entry, and say why.
@@ -2867,7 +2893,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The signed detail theme media switches join the Display draft.
 // The signed administrator metadata refresh form and its argument join the screen census.
 // The administrator subtitle editor and its exact item argument join the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0xf380ee5c8cbaec05;
+const SCREEN_SHAPES_PIN: u64 = 0x5362bb37ae2aecb5;
 
 #[cfg(test)]
 mod arg_tests {

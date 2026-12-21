@@ -1734,6 +1734,18 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MediaMetadataRead { sid, binding, key, reply } => {
+                nj_base::task::spawn_small("media-metadata-read", move || {
+                    let _ = reply.send(crate::jf::metadata_editor::open(sid, binding, &key));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaMetadataSave { document, draft, reply } => {
+                nj_base::task::spawn_small("media-metadata-save", move || {
+                    let _ = reply.send(crate::jf::metadata_editor::save(&document, &draft));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaInfoRead { sid, binding, key, reply } => {
                 nj_base::task::spawn_small("media-info", move || {
                     let _ = reply.send(crate::jf::media_info::read(sid, binding, &key));
