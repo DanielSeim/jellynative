@@ -844,6 +844,9 @@ pub(crate) struct Stream {
     /// Video track only: chroma subsampling as PMS spells it, e.g. `"4:2:0"`.
     pub(crate) chroma: String,
     pub(crate) title: String,
+    /// Jellyfin's server-formatted track caption, including codec, language and flags.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) display_title: String,
     pub(crate) sdh: bool,
     pub(crate) ad: bool,
     pub(crate) forced: bool,
@@ -2411,6 +2414,7 @@ fn convert_streams(streams: &[crate::catalog::Stream]) -> Streams {
             forced: s.forced != 0,
             default: s.is_default != 0,
             title: s.title.clone(),
+            display_title: s.display_title.clone(),
             // embedded container streams carry no delivery key; sidecars do
             external: s.stream_type == 3 && !s.key.is_empty(),
             key: s.key.clone(),

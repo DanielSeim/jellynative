@@ -81,7 +81,7 @@ use crate::ui::frame::Budget;
 use crate::ui::geom::IndexElem;
 use nj_machine::machine::{Canon, Cx, EntryId, FocusKey, GroupId, Host, Measure};
 use crate::ui::popover::Popover;
-use crate::ui::screen::{At, Dir, DrawFrame, Focusable, GroupSpec, Part, Placed, Step};
+use crate::ui::screen::{At, Dir, DrawFrame, Focusable, GroupSpec, Part, Placed, Step, Activate, Hover, Stop};
 use crate::ui::form::{Activation, Form, FormId, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::page_stack::{
     self, popover_group_of, popover_groups, popover_neighbour, popover_place,
@@ -360,6 +360,7 @@ impl SubSig {
 /// the appear fraction as a parameter instead of stepping its own [`Popover`].
 pub(crate) struct TrackMenuState {
     tab: c_int, // 0=Audio, 1=Subtitles
+    stock: bool,
     active_audio: c_int, // index into the playing item's audio list
     active_sub: c_int, // -1 = Off, else index into the playing item's subs list
     /// Both tabs' rows, declared once each as a [`TrackForm`] and resolved by [`TrackRow`]
@@ -532,6 +533,7 @@ impl TrackMenuState {
     ) -> Self {
         let mut s = TrackMenuState {
             tab,
+            stock: tracks(meta).is_some_and(|t| crate::jf::convert::media_source_id(&t.part).is_some()),
             active_audio: 0,
             active_sub: -1,
             form: TrackTable::new(BAND_BASE),
@@ -554,6 +556,7 @@ impl TrackMenuState {
             background_owner: None,
         };
         s.form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
+        if s.stock { s.form.table.set_plain_row_height(77.0); }
         s.sync_item(ps, meta);
         s.rebuild(ps, meta, tab, false);
         s
@@ -1212,7 +1215,7 @@ impl TrackMenuState {
 
     /// **LEFT**: pop a sub-page, else (on a root) the tab switch as before.
     pub(crate) fn on_left(&mut self, ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>) {
-        if !self.pop(ps, meta) {
+        if !self.pop(ps, meta) && !self.stock {
             self.focus_tab(ps, meta, 0);
         }
     }
@@ -1225,7 +1228,7 @@ impl TrackMenuState {
             if let Some(Activation::Push(dest)) = self.form.activate(sel) {
                 self.push(dest);
             }
-        } else {
+        } else if !self.stock {
             self.focus_tab(ps, meta, 1);
         }
     }
@@ -1278,13 +1281,18 @@ impl TrackMenuState {
     /// so the Audio root can be built while the menu shows Subtitles and has not stored one.
     fn audio_form_for(&self, meta: metadata::MetadataView<'_>, enh: EnhState) -> TrackForm {
         let (enhance_shown, enhance_route, enhance_disabled, enhance_subtitle_effect) = enh;
-        let mut sec = FormSection::new(nj_platform::i18n::msg::widgets_tracks_audio());
+        let mut sec = FormSection::new(if self.stock { "" } else { nj_platform::i18n::msg::widgets_tracks_audio() });
         let d = match tracks(meta) {
             Some(t) => t,
             None => return Form::new().section(sec),
         };
         let names = crate::player::SHARED.track_names.lock().unwrap();
         for (i, s) in d.audio.iter().enumerate() {
+            if self.stock {
+                let row = Row::new(stock_track_label(s, false)).server_label().checked(i as c_int == self.active_audio());
+                sec = sec.item(TrackRow::Audio(i), RowKind::Choice, (), row);
+                continue;
+            }
             let lang = if s.lang.is_empty() {
                 nj_platform::i18n::msg::widgets_tracks_unknown()
             } else {
@@ -1374,7 +1382,7 @@ impl TrackMenuState {
         self.renderer = sig.renderer;
         self.sub_sig = Some(sig);
         let (form, model) = self.sub_root_form(ps, meta);
-        self.root_tracks = model
+        self.root_tracks = if self.stock { visible_subs(ps, meta) } else { model
             .sections
             .iter()
             .flat_map(|sec| &sec.rows)
@@ -1382,8 +1390,8 @@ impl TrackMenuState {
                 SubRow::Flat(t) | SubRow::InLanguage(t) => Some(t.i),
                 _ => None,
             })
-            .collect();
-        self.other = model.other;
+            .collect() };
+        self.other = if self.stock { Vec::new() } else { model.other };
         form
     }
 
@@ -1393,13 +1401,32 @@ impl TrackMenuState {
         let locked = crate::route::live_is_own_burn(ps);
         let show_timing = crate::route::client_renders_subtitle(ps) || locked;
         let model = self.sub_model(ps, meta, show_timing);
-        let mut form = table_form(&model, self.active_sub, self.offset_ms, locked);
+        let mut form = if self.stock { self.stock_subtitle_form(ps, meta, show_timing, locked) } else { table_form(&model, self.active_sub, self.offset_ms, locked) };
         if tracks(meta).and_then(|t| crate::jf::convert::media_source_id(&t.part)).is_some() {
             form = form.section(FormSection::new("").item(
                 TrackRow::DownloadSubtitles, RowKind::Button, (), Row::new(nj_platform::i18n::msg::jellyfin_subtitles_title()),
             ));
         }
         (form, model)
+    }
+
+    fn stock_subtitle_form(&self, ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>, show_timing: bool, locked: bool) -> TrackForm {
+        use nj_platform::i18n::msg;
+        let mut section = FormSection::new("").item(TrackRow::SubOff, RowKind::Choice, (),
+            Row::new(msg::widgets_tracks_off()).checked(self.active_sub < 0));
+        if let Some(item) = tracks(meta) {
+            for index in visible_subs(ps, meta) {
+                section = section.item(TrackRow::Sub(index), RowKind::Choice, (),
+                    Row::new(stock_track_label(&item.subs[index], true)).server_label().checked(self.active_sub == index as c_int));
+            }
+        }
+        if show_timing {
+            section = section.item(TrackRow::Timing, RowKind::Button, (),
+                Row::new(msg::widgets_tracks_timing()).value(format_offset(self.offset_ms)).dim(self.active_sub < 0)).disabled(locked)
+                .item(TrackRow::Style, RowKind::Nav(TrackPage::Style), (),
+                    Row::new(msg::widgets_tracks_style())).disabled(locked);
+        }
+        Form::new().section(section)
     }
 
     /// The Subtitles model for the current item and route — the one place the root and the pages
@@ -1521,20 +1548,24 @@ impl TrackMenuState {
     /// [`TableView::layout_rev`]: text is measured when the table changed, not once per caller per
     /// frame. What is on screen is [`Self::shown_rect`], which springs toward this.
     fn panel_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock_root() { return self.form.table.webos_choice_frame(measure); }
         self.motion.natural(self.form.table.layout_rev(), || table_natural(&self.form.table, measure))
     }
 
     /// The card as it is drawn this frame: its top and left edges on their springs toward
     /// [`Self::panel_rect`], the bottom and right on the anchor.
     fn shown_rect(&self, measure: &dyn nj_machine::machine::Measure) -> Rect {
+        if self.stock_root() { return self.panel_rect(measure); }
         self.motion.shown(self.panel_rect(measure))
     }
 
     /// **Is the panel mid-transition** — resizing to a new layout or sliding a page? The player
     /// overlay holds the pointer while this is true (`Screen::pointer_held`): hover and clicks are
     /// swallowed rather than resolved against pages in motion.
+    pub(crate) fn stock_root(&self) -> bool { self.stock && self.pages.is_empty() }
+
     pub(crate) fn transitioning(&self) -> bool {
-        self.motion.transitioning()
+        !self.stock_root() && self.motion.transitioning()
     }
 
     /// `ps`/`meta` are read only for the Audio tab, and only to notice a LIVE change: a request
@@ -1567,9 +1598,11 @@ impl TrackMenuState {
         // `update` subtracts its own top/bottom padding now — pass the panel's raw height.
         let natural = self.panel_rect(measure);
         self.form.table.update(dt, natural.h);
-        self.motion.step(dt, natural);
-        self.motion.prewarm_text(natural, &self.form.table, measure);
-        self.warm_other_tab(ps, meta, measure);
+        if !self.stock_root() {
+            self.motion.step(dt, natural);
+            self.motion.prewarm_text(natural, &self.form.table, measure);
+            self.warm_other_tab(ps, meta, measure);
+        }
     }
 
     /// **Queue the ROOT page's strings on the frame the panel mounts**, from the screen's `prepare`.
@@ -1580,7 +1613,7 @@ impl TrackMenuState {
     /// (`app::run::prepare_window`), so the strings are resident before the draw. Idempotent per
     /// table layout, like `update`'s own walk; queues only, uploads nothing.
     pub(crate) fn warm_open(&self, measure: &dyn nj_machine::machine::Measure) {
-        self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure);
+        if !self.stock_root() { self.motion.warm_open(&self.form.table, || self.panel_rect(measure), measure); }
     }
 
     /// **Queue the OTHER tab's root strings once the panel is idle**, so a tab switch does not
@@ -1626,6 +1659,14 @@ impl TrackMenuState {
     }
 
     pub(crate) fn draw(&mut self, appear: f32, measure: &dyn nj_machine::machine::Measure) {
+        if self.stock_root() {
+            let p = Painter::root().alpha(appear);
+            theme::draw_stock_page(p);
+            crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, STOCK_TRACK_BACK.inset(18.5), theme::stock_text());
+            let title = if self.tab == 0 { nj_platform::i18n::msg::widgets_tracks_audio() } else { nj_platform::i18n::msg::widgets_tracks_subtitles() };
+            self.form.table.draw_webos_choices(p, self.panel_rect(measure), title, measure);
+            return;
+        }
         // The appear fade/rise — the container drives the phase and the appear spring. The dim
         // over the video plane is the container's too (`PlayerOverlayScreen::scrim`,
         // `theme::underlay::DIM_PLAYER`), painted at the end of the player's page pass.
@@ -1657,6 +1698,8 @@ impl TrackMenuState {
 /// which needs `&mut` for its own lazy layout work) stays a direct call on the owned `Panel` from
 /// `PlayerOverlayScreen::draw`'s `&mut self`; [`Part::draw`] below only registers stops, which is
 /// read-only geometry like everything else in this impl.
+const STOCK_TRACK_BACK: Rect = Rect::new(21.0, 20.0, 75.0, 75.0);
+
 pub(crate) struct TrackMenuPart<'a> {
     pub(crate) state: &'a TrackMenuState,
     pub(crate) entry: EntryId,
@@ -1695,6 +1738,14 @@ where
         popover_neighbour(self.state, self.entry, key, dir)
     }
     fn place(&self, key: &H::Elem, cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
+        if self.state.stock_root() {
+            let i = key.index()?;
+            if i == crate::ui::page_stack::TITLE_KEY { return Some(Placed { rect: STOCK_TRACK_BACK, rest_rect: STOCK_TRACK_BACK, clip: Rect::FULL, index: None }); }
+            let index = self.state.form.index_of_key(RowKey(i))? as u32;
+            let clip = self.state.panel_rect(cx.measure);
+            let rect = self.state.form.table.row_frame(clip, index as i32)?;
+            return Some(Placed { rect, rest_rect: rect, clip, index: Some(index) });
+        }
         popover_place(self.state, key, cx.measure)
     }
     fn reconcile(&self, want: FocusKey<H::Elem>, _cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
@@ -1727,6 +1778,17 @@ where
     /// popover's own paint happens directly on the owned state from `PlayerOverlayScreen::draw`
     /// (struct doc above).
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>, _rect: Rect) {
+        if self.state.stock_root() {
+            let p = Painter::root();
+            let clip = self.state.panel_rect(f.measure);
+            self.state.form.table.visible_row_frames(clip, |index, rect| {
+                if let Some(key) = self.state.form.key_at(index) {
+                    f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: H::Elem::of_index(key.0) }, rect, rest_rect: rect, clip, hover: Hover::Focus, activate: Activate::Direct });
+                }
+            });
+            f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: H::Elem::of_index(crate::ui::page_stack::TITLE_KEY) }, rect: STOCK_TRACK_BACK, rest_rect: STOCK_TRACK_BACK, clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
+            return;
+        }
         popover_register_stops(self.state, self.entry, f);
     }
 }
@@ -1843,6 +1905,18 @@ fn format_offset(ms: i64) -> String {
 // ---- section building ----
 use crate::metadata::friendly_codec; // the ONE codec→display-name map (shared with the Info card)
 use crate::metadata::track_label::Kind;
+
+/// Preserve the server's own stock caption, including codec and flags. Older cached items
+/// without a display title retain a language and codec fallback.
+fn stock_track_label(stream: &metadata::Stream, subtitle: bool) -> String {
+    if !stream.display_title.is_empty() { return stream.display_title.clone(); }
+    let lang = if stream.lang.is_empty() { nj_platform::i18n::msg::widgets_tracks_unknown() } else { &stream.lang };
+    let codec = if subtitle { stream.codec.to_ascii_uppercase() } else { audio_descriptor(stream) };
+    let mut parts = vec![lang.to_owned(), codec];
+    if stream.external { parts.push(nj_platform::i18n::msg::widgets_tracks_external().to_owned()); }
+    if stream.default { parts.push(nj_platform::i18n::msg::jellyfin_detail_default_track().to_owned()); }
+    parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" - ")
+}
 
 /// "AC-3 5.1", "Dolby TrueHD 7.1", "DTS 5.1" — a compact codec + channel-layout descriptor.
 fn audio_descriptor(s: &metadata::Stream) -> String {
@@ -3828,6 +3902,22 @@ mod focus_tests {
 
     /// A three-row Audio tab, built without a `PlaybackSession` or a playing item — nothing here
     /// reads either.
+    #[test]
+    fn stock_caption_retains_the_exact_server_display_title() {
+        let stream = metadata::Stream {
+            lang: "English".into(),
+            codec: "aac".into(),
+            display_title: "English - AAC - Stereo - Default".into(),
+            ..Default::default()
+        };
+        assert_eq!(stock_track_label(&stream, false), "English - AAC - Stereo - Default");
+        let subtitle = metadata::Stream {
+            display_title: "Deutsch - SUBRIP - External".into(),
+            ..Default::default()
+        };
+        assert_eq!(stock_track_label(&subtitle, true), "Deutsch - SUBRIP - External");
+    }
+
     fn three_row_menu() -> TrackMenuState {
         let mut sec = FormSection::new("Audio");
         for (i, label) in ["English", "Русский", "Français"].into_iter().enumerate() {
@@ -3837,6 +3927,7 @@ mod focus_tests {
         form.set(TrackForm::new().section(sec), None);
         TrackMenuState {
             tab: 0,
+            stock: false,
             active_audio: 0,
             active_sub: -1,
             form,

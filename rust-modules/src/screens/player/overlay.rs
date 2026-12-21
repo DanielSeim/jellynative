@@ -809,8 +809,10 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
                 if let Panel::Tracks(p) = &mut self.panel {
                     if crate::ui::page_stack::is_title_key(*elem) {
                         // the "< TITLE" band: a click goes back one page, and acts on no row
-                        p.pop(ps, H::metadata(cx));
-                        self.moved(fx);
+                        if !p.pop(ps, H::metadata(cx)) && p.stock_root() {
+                            self.dismiss(fx);
+                            self.closing(fx);
+                        } else { self.moved(fx); }
                         return Handled::No;
                     }
                     p.focus_key(*elem);
@@ -1002,6 +1004,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
             return crate::ui::screen::Scrim::NONE;
         }
         match self.panel {
+            Panel::Tracks(ref p) if p.stock_root() => crate::ui::screen::Scrim::NONE,
             Panel::Tracks(_) => crate::ui::screen::Scrim::over_video(DIM_PLAYER, self.corners),
             Panel::More(_) => crate::ui::screen::Scrim::over_video(DIM_SHEET, self.corners),
             // The capsule sits over the video like the Info card and the Chapters strip — no dim.
