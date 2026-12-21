@@ -1471,15 +1471,20 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     && !self.header_keys(cx).contains(&to.elem)
                 {
                     if let Some(rect) = self.rect(to.elem, cx) {
-                        if rect.y < 230.0 {
-                            self.scroll = self.scroll.saturating_sub((230.0 - rect.y) as u32);
-                        }
-                        let help_height = self.rows().get((to.elem - ROW) as usize)
-                            .is_some_and(|row| row.action.form_help().is_some());
-                        let bottom = rect.y + rect.h + if help_height { 68.0 } else { 0.0 };
-                        let limit = if self.preferences.page == Page::Subtitles && self.rows().get((to.elem - ROW) as usize)
-                            .is_some_and(|row| matches!(row.action, Action::SaveSubtitles)) { 939.0 } else { 990.0 };
-                        if bottom > limit {
+                        let rows = self.rows();
+                        let action = rows.get((to.elem - ROW) as usize).map(|row| row.action);
+                        let help_height = if action.is_some_and(|action| action.form_help().is_some()) { 68.0 } else { 0.0 };
+                        let limit = if self.preferences.page == Page::Subtitles && matches!(action, Some(Action::SaveSubtitles)) { 939.0 } else { 990.0 };
+                        let upper = if matches!(action, Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)))) {
+                            // Present the gradient sample when returning from lower appearance
+                            // controls, instead of scrolling the styling selector alone to the top.
+                            (BODY_CLIP.y + 119.6 + self.subtitle_sample_height() + 268.6)
+                                .min(limit - rect.h - help_height).max(230.0)
+                        } else { 230.0 };
+                        let bottom = rect.y + rect.h + help_height;
+                        if rect.y < upper {
+                            self.scroll = self.scroll.saturating_sub((upper - rect.y) as u32);
+                        } else if bottom > limit {
                             self.scroll = self.scroll.saturating_add((bottom - limit) as u32);
                         }
                     }
