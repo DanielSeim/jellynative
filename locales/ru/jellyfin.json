@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.fast_image_fade": "Ускорить анимации",
+  "jellyfin.user.fast_image_fade_help": "Использовать ускоренную анимацию и переходы.",
+  "jellyfin.user.blurhash": "Включить размытые заполнители для изображений",
+  "jellyfin.user.blurhash_help": "Рисунки, которые всё ещё загружаются, будут отображаться с уникальным заполнением.",
   "jellyfin.user.screensaver": "Экранная заставка",
   "jellyfin.user.screensaver_none": "Ничего",
   "jellyfin.user.screensaver_backdrop": "Фоновая заставка",

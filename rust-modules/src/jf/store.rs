@@ -202,6 +202,8 @@ pub struct Stored {
     pub(crate) library_page_size: Option<u16>,
     #[serde(default, deserialize_with = "read_screensaver", skip_serializing_if = "Option::is_none")]
     pub(crate) screensaver: Option<super::preferences::ScreensaverPreferences>,
+    #[serde(default, deserialize_with = "read_artwork", skip_serializing_if = "Option::is_none")]
+    pub(crate) artwork: Option<super::preferences::ArtworkPreferences>,
     #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
     pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
     #[serde(default, deserialize_with = "read_program_options", skip_serializing_if="Option::is_none")]
@@ -244,6 +246,7 @@ impl Stored {
             next_up: None,
             library_page_size: None,
             screensaver: None,
+            artwork: None,
             live_guide: None,
             live_program_options: None,
         }
@@ -867,6 +870,11 @@ fn read_screensaver<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<sup
     Ok(serde_json::from_value::<super::preferences::ScreensaverPreferences>(value).ok().filter(|prefs| prefs.valid()))
 }
 
+fn read_artwork<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::preferences::ArtworkPreferences>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences {
     super::preferences::DisplayPreferences {
         date_locale: user.date_locale,
@@ -875,6 +883,7 @@ fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences 
         episode_home_images: user.episode_home_images.unwrap_or(false),
         library_page_size: user.library_page_size.unwrap_or(super::preferences::DisplayPreferences::DEFAULT_PAGE_SIZE),
         screensaver: user.screensaver.unwrap_or_default(),
+        artwork: user.artwork.unwrap_or_default(),
     }
 }
 
@@ -890,16 +899,17 @@ pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: supe
         let Some(user) = roster.users.get_mut(index) else { return false; };
         if user.server != server || user.user_id != user_id { return false; }
         if display_preferences(user) == choices { return true; }
-        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver);
+        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork);
         user.date_locale = choices.date_locale;
         user.detail_backdrops = Some(choices.detail_backdrops);
         user.next_up = Some(choices.next_up);
         user.episode_home_images = Some(choices.episode_home_images);
         user.library_page_size = Some(choices.library_page_size);
         user.screensaver = Some(choices.screensaver);
+        user.artwork = Some(choices.artwork);
         if persist(roster) { true } else {
             let user = &mut roster.users[index];
-            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver) = old;
+            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork) = old;
             false
         }
     })

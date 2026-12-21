@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.fast_image_fade": "Animaciones más rápidas",
+  "jellyfin.user.fast_image_fade_help": "Las animaciones y transiciones durarán menos tiempo.",
+  "jellyfin.user.blurhash": "Mostrar una representación de las imágenes mientras cargan",
+  "jellyfin.user.blurhash_help": "Las imágenes que aún se están cargando se mostrarán con un marcador de posición único.",
   "jellyfin.user.screensaver": "Salvapantallas",
   "jellyfin.user.screensaver_none": "Nada",
   "jellyfin.user.screensaver_backdrop": "Protector de Pantalla de Fondo",
