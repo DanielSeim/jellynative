@@ -24,6 +24,7 @@ pub(crate) struct Programme {
     pub overview: String,
     pub genres: Vec<String>,
     pub thumb: String,
+    pub episode_caption: String,
     /// When it starts and ends, in milliseconds from the moment the guide was read; a programme
     /// on air now starts at or before 0.
     pub start_ms: i64,
@@ -56,9 +57,71 @@ impl Channel {
     }
 }
 
+/// The six sections on the official TV Programs page. The actual service decides which programmes
+/// match each category; the client retains the returned order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProgramSection { OnNow, Shows, Movies, Sports, Kids, News }
+
+impl ProgramSection {
+    pub(crate) const ALL: [Self; 6] = [Self::OnNow,Self::Shows,Self::Movies,Self::Sports,Self::Kids,Self::News];
+
+    fn limit(self) -> usize { if self==Self::OnNow { 24 } else { 12 } }
+
+    fn query(self, user:&str) -> String { self.request(user,None) }
+
+    fn request(self,user:&str,page:Option<usize>)->String {
+        let now=self==Self::OnNow;
+        let query=Q::new(if now { "/LiveTv/Programs/Recommended" } else { "/LiveTv/Programs" })
+            .s("UserId",user).i("Limit",if page.is_some(){PROGRAM_PAGE_SIZE as i64}else{self.limit() as i64})
+            .b("EnableTotalRecordCount",page.is_some()).i("ImageTypeLimit",1)
+            .s("Fields","ChannelInfo,PrimaryImageAspectRatio,Overview,Genres")
+            .s("EnableImageTypes",if now{"Primary,Thumb,Backdrop"}else{"Primary,Thumb"});
+        let query=if let Some(start)=page {query.i("StartIndex",start as i64).b("HasAired",false)}
+            else if now {query}else{query.b("HasAired",false)};
+        match self {
+            Self::OnNow=>query.b("IsAiring",true),
+            Self::Shows=>{
+                let query=query.b("IsSeries",true).b("IsMovie",false).b("IsNews",false);
+                if page.is_some(){query}else{query.b("IsSports",false).b("IsKids",false)}
+            }
+            Self::Movies=>query.b("IsMovie",true),
+            Self::Sports=>query.b("IsSports",true),
+            Self::Kids=>query.b("IsKids",true),
+            Self::News=>query.b("IsNews",true),
+        }.build()
+    }
+
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ProgramCard {
+    pub channel_id: String,
+    pub programme: Programme,
+    pub artwork: String,
+}
+
+pub(crate) const PROGRAM_PAGE_SIZE:usize=300;
+
+#[derive(Clone,Debug)]
+pub(crate) struct ProgramPage {
+    pub section:ProgramSection,
+    pub cards:Vec<ProgramCard>,
+    pub start:usize,
+    pub received:usize,
+    pub total:usize,
+    pub read_unix_s:i64,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ProgramShelf {
+    pub section: ProgramSection,
+    pub cards: Option<Vec<ProgramCard>>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Guide {
     pub channels: Vec<Channel>,
+    pub programs: Vec<ProgramShelf>,
     /// The moment the guide was read, in Unix seconds: programme time 0.
     pub read_unix_s: i64,
 }
@@ -84,6 +147,8 @@ impl From<RequestError> for Error {
 struct Page {
     #[serde(default)]
     items: Vec<BaseItemDto>,
+    #[serde(default)]
+    total_record_count:usize,
 }
 
 /// Read the guide from `sid`'s signed-in user. A server with no Live TV answers no channels.
@@ -100,21 +165,75 @@ pub(crate) fn guide(sid: ServerId) -> Result<Guide, Error> {
         .map_or(0, |d| d.as_secs() as i64);
     // The schedule is a nicety: a guide that will not say leaves the programmes out, not the
     // channels, and each keeps the one on now that the channel list carried.
-    let upcoming = if channels.is_empty() { Vec::new() } else {
-        read(Q::new("/LiveTv/Programs").s("UserId", &session.user)
-            .s("MinEndDate", &iso(now_s)).s("MaxStartDate", &iso(now_s + HORIZON_S))
-            .s("SortBy", "StartDate").s("Fields", "Overview,Genres").i("ImageTypeLimit", 1).s("EnableImageTypes", "Primary")
-            .b("EnableUserData", false).i("Limit", PER_CHANNEL * channels.len() as i64).build())
-            .unwrap_or_default()
+    let (upcoming,program_data) = if channels.is_empty() { (Vec::new(),Vec::new()) } else {
+        std::thread::scope(|scope| {
+            let read = &read;
+            let user = &session.user;
+            let channel_count=channels.len() as i64;
+            let schedule=nj_base::task::beside(scope,"live-guide", move || read(Q::new("/LiveTv/Programs").s("UserId",user)
+                .s("MinEndDate",&iso(now_s)).s("MaxStartDate",&iso(now_s+HORIZON_S))
+                .s("SortBy","StartDate").s("Fields","Overview,Genres").i("ImageTypeLimit",1).s("EnableImageTypes","Primary")
+                .b("EnableUserData",false).i("Limit",PER_CHANNEL*channel_count).build()).unwrap_or_default());
+            let asks: Vec<_> = ProgramSection::ALL.into_iter().map(|section| {
+                let worker = nj_base::task::beside(scope,"live-programs",move || read(section.query(user)).ok());
+                (section,worker)
+            }).collect();
+            let programs:Vec<_>=asks.into_iter().map(|(section,worker)|(section,worker.finish())).collect();
+            (schedule.finish(),programs)
+        })
     };
-    Ok(Guide { channels: assemble(channels, &upcoming, now_s), read_unix_s: now_s })
+    if !session.is_current() { return Err(Error::Forbidden); }
+    let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(now_s,|d|d.as_secs() as i64);
+    let programs=program_data.into_iter().map(|(section,items)|ProgramShelf{section,
+        cards:items.map(|items|items.iter().take(section.limit()).filter_map(|item|program_card(item,section,read_unix_s)).collect())
+    }).collect();
+    Ok(Guide { channels: assemble(channels, &upcoming, read_unix_s), programs, read_unix_s })
 }
 
 /// The channels, each with its programmes of `upcoming` and its `CurrentProgram`, in start order:
 /// none that has ended by `now_s`, and none overlapping one that starts before it (a guide that
 /// lists two at once keeps the earlier).
-fn assemble(channels: Vec<BaseItemDto>, upcoming: &[BaseItemDto], now_s: i64) -> Vec<Channel> {
-    let programme = |p: &BaseItemDto| -> Option<Programme> {
+fn program_card(item:&BaseItemDto,section:ProgramSection,now_s:i64)->Option<ProgramCard>{
+    let channel_id=item.channel_id.clone().filter(|id|!id.is_empty())?;
+    let programme=convert_programme(item,now_s)?;
+    if programme.id.is_empty(){return None;}
+    let thumb=super::images::thumb(item);
+    let backdrop=super::images::backdrop(item);
+    let artwork=if section==ProgramSection::OnNow{[thumb,backdrop,programme.thumb.clone()]}
+        else{[programme.thumb.clone(),thumb,backdrop]}.into_iter().find(|key|!key.is_empty()).unwrap_or_default();
+    Some(ProgramCard{channel_id,programme,artwork})
+}
+
+/// The stock expanded category list, bound to the account that selected the heading.
+pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize)->Result<ProgramPage,Error>{
+    let session=SignedIn::capture(sid)?;
+    if session.binding()!=binding {return Err(Error::Forbidden);}
+    let response=session.send(Method::Get,&section.request(&session.user,Some(start)),None)?;
+    let page:Page=serde_json::from_slice(&response).map_err(|_|Error::Failed)?;
+    let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs() as i64);
+    let received=page.items.len().min(PROGRAM_PAGE_SIZE);
+    let total=page.total_record_count.max(start.saturating_add(received));
+    let cards=page.items.iter().take(received).filter_map(|item|program_card(item,section,read_unix_s)).collect();
+    Ok(ProgramPage{section,cards,start,received,total,read_unix_s})
+}
+
+fn episode_caption(p: &BaseItemDto) -> String {
+    if !p.is_series.unwrap_or(false) {
+        return String::new();
+    }
+    let number = match (p.parent_index_number, p.index_number) {
+        (Some(season), Some(episode)) => format!("S{season}:E{episode}"),
+        (None, Some(episode)) => format!("E{episode}"),
+        _ => String::new(),
+    };
+    match (number.is_empty(), p.episode_title.as_deref().filter(|title| !title.is_empty())) {
+        (false, Some(title)) => format!("{number} - {title}"),
+        (true, Some(title)) => title.to_owned(),
+        (_, None) => number,
+    }
+}
+
+fn convert_programme(p: &BaseItemDto, now_s: i64) -> Option<Programme> {
         let start = iso_to_unix(p.start_date.as_deref()?);
         let end = iso_to_unix(p.end_date.as_deref()?);
         (start > 0 && end > start).then(|| Programme {
@@ -123,15 +242,18 @@ fn assemble(channels: Vec<BaseItemDto>, upcoming: &[BaseItemDto], now_s: i64) ->
             overview: p.overview.clone().unwrap_or_default(),
             genres: p.genres.clone(),
             thumb: super::images::primary(p),
+            episode_caption: episode_caption(p),
             start_ms: (start - now_s) * 1000,
             end_ms: (end - now_s) * 1000,
         })
-    };
+    }
+
+fn assemble(channels: Vec<BaseItemDto>, upcoming: &[BaseItemDto], now_s: i64) -> Vec<Channel> {
     let numbers = super::convert::lineup_numbers(&channels);
     channels.into_iter().zip(numbers).map(|(mut item, number)| {
-        let mut all: Vec<Programme> = item.current_program.take().and_then(|p| programme(&p)).into_iter()
+        let mut all: Vec<Programme> = item.current_program.take().and_then(|p| convert_programme(&p,now_s)).into_iter()
             .chain(upcoming.iter().filter(|p| p.channel_id.as_deref() == Some(item.id.as_str()))
-                .filter_map(programme))
+                .filter_map(|p| convert_programme(p,now_s)))
             .filter(|p| p.end_ms > 0)
             .collect();
         all.sort_by_key(|p| (p.start_ms, p.end_ms));
@@ -177,6 +299,17 @@ mod tests {
     fn programme(channel: &str, name: &str, start: &str, end: &str) -> BaseItemDto {
         BaseItemDto { name: name.into(), channel_id: Some(channel.into()),
             start_date: Some(start.into()), end_date: Some(end.into()), ..Default::default() }
+    }
+
+    #[test]
+    fn stock_program_sections_use_the_server_categories_and_bounded_limits() {
+        let now=ProgramSection::OnNow.query("viewer");
+        assert!(now.starts_with("/LiveTv/Programs/Recommended?"));
+        assert!(now.contains("IsAiring=true") && now.contains("Limit=24"));
+        let shows=ProgramSection::Shows.query("viewer");
+        assert!(shows.starts_with("/LiveTv/Programs?"));
+        assert!(shows.contains("IsSeries=true") && shows.contains("IsMovie=false") && shows.contains("HasAired=false") && shows.contains("Limit=12"));
+        assert!(ProgramSection::News.query("viewer").contains("IsNews=true"));
     }
 
     #[test]

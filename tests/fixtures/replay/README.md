@@ -565,3 +565,8 @@ anchors passed the recording vocabulary check in isolated Linux run 50698122887.
 ### Live TV channel and programme detail state
 
 The native Live TV page now retains its channel identity, selected programme with guide clock origin, detail focus restoration and scroll position. Its screen shape changes from 594499478549241405 to 18164666601189561179 and the combined fingerprint changes from 3197670036731293563 to 1086703935678711849. The three controlled synthetic input recordings were recaptured and validated in [50710515284](https://github.com/DanielSeim/jellynative/actions/runs/50710515284).
+
+
+### Stock Live TV Programs state
+
+The Live TV page now retains six actual recommendation shelves, expanded category pages and their selection, failure and paging state. The screen shape changes from 18164666601189561179 to 10308145753372138519 and the combined fingerprint changes from 1086703935678711849 to 11523092968681536455. All three controlled synthetic input recordings were recaptured and validated in [50714108515](https://github.com/DanielSeim/jellynative/actions/runs/50714108515).

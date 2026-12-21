@@ -157,6 +157,13 @@ pub(crate) enum AppFx {
     /// Mark Live TV channel `channel` (its item id) a favourite of `sid`'s user (`on`), or unmark
     /// it ([`crate::jf::livetv::set_favourite`]) off the loop; the reply echoes both and whether
     /// the server took it.
+    LiveProgramPage {
+        sid: crate::catalog::ServerId,
+        binding: (u32,u32),
+        section: crate::jf::livetv::ProgramSection,
+        start: usize,
+        reply: std::sync::mpsc::Sender<Result<crate::jf::livetv::ProgramPage,crate::jf::livetv::Error>>,
+    },
     LiveFavourite {
         sid: crate::catalog::ServerId,
         channel: String,
@@ -2690,7 +2697,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Native queue action sheet participates in the recording census.
 // Stock movie details and separate audio and subtitle selectors join the census.
 // The stock shared Search replaces the retired music-library search state.
-const SCREEN_SHAPES_PIN: u64 = 0xfc15_dc08_834e_535b;
+const SCREEN_SHAPES_PIN: u64 = 0xa4c7_4b86_bd86_71c9;
 
 #[cfg(test)]
 mod arg_tests {
