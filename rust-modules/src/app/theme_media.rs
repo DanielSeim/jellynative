@@ -60,7 +60,8 @@ fn user_playback(app: &App) -> bool {
     app.bridge.syncplay.member()
         || (app.bridge.music.snapshot().is_some() && !app.bridge.music.is_theme())
         || ((app.adapters.player.is_live() || crate::route::play_pending())
-            && !crate::route::is_preview(&app.player.session))
+            && !crate::route::is_preview(&app.player.session)
+            && !crate::player::preview::theme_active())
 }
 
 impl State {
