@@ -569,4 +569,12 @@ The native Live TV page now retains its channel identity, selected programme wit
 
 ### Stock Live TV Programs state
 
-The Live TV page now retains six actual recommendation shelves, expanded category pages and their selection, failure and paging state. The screen shape changes from 18164666601189561179 to 10308145753372138519 and the combined fingerprint changes from 1086703935678711849 to 13440946465870247086. All three controlled synthetic input recordings were recaptured and validated in [50714108515](https://github.com/DanielSeim/jellynative/actions/runs/50714108515).
+The Live TV page now retains six actual recommendation shelves, expanded category pages and their selection, failure and paging state. The screen shape changes from 18164666601189561179 to 11873541984663007689 and the combined fingerprint changes from 1086703935678711849 to 11523092968681536455. All three controlled synthetic input recordings were recaptured and validated in [50718094107](https://github.com/DanielSeim/jellynative/actions/runs/50718094107).
+
+The native programme DVR recording state changes the screen shape to 14177970063410797758 and combined fingerprint to 5606951816049657104. All three anchors passed in [50718911028](https://github.com/DanielSeim/jellynative/actions/runs/50718911028).
+
+The stock channel filter and captured account state change the screen shape to 14699157487913473332 and combined fingerprint to 880497225262932878. All three anchors passed in [50720692703](https://github.com/DanielSeim/jellynative/actions/runs/50720692703).
+
+The native DVR catalogue and staged editor change the screen shape to 2881726844861335027 and combined fingerprint to 5828399855221974773. All three anchors passed in [50725030864](https://github.com/DanielSeim/jellynative/actions/runs/50725030864).
+
+The multi-day Guide records signed selected-day schedule state. The screen shape changes to 12555713296170518000 and combined fingerprint to 13440946465870247086. All three anchors were recaptured and validated in [50729884761](https://github.com/DanielSeim/jellynative/actions/runs/50729884761).
