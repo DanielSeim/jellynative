@@ -83,6 +83,12 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
+    MediaDelete {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        key: String,
+        reply: std::sync::mpsc::Sender<crate::jf::media_delete::Outcome>,
+    },
     MediaInfoRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1216,6 +1222,7 @@ pub(crate) enum ContentReq {
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     LiveChannelMenu { key: String, binding: crate::jf::music::Binding },
+    MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     Music(crate::screens::music::Page),
     MusicItemMenu { row: Box<crate::jf::music::Row>, binding: crate::jf::music::Binding,
         group: crate::jf::favorites::MusicGroup, source: crate::jf::music::Listing, query: crate::jf::music::AlbumQuery,
@@ -1530,6 +1537,7 @@ pub(crate) enum AppMsg {
     Library(LibraryCmd),
     LibraryEdit { target: crate::stores::browse::SectionAddress, edit: crate::stores::browse::QueryEdit },
     LibrarySelect(crate::stores::browse::SectionAddress),
+    MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     DetailRestore {
         spot: crate::metadata::Spot,
         episode: Option<String>,
@@ -2766,7 +2774,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Signed per-category sort, artwork and settings editor state joins the census.
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
-const SCREEN_SHAPES_PIN: u64 = 0x38e6_63fd_4588_1c15;
+// The signed video deletion confirmation state joins the screen census.
+const SCREEN_SHAPES_PIN: u64 = 0x20b7_159b_5662_1929;
 
 #[cfg(test)]
 mod arg_tests {

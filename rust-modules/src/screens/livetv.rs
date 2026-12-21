@@ -1501,6 +1501,9 @@ impl<H: MetadataLike + SyncPlayLike> Machine<H> for LiveTvScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Mount => {self.request(fx);if let Some(tab)=self.view.dvr(){self.dvr_browser.open(tab,fx);}},
+            ScreenEvent::App(crate::screens::registry::AppMsg::MediaDeleted { sid, key, binding }) if *sid == self.sid => {
+                self.dvr_browser.media_deleted(key,*binding,fx);
+            },
             ScreenEvent::Tick(t) => {
                 let minute = self.age_ms() / MINUTE_MS;
                 self.now = t.ms;

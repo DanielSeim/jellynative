@@ -960,6 +960,19 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 app.pages.nav.next_style = crate::ui::containers::modal::Style::Opaque { snapshot: true };
                 app.pages.request_with_return(source, NavOp::Present(AppArg::Content(arg)), ret);
             }
+            ContentReq::MediaDeleted { sid, key, binding } => {
+                if !matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: current_sid, rk }) if current_sid == sid && rk == key)
+                    || crate::jf::music::binding(sid) != Some(binding) { continue; }
+                let owners: Vec<_> = app.pages.nav.tabs.stack.entries.iter().filter(|item| item.id != entry)
+                    .filter_map(|item| item.inst.as_ref().map(|instance| instance.id)).collect();
+                for instance in owners {
+                    app.pages.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance), Delivery::Screen(ScreenEvent::App(AppMsg::MediaDeleted { sid, key: key.clone(), binding }))));
+                }
+                app.refresh_hubs_at = clock::now().wrapping_add(1).max(1);
+                app.bridge.refresh_favorites();
+                halt_preview(app);
+                bridge::nav_pop_with_return(&mut app.pages, ret);
+            }
             ContentReq::Back if {
                 halt_preview(app);
                 bridge::nav_cancel(&mut app.pages)

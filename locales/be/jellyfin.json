@@ -435,5 +435,11 @@
   "jellyfin.livetv.category_logo": "Лагатып",
   "jellyfin.livetv.category_thumb": "Эскіз",
   "jellyfin.livetv.category_list": "Спіс",
-  "jellyfin.livetv.category_filters": "Фільтры"
+  "jellyfin.livetv.category_filters": "Фільтры",
+  "jellyfin.media.delete": "Выдаліць",
+  "jellyfin.media.delete_media": "Выдаліць медыяфайл",
+  "jellyfin.media.delete_episode": "Выдаліць эпізод",
+  "jellyfin.media.delete_title": "Выдаліць элемент",
+  "jellyfin.media.delete_confirm": "Выдаленне гэтага элемента прывядзе да яго выдалення як з файлавай сістэмы, так і з вашай бібліятэкі медыяфайлаў. Вы ўпэўнены, што жадаеце працягнуць?",
+  "jellyfin.media.delete_failed": "Адбылася памылка пры выдаленні элемента з сервера. Калі ласка, праверце, ці мае Jellyfin правы на запіс у тэчку з медыяфайламі, і паспрабуйце яшчэ раз."
 }

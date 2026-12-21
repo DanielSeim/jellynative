@@ -1554,6 +1554,8 @@ pub(crate) struct Detail {
     pub(crate) watched: bool,  // movie: viewCount ≥ 1; show: viewedLeafCount ≥ leafCount
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) favorite: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) jellyfin_can_delete: Option<bool>,
     pub(crate) part: String,   // Media[0].Part[0].key for a leaf (movie/episode); empty for a show
     pub(crate) vcodec: String, // Media[0].videoCodec (drives the direct-play/transcode decision)
     pub(crate) acodec: String, // Media[0].audioCodec
@@ -2239,6 +2241,7 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
             it.view_count > 0
         },
         favorite: it.favorite,
+        jellyfin_can_delete: it.jellyfin_can_delete,
         // empty for a show (no Media on the show container)
         part: it.first_part().map(|p| p.key.clone()).unwrap_or_default(),
         vcodec: media0.map(|m| m.video_codec.clone()).unwrap_or_default(),

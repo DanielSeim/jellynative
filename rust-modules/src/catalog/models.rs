@@ -344,6 +344,9 @@ pub struct Metadata {
     /// Signed-in Jellyfin viewer favorite flag, when supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub favorite: Option<bool>,
+    /// Signed Jellyfin per-item deletion permission, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jellyfin_can_delete: Option<bool>,
     #[serde(default)]
     pub thumb: String,
     #[serde(rename = "parentThumb", default)]

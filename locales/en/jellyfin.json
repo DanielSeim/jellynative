@@ -1821,5 +1821,29 @@
   "jellyfin.livetv.category_filters": {
     "value": "Filters",
     "description": "Stock Live TV category sort and view settings"
+  },
+  "jellyfin.media.delete": {
+    "value": "Delete",
+    "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.media.delete_media": {
+    "value": "Delete media",
+    "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.media.delete_episode": {
+    "value": "Delete Episode",
+    "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.media.delete_title": {
+    "value": "Delete Item",
+    "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.media.delete_confirm": {
+    "value": "Deleting this item will delete it from both the file system and your media library. Are you sure you wish to continue?",
+    "description": "Stock Jellyfin media deletion and confirmation"
+  },
+  "jellyfin.media.delete_failed": {
+    "value": "There was an error deleting the item from the server. Please check that Jellyfin has write access to the media folder and try again.",
+    "description": "Stock Jellyfin media deletion and confirmation"
   }
 }

@@ -12,6 +12,7 @@ mod episodes;
 mod extras;
 mod hero;
 mod stock_leaf;
+mod delete_media;
 mod stock_series;
 
 fn stock_detail(detail: &Detail) -> bool { stock_leaf::applies(detail) || stock_series::applies(detail) }
@@ -84,7 +85,7 @@ const EP_SCALE_MAX: usize = 40;
 const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_STRIP_SCROLL: f32 = 240.0;
 
-pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,movie_more:bool,group_access:bool,group_member:bool,player_available:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
+pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,movie_more:bool,delete_media:opt<{binding:(u32,u32),pending:bool,failed:bool}>,group_access:bool,group_member:bool,player_available:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
 
 const _: () = assert!(hero::HERO_ELEM_RANGE_END == season::SEASON_ELEM_RANGE_START);
 const _: () = assert!(season::SEASON_ELEM_RANGE_END == episodes::EPISODES_ELEM_RANGE_START);
@@ -117,6 +118,7 @@ pub(crate) struct DetailScreen {
     gone_episodes: std::collections::HashMap<u32, u32>,
     return_pending: bool,
     movie_more: bool,
+    delete_media: Option<delete_media::Dialog>,
     group_access: bool,
     group_member: bool,
     player_available: bool,
@@ -414,6 +416,7 @@ impl DetailScreen {
             gone_episodes: Default::default(),
             return_pending: false,
             movie_more: false,
+            delete_media: None,
             group_access: false,
             group_member: false,
             player_available: false,
@@ -1176,6 +1179,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let measure = cx.measure;
         let set = self.hero_set(meta);
         if self.movie_more {
+            if self.delete_media.is_some() {
+                out.push(GroupSpec { id: stock_leaf::MENU_GROUP, kind: GroupKind::Row { wrap: false }, len: 2,
+                    extent: Rect::new(734.0,625.0,432.0,102.0), seat: Seat::First, reachable: AxisMask::BOTH,
+                    edge: [EdgeRule::Stop; 4], elem: ElemKind::Control });
+                return;
+            }
             if let Some(detail) = self.detail(meta) {
                 let items = stock_leaf::menu_items(detail, set.playlist);
                 for (id, kind, len, extent) in [
@@ -1374,6 +1383,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         };
         let moved = match located {
             Located::Menu(stock_leaf::MENU_BACK_KEY) => if dir == Dir::Down { self.detail(meta).and_then(|d| stock_leaf::menu_items(d, self.hero_set(meta).playlist).first().copied()) } else { None },
+            Located::Menu(stock_leaf::MENU_DELETE_CANCEL) if self.delete_media.is_some() => (dir == Dir::Right).then_some(stock_leaf::MENU_DELETE_CONFIRM),
+            Located::Menu(stock_leaf::MENU_DELETE_CONFIRM) if self.delete_media.is_some() => (dir == Dir::Left).then_some(stock_leaf::MENU_DELETE_CANCEL),
             Located::Menu(menu_key) => {
                 let Some(detail) = self.detail(meta) else { return Step::Edge };
                 let items = stock_leaf::menu_items(detail, self.hero_set(meta).playlist);
@@ -1515,6 +1526,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 }
             }
             Located::Menu(stock_leaf::MENU_BACK_KEY) => (stock_leaf::MENU_BACK, stock_leaf::MENU_BACK, Some(0)),
+            Located::Menu(menu_key) if self.delete_media.is_some() => {
+                let rest = delete_media::Dialog::rect(menu_key, false);
+                let focused = cx.focus.current.is_some_and(|key| key.entry == self.entry && key.elem == menu_key);
+                let rect = delete_media::Dialog::rect(menu_key, at == At::Drawn && focused);
+                (rect, rest, Some(u32::from(menu_key == stock_leaf::MENU_DELETE_CONFIRM)))
+            }
             Located::Menu(menu_key) => {
                 let items = stock_leaf::menu_items(d?, self.hero_set(meta).playlist);
                 let index = items.iter().position(|&key| key == menu_key)?;
@@ -1637,7 +1654,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let meta = H::metadata(cx);
         if self.movie_more {
             if self.locate(want.elem, meta).is_some_and(|located| self.valid(located, meta)) { return want; }
-            return FocusKey { entry: want.entry, elem: self.detail(meta).and_then(|d| stock_leaf::menu_items(d, self.hero_set(meta).playlist).first().copied()).unwrap_or(stock_leaf::MENU_BACK_KEY) };
+            let elem = if self.delete_media.is_some() { stock_leaf::MENU_DELETE_CANCEL }
+                else { self.detail(meta).and_then(|d| stock_leaf::menu_items(d, self.hero_set(meta).playlist).first().copied()).unwrap_or(stock_leaf::MENU_BACK_KEY) };
+            return FocusKey { entry: want.entry, elem };
         }
         if stock_leaf::MENU_KEYS.contains(&want.elem) { return FocusKey { entry: want.entry, elem: hero::ELEM_MORE }; }
         if want.elem == stock_leaf::HEADER_KEYS[5] && !self.player_available && self.detail(meta).is_some_and(stock_detail) {
@@ -1831,6 +1850,9 @@ impl DetailScreen {
     fn valid(&self, located: Located, meta: crate::metadata::MetadataView<'_>) -> bool {
         let d = self.detail(meta);
         if self.movie_more {
+            if self.delete_media.is_some() {
+                return matches!(located, Located::Menu(stock_leaf::MENU_DELETE_CANCEL | stock_leaf::MENU_DELETE_CONFIRM));
+            }
             return match located {
                 Located::Menu(stock_leaf::MENU_BACK_KEY) => true,
                 Located::Menu(key) => d.is_some_and(|detail| stock_leaf::menu_items(detail, self.hero_set(meta).playlist).contains(&key)),
@@ -1892,7 +1914,18 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                 self.restore_memory(memory, meta);
                 Handled::Yes
             }
+            ScreenEvent::App(AppMsg::MediaDeleted { sid, binding, .. }) if *sid == self.sid && crate::jf::music::binding(self.sid) == Some(*binding) => {
+                self.refresh = DetailRefreshPhase::Deferred;
+                Handled::Yes
+            }
             ScreenEvent::Tick(t) => {
+                let removed = self.delete_media.as_mut().and_then(|dialog| dialog.poll(fx).filter(|outcome| *outcome == crate::jf::media_delete::Outcome::Removed).map(|_| dialog.binding));
+                if let Some(binding) = removed {
+                    self.delete_media = None;
+                    self.movie_more = false;
+                    self.content(fx, ContentReq::MediaDeleted { sid: self.sid, key: self.rk.clone(), binding });
+                    return Handled::Yes;
+                }
                 self.tick(*t, cx, fx);
                 Handled::Yes
             }
@@ -2019,6 +2052,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
             ScreenEvent::Input(input) => {
                 if self.movie_more {
                     if matches!(input.kind, InputKind::Key { key: Key::Back, edge: Edge::Down, .. }) {
+                        if self.delete_media.as_ref().is_some_and(delete_media::Dialog::pending) { return Handled::Yes; }
+                        self.delete_media = None;
                         self.movie_more = false;
                         fx.invalidate(Provenance::Input);
                         return Handled::Yes;
@@ -2316,7 +2351,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let meta = H::metadata(f.cx);
         self.spot_facts = SpotFacts::of(self, meta);
-        if self.movie_more && self.detail(meta).is_none() { self.movie_more = false; }
+        if self.movie_more && self.delete_media.is_none() && self.detail(meta).is_none() { self.movie_more = false; }
         let measure = f.cx.measure;
         let _layout = self.pin_layout(meta, measure);
         let preview = crate::player::preview::view();
@@ -2329,6 +2364,17 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let nav_page_alpha = f.nav_page_alpha;
         let d = self.detail(meta);
         if self.movie_more {
+            if let Some(dialog) = &self.delete_media {
+                let focus = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
+                dialog.draw(p, measure, focus);
+                for elem in [stock_leaf::MENU_DELETE_CANCEL, stock_leaf::MENU_DELETE_CONFIRM] {
+                    if let Some(placed) = self.place(&elem, f, At::Drawn) {
+                        f.stop(p, Stop { key: FocusKey { entry: self.entry, elem }, rect: placed.rect,
+                            rest_rect: placed.rest_rect, clip: placed.clip, hover: Hover::Focus, activate: Activate::Direct });
+                    }
+                }
+                return;
+            }
             if let Some(detail) = d {
                 let set = self.hero_set(meta);
                 stock_leaf::draw_menu(p, detail, measure, set.playlist, f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem));
@@ -3338,7 +3384,9 @@ impl Located {
 impl LogicalState for DetailScreen {
     fn write(&self, w: &mut Canon) {
         debug_assert!(!SHAPE.is_empty());
-        w.bool(self.return_pending).bool(self.movie_more).bool(self.group_access).bool(self.group_member).bool(self.player_available).u32(self.next_elem).seq(self.keys.len());
+        w.bool(self.return_pending).bool(self.movie_more);
+        w.option(self.delete_media.as_ref(), |w, dialog| { dialog.write(w); });
+        w.bool(self.group_access).bool(self.group_member).bool(self.player_available).u32(self.next_elem).seq(self.keys.len());
         for key in &self.keys { key.identity.write(w); w.u32(key.elem); }
         w.u32(u32::from(self.sid.raw())).str(&self.rk);
         match self.pending_season {
@@ -4090,6 +4138,19 @@ impl DetailScreen {
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
             Some(Located::Menu(key)) if self.valid(Located::Menu(key), meta) => {
+                if let Some(dialog) = &mut self.delete_media {
+                    if dialog.pending() { return; }
+                    if key == stock_leaf::MENU_DELETE_CONFIRM { dialog.submit(self.sid, self.rk.clone(), fx); }
+                    else { self.delete_media = None; self.movie_more = false; fx.invalidate(Provenance::Input); }
+                    return;
+                }
+                if key == stock_leaf::MENU_DELETE {
+                    if let Some(binding) = crate::jf::music::binding(self.sid) {
+                        self.delete_media = Some(delete_media::Dialog::new(binding));
+                        fx.invalidate(Provenance::Input);
+                    }
+                    return;
+                }
                 self.movie_more = false;
                 fx.invalidate(Provenance::Input);
                 match key {

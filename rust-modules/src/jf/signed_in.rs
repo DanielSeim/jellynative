@@ -70,7 +70,7 @@ impl SignedIn {
         Ok(socket)
     }
 
-    pub fn send(&self, method: Method, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>, RequestError> {
+    pub(super) fn exchange(&self, method: Method, path: &str, body: Option<&[u8]>) -> Result<crate::http::Reply, RequestError> {
         if !self.is_current() {
             return Err(RequestError::Changed);
         }
@@ -81,6 +81,11 @@ impl SignedIn {
         if !self.is_current() {
             return Err(RequestError::Changed);
         }
+        Ok(reply)
+    }
+
+    pub fn send(&self, method: Method, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>, RequestError> {
+        let reply = self.exchange(method, path, body)?;
         match reply.status {
             200..=299 => Ok(reply.body),
             401 | 403 => Err(RequestError::Refused),
