@@ -188,11 +188,13 @@ impl State {
         let animation = elapsed / LOGO_PERIOD_MS;
         let phase = elapsed % LOGO_PERIOD_MS;
         let progress = (phase as f32 / LOGO_ANIMATION_MS as f32).min(1.0);
+        let remaining = 1.0-progress;
+        let travel = 1160.0*remaining*remaining*remaining;
         let (offset,scale) = if animation > 0 && progress < 1.0 {
             match animation % 3 {
-                0 => (0.0,1.0+0.12*(progress*std::f32::consts::TAU).sin()),
-                1 => (-1160.0*(1.0-progress).powi(3),1.0),
-                _ => (1160.0*(1.0-progress).powi(3),1.0),
+                0 => (0.0,1.0+0.48*progress*remaining),
+                1 => (-travel,1.0),
+                _ => (travel,1.0),
             }
         } else { (0.0,1.0) };
         let side = 120.0*scale;
