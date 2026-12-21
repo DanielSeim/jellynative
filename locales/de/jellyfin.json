@@ -559,5 +559,18 @@
   "jellyfin.player.info_reason_container": "Der Container wird nicht unterstützt",
   "jellyfin.player.info_reason_video_bitrate": "Die Bitrate des Videos wird nicht unterstützt",
   "jellyfin.player.info_reason_direct_error": "Es gab einen Fehler beim Start der Direktwiedergabe",
-  "jellyfin.player.secondary_subtitles": "Sekundäre Untertitel"
+  "jellyfin.player.secondary_subtitles": "Sekundäre Untertitel",
+  "jellyfin.media.refresh_title": "Metadaten aktualisieren",
+  "jellyfin.media.refresh_mode": "Aktualisierungsmodus",
+  "jellyfin.media.refresh_scan": "Nach neuen und aktualisierten Dateien scannen",
+  "jellyfin.media.refresh_missing": "Nach fehlenden Metadaten suchen",
+  "jellyfin.media.refresh_all": "Alle Metadaten ersetzen",
+  "jellyfin.media.refresh_images": "Vorhandene Bilder ersetzen",
+  "jellyfin.media.refresh_trickplay": "Ersetzen vorhandener Trickplay-Bilder",
+  "jellyfin.media.refresh_help": "Metadaten werden auf Basis der Einstellungen und Internetdienste, die im Dashboard aktiviert sind, aktualisiert.",
+  "jellyfin.media.refresh_submit": "Aktualisieren",
+  "jellyfin.media.refresh_queued": "Aktualisierung eingereiht.",
+  "jellyfin.media.refresh_pending": "Metadatenaktualisierung wird angefordert…",
+  "jellyfin.media.refresh_failed": "Der Server hat die Metadatenaktualisierung nicht bestätigt. Bitte vor einem erneuten Versuch den Server prüfen.",
+  "jellyfin.media.refresh_refused": "Die Metadatenaktualisierung ist für dieses Element nicht mehr autorisiert."
 }

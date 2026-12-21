@@ -1576,6 +1576,9 @@ pub(crate) struct Detail {
     pub(crate) favorite: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) jellyfin_can_delete: Option<bool>,
+    /// Signed viewer generation admitted by the administrator policy check.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) jellyfin_refresh_binding: Option<(u32, u32)>,
     pub(crate) part: String,   // Media[0].Part[0].key for a leaf (movie/episode); empty for a show
     pub(crate) vcodec: String, // Media[0].videoCodec (drives the direct-play/transcode decision)
     pub(crate) acodec: String, // Media[0].audioCodec
@@ -2230,9 +2233,13 @@ fn dev_source() -> Option<&'static str> {
 fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, String)> {
     let client = crate::catalog::client_for(sid)?;
     let mut it = client.metadata(rk)?;
-    if matches!(it.kind.as_str(), "movie" | "episode") {
-        if let Some(jellyfin) = client.jf() { jellyfin.detail_stream_defaults(rk, &mut it); }
-    }
+    let jellyfin_refresh_binding = if matches!(it.kind.as_str(), "movie" | "episode") {
+        std::thread::scope(|scope| {
+            let access = nj_base::task::beside(scope, "detail-refresh-access", || crate::jf::media_refresh::access(sid));
+            if let Some(jellyfin) = client.jf() { jellyfin.detail_stream_defaults(rk, &mut it); }
+            access.finish()
+        })
+    } else { None };
     let media0 = it.primary_media();
     // one read, both fields (see `Detail::blur`)
     let blur = it.ultra_blur_colors.and_then(|u| u.corners());
@@ -2262,6 +2269,7 @@ fn fetch_detail(sid: crate::catalog::ServerId, rk: &str) -> Option<(Detail, Stri
         },
         favorite: it.favorite,
         jellyfin_can_delete: it.jellyfin_can_delete,
+        jellyfin_refresh_binding,
         // empty for a show (no Media on the show container)
         part: it.first_part().map(|p| p.key.clone()).unwrap_or_default(),
         vcodec: media0.map(|m| m.video_codec.clone()).unwrap_or_default(),

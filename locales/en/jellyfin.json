@@ -2317,5 +2317,57 @@
   "jellyfin.player.secondary_subtitles": {
     "value": "Secondary Subtitles",
     "description": "Stock Jellyfin television secondary external subtitle selector."
+  },
+  "jellyfin.media.refresh_title": {
+    "value": "Refresh metadata",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_mode": {
+    "value": "Refresh mode",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_scan": {
+    "value": "Scan for new and updated files",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_missing": {
+    "value": "Search for missing metadata",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_all": {
+    "value": "Replace all metadata",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_images": {
+    "value": "Replace existing images",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_trickplay": {
+    "value": "Replace existing trickplay images",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_help": {
+    "value": "Metadata is refreshed based on settings and internet services that are enabled in the Dashboard.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_submit": {
+    "value": "Refresh",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_queued": {
+    "value": "Refresh queued.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_pending": {
+    "value": "Requesting metadata refresh…",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_failed": {
+    "value": "The server did not confirm the metadata refresh request. Check the server before retrying.",
+    "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.media.refresh_refused": {
+    "value": "Metadata refresh is no longer authorized for this item.",
+    "description": "Native stock administrator metadata refresh form"
   }
 }

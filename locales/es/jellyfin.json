@@ -559,5 +559,18 @@
   "jellyfin.player.info_reason_container": "El formato de archivo no es compatible",
   "jellyfin.player.info_reason_video_bitrate": "El bitrate del video no está soportado",
   "jellyfin.player.info_reason_direct_error": "Hubo un error al iniciar la reproducción directa",
-  "jellyfin.player.secondary_subtitles": "Subtítulos secundarios"
+  "jellyfin.player.secondary_subtitles": "Subtítulos secundarios",
+  "jellyfin.media.refresh_title": "Actualizar metadatos",
+  "jellyfin.media.refresh_mode": "Modo de refresco",
+  "jellyfin.media.refresh_scan": "Buscar archivos nuevos y actualizados",
+  "jellyfin.media.refresh_missing": "Buscar metadatos que falten",
+  "jellyfin.media.refresh_all": "Reemplazar todos los metadatos",
+  "jellyfin.media.refresh_images": "Reemplazar imágenes existentes",
+  "jellyfin.media.refresh_trickplay": "Reemplazar imágenes trickplay existentes",
+  "jellyfin.media.refresh_help": "Los metadatos se actualizan basándose en las configuraciones y los servicios de Internet activados desde el Panel de Control.",
+  "jellyfin.media.refresh_submit": "Refrescar",
+  "jellyfin.media.refresh_queued": "Actualización programada.",
+  "jellyfin.media.refresh_pending": "Solicitando actualización de metadatos…",
+  "jellyfin.media.refresh_failed": "El servidor no confirmó la solicitud de actualización. Comprueba el servidor antes de reintentar.",
+  "jellyfin.media.refresh_refused": "La actualización de metadatos ya no está autorizada para este elemento."
 }

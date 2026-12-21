@@ -559,5 +559,18 @@
   "jellyfin.player.info_reason_container": "Кантэйнер не падтрымліваецца",
   "jellyfin.player.info_reason_video_bitrate": "Бітрэйт відэа не падтрымліваецца",
   "jellyfin.player.info_reason_direct_error": "Узнікла памылка пры запуску прамога прайгравання",
-  "jellyfin.player.secondary_subtitles": "Дадатковыя субтытры"
+  "jellyfin.player.secondary_subtitles": "Дадатковыя субтытры",
+  "jellyfin.media.refresh_title": "Абнавіць метададзеныя",
+  "jellyfin.media.refresh_mode": "Рэжым абнаўлення",
+  "jellyfin.media.refresh_scan": "Сканіраванне новых і абноўленых файлаў",
+  "jellyfin.media.refresh_missing": "Пошук адсутных метададзеных",
+  "jellyfin.media.refresh_all": "Замяніць усе метададзеныя",
+  "jellyfin.media.refresh_images": "Замяніць існуючыя выявы",
+  "jellyfin.media.refresh_trickplay": "Замяніць існуючыя выявы trickplay",
+  "jellyfin.media.refresh_help": "Метададзеныя абнаўляюцца на аснове налад і інтэрнэт-сэрвісаў, уключаных на панэлі кіравання.",
+  "jellyfin.media.refresh_submit": "Абнавіць",
+  "jellyfin.media.refresh_queued": "Абнавіць у чарзе.",
+  "jellyfin.media.refresh_pending": "Запытваецца абнаўленне метаданых…",
+  "jellyfin.media.refresh_failed": "Сервер не пацвердзіў запыт абнаўлення метаданых. Праверце сервер перад паўторнай спробай.",
+  "jellyfin.media.refresh_refused": "Абнаўленне метаданых для гэтага элемента больш не дазволена."
 }

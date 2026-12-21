@@ -559,5 +559,18 @@
   "jellyfin.player.info_reason_container": "Контейнер не поддерживается",
   "jellyfin.player.info_reason_video_bitrate": "Потоковая скорость видео не поддерживается",
   "jellyfin.player.info_reason_direct_error": "При запуске прямого воспроизведения произошла ошибка",
-  "jellyfin.player.secondary_subtitles": "Дополнительные субтитры"
+  "jellyfin.player.secondary_subtitles": "Дополнительные субтитры",
+  "jellyfin.media.refresh_title": "Обновить метаданные",
+  "jellyfin.media.refresh_mode": "Режим обновления",
+  "jellyfin.media.refresh_scan": "Сканирование новых и изменённых файлов",
+  "jellyfin.media.refresh_missing": "Поиск отсутствующих метаданных",
+  "jellyfin.media.refresh_all": "Замена всех метаданных",
+  "jellyfin.media.refresh_images": "Замена имеющихся изображений",
+  "jellyfin.media.refresh_trickplay": "Заменять существующие изображения trickplay",
+  "jellyfin.media.refresh_help": "Обновление метаданных определяются параметрами и интернет-услугами, которые включены в Панели.",
+  "jellyfin.media.refresh_submit": "Обновить",
+  "jellyfin.media.refresh_queued": "Обновление в очереди.",
+  "jellyfin.media.refresh_pending": "Запрашивается обновление метаданных…",
+  "jellyfin.media.refresh_failed": "Сервер не подтвердил запрос обновления метаданных. Проверьте сервер перед повторной попыткой.",
+  "jellyfin.media.refresh_refused": "Обновление метаданных для этого элемента больше не разрешено."
 }
