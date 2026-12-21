@@ -839,9 +839,9 @@ impl Programs {
                 crate::ui::icons::draw(
                     p,
                     if listing.options.sort.descending {
-                        Icon::ChevronDown
+                        Icon::SortDescending
                     } else {
-                        Icon::ChevronUp
+                        Icon::SortAscending
                     },
                     Rect::new(rect.x + rect.w - 31.0, rect.cy() - 13.0, 26.0, 26.0),
                     if focused == Some(elem) {

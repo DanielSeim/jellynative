@@ -842,7 +842,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                 p.rrect(r, rad, rad, theme::JELLYFIN_CARD_BACKGROUNDS[jellyfin_color_index(title)]);
                 let (icon, d) = match fallback {
                     JellyfinCard::Library(icon) => (Some(icon), r.h * 0.61),
-                    JellyfinCard::Media { icon: Some(icon @ crate::ui::icons::Icon::LibraryLiveTv), .. } => (Some(icon), 135.0 * r.h / frame.h),
+                    JellyfinCard::Media { icon: Some(icon @ crate::ui::icons::Icon::LibraryLiveTv), .. } => (Some(icon), (135.0 * r.h / frame.h).min(r.w.min(r.h) * 0.75)),
                     JellyfinCard::Media { icon, .. } => (icon, 100.0 * r.h / frame.h),
                 };
                 if let Some(icon) = icon {
