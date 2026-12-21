@@ -1445,6 +1445,14 @@ for _face in _subs_manifest["faces"]:
           f"pkg/fonts/subs/{_face['file']} is the manifest's face (same SHA-256)")
     check(font_family(_path) == _face["family"] and _face["family"].startswith("Noto Sans "),
           f"{_face['file']} family={font_family(_path)!r} is a Noto Sans face")
+_appearance_faces = _subs_manifest.get("appearance_faces", [])
+for _face in _appearance_faces:
+    _path = SUBS_DIR / _face["file"]
+    check(_path.is_file() and _hashlib.sha256(_path.read_bytes()).hexdigest() == _face["sha256"],
+          f"pkg/fonts/subs/{_face['file']} is the pinned appearance face")
+    check(font_family(_path) == _face["family"] and _face["family"] in _subs_notices
+          and _face["license"] == "OFL-1.1", f"{_face['file']} is identified and attributed")
+_all_subs_faces = _subs_manifest["faces"] + _appearance_faces
 check("Noto Sans Thai" in _subs_notices and "pkg/fonts/subs" in _subs_notices,
       "THIRD-PARTY-NOTICES.md attributes the Noto Sans subtitle faces (OFL 1.1 §2)")
 
@@ -1546,10 +1554,10 @@ if data_blob is not None:
     # The subtitle faces sit in fonts/subs/ of the app directory, and every one the manifest names
     # must be there byte for byte: libass finds a script's face by family name, so a missing one is
     # tofu on the television and nothing else notices.
-    _subs_names = {f["file"] for f in _subs_manifest["faces"]} | {"manifest.json"}
+    _subs_names = {f["file"] for f in _all_subs_faces} | {"manifest.json"}
     check(set(_shipped_subs) == _subs_names,
-          f"payload carries fonts/subs/ manifest.json and all {len(_subs_manifest['faces'])} faces")
-    check(all(_hashlib.sha256(_shipped_subs[f["file"]]).hexdigest() == f["sha256"] for f in _subs_manifest["faces"]
+          f"payload carries fonts/subs/ manifest.json and all {len(_all_subs_faces)} faces")
+    check(all(_hashlib.sha256(_shipped_subs[f["file"]]).hexdigest() == f["sha256"] for f in _all_subs_faces
               if f["file"] in _shipped_subs),
           "the ipk's subtitle faces are byte-identical to pkg/fonts/subs (same SHA-256)")
     check(modes.get("nativejelly") == 0o755,

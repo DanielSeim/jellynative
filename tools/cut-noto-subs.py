@@ -452,6 +452,10 @@ def cut(directory: Path) -> None:
         "uncovered": list(UNCOVERED),
         "buckets": language_buckets(faces),
     }
+    if MANIFEST.exists():
+        appearance = json.loads(MANIFEST.read_text()).get("appearance_faces", [])
+        if appearance:
+            manifest["appearance_faces"] = appearance
     MANIFEST.write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
     total = sum(f["bytes"] for f in faces)
     print(f"{MANIFEST.relative_to(REPO)}: {len(faces)} faces, {total:,} bytes")

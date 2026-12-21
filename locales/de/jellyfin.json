@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.subtitle_font": "Schriftart",
+  "jellyfin.user.subtitle_font_default": "Standard",
+  "jellyfin.user.subtitle_font_typewriter": "Schreibmaschine",
+  "jellyfin.user.subtitle_font_print": "Drucken",
+  "jellyfin.user.subtitle_font_console": "Konsole",
+  "jellyfin.user.subtitle_font_cursive": "Kursivschrift",
+  "jellyfin.user.subtitle_font_casual": "Freizeit",
+  "jellyfin.user.subtitle_font_small_caps": "Kapitälchen",
   "jellyfin.user.subtitle_styling": "Untertitelstil",
   "jellyfin.user.subtitle_custom": "benutzerdefiniert",
   "jellyfin.user.subtitle_native": "Nativ",

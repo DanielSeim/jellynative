@@ -134,16 +134,18 @@ fn a_missing_or_hostile_manifest_is_fonts_unavailable() {
 
 #[test]
 fn the_manifest_matches_the_shipped_bytes() {
-    for f in faces() {
-        let bytes = read_sub(&f);
+    let index = manifest();
+    let mut expected = std::collections::BTreeSet::new();
+    for f in index["faces"].as_array().unwrap().iter().chain(index["appearance_faces"].as_array().unwrap()) {
+        let bytes = read_sub(f);
         assert_eq!(hex(&sha256(&bytes)), f["sha256"].as_str().unwrap(), "{}", f["file"]);
         assert_eq!(bytes.len() as u64, f["bytes"].as_u64().unwrap(), "{}", f["file"]);
+        assert!(expected.insert(f["file"].as_str().unwrap().to_owned()), "duplicate face: {}", f["file"]);
     }
-    let on_disk = std::fs::read_dir(dir().join(SUBS_DIR))
-        .unwrap()
-        .filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "ttf"))
-        .count();
-    assert_eq!(on_disk, faces().len(), "a face on disk the manifest does not list, or the reverse");
+    let on_disk = std::fs::read_dir(dir().join(SUBS_DIR)).unwrap()
+        .map(|entry| entry.unwrap().path()).filter(|path| path.extension().is_some_and(|ext| ext == "ttf"))
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(on_disk, expected, "the manifest accounts for every shipped TrueType face");
 }
 
 /// The oldest FreeType in the fleet (webOS 3) refuses more than 65534 glyphs and a `loca` past
@@ -330,5 +332,23 @@ fn every_language_has_exactly_one_bucket_and_the_claim_holds() {
     for cp in [0xA288u32, 0x10B00, 0x1820] {
         assert!(!inter.contains(cp), "U+{cp:04X}");
         assert!(faces().iter().all(|f| !subs_cov(f).contains(cp)), "a face covers U+{cp:04X}; update `uncovered`");
+    }
+}
+
+#[test]
+fn selected_appearance_faces_match_the_bundled_family() {
+    use crate::catalog::session::SubtitleFont;
+    assert!(appearance(dir(), SubtitleFont::Default).unwrap().is_empty());
+    let manifest = manifest();
+    let entries = manifest["appearance_faces"].as_array().unwrap();
+    for font in SubtitleFont::OPTIONS.into_iter().skip(1) {
+        let paths = appearance(dir(), font).unwrap();
+        let expected = entries.iter().filter(|entry| entry["family"] == font.family()).collect::<Vec<_>>();
+        assert_eq!(paths.len(), expected.len());
+        for path in paths {
+            let bytes = std::fs::read(&path).unwrap();
+            let entry = expected.iter().find(|entry| entry["file"].as_str() == path.file_name().and_then(|name| name.to_str())).unwrap();
+            assert_eq!(hex(&sha256(&bytes)), entry["sha256"].as_str().unwrap());
+        }
     }
 }

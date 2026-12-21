@@ -1,4 +1,36 @@
 {
+  "jellyfin.user.subtitle_font": {
+    "value": "Font",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_default": {
+    "value": "Default",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_typewriter": {
+    "value": "Typewriter",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_print": {
+    "value": "Print",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_console": {
+    "value": "Console",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_cursive": {
+    "value": "Cursive",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_casual": {
+    "value": "Casual",
+    "description": "Stock subtitle appearance font category"
+  },
+  "jellyfin.user.subtitle_font_small_caps": {
+    "value": "Small Caps",
+    "description": "Stock subtitle appearance font category"
+  },
   "jellyfin.user.subtitle_styling": {
     "value": "Subtitle styling",
     "description": "Native TV subtitle appearance"

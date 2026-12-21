@@ -20,9 +20,6 @@
 
 use super::text_style::{self, TextStyle};
 
-/// The bundled Latin family; synthesized styles request its bold face.
-pub(crate) const STYLE_FONT: &str = "Inter";
-
 /// A cue's numpad alignment, 1-9 (2 is the default, bottom centre).
 pub(crate) type Align = u8;
 
@@ -677,6 +674,7 @@ fn number(x: f64) -> String {
 /// line so events can be appended.
 pub(crate) fn header(style: &TextStyle) -> String {
     let scale = style.scale();
+    let font = style.appearance.font.family();
     let fs = number(text_style::font_size(scale));
     let margin = text_style::side_margin(scale);
     let [red, green, blue] = style.appearance.color.rgb();
@@ -700,7 +698,7 @@ pub(crate) fn header(style: &TextStyle) -> String {
     );
     for (name_align, align, margin_v) in style_margins(style) {
         h.push_str(&format!(
-            "Style: {name},{STYLE_FONT},{fs},{color},{color},{outline_color},{shadow_color},\
+            "Style: {name},{font},{fs},{color},{color},{outline_color},{shadow_color},\
              {bold},0,0,0,100,100,0,0,1,{outline},{shadow},{align},{margin},{margin},{margin_v},-1\n",
             name = style_name(name_align),
         ));

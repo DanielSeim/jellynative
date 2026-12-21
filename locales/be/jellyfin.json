@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.subtitle_font": "Шрыфт",
+  "jellyfin.user.subtitle_font_default": "Па змаўчанні",
+  "jellyfin.user.subtitle_font_typewriter": "Машынапісны",
+  "jellyfin.user.subtitle_font_print": "Друк",
+  "jellyfin.user.subtitle_font_console": "Кансоль",
+  "jellyfin.user.subtitle_font_cursive": "Курсіўны",
+  "jellyfin.user.subtitle_font_casual": "Паўсядзённы",
+  "jellyfin.user.subtitle_font_small_caps": "Малыя літары",
   "jellyfin.user.subtitle_styling": "Стыль субцітраў",
   "jellyfin.user.subtitle_custom": "Карыстальніцкі",
   "jellyfin.user.subtitle_native": "Убудаваны",

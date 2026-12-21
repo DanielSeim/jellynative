@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.subtitle_font": "Шрифт",
+  "jellyfin.user.subtitle_font_default": "По умолчанию",
+  "jellyfin.user.subtitle_font_typewriter": "Машинописный",
+  "jellyfin.user.subtitle_font_print": "Типографский",
+  "jellyfin.user.subtitle_font_console": "Консоль",
+  "jellyfin.user.subtitle_font_cursive": "Курсив",
+  "jellyfin.user.subtitle_font_casual": "Неформальный",
+  "jellyfin.user.subtitle_font_small_caps": "Капительный",
   "jellyfin.user.subtitle_styling": "Стилизация субтитров",
   "jellyfin.user.subtitle_custom": "Пользовательский",
   "jellyfin.user.subtitle_native": "Встроенные",

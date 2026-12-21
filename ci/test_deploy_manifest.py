@@ -78,7 +78,7 @@ class DeployManifest(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)), "verify-deploy keys by basename")
         self.assertFalse(set(names) & {pathlib.Path(f).name for f in flat})
         manifest = __import__("json").loads((ROOT / "pkg/fonts/subs/manifest.json").read_text())
-        self.assertEqual(sorted(f["file"] for f in manifest["faces"]), sorted(n for n in names if n.endswith(".ttf")))
+        self.assertEqual(sorted(f["file"] for f in manifest["faces"] + manifest.get("appearance_faces", [])), sorted(n for n in names if n.endswith(".ttf")))
         makefile = (ROOT / "Makefile").read_text()
         for recipe, needle in (("ipk", "cp $(SUBS_FONT_FILES) $(STAGE)/$(SUBS_FONT_DIR)/"),
                                ("deploy", "$(SCP) $(SUBS_FONT_FILES) tv:$(APPDIR)/$(SUBS_FONT_DIR)/"),
