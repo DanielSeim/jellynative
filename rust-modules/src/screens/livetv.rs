@@ -309,10 +309,10 @@ fn programme_at(programmes: &[Programme], at: i64, after: i64) -> Option<usize> 
 fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
 impl LiveTvScreen {
-    pub(crate) fn new(entry: EntryId, sid: ServerId, library:Option<i64>) -> Self {
+    pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
         use crate::jf::home_preferences::{Landing, LandingKind, LandingTarget};
         let binding=crate::jf::favorites::binding(sid);
-        let landing=library.zip(binding).map(|(library,binding)|LandingTarget{sid,binding,library,kind:LandingKind::LiveTv}.current());
+        let landing=binding.map(|binding|LandingTarget{sid,binding,library:0,kind:LandingKind::LiveTv}.current());
         let view=match landing{
             Some(Landing::LiveGuide)=>Show::Guide,Some(Landing::LiveChannels)=>Show::Channels,
             Some(Landing::LiveRecordings)=>Show::Recordings,Some(Landing::LiveSchedule)=>Show::Schedule,
@@ -1919,7 +1919,7 @@ mod tests {
     }
 
     fn guide(read_unix_s: i64, channels: Vec<Channel>) -> LiveTvScreen {
-        let mut screen = LiveTvScreen::new(EntryId(7), ServerId::UNSET,None);
+        let mut screen = LiveTvScreen::new(EntryId(7), ServerId::UNSET);
         screen.binding = Some((1, 1));
         screen.landed = Some(0);
         screen.view=Show::Channels;
@@ -1970,7 +1970,7 @@ mod tests {
     /// view's controls belong to it alone.
     #[test]
     fn the_toolbar_switches_views_and_each_view_owns_its_elements() {
-        assert_eq!(LiveTvScreen::new(EntryId(1),ServerId::UNSET,None).view,Show::Programs);
+        assert_eq!(LiveTvScreen::new(EntryId(1),ServerId::UNSET).view,Show::Programs);
         let screen = guide(1_765_092_600, vec![channel(), channel()]);
         assert_eq!(screen.view, Show::Channels);
         assert_eq!(screen.tools(), &[SHOW_FAVOURITES]);

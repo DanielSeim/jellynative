@@ -129,6 +129,11 @@ pub(crate) struct LibraryLanding {
     pub choice: super::home_preferences::Landing,
 }
 
+fn read_live_tv_landing<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::home_preferences::Landing>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok().filter(|choice| super::home_preferences::LandingKind::LiveTv.options().contains(choice)))
+}
+
 fn read_library_landing<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<LibraryLanding>, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(serde_json::from_value(value).unwrap_or_default())
@@ -173,6 +178,8 @@ pub struct Stored {
     pub(crate) home_orientation: Option<super::home_preferences::Orientation>,
     #[serde(default, deserialize_with = "read_library_landing", skip_serializing_if = "Vec::is_empty")]
     pub(crate) library_landing: Vec<LibraryLanding>,
+    #[serde(default, deserialize_with = "read_live_tv_landing", skip_serializing_if = "Option::is_none")]
+    pub(crate) live_tv_landing: Option<super::home_preferences::Landing>,
     #[serde(default, deserialize_with = "read_video_channels", skip_serializing_if = "Option::is_none")]
     pub(crate) video_audio_channels: Option<super::video_preferences::AudioChannels>,
     #[serde(default, deserialize_with = "read_skip_lengths", skip_serializing_if = "Option::is_none")]
@@ -219,6 +226,7 @@ impl Stored {
             home_layout: None,
             home_orientation: None,
             library_landing: Vec::new(),
+            live_tv_landing: None,
             video_audio_channels: None,
             playback_skip_lengths: None,
             date_locale: Default::default(),
@@ -336,6 +344,7 @@ impl Roster {
             if s.home_layout.is_none() { s.home_layout = old.home_layout.clone(); }
             if s.home_orientation.is_none() { s.home_orientation = old.home_orientation; }
             if s.library_landing.is_empty() { s.library_landing = old.library_landing.clone(); }
+            if s.live_tv_landing.is_none() { s.live_tv_landing = old.live_tv_landing; }
             if s.video_audio_channels.is_none() { s.video_audio_channels = old.video_audio_channels; }
             if s.playback_skip_lengths.is_none() { s.playback_skip_lengths = old.playback_skip_lengths; }
             if s.date_locale.is_auto() { s.date_locale = old.date_locale; }
@@ -908,6 +917,28 @@ pub(crate) fn set_skip_length(server: &str, user_id: &str, direction: super::vid
         roster.users[index].playback_skip_lengths = Some(updated);
         if persist(roster) { true } else {
             roster.users[index].playback_skip_lengths = old;
+            false
+        }
+    })
+}
+
+/// Stock Live TV uses one landing screen per signed viewer, not a library GUID.
+pub(crate) fn current_live_tv_landing() -> Option<super::home_preferences::Landing> {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().and_then(|user| user.live_tv_landing)
+}
+
+pub(crate) fn set_live_tv_landing(server: &str, user_id: &str, choice: Option<super::home_preferences::Landing>) -> bool {
+    if choice.is_some_and(|choice| !super::home_preferences::LandingKind::LiveTv.options().contains(&choice)) { return false; }
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = user.live_tv_landing;
+        if old == choice { return true; }
+        roster.users[index].live_tv_landing = choice;
+        if persist(roster) { true } else {
+            roster.users[index].live_tv_landing = old;
             false
         }
     })

@@ -1200,7 +1200,7 @@ fn home_item<'a>(view: crate::catalog_fetch::HubsView<'a>, sid: crate::catalog::
 /// Resolve the library tile by server and section before preparing its screen.
 fn home_library_target(rig: &mut bridge::Bridge, item: &crate::catalog_fetch::PmsMovie) -> Option<AppArg> {
     if item.kind == crate::catalog_fetch::KIND_LIVE_TV_LIBRARY {
-        return Some(AppArg::LiveTv { sid: item.sid, library:(item.sec!=0).then_some(item.sec) });
+        return Some(AppArg::LiveTv { sid: item.sid });
     }
     if item.kind == crate::catalog_fetch::KIND_PLAYLIST_LIBRARY {
         return Some(AppArg::Playlists { sid: item.sid, item: None });
@@ -1468,7 +1468,7 @@ mod library_publication_tests {
         let missing = crate::catalog_fetch::PmsMovie { sec: 99, ..tile };
         assert!(home_library_target(&mut rig, &missing).is_none());
         let live = crate::catalog_fetch::PmsMovie { sid: a, kind: crate::catalog_fetch::KIND_LIVE_TV_LIBRARY, ..Default::default() };
-        assert!(matches!(home_library_target(&mut rig, &live), Some(AppArg::LiveTv { sid, library }) if sid == a && library == (live.sec!=0).then_some(live.sec)));
+        assert!(matches!(home_library_target(&mut rig, &live), Some(AppArg::LiveTv { sid }) if sid == a));
     }
 
     fn seed_detail_return(
