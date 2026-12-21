@@ -1,7 +1,8 @@
 //! Playback order for a music session. Queue positions identify occurrences,
 //! so adding or repeating an identical Jellyfin item never merges two entries.
 
-use crate::jf::music::Row;
+use crate::jf::{ids, models::PlaybackQueueItem, music::Row};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[repr(u8)]
@@ -21,8 +22,23 @@ impl Repeat {
 #[derive(Clone, Copy)]
 pub(super) enum Advance { Manual, Ended }
 
+#[derive(Clone)]
+pub(super) struct QueueReport {
+    pub(super) revision: u64,
+    pub(super) repeat: Repeat,
+    pub(super) shuffle: bool,
+    pub(super) occurrence: String,
+    pub(super) items: Arc<[PlaybackQueueItem]>,
+}
+
+impl QueueReport {
+    pub(super) fn stamp(&self) -> (u64, Repeat, bool) { (self.revision, self.repeat, self.shuffle) }
+}
+
 pub(super) struct Queue {
     tracks: Vec<Row>,
+    occurrences: Vec<String>,
+    next_occurrence: u64,
     order: Vec<usize>,
     cursor: usize,
     repeat: Repeat,
@@ -34,7 +50,9 @@ impl Queue {
     pub(super) fn new(tracks: Vec<Row>, selected: usize, seed: u64) -> Option<Self> {
         if selected >= tracks.len() { return None; }
         let order = (0..tracks.len()).collect();
-        Some(Self { tracks, order, cursor: selected, repeat: Repeat::Off, shuffle: false, random: seed })
+        let occurrences = (1..=tracks.len()).map(|index| index.to_string()).collect();
+        let next_occurrence = tracks.len() as u64 + 1;
+        Some(Self { tracks, occurrences, next_occurrence, order, cursor: selected, repeat: Repeat::Off, shuffle: false, random: seed })
     }
 
     pub(super) fn current(&self) -> &Row { &self.tracks[self.order[self.cursor]] }
@@ -56,7 +74,31 @@ impl Queue {
     pub(super) fn cycle_repeat(&mut self) { self.repeat = self.repeat.cycle(); }
 
     /// The server has already shuffled the group playlist. Project its order verbatim.
-    pub(super) fn group_modes(&mut self, shuffle: bool, repeat: Repeat) { self.shuffle=shuffle; self.repeat=repeat; }
+    pub(super) fn group_modes(&mut self, shuffle: bool, repeat: Repeat, occurrences: Vec<String>) -> bool {
+        if occurrences.len() != self.tracks.len() || occurrences.iter().any(String::is_empty)
+            || occurrences.iter().collect::<std::collections::HashSet<_>>().len() != occurrences.len() { return false; }
+        self.occurrences = occurrences;
+        self.shuffle = shuffle;
+        self.repeat = repeat;
+        true
+    }
+
+    fn allocate_occurrences(&mut self, count: usize) -> Vec<String> {
+        (0..count).map(|_| {
+            let id = self.next_occurrence;
+            self.next_occurrence += 1;
+            id.to_string()
+        }).collect()
+    }
+
+    pub(super) fn report(&self, revision: u64) -> Option<QueueReport> {
+        let items = self.order.iter().map(|&index| Some(PlaybackQueueItem {
+            id: ids::guid_of(self.tracks[index].id)?,
+            playlist_item_id: self.occurrences[index].clone(),
+        })).collect::<Option<Vec<_>>>()?;
+        Some(QueueReport { revision, repeat: self.repeat, shuffle: self.shuffle,
+            occurrence: self.occurrences[self.order[self.cursor]].clone(), items: items.into() })
+    }
 
     pub(super) fn clear_except_current(&mut self) {
         let current = self.current().clone();
@@ -67,6 +109,10 @@ impl Queue {
     /// Transport stays on the same occurrence and queue preferences survive.
     pub(super) fn replace(&mut self, tracks: Vec<Row>, selected: usize) {
         if selected >= tracks.len() { return; }
+        let current = (self.current().id == tracks[selected].id)
+            .then(|| self.occurrences[self.order[self.cursor]].clone());
+        self.occurrences = self.allocate_occurrences(tracks.len());
+        if let Some(current) = current { self.occurrences[selected] = current; }
         self.tracks = tracks;
         self.order = (0..self.tracks.len()).collect();
         self.cursor = selected;
@@ -95,6 +141,8 @@ impl Queue {
     pub(super) fn append(&mut self, tracks: Vec<Row>) {
         if tracks.is_empty() { return; }
         let start = self.tracks.len();
+        let occurrences = self.allocate_occurrences(tracks.len());
+        self.occurrences.extend(occurrences);
         self.tracks.extend(tracks);
         self.order.extend(start..self.tracks.len());
         if self.shuffle { self.shuffle_remaining(self.cursor + 1); }
@@ -106,6 +154,8 @@ impl Queue {
         if tracks.is_empty() { return; }
         let start = self.order[self.cursor] + 1;
         let count = tracks.len();
+        let occurrences = self.allocate_occurrences(count);
+        drop(self.occurrences.splice(start..start, occurrences));
         drop(self.tracks.splice(start..start, tracks));
         for index in &mut self.order {
             if *index >= start { *index += count; }
@@ -167,6 +217,21 @@ mod tests {
     fn song(id: i64, pos: usize) -> Row {
         Row { id, position: pos, name: String::new(), artwork: String::new(),
             artist: String::new(), album: String::new(), duration_ms: 0, disc: None, track: None }
+    }
+
+    #[test]
+    fn queue_occurrences_survive_reordering_insertion_and_replacement() {
+        let mut queue = Queue::new(vec![song(1, 0), song(1, 1), song(2, 2)], 1, 33).unwrap();
+        let current = queue.occurrences[queue.order[queue.cursor]].clone();
+        let first = queue.occurrences[0].clone();
+        queue.toggle_shuffle();
+        queue.insert_next(vec![song(1, 3)]);
+        assert_eq!(queue.occurrences[queue.order[queue.cursor]], current);
+        assert_eq!(queue.occurrences[queue.order[queue.cursor + 1]], "4");
+        queue.toggle_shuffle();
+        assert_eq!(queue.occurrences[0], first);
+        queue.clear_except_current();
+        assert_eq!(queue.occurrences, vec![current]);
     }
 
     #[test]
