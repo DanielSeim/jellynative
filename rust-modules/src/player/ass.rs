@@ -860,6 +860,7 @@ impl Native {
 }
 
 mod fonts;
+pub(crate) mod preview;
 
 #[cfg(test)]
 mod tests;

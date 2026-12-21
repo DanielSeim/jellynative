@@ -157,10 +157,6 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
     draw_caption(Painter::root(), text, hud_up, crate::player::text_style::TextStyle::current());
 }
 
-pub(crate) fn draw_subtitle_preview(p: Painter, text: &str, style: crate::player::text_style::TextStyle) {
-    draw_caption(p, text, false, style);
-}
-
 fn draw_caption(p: Painter, text: &str, hud_up: bool, style: crate::player::text_style::TextStyle) {
     let scale = subtitle_size_scale(style.size);
     let max_chars = ((42.0 / scale).round() as usize).max(20);
