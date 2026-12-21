@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,home_layout:opt<[u8;10]>,saving_home:bool,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -83,6 +83,7 @@ enum Action {
     AddUser,
     SaveSubtitles,
     SaveDisplay,
+    SaveHome,
     RenderPgs,
     AlwaysBurnSubtitles,
     VerticalSubtitleLine,
@@ -288,6 +289,9 @@ pub(crate) struct PreferencesScreen {
     refresh_home_on_receipt: bool,
     subtitle_draft: Option<SubtitleDraft>,
     display_draft: Option<DisplayDraft>,
+    home_draft: Option<crate::jf::home_preferences::HomeLocalDraft>,
+    home_preview: Option<crate::jf::preferences::PreferenceSnapshot>,
+    saving_home: bool,
     saving_subtitles: bool,
     preview_subtitles: bool,
     preview_raster: preview::Preview,
@@ -296,6 +300,7 @@ pub(crate) struct PreferencesScreen {
 impl PreferencesScreen {
     pub(crate) fn new(entry: EntryId, instance: InstanceId, preferences: Preferences) -> Self {
         let display_draft = (preferences.page == Page::Display).then(DisplayDraft::current);
+        let home_draft = (preferences.page == Page::Home).then(crate::jf::home_preferences::HomeLocalDraft::current);
         Self {
             entry,
             instance,
@@ -312,6 +317,9 @@ impl PreferencesScreen {
             refresh_home_on_receipt: false,
             subtitle_draft: None,
             display_draft,
+            home_draft,
+            home_preview: None,
+            saving_home: false,
             saving_subtitles: false,
             preview_subtitles: false,
             preview_raster: preview::Preview::default(),
@@ -443,6 +451,7 @@ impl PreferencesScreen {
                 }))
                 .chain((0..self.grouping_options().len()).map(|index| row(
                     msg::jellyfin_user_home_library_folders(), Icon::Check, Action::HomeGroup(index))))
+                .chain(std::iter::once(row(msg::jellyfin_user_save_settings(), Icon::Check, Action::SaveHome)))
                 .collect(),
             Page::Controls => vec![
                 row(
@@ -596,6 +605,9 @@ impl PreferencesScreen {
             return None;
         }
         if self.preferences.page == Page::Home {
+            if self.rows().get((elem - ROW) as usize).is_some_and(|row| matches!(row.action, Action::SaveHome)) {
+                return Some(Rect::new(231.0, self.form_y((elem - ROW) as usize) - self.scroll as f32, 1458.0, 85.0));
+            }
             if let Some(Action::HomeOrder(index, down)) = elem.checked_sub(ROW)
                 .and_then(|index| self.rows().get(index as usize).map(|row| row.action)) {
                 let x = if down { 1599.36 } else { 1508.64 };
@@ -606,7 +618,7 @@ impl PreferencesScreen {
             let index = (elem - ROW) as usize;
             let action = self.rows().get(index)?.action;
             let height = match action {
-                Action::SaveSubtitles | Action::SaveDisplay => 85.0,
+                Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome => 85.0,
                 Action::RenderPgs | Action::AlwaysBurnSubtitles | Action::PreviewSubtitles => 76.0,
                 _ => 68.0,
             };
@@ -667,6 +679,7 @@ impl PreferencesScreen {
                     let mut previous_landing = false;
                     let mut previous_group = false;
                     for row in self.rows().iter().skip(start).take(index - start + 1) {
+                        if matches!(row.action, Action::SaveHome) { y += 180.0; break; }
                         let library = row.action.home_library_index();
                         let landing = matches!(row.action, Action::HomeLanding(_, _));
                         let group = matches!(row.action, Action::HomeGroup(_));
@@ -729,18 +742,47 @@ impl PreferencesScreen {
         matches!(self.preferences.page, Page::Playback | Page::Subtitles | Page::Home)
     }
 
+    fn effective_account(&self) -> Option<&crate::jf::preferences::PreferenceSnapshot> {
+        self.home_preview.as_ref().or_else(|| self.account.as_ref().map(|(_, snapshot)| snapshot))
+    }
+
     fn account_prefs(&self) -> Option<&AudioPreferences> {
-        self.account
-            .as_ref()
-            .map(|(_, snapshot)| &snapshot.preferences)
+        self.effective_account().map(|snapshot| &snapshot.preferences)
     }
 
     fn home_libraries(&self) -> &[crate::jf::preferences::HomeLibrary] {
-        self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.home_libraries.as_slice())
+        self.effective_account().map_or(&[], |snapshot| snapshot.home_libraries.as_slice())
     }
 
     fn grouping_options(&self) -> &[crate::jf::preferences::GroupingOption] {
-        self.account.as_ref().map_or(&[], |(_, snapshot)| snapshot.grouping_options.as_slice())
+        self.effective_account().map_or(&[], |snapshot| snapshot.grouping_options.as_slice())
+    }
+
+    fn home_landing(&self, target: crate::jf::home_preferences::LandingTarget) -> crate::jf::home_preferences::Landing {
+        self.home_draft.as_ref().map_or_else(|| target.current(), |draft| draft.landing(target))
+    }
+
+    fn home_picker_value(&self, field: PickerKind) -> Option<super::preferences::Value> {
+        use super::preferences::Value;
+        let draft = self.home_draft.as_ref()?;
+        Some(match field {
+            PickerKind::HomeOrientation => Value::HomeOrientation(draft.orientation),
+            PickerKind::HomeSection(slot) => Value::HomeSection(slot, *draft.layout.0.get(slot as usize)?),
+            PickerKind::LibraryLanding(target) => Value::LibraryLanding(target, draft.landing(target)),
+            _ => return None,
+        })
+    }
+
+    fn apply_home_choice(&mut self, field: PickerKind, choice: &PreferenceDraftChoice) {
+        let Some(draft) = &mut self.home_draft else { return; };
+        match (field, choice) {
+            (PickerKind::HomeOrientation, PreferenceDraftChoice::HomeOrientation(value)) => draft.orientation = Some(*value),
+            (PickerKind::HomeSection(slot), PreferenceDraftChoice::HomeSection(value)) => {
+                if let Some(section) = draft.layout.0.get_mut(slot as usize) { *section = *value; }
+            }
+            (PickerKind::LibraryLanding(target), PreferenceDraftChoice::LibraryLanding(value)) => draft.select_landing(target, *value),
+            _ => (),
+        }
     }
 
     fn subtitle_line_row(&self) -> Option<u32> {
@@ -812,12 +854,17 @@ impl PreferencesScreen {
     }
 
     fn open_draft_picker<H: SyncPlayLike>(&self, field: PickerKind, fx: &mut Effects<'_, H>) {
-        if self.saving_subtitles || self.receipt.is_some() { return; }
+        if self.saving_subtitles || self.saving_home || self.receipt.is_some() { return; }
         let value = self.subtitle_draft.as_ref().and_then(|draft| draft.value(field))
-            .or_else(|| self.display_draft.and_then(|draft| draft.value(field)));
+            .or_else(|| self.display_draft.and_then(|draft| draft.value(field)))
+            .or_else(|| self.home_picker_value(field));
         let Some(value) = value else { return; };
         let options = super::preferences::native_options(field, crate::route::quality(), crate::route::direct_play_mode(), self.account_prefs());
-        let Some(selected) = options.iter().position(|(_, option)| *option == value) else { return; };
+        let selected = match options.iter().position(|(_, option)| *option == value) {
+            Some(selected) => selected,
+            None if field == PickerKind::HomeOrientation => 0,
+            None => return,
+        };
         self.request(fx, ContentReq::NativeSettings(SettingsPage::PreferenceDraftPicker(PreferenceDraftTarget {
             owner: self.instance, sid: self.preferences.sid, binding: self.preferences.binding,
             field, selected: selected as u32,
@@ -942,29 +989,33 @@ impl PreferencesScreen {
                             fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
                                 crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
                         }
+                        if self.preferences.page == Page::Home {
+                            self.home_preview = Some(snapshot.clone());
+                            if self.saving_home {
+                                self.home_draft = Some(crate::jf::home_preferences::HomeLocalDraft::current());
+                                self.saving_home = false;
+                                self.result = Some(true);
+                                fx.push(Fx::App(AppFx::Store(crate::stores::StoreId::Hubs,
+                                    crate::stores::StoreCmd::Hubs(crate::stores::hubs::HubsCmd::RefetchHubs))));
+                            }
+                        }
                         if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_none() {
                             self.subtitle_draft = Some(SubtitleDraft::new(&snapshot.preferences));
                         }
                         self.account = Some((request, snapshot));
                         self.account_failed = false;
                         if self.saving_subtitles { self.save_subtitle_appearance(fx); }
-                        let target = match self.pending_home_focus.take() {
-                            Some(PendingHomeFocus::Order { id, down }) => self.home_libraries().iter().position(|library| library.id == id)
-                                .map(|index| ROW + (HOME_FIXED_ROWS + index * 2 + usize::from(down)) as u32),
-                            Some(PendingHomeFocus::Group { id }) => self.grouping_options().iter().position(|folder| folder.id == id)
-                                .and_then(|folder| self.rows().iter().position(|row| matches!(row.action, Action::HomeGroup(index) if index == folder)))
-                                .map(|index| ROW + index as u32),
-                            None => None,
-                        };
-                        if let Some(key) = target {
-                            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(
-                                ScreenEvent::Enter(crate::ui::screen::Enter::Fresh { focus: crate::ui::screen::FocusTarget::Elem(self.key(key)) }))));
-                            fx.remember(BODY, key);
-                        }
+                        self.restore_home_focus(fx);
                     }
                     (_, Err(crate::jf::preferences::PreferenceError::Stale)) => {
                         self.pending_home_focus = None;
                         self.account = None;
+                        self.home_preview = None;
+                        if self.saving_home {
+                            self.saving_home = false;
+                            self.result = Some(false);
+                            self.home_draft = Some(crate::jf::home_preferences::HomeLocalDraft::current());
+                        }
                         if self.saving_subtitles {
                             self.saving_subtitles = false;
                             self.result = Some(false);
@@ -974,6 +1025,7 @@ impl PreferencesScreen {
                     _ => {
                         self.pending_home_focus = None;
                         self.account_failed = true;
+                        if std::mem::take(&mut self.saving_home) { self.result = Some(false); }
                         self.saving_subtitles = false;
                     }
                 }
@@ -982,6 +1034,7 @@ impl PreferencesScreen {
                 self.account_receipt = None;
                 self.pending_home_focus = None;
                 self.account_failed = true;
+                if std::mem::take(&mut self.saving_home) { self.result = Some(false); }
                 self.saving_subtitles = false;
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
@@ -989,14 +1042,50 @@ impl PreferencesScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    fn restore_home_focus<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let target = match self.pending_home_focus.take() {
+            Some(PendingHomeFocus::Order { id, down }) => self.home_libraries().iter().position(|library| library.id == id)
+                .map(|index| ROW + (HOME_FIXED_ROWS + index * 2 + usize::from(down)) as u32),
+            Some(PendingHomeFocus::Group { id }) => self.grouping_options().iter().position(|folder| folder.id == id)
+                .and_then(|folder| self.rows().iter().position(|row| matches!(row.action, Action::HomeGroup(index) if index == folder)))
+                .map(|index| ROW + index as u32),
+            None => None,
+        };
+        if let Some(key) = target {
+            fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Screen(
+                ScreenEvent::Enter(crate::ui::screen::Enter::Fresh { focus: crate::ui::screen::FocusTarget::Elem(self.key(key)) }))));
+            fx.remember(BODY, key);
+        }
+    }
+
+    fn save_home<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.account_receipt.is_some() || self.saving_home || crate::jf::favorites::binding(self.preferences.sid) != Some(self.preferences.binding) { return; }
+        let (Some((request, base)), Some(desired), Some(local)) = (&self.account, &self.home_preview, &self.home_draft) else {
+            self.load_account(fx);
+            return;
+        };
+        let (reply, receiver) = std::sync::mpsc::channel();
+        self.account_receipt = Some(receiver);
+        self.account_failed = false;
+        self.result = None;
+        self.saving_home = true;
+        fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::SaveHome {
+            request: request.clone(), base: base.clone(), desired: desired.clone(), local: local.clone(),
+            sid: self.preferences.sid, binding: self.preferences.binding, reply,
+        })));
+        fx.invalidate(Provenance::Input);
+    }
+
     fn save_account_action<H: SyncPlayLike>(&mut self, action: Action, fx: &mut Effects<'_, H>) {
         if self.account_receipt.is_some() {
             return;
         }
-        let Some((request, base)) = self.account.as_ref() else {
+        let Some((request, saved)) = self.account.as_ref() else {
             self.load_account(fx);
             return;
         };
+        let request = request.clone();
+        let base = self.home_preview.as_ref().unwrap_or(saved).clone();
         let update = match action {
             Action::RememberAudio => PreferenceUpdate { remember_audio: Some(!base.preferences.remember_audio), ..Default::default() },
             Action::AutoNextEpisode => PreferenceUpdate { auto_next_episode: Some(!base.preferences.auto_next_episode), ..Default::default() },
@@ -1024,12 +1113,28 @@ impl PreferencesScreen {
             },
             _ => return,
         };
+        if self.preferences.page == Page::Home {
+            match request.preview_update(&base, update) {
+                Ok(next) => {
+                    self.home_preview = Some(next);
+                    self.result = None;
+                    self.account_failed = false;
+                    self.restore_home_focus(fx);
+                }
+                Err(_) => {
+                    self.pending_home_focus = None;
+                    self.result = Some(false);
+                }
+            }
+            fx.invalidate(Provenance::Input);
+            return;
+        }
         let (reply, receiver) = std::sync::mpsc::channel();
         self.account_receipt = Some(receiver);
         self.account_failed = false;
         fx.push(Fx::App(AppFx::Preferences(PreferenceCmd::Save {
-            request: request.clone(),
-            base: base.clone(),
+            request,
+            base,
             update,
             reply,
         })));
@@ -1072,7 +1177,7 @@ impl PreferencesScreen {
                 crate::catalog::session::RootBack::Exit => msg::settings_root_back_exit().into(),
                 crate::catalog::session::RootBack::LaunchApp(name) => name,
             },
-            Action::HomeLanding(_, target) => target.current().label().into(),
+            Action::HomeLanding(_, target) => self.home_landing(target).label().into(),
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(self.display().language).into(),
                 PickerKind::Screensaver => self.display().choices.screensaver.mode.label().into(),
@@ -1086,10 +1191,10 @@ impl PreferencesScreen {
                 PickerKind::VideoAudioChannels => crate::jf::store::current_video_audio_channels().label().into(),
                 PickerKind::PlaybackSkip(target) => target.current().label(),
                 PickerKind::HomeOrientation =>
-                    crate::jf::store::current_home_orientation().map_or_else(String::new, |value| value.label().into()),
-                PickerKind::LibraryLanding(target) => target.current().label().into(),
-                PickerKind::HomeSection(slot) => crate::jf::store::current_home_layout().unwrap_or_default()
-                    .0.get(slot as usize).copied().unwrap_or_default().label().into(),
+                    self.home_draft.as_ref().and_then(|draft| draft.orientation).map_or_else(String::new, |value| value.label().into()),
+                PickerKind::LibraryLanding(target) => self.home_landing(target).label().into(),
+                PickerKind::HomeSection(slot) => self.home_draft.as_ref().and_then(|draft| draft.layout.0.get(slot as usize))
+                    .copied().unwrap_or_default().label().into(),
                 PickerKind::AudioLanguage => self.language_value(true),
                 PickerKind::SubtitleLanguage => self.language_value(false),
                 PickerKind::SubtitleMode => {
@@ -1153,7 +1258,7 @@ impl PreferencesScreen {
     }
 
     fn request<H: SyncPlayLike>(&self, fx: &mut Effects<'_, H>, req: ContentReq) {
-        if !self.saving_subtitles { fx.push(Fx::App(AppFx::Content(req))); }
+        if !self.saving_subtitles && !self.saving_home { fx.push(Fx::App(AppFx::Content(req))); }
     }
     fn close_keyboard<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) {
         if self.editing.take().is_some() {
@@ -1250,7 +1355,7 @@ impl PreferencesScreen {
     }
 
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
-        if self.saving_subtitles || self.preferences.page == Page::Display && self.receipt.is_some() { return; }
+        if self.saving_subtitles || self.saving_home || self.preferences.page == Page::Display && self.receipt.is_some() { return; }
         if self.editing.is_some() && self.editing != Some(elem) {
             if self.editing_display_number().is_some() {
                 if !self.finish_display_number(fx) { return; }
@@ -1273,12 +1378,13 @@ impl PreferencesScreen {
                             target.page = page;
                             self.request(fx, ContentReq::Push(ContentArg::UserPreferences(target)));
                         }
-                        Action::Settings(SettingsPage::NativePicker(field)) if matches!(self.preferences.page, Page::Subtitles | Page::Display) => self.open_draft_picker(field, fx),
+                        Action::Settings(SettingsPage::NativePicker(field)) if matches!(self.preferences.page, Page::Subtitles | Page::Display | Page::Home) => self.open_draft_picker(field, fx),
                         Action::Settings(page) => {
                             self.request(fx, ContentReq::NativeSettings(page))
                         }
                         Action::SaveSubtitles => self.save_subtitles(fx),
                         Action::SaveDisplay => self.save_display(fx),
+                        Action::SaveHome => self.save_home(fx),
                         Action::VerticalSubtitleLine => (),
                         Action::PreviewSubtitles => {
                             self.preview_subtitles = self.subtitle_draft.is_some() && !self.preview_subtitles;
@@ -1292,8 +1398,7 @@ impl PreferencesScreen {
                                 fx.invalidate(Provenance::Input);
                             }
                         }
-                        Action::HomeLanding(_, target) => self.request(fx,
-                            ContentReq::NativeSettings(SettingsPage::NativePicker(PickerKind::LibraryLanding(target)))),
+                        Action::HomeLanding(_, target) => self.open_draft_picker(PickerKind::LibraryLanding(target), fx),
 
                         Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeOrder(_, _) | Action::HomeGroup(_) => self.save_account_action(row.action, fx),
                         Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::NextVideoOverlay => self.save_install_toggle(row.action, fx),
@@ -1404,12 +1509,14 @@ impl LogicalState for PreferencesScreen {
                     let target = crate::jf::home_preferences::LandingTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding, library: library.key, kind,
                     };
-                    c.u8(target.current() as u8);
+                    c.u8(self.home_landing(target) as u8);
                 });
             }
         }
-        let orientation = if self.preferences.page == Page::Home { crate::jf::store::current_home_orientation() } else { None };
+        let orientation = self.home_draft.as_ref().and_then(|draft| draft.orientation);
         c.option(orientation, |c, value| { c.u8(value as u8); });
+        c.option(self.home_draft.as_ref(), |c, draft| { for section in draft.layout.0 { c.u8(section as u8); } });
+        c.bool(self.saving_home);
         c.seq(self.home_libraries().len());
         for library in self.home_libraries() { c.u64(library.key as u64); }
         c.seq(self.grouping_options().len());
@@ -1533,7 +1640,8 @@ impl LogicalState for PreferencesScreen {
                     let visible = libraries.iter().filter(|library| library.supports_latest && prefs.library_in_home(&library.id)).count();
                     let media_visible = libraries.iter().filter(|library| library.supports_media && prefs.library_in_my_media(&library.id)).count();
                     let _ = write!(out, " home_libraries={} home_visible={visible} my_media_visible={media_visible}", libraries.len());
-                    let _ = write!(out, " home_orientation={:?}", crate::jf::store::current_home_orientation());
+                    let _ = write!(out, " home_orientation={:?} home_saving={}", self.home_draft.as_ref().and_then(|draft| draft.orientation), self.saving_home);
+                    if let Some(draft) = &self.home_draft { let _ = write!(out, " home_section_one={:?}", draft.layout.0[0]); }
                     let grouped = self.grouping_options().iter().filter(|option| prefs.folder_grouped(&option.id)).count();
                     let _ = write!(out, " home_grouping_options={} home_grouped={grouped}", self.grouping_options().len());
                 }
@@ -1569,6 +1677,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                     self.receipt = None;
                     self.account_receipt = None;
                     self.saving_subtitles = false;
+                    self.saving_home = false;
                     self.preview_raster.reset();
                     self.request(fx, ContentReq::Back);
                     return Handled::Yes;
@@ -1596,12 +1705,14 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                 }
             }
             ScreenEvent::Uncover if self.preferences.page == Page::Subtitles && self.subtitle_draft.is_some() => (),
+            ScreenEvent::Uncover if self.preferences.page == Page::Home && self.home_draft.is_some() => (),
             ScreenEvent::Uncover => self.load_account(fx),
             ScreenEvent::App(AppMsg::PreferenceDraftPick { target, choice }) => {
                 if target.owner == self.instance && target.sid == self.preferences.sid && target.binding == self.preferences.binding
                     && !self.saving_subtitles && self.receipt.is_none() && crate::jf::favorites::binding(target.sid) == Some(target.binding) {
                     if let Some(draft) = &mut self.subtitle_draft { draft.apply(target.field, choice); }
                     if let Some(draft) = &mut self.display_draft { draft.apply(target.field, choice); }
+                    self.apply_home_choice(target.field, choice);
                     self.result = None;
                     fx.invalidate(Provenance::Input);
                 }
@@ -1632,7 +1743,7 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         let rows = self.rows();
                         let action = rows.get((to.elem - ROW) as usize).map(|row| row.action);
                         let help_height = if action.is_some_and(|action| action.form_help().is_some()) { 68.0 } else { 0.0 };
-                        let limit = if matches!(action, Some(Action::SaveSubtitles | Action::SaveDisplay)) { 939.0 } else { 990.0 };
+                        let limit = if matches!(action, Some(Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome)) { 939.0 } else { 990.0 };
                         let upper = if matches!(action, Some(Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleStyling)))) {
                             // Present the gradient sample when returning from lower appearance
                             // controls, instead of scrolling the styling selector alone to the top.
@@ -2157,7 +2268,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
                         }
                     }
-                    if self.account_failed || self.account_receipt.is_some() || matches!(self.preferences.page, Page::Playback | Page::Display | Page::Subtitles) && (self.receipt.is_some() || self.result == Some(false)) {
+                    if self.account_failed || self.account_receipt.is_some() || matches!(self.preferences.page, Page::Playback | Page::Display | Page::Subtitles | Page::Home) && (self.receipt.is_some() || self.result == Some(false)) {
                         let message = if self.account_failed || self.result == Some(false) {
                             msg::jellyfin_user_failed()
                         } else {
@@ -2342,10 +2453,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             }
                             continue;
                         }
-                        if matches!(row.action, Action::SaveSubtitles | Action::SaveDisplay) {
+                        if matches!(row.action, Action::SaveSubtitles | Action::SaveDisplay | Action::SaveHome) {
                             let button = if selected { rect.scaled(1.2) } else { rect };
                             p.rrect(button, 5.0, 5.0, theme::stock_accent());
-                            let label = if self.saving_subtitles || self.receipt.is_some() { msg::jellyfin_user_working() } else { row.name };
+                            let label = if self.saving_subtitles || self.saving_home || self.receipt.is_some() { msg::jellyfin_user_working() } else { row.name };
                             let size = if selected { 32 } else { theme::size::LABEL };
                             let label = f.measure.fit_line(label, button.w, size, true);
                             Label::new(label.as_ptr(), size, theme::TINT_WHITE).bold().h(HAlign::Center).draw(p, button);

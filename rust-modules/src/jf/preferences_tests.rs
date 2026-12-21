@@ -259,6 +259,39 @@ fn order_and_group_changes_keep_other_account_configuration() {
 }
 
 #[test]
+fn a_home_draft_combines_updates_and_retry_does_not_repeat_the_server_write() {
+    let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let mut original = config();
+    original["OrderedViews"] = json!([a,b]);
+    let mut server = Server::new(original);
+    let mut base = load(&mut server).unwrap();
+    base.home_libraries = Arc::new(vec![
+        HomeLibrary { id:a.into(), key:1, name:"Movies".into(), landing_kind:None, supports_latest:true, supports_media:false },
+        HomeLibrary { id:b.into(), key:2, name:"Series".into(), landing_kind:None, supports_latest:true, supports_media:false },
+    ]);
+    server.calls.clear();
+    let request = request();
+    let draft = request.preview_update(&base, PreferenceUpdate { hide_played_in_latest: Some(true), ..Default::default() }).unwrap();
+    let draft = request.preview_update(&draft, PreferenceUpdate { latest_library: Some((b.into(),false)), ..Default::default() }).unwrap();
+    let draft = request.preview_update(&draft, PreferenceUpdate { move_library: Some((a.into(),true)), ..Default::default() }).unwrap();
+    assert!(server.calls.is_empty());
+    assert!(!base.preferences.hide_played_in_latest && base.preferences.library_in_home(b));
+    assert!(draft.preferences.hide_played_in_latest && !draft.preferences.library_in_home(b));
+    let saved = request.save_prepared(&base, draft.clone(), true, &mut |m,p,b|server.send(m,p,b)).unwrap();
+    assert!(saved.preferences.same_fields(&draft.preferences));
+    assert_eq!(server.calls.iter().filter(|(method,..)| *method == Method::Post).count(),1);
+    let body = server.calls.last().unwrap().2.clone().unwrap();
+    assert_eq!(body["LatestItemsExcludes"], json!([b]));
+    assert_eq!(body["OrderedViews"],json!([b,a]));
+    assert_eq!(body["CastReceiverId"],json!("F007D354"));
+    server.me=Some((200,me(body)));
+    server.calls.clear();
+    request.save_prepared(&base, draft, true, &mut |m,p,b|server.send(m,p,b)).unwrap();
+    assert!(server.calls.iter().all(|(method,..)| *method==Method::Get));
+}
+
+#[test]
 fn a_save_writes_and_clears_languages() {
     let mut server = Server::new(config());
     let base = load(&mut server).unwrap();
