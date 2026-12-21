@@ -145,6 +145,22 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC3
+
+The [RC3 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50703826365/artifacts/17398660109) was built from exact source `bd15cc93d90efd6cc523882ca29983180f5c61cf`. Its ARMv7 IPK is 23,002,668 bytes with SHA-256
+`e5db7af567092ae1279f3235f4436712aa389507c6fea7fa410c2ae71ffa0c3c`.
+
+The corresponding source archive is 99,603,725 bytes with SHA-256
+`65060d83f4821acd92bacc5d21247ede284f05020635f0ad1263b1de86372b3b`.
+The source snapshot SHA-256 is `af6ef857f75e91dabd53311f54a8b9d9b1df9951f38cc25fe260eeefd8adbecc`. Its separate offline reconstruction record reports PASS and a different rebuilt IPK SHA-256, with only the main native executable changed. Use the original IPK from the artifact.
+
+- [Exact-source CI](https://github.com/DanielSeim/jellynative/actions/runs/50703794109) passed the ARM package, release-feature checks, host gates, 5,665 default-feature tests and 5,795 hostsim tests (43 ignored in each suite).
+- [Official Jellyfin server contract](https://github.com/DanielSeim/jellynative/actions/runs/50703796639) passed all 13 live tests on Jellyfin 10.11.11.
+- [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/50703843959) passed against the exact RC3 source, including the Linux product recordings and Windows launcher syntax. macOS replay was excluded.
+- [Package and source verification](https://github.com/DanielSeim/jellynative/actions/runs/50703826365) checked the original stable-flavor IPK, matching source, firmware compatibility, isolated offline reconstruction and promotion rehearsal.
+
+RC3 is a pre-publication candidate. The earlier B4 result applies only to its earlier package digest. Record all physical checks for the RC3 digest, including Developer Mode installation without root, HDR10 and Dolby Vision, original FLAC, remote navigation, performance, privacy and rollback. Homebrew catalog submission and the Dev Manager detail-page check remain conditional on stable publication.
+
 ### Prepare a disposable Jellyfin library
 
 Download the [verified Jellyfin test library](https://github.com/DanielSeim/jellynative/actions/runs/49563425629/artifacts/16893141867)
