@@ -1560,6 +1560,49 @@ impl SubtitleTextShadow {
     }
 }
 
+/// Portable, licensed equivalents for the stock text-font categories.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum SubtitleFont {
+    #[default]
+    Default,
+    Typewriter,
+    Print,
+    Console,
+    Cursive,
+    Casual,
+    SmallCaps,
+}
+
+impl SubtitleFont {
+    pub(crate) const OPTIONS: [Self; 7] = [Self::Default, Self::Typewriter, Self::Print, Self::Console, Self::Cursive, Self::Casual, Self::SmallCaps];
+
+    pub(crate) fn family(self) -> &'static str {
+        match self {
+            Self::Default => "Inter",
+            Self::Typewriter => "Courier Prime",
+            Self::Print => "PT Serif",
+            Self::Console => "IBM Plex Mono",
+            Self::Cursive => "Kaushan Script",
+            Self::Casual => "Comic Neue",
+            Self::SmallCaps => "Alegreya Sans SC",
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Default => msg::jellyfin_user_subtitle_font_default(),
+            Self::Typewriter => msg::jellyfin_user_subtitle_font_typewriter(),
+            Self::Print => msg::jellyfin_user_subtitle_font_print(),
+            Self::Console => msg::jellyfin_user_subtitle_font_console(),
+            Self::Cursive => msg::jellyfin_user_subtitle_font_cursive(),
+            Self::Casual => msg::jellyfin_user_subtitle_font_casual(),
+            Self::SmallCaps => msg::jellyfin_user_subtitle_font_small_caps(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct SubtitleTextAppearance {
@@ -1567,13 +1610,14 @@ pub(crate) struct SubtitleTextAppearance {
     pub color: SubtitleTextColor,
     pub styling: SubtitleStylingMode,
     pub shadow: SubtitleTextShadow,
+    pub font: SubtitleFont,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_position: Option<SubtitleLinePosition>,
 }
 
 impl SubtitleTextAppearance {
     pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White,
-        styling: SubtitleStylingMode::Auto, shadow: SubtitleTextShadow::DropShadow, line_position: None };
+        styling: SubtitleStylingMode::Auto, shadow: SubtitleTextShadow::DropShadow, font: SubtitleFont::Default, line_position: None };
     pub(crate) fn effective_line(self, legacy: SubtitlePosition) -> SubtitleLinePosition {
         self.line_position.unwrap_or_else(|| SubtitleLinePosition::from_legacy(legacy))
     }

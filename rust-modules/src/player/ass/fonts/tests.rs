@@ -332,3 +332,21 @@ fn every_language_has_exactly_one_bucket_and_the_claim_holds() {
         assert!(faces().iter().all(|f| !subs_cov(f).contains(cp)), "a face covers U+{cp:04X}; update `uncovered`");
     }
 }
+
+#[test]
+fn selected_appearance_faces_match_the_bundled_family() {
+    use crate::catalog::session::SubtitleFont;
+    assert!(appearance(dir(), SubtitleFont::Default).unwrap().is_empty());
+    let manifest = manifest();
+    let entries = manifest["appearance_faces"].as_array().unwrap();
+    for font in SubtitleFont::OPTIONS.into_iter().skip(1) {
+        let paths = appearance(dir(), font).unwrap();
+        let expected = entries.iter().filter(|entry| entry["family"] == font.family()).collect::<Vec<_>>();
+        assert_eq!(paths.len(), expected.len());
+        for path in paths {
+            let bytes = std::fs::read(&path).unwrap();
+            let entry = expected.iter().find(|entry| entry["file"].as_str() == path.file_name().and_then(|name| name.to_str())).unwrap();
+            assert_eq!(hex(&sha256(&bytes)), entry["sha256"].as_str().unwrap());
+        }
+    }
+}

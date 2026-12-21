@@ -156,6 +156,10 @@ impl PickerPage {
             },
             PickerKind::SubtitleWeight=>222.0,
             PickerKind::SubtitleStyling=>240.91,
+            PickerKind::SubtitleFont => match nj_platform::i18n::current().language() {
+                nj_platform::i18n::Language::En => 285.92,
+                _ => 370.0,
+            },
             PickerKind::SubtitleShadow => match nj_platform::i18n::current().language() {
                 nj_platform::i18n::Language::En => 311.48,
                 _ => 390.0,
@@ -270,6 +274,7 @@ impl PickerPage {
                 (PickerKind::SubtitleColor, Value::SubtitleColor(value)) => SubtitleChoice::Color(value),
                 (PickerKind::SubtitleStyling, Value::SubtitleStyling(value)) => SubtitleChoice::Styling(value),
                 (PickerKind::SubtitleShadow, Value::SubtitleShadow(value)) => SubtitleChoice::Shadow(value),
+                (PickerKind::SubtitleFont, Value::SubtitleFont(value)) => SubtitleChoice::Font(value),
                 (PickerKind::SubtitleBurn, Value::SubtitleBurn(value)) => SubtitleChoice::Burn(value),
                 (PickerKind::SubtitleSize, Value::SubtitleSize(value)) => SubtitleChoice::Size(value),
                 (PickerKind::SubtitlePosition, Value::SubtitlePosition(value)) => SubtitleChoice::Position(value),

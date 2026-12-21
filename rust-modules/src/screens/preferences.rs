@@ -62,6 +62,7 @@ impl PickerKind {
         Self::SubtitleColor => nj_platform::i18n::msg::jellyfin_user_subtitle_text_color(),
         Self::SubtitleStyling => nj_platform::i18n::msg::jellyfin_user_subtitle_styling(),
         Self::SubtitleShadow => nj_platform::i18n::msg::jellyfin_user_subtitle_shadow(),
+        Self::SubtitleFont => nj_platform::i18n::msg::jellyfin_user_subtitle_font(),
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size(), Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode(),
         Self::InstantDpadSeeking => nj_platform::i18n::msg::settings_playback_instant_dpad_seeking(),
@@ -82,7 +83,7 @@ impl PickerKind {
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleBurn => nj_platform::i18n::msg::jellyfin_user_burn_subtitles_help(),
-        Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow => "",
+        Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow | Self::SubtitleFont => "",
         Self::SubtitleSize => nj_platform::i18n::msg::settings_playback_subtitle_size_copy(),
         Self::SubtitlePosition => nj_platform::i18n::msg::settings_playback_subtitle_position_copy(),
         Self::NextEpisode => nj_platform::i18n::msg::settings_playback_next_episode_copy(),
@@ -97,7 +98,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleBurn | Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleBurn | Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow | Self::SubtitleFont | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -117,7 +118,7 @@ pub(crate) fn display_language_label(language: nj_platform::i18n::Preference) ->
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Value { SubtitleStyling(crate::catalog::session::SubtitleStylingMode), SubtitleShadow(crate::catalog::session::SubtitleTextShadow), SubtitleWeight(crate::catalog::session::SubtitleTextWeight), SubtitleColor(crate::catalog::session::SubtitleTextColor), SubtitleBurn(crate::catalog::session::SubtitleBurnMode), PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+pub(super) enum Value { SubtitleStyling(crate::catalog::session::SubtitleStylingMode), SubtitleShadow(crate::catalog::session::SubtitleTextShadow), SubtitleFont(crate::catalog::session::SubtitleFont), SubtitleWeight(crate::catalog::session::SubtitleTextWeight), SubtitleColor(crate::catalog::session::SubtitleTextColor), SubtitleBurn(crate::catalog::session::SubtitleBurnMode), PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -371,6 +372,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::SubtitleColor) => 41,
             Self::Field(PickerKind::SubtitleStyling) => 42,
             Self::Field(PickerKind::SubtitleShadow) => 43,
+            Self::Field(PickerKind::SubtitleFont) => 44,
             Self::Retry => 6,
         })
     }
@@ -516,6 +518,7 @@ fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
         PickerKind::SubtitleWeight => Value::SubtitleWeight(crate::catalog::session::current_subtitle_text().weight),
         PickerKind::SubtitleStyling => Value::SubtitleStyling(crate::catalog::session::current_subtitle_text().styling),
         PickerKind::SubtitleShadow => Value::SubtitleShadow(crate::catalog::session::current_subtitle_text().shadow),
+        PickerKind::SubtitleFont => Value::SubtitleFont(crate::catalog::session::current_subtitle_text().font),
         PickerKind::SubtitleColor => Value::SubtitleColor(crate::catalog::session::current_subtitle_text().color),
         PickerKind::SubtitleBurn => Value::SubtitleBurn(crate::catalog::session::current_subtitle_burn().mode),
         PickerKind::SubtitleSize => Value::SubtitleSize(crate::route::subtitle_size()),
@@ -573,6 +576,8 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
             .map(|weight| (weight.label().into(), Value::SubtitleWeight(weight))).collect(),
         PickerKind::SubtitleStyling => crate::catalog::session::SubtitleStylingMode::OPTIONS.into_iter()
             .map(|styling| (styling.label().into(), Value::SubtitleStyling(styling))).collect(),
+        PickerKind::SubtitleFont => crate::catalog::session::SubtitleFont::OPTIONS.into_iter()
+            .map(|font| (font.label().into(), Value::SubtitleFont(font))).collect(),
         PickerKind::SubtitleShadow => crate::catalog::session::SubtitleTextShadow::OPTIONS.into_iter()
             .map(|shadow| (shadow.label().into(), Value::SubtitleShadow(shadow))).collect(),
         PickerKind::SubtitleColor => crate::catalog::session::SubtitleTextColor::OPTIONS.into_iter()

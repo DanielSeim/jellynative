@@ -750,3 +750,27 @@ fn native_hebrew_renders_hebrew_not_tofu() {
         assert_ne!(text, drawn(family, &boxes), "{family}: Hebrew drew as missing-glyph boxes");
     }
 }
+
+#[test]
+#[ignore = "requires the pinned native host libass and packaged fonts"]
+fn native_text_font_categories_render_distinct_glyphs() {
+    use crate::catalog::session::SubtitleFont;
+    use crate::player::{text_ass, text_style::TextStyle};
+    let _g = nj_base::testlock::serial();
+    let script = text_ass::script_from_srt("00:00:00,000 --> 00:00:02,000
+The quick brown fox jumps 123.
+");
+    let mut prior = Vec::new();
+    for font in SubtitleFont::OPTIONS {
+        let mut style = TextStyle::default();
+        style.appearance.font = font;
+        let source = Arc::new(Source {
+            id: next_source_id(), revision: 1, origin: Origin::Text(style),
+            content: Content::Script { bytes: script.assemble(&style).into_bytes().into(), fonts: Arc::from([]) },
+        });
+        let frame = render(&mut Engine::default(), &source, 1000);
+        assert!(!frame.rects.is_empty(), "{font:?} drew nothing");
+        assert!(prior.iter().all(|rects| rects != &frame.rects), "{font:?} reused another font's glyphs");
+        prior.push(frame.rects.clone());
+    }
+}

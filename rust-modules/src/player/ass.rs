@@ -718,6 +718,9 @@ impl Native {
         // is load-bearing, and the files are read here, per renderer, never kept).
         let mut faces = fonts::bundled(asset_dir())?;
         faces.insert(2, asset_dir().join("appfont-cjk.ttf"));
+        if let Origin::Text(style) = source.origin {
+            faces.extend(fonts::appearance(asset_dir(), style.appearance.font)?);
+        }
         for path in faces {
             let bytes = std::fs::read(&path).map_err(|_| Fault::FontsUnavailable)?;
             if bytes.len() > MAX_FONT_BYTES {

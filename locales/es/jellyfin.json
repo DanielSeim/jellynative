@@ -1,4 +1,12 @@
 {
+  "jellyfin.user.subtitle_font": "Fuente",
+  "jellyfin.user.subtitle_font_default": "Predeterminado",
+  "jellyfin.user.subtitle_font_typewriter": "Mecanografía",
+  "jellyfin.user.subtitle_font_print": "Tipográfico",
+  "jellyfin.user.subtitle_font_console": "Consola",
+  "jellyfin.user.subtitle_font_cursive": "Cursiva",
+  "jellyfin.user.subtitle_font_casual": "Ocasional",
+  "jellyfin.user.subtitle_font_small_caps": "Letras minúsculas",
   "jellyfin.user.subtitle_styling": "Estilo de subtítulos",
   "jellyfin.user.subtitle_custom": "Personalizado",
   "jellyfin.user.subtitle_native": "Nativo",
