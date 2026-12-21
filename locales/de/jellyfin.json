@@ -658,5 +658,6 @@
   "jellyfin.metadata.person_letterer": "Beschreiber",
   "jellyfin.metadata.person_cover_artist": "Cover-Künstler",
   "jellyfin.metadata.person_editor": "Bearbeiter",
-  "jellyfin.metadata.person_translator": "Übersetzer"
+  "jellyfin.metadata.person_translator": "Übersetzer",
+  "jellyfin.metadata.date_added_help": "Lege fest, wie die Metadaten für ‚Hinzugefügt am‘ unter Dashboard > Bibliotheken > Anzeige bestimmt werden"
 }

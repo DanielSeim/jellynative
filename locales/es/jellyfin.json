@@ -658,5 +658,6 @@
   "jellyfin.metadata.person_letterer": "Rotulador",
   "jellyfin.metadata.person_cover_artist": "Caratula de Artista",
   "jellyfin.metadata.person_editor": "Editor",
-  "jellyfin.metadata.person_translator": "Traductor"
+  "jellyfin.metadata.person_translator": "Traductor",
+  "jellyfin.metadata.date_added_help": "Configura cómo se determina el metadato 'Fecha de adición' en Panel de control > Bibliotecas > Mostrar"
 }

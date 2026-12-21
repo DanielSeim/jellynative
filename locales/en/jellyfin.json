@@ -2713,5 +2713,9 @@
   "jellyfin.metadata.person_translator": {
     "value": "Translator",
     "description": "Stock metadata person type"
+  },
+  "jellyfin.metadata.date_added_help": {
+    "value": "Set up how metadata for 'Date added' is determined in the Dashboard > Libraries > Display",
+    "description": "Stock date-added field help"
   }
 }

@@ -658,5 +658,6 @@
   "jellyfin.metadata.person_letterer": "Пісьменнік",
   "jellyfin.metadata.person_cover_artist": "Аўтар вокладкі",
   "jellyfin.metadata.person_editor": "Рэдактар",
-  "jellyfin.metadata.person_translator": "Перакладчык"
+  "jellyfin.metadata.person_translator": "Перакладчык",
+  "jellyfin.metadata.date_added_help": "Наладзьце, як вызначаюцца метададзеныя для 'Дата дадання' ў раздзеле Панэль кіравання > Бібліятэкі > Адлюстраванне"
 }

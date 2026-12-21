@@ -244,7 +244,7 @@ impl<H: AppLike> Focusable<H> for RefreshScreen {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Stop; 4],
-            elem: ElemKind::Control,
+            elem: ElemKind::Bare,
         });
     }
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {

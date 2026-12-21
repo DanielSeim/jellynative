@@ -658,5 +658,6 @@
   "jellyfin.metadata.person_letterer": "Писатель",
   "jellyfin.metadata.person_cover_artist": "Автор обложки",
   "jellyfin.metadata.person_editor": "Редактор",
-  "jellyfin.metadata.person_translator": "Переводчик"
+  "jellyfin.metadata.person_translator": "Переводчик",
+  "jellyfin.metadata.date_added_help": "Настройка метаданных \"Дата добавления\" находится по пути Панель > Медиатеки > Отображение"
 }

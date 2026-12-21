@@ -29,6 +29,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 pub(crate) const SHAPE: &str = "MetadataEditor{sid:u32,rk:str,binding:(u32,u32),focus:u32,mode:str,fields:[{field:str,value:str}],draft:[{field:str,value:str}],edit:?(str,str,u32),pending:bool,saving:bool,failed:bool,invalid:bool,scroll:f32}";
 pub(crate) const NAME: &str = "metadata_editor";
 const BACK: u32 = 1;
+const PATH: u32 = 2;
 const FIRST: u32 = 100;
 const GROUP: GroupId = GroupId(0);
 const BACK_FRAME: Rect = Rect::new(21.3, 20.3, 75.0, 75.0);
@@ -68,10 +69,12 @@ struct Row {
     style: Style,
     checked: bool,
     heading: Option<&'static str>,
+    help: Option<&'static str>,
 }
 #[derive(Clone, Copy)]
 enum Style {
     Input,
+    Date,
     Multiline,
     Select,
     Check,
@@ -88,6 +91,7 @@ impl Row {
             style,
             checked: false,
             heading: None,
+            help: None,
         }
     }
     fn button(action: Action, label: &str) -> Self {
@@ -103,7 +107,7 @@ impl Row {
     fn pitch(&self) -> f32 {
         match self.style {
             Style::Button | Style::Check | Style::Option => 96.0,
-            _ => self.height() + 88.0,
+            _ => self.height() + 88.0 + if self.help.is_some() { 45.0 } else { 0.0 },
         }
     }
 }
@@ -308,6 +312,10 @@ impl MetadataEditor {
                         Kind::Strings | Kind::People => Style::Select,
                         Kind::Toggle => Style::Check,
                         Kind::Multiline => Style::Multiline,
+                        Kind::Date => {
+                            text = crate::ui::fmt::pretty_date(&text, 0);
+                            Style::Date
+                        }
                         _ => Style::Input,
                     };
                     let mut row = Row::new(
@@ -317,6 +325,9 @@ impl MetadataEditor {
                         style,
                     );
                     row.checked = value.as_bool().unwrap_or(false);
+                    if field == Field::DateCreated {
+                        row.help = Some(msg::jellyfin_metadata_date_added_help());
+                    }
                     row.heading = match &field {
                         Field::Provider(_)
                             if !rows.iter().any(|row: &Row| {
@@ -452,12 +463,18 @@ impl MetadataEditor {
     }
     fn keys(&self) -> Vec<u32> {
         let mut keys = vec![BACK];
+        if matches!(self.mode, Mode::Main) && !self.rows.is_empty() {
+            keys.push(PATH);
+        }
         keys.extend(FIRST..FIRST + self.rows.len() as u32);
         keys
     }
     fn frame(&self, elem: u32) -> Option<Rect> {
         if elem == BACK {
             return Some(BACK_FRAME);
+        }
+        if elem == PATH && matches!(self.mode, Mode::Main) && !self.rows.is_empty() {
+            return Some(Rect::new(X, 239.8 - self.scroll, W, 69.4));
         }
         let index = elem.checked_sub(FIRST)? as usize;
         let row = self.rows.get(index)?;
@@ -594,6 +611,9 @@ impl MetadataEditor {
             self.back(fx);
             return;
         }
+        if elem == PATH {
+            return;
+        }
         let Some(row) = elem
             .checked_sub(FIRST)
             .and_then(|i| self.rows.get(i as usize))
@@ -615,7 +635,10 @@ impl MetadataEditor {
                     }
                     Kind::Strings | Kind::People => self.change_mode(Mode::List(field), FIRST, fx),
                     Kind::Toggle => self.stage(field, json!(!row.checked)),
-                    _ => self.begin_text(Action::Field(field), row.value, fx),
+                    _ => {
+                        let text = display(&self.value(&field));
+                        self.begin_text(Action::Field(field), text, fx);
+                    }
                 }
             }
             Action::Select(field, value) => {
@@ -728,7 +751,7 @@ impl MetadataEditor {
                         binding: self.binding,
                     })));
                 } else {
-                    self.focus(FIRST, fx);
+                    self.focus(PATH, fx);
                 }
             }
             Err(Error::Invalid) if saving => {
@@ -838,7 +861,7 @@ impl<H: AppLike> Focusable<H> for MetadataEditor {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Stop; 4],
-            elem: ElemKind::Control,
+            elem: ElemKind::Bare,
         });
     }
     fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
@@ -962,18 +985,17 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                 .with_measure(f.measure)
                 .max_lines(1)
                 .draw(body, Rect::new(X, 192.8 - self.scroll, W, 44.0));
-                body.rrect(
-                    Rect::new(X, 239.8 - self.scroll, W, 69.4),
-                    5.0,
-                    5.0,
-                    theme::stock_field(),
-                );
-                TextView::new(&doc.path(), theme::size::HEADLINE, theme::stock_text())
+                let path_frame = Rect::new(X, 239.8 - self.scroll, W, 69.4);
+                body.rrect(path_frame, 5.0, 5.0, theme::stock_field());
+                if selected == Some(PATH) {
+                    body.rring(path_frame, 5.0, 2.0, theme::stock_select_focus());
+                }
+                TextView::new(&doc.path(), theme::size::LABEL, theme::stock_text())
                     .with_measure(f.measure)
                     .max_lines(1)
                     .draw(
                         body,
-                        Rect::new(X + 17.0, 253.0 - self.scroll, W - 34.0, 55.0),
+                        Rect::new(X + 11.0, 257.0 - self.scroll, W - 22.0, 55.0),
                     );
             }
         }
@@ -1045,17 +1067,13 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                         .h(HAlign::Center)
                         .draw(body, paint);
                 }
-                Style::Input | Style::Multiline => {
+                Style::Input | Style::Date | Style::Multiline => {
                     let text = f
                         .measure
                         .fit_line(&row.label, frame.w, theme::size::LABEL, false);
                     Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text())
                         .draw(body, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
-                    let paint = if focused {
-                        Rect::new(frame.x - 29.0, frame.y, frame.w + 57.0, frame.h)
-                    } else {
-                        frame
-                    };
+                    let paint = frame;
                     body.rrect(paint, 5.0, 5.0, theme::stock_field());
                     if focused {
                         body.rring(paint, 5.0, 2.0, theme::stock_select_focus());
@@ -1070,14 +1088,23 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                         None
                     };
                     let value = editing.as_deref().unwrap_or(&row.value);
-                    TextView::new(value, theme::size::HEADLINE, theme::stock_text())
+                    TextView::new(value, theme::size::LABEL, theme::stock_text())
                         .with_measure(f.measure)
                         .max_lines(if matches!(row.style, Style::Multiline) {
                             3
                         } else {
                             1
                         })
-                        .draw(body, paint.inset(17.0));
+                        .draw(body, paint.inset(11.0));
+                    if let Some(help) = row.help {
+                        TextView::new(help, theme::size::LABEL, theme::stock_caption())
+                            .with_measure(f.measure)
+                            .max_lines(1)
+                            .draw(
+                                body,
+                                Rect::new(frame.x, frame.y + frame.h + 9.0, frame.w, 45.0),
+                            );
+                    }
                 }
             }
         }
