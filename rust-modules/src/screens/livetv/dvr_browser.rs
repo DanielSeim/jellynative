@@ -742,8 +742,8 @@ impl Browser {
             2 => after.any_channel = !after.any_channel,
             3 => after.any_time = !after.any_time,
             4 => after.keep_up_to = (after.keep_up_to + dir).clamp(0, 50),
-            5 => after.pre_seconds = (after.pre_seconds + dir * 60).clamp(0, 86400),
-            6 => after.post_seconds = (after.post_seconds + dir * 60).clamp(0, 86400),
+            5 => after.pre_seconds = (after.pre_seconds + dir * 60).clamp(0, i64::from(i32::MAX)),
+            6 => after.post_seconds = (after.post_seconds + dir * 60).clamp(0, i64::from(i32::MAX)),
             _ => return false,
         }
         if after != before {

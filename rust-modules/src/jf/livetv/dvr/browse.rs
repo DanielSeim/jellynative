@@ -503,8 +503,29 @@ pub(crate) fn save(
     }
     let body = serde_json::to_vec(&raw).map_err(|_| Error::Failed)?;
     session.send(Method::Post, &path, Some(&body))?;
-    let updated: serde_json::Value = get(&session, &path)?;
-    settings(before.kind, &before.id, &updated)
+    for _ in 0..5 {
+        let updated: serde_json::Value = get(&session, &path)?;
+        let observed = settings(before.kind, &before.id, &updated)?;
+        let matches = |before: i64, after: i64, actual: i64| before == after || after == actual;
+        let number_ok = matches(before.pre_seconds, after.pre_seconds, observed.pre_seconds)
+            && matches(
+                before.post_seconds,
+                after.post_seconds,
+                observed.post_seconds,
+            )
+            && matches(before.keep_up_to, after.keep_up_to, observed.keep_up_to);
+        let boolean_ok = (before.new_only == after.new_only || after.new_only == observed.new_only)
+            && (before.skip_existing == after.skip_existing
+                || after.skip_existing == observed.skip_existing)
+            && (before.any_channel == after.any_channel
+                || after.any_channel == observed.any_channel)
+            && (before.any_time == after.any_time || after.any_time == observed.any_time);
+        if number_ok && boolean_ok {
+            return Ok(observed);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err(Error::Failed)
 }
 
 pub(crate) fn cancel(
@@ -521,7 +542,24 @@ pub(crate) fn cancel(
     let raw: serde_json::Value = get(&session, &path)?;
     let _ = settings(kind, id, &raw)?;
     session.send(Method::Delete, &path, None)?;
-    Ok(())
+    let listing = if kind == Kind::Timer {
+        "/LiveTv/Timers"
+    } else {
+        "/LiveTv/SeriesTimers"
+    };
+    let id = guid(id)?;
+    for _ in 0..5 {
+        let result: QueryResult<Timer> = get(&session, listing)?;
+        if !result
+            .items
+            .iter()
+            .any(|item| ids::normalize(&item.id) == id)
+        {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Err(Error::Failed)
 }
 
 #[derive(Clone, Debug)]
@@ -541,5 +579,33 @@ pub(crate) fn edit(sid: ServerId, binding: (u32, u32), command: Edit) -> Result<
         Edit::Load { kind, id } => load(sid, binding, kind, &id).map(Edited::Settings),
         Edit::Save { before, after } => save(sid, binding, &before, &after).map(Edited::Settings),
         Edit::Cancel { kind, id } => cancel(sid, binding, kind, &id).map(|_| Edited::Cancelled),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn typed_timer_patch_retains_unrelated_server_fields_and_rejects_a_concurrent_change() {
+        let mut raw =
+            serde_json::json!({"PrePaddingSeconds":60,"Name":"Fixture","KeepUntil":"UntilDeleted"});
+        let obj = raw.as_object_mut().unwrap();
+        assert_eq!(patch(obj, "PrePaddingSeconds", &60, &120, &60), Ok(()));
+        assert_eq!(raw["PrePaddingSeconds"], 120);
+        assert_eq!(raw["KeepUntil"], "UntilDeleted");
+        let obj = raw.as_object_mut().unwrap();
+        assert_eq!(
+            patch(obj, "PrePaddingSeconds", &60, &180, &120),
+            Err(Error::Failed)
+        );
+        assert_eq!(raw["PrePaddingSeconds"], 120);
+    }
+    #[test]
+    fn returned_timer_identity_must_match_the_selected_timer() {
+        let id = "11111111111111111111111111111111";
+        let other = "22222222222222222222222222222222";
+        let raw = serde_json::json!({"Id":id,"Name":"Fixture","PrePaddingSeconds":90});
+        assert_eq!(settings(Kind::Timer, other, &raw), Err(Error::Failed));
+        assert_eq!(settings(Kind::Timer, id, &raw).unwrap().pre_seconds, 90);
     }
 }
