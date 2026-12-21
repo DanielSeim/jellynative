@@ -721,7 +721,7 @@ fn header_impl(style: &TextStyle, preview: bool) -> String {
             .min(1080.0 - 3.0 * text_style::CAPTION_LINE_PITCH * preview_scale).max(0.0).round() as u32;
         h.push_str(&format!(
             "Style: PreviewInline,{font},{fs},{color},{color},{outline_color},{shadow_color},\
-             {bold},0,0,0,100,100,0,0,1,{outline},{shadow},5,304,304,0,-1\n",
+             {bold},0,0,0,100,100,0,0,1,{outline},{shadow},4,304,304,0,-1\n",
         ));
         h.push_str(&format!(
             "Style: PreviewFull,{font},{preview_fs},{color},{color},{outline_color},{shadow_color},\
