@@ -519,5 +519,17 @@
   "jellyfin.media.delete_confirm": "Eliminar este elemento lo eliminará tanto del sistema de archivos como de tu biblioteca multimedia. ¿Estás seguro de que deseas continuar?",
   "jellyfin.media.delete_failed": "Se ha producido un error eliminando el elemento del servidor. Por favor, comprueba que Jellyfin tiene permisos de escritura y prueba de nuevo.",
   "jellyfin.player.playback_info": "Datos de reproducción",
-  "jellyfin.player.subtitle_offset": "Desplazamiento de subtítulos"
+  "jellyfin.player.subtitle_offset": "Desplazamiento de subtítulos",
+  "jellyfin.player.repeat_mode": {
+    "value": "Modo de repetición"
+  },
+  "jellyfin.player.repeat_all": {
+    "value": "Repetir todo"
+  },
+  "jellyfin.player.repeat_one": {
+    "value": "Repetir uno"
+  },
+  "jellyfin.player.repeat_off": {
+    "value": "Nada"
+  }
 }

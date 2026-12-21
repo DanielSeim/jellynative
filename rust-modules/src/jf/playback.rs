@@ -1751,8 +1751,9 @@ mod tests {
     #[test]
     fn the_report_states_the_sets_volume_only_once_read() {
         use nj_platform::devcaps::volume::Volume;
-        let s = Session { item_guid: "g".into(), ..Default::default() };
+        let s = Session { item_guid: "g".into(), repeat: crate::catalog::VideoRepeat::All, ..Default::default() };
         let read = serde_json::to_value(report_body(&s, 0, false, None, false, Some(Volume { level: 12, muted: true }))).unwrap();
+        assert_eq!(read["RepeatMode"], "RepeatAll");
         assert_eq!(read["IsMuted"], true);
         assert_eq!(read["VolumeLevel"], 12);
         let unread = serde_json::to_value(report_body(&s, 0, false, None, false, None)).unwrap();

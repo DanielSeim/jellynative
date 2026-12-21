@@ -519,5 +519,17 @@
   "jellyfin.media.delete_confirm": "Выдаленне гэтага элемента прывядзе да яго выдалення як з файлавай сістэмы, так і з вашай бібліятэкі медыяфайлаў. Вы ўпэўнены, што жадаеце працягнуць?",
   "jellyfin.media.delete_failed": "Адбылася памылка пры выдаленні элемента з сервера. Калі ласка, праверце, ці мае Jellyfin правы на запіс у тэчку з медыяфайламі, і паспрабуйце яшчэ раз.",
   "jellyfin.player.playback_info": "Інфармацыя аб прайграванні",
-  "jellyfin.player.subtitle_offset": "Зрух субтытраў"
+  "jellyfin.player.subtitle_offset": "Зрух субтытраў",
+  "jellyfin.player.repeat_mode": {
+    "value": "Рэжым паўтору"
+  },
+  "jellyfin.player.repeat_all": {
+    "value": "Паўтарыце ўсё"
+  },
+  "jellyfin.player.repeat_one": {
+    "value": "Паўтарыць адно"
+  },
+  "jellyfin.player.repeat_off": {
+    "value": "Няма"
+  }
 }

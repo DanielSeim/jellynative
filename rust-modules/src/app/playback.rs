@@ -812,7 +812,8 @@ pub(crate) fn finish_playback(
     if bridge.syncplay.advance(false) { return true; }
     let repeat = crate::route::video_repeat(ps);
     if repeat == crate::catalog::VideoRepeat::One && play_video_repeat(ps, pa, pages, bridge) { return true; }
-    if (crate::route::explicit_queue_active(ps) || crate::route::playing_next_episode_mode(ps) != crate::route::NextEpisodeMode::Off)
+    if repeat != crate::catalog::VideoRepeat::One
+        && (crate::route::explicit_queue_active(ps) || crate::route::playing_next_episode_mode(ps) != crate::route::NextEpisodeMode::Off)
         && play_up_next(ps, pa, HUD_LINGER_MS, pages, bridge)
     {
         return true;
