@@ -5875,9 +5875,13 @@ pub(crate) fn restore_subtitle_position(position: SubtitlePosition) {
 /// [`select_subtitle_size`] for the caption's vertical placement.
 pub(crate) fn select_subtitle_position(position: SubtitlePosition, reply: Option<std::sync::mpsc::Sender<bool>>) {
     restore_subtitle_position(position);
+    // The legacy in-player positioning control supersedes a previously saved exact line.
+    let mut appearance = crate::catalog::session::current_subtitle_text();
+    appearance.line_position = None;
+    crate::catalog::session::restore_subtitle_text(appearance);
     nj_machine::idle::invalidate();
     let _ = nj_base::storage_worker::submit_retained(move || {
-        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_position(position)))
+        let saved = crate::catalog::session::update_with_outcome(|s| Some(s.with_subtitle_position(position).with_subtitle_text(appearance)))
             .is_some_and(|write| matches!(write.classify(),
                 crate::catalog::session::async_persistence::CompletionOutcome::Durable(_)));
         if !saved {

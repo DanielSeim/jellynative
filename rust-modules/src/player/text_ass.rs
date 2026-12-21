@@ -649,19 +649,20 @@ fn render(pieces: &[Piece]) -> String {
 // ---- header -----------------------------------------------------------------------------------
 
 /// The numpad alignments the header defines a style for, in order, with the style `MarginV`.
-fn style_margins(style: &TextStyle) -> [(Align, u32); 9] {
-    let bottom = text_style::bottom_margin_v(style.position);
+fn style_margins(style: &TextStyle) -> [(Align, Align, u32); 9] {
+    let margin = style.default_caption_margin();
     let top = text_style::TOP_MARGIN_V.round() as u32;
+    let (center, left, right) = if style.default_caption_top() { (8, 7, 9) } else { (2, 1, 3) };
     [
-        (2, bottom),
-        (1, bottom),
-        (3, bottom),
-        (4, 0),
-        (5, 0),
-        (6, 0),
-        (7, top),
-        (8, top),
-        (9, top),
+        (2, center, margin),
+        (1, left, margin),
+        (3, right, margin),
+        (4, 4, 0),
+        (5, 5, 0),
+        (6, 6, 0),
+        (7, 7, top),
+        (8, 8, top),
+        (9, 9, top),
     ]
 }
 
@@ -688,11 +689,11 @@ pub(crate) fn header(style: &TextStyle) -> String {
          BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, \
          BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n",
     );
-    for (align, margin_v) in style_margins(style) {
+    for (name_align, align, margin_v) in style_margins(style) {
         h.push_str(&format!(
             "Style: {name},{STYLE_FONT},{fs},{color},{color},&H26000000,&HFF000000,\
              {bold},0,0,0,100,100,0,0,1,2,0,{align},{margin},{margin},{margin_v},-1\n",
-            name = style_name(align),
+            name = style_name(name_align),
         ));
     }
     h.push_str("\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");

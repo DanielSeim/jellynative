@@ -1480,15 +1480,52 @@ impl SubtitleTextColor {
     }
 }
 
+/// The stock slider's WebVTT-style 33 line positions. Negative values count from the bottom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub(crate) struct SubtitleLinePosition(i8);
+
+impl SubtitleLinePosition {
+    pub(crate) const MIN: i8 = -16;
+    pub(crate) const MAX: i8 = 16;
+
+    pub(crate) fn new(value: i8) -> Self { Self(value.clamp(Self::MIN, Self::MAX)) }
+    pub(crate) fn value(self) -> i8 { self.0 }
+    pub(crate) fn step(self, direction: i8) -> Self { Self::new(self.0.saturating_add(direction)) }
+    pub(crate) fn fraction(self) -> f32 { f32::from(self.0 - Self::MIN) / f32::from(Self::MAX - Self::MIN) }
+    pub(crate) fn from_fraction(fraction: f32) -> Self {
+        Self::new((f32::from(Self::MIN) + fraction.clamp(0.0, 1.0) * f32::from(Self::MAX - Self::MIN)).round() as i8)
+    }
+    pub(crate) fn from_legacy(position: SubtitlePosition) -> Self {
+        match position { SubtitlePosition::Low => Self(-3), SubtitlePosition::Middle => Self(-6), SubtitlePosition::High => Self(-10) }
+    }
+    pub(crate) fn legacy_position(self) -> SubtitlePosition {
+        if self.0 >= 0 || self.0 <= -8 { SubtitlePosition::High }
+        else if self.0 <= -5 { SubtitlePosition::Middle }
+        else { SubtitlePosition::Low }
+    }
+}
+
+impl<'de> Deserialize<'de> for SubtitleLinePosition {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Self::new(i8::deserialize(d)?))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct SubtitleTextAppearance {
     pub weight: SubtitleTextWeight,
     pub color: SubtitleTextColor,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line_position: Option<SubtitleLinePosition>,
 }
 
 impl SubtitleTextAppearance {
-    pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White };
+    pub(crate) const DEFAULT: Self = Self { weight: SubtitleTextWeight::Normal, color: SubtitleTextColor::White, line_position: None };
+    pub(crate) fn effective_line(self, legacy: SubtitlePosition) -> SubtitleLinePosition {
+        self.line_position.unwrap_or_else(|| SubtitleLinePosition::from_legacy(legacy))
+    }
     fn is_default(&self) -> bool { *self == Self::DEFAULT }
 }
 

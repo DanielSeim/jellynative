@@ -1,7 +1,7 @@
 //! The Size / Position persistence path: publish the live atomic first, persist second, and never
 //! republish what the worker learned.
 use super::*;
-use crate::catalog::session::{self, SubtitleBurnMode, SubtitleBurnOptions, SubtitlePosition, SubtitleSize, SubtitleTextAppearance, SubtitleTextWeight, SubtitleTextColor};
+use crate::catalog::session::{self, SubtitleBurnMode, SubtitleBurnOptions, SubtitlePosition, SubtitleSize, SubtitleTextAppearance, SubtitleTextWeight, SubtitleTextColor, SubtitleLinePosition};
 use std::sync::mpsc;
 
 /// Restore the two atomics the tests move, whatever the outcome.
@@ -91,7 +91,7 @@ fn saving_subtitle_appearance_persists_both_settings_in_one_update() {
     let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
     let (tx, rx) = mpsc::channel();
     let burn = SubtitleBurnOptions { mode: SubtitleBurnMode::Complex, render_pgs: false, always_transcoding: true };
-    let text = SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow };
+    let text = SubtitleTextAppearance { weight: SubtitleTextWeight::Bold, color: SubtitleTextColor::Yellow, ..SubtitleTextAppearance::default() };
     select_subtitle_appearance(SubtitleSize::Large, SubtitlePosition::High, burn, text, tx);
     assert_eq!(session::current_subtitle_text(), text);
     assert_eq!(session::current_subtitle_burn(), burn);
@@ -103,4 +103,21 @@ fn saving_subtitle_appearance_persists_both_settings_in_one_update() {
     assert_eq!(saved.subtitle_position, SubtitlePosition::High);
     assert_eq!(saved.subtitle_burn, burn);
     assert_eq!(saved.subtitle_text, text);
+}
+
+#[test]
+fn in_player_position_pick_supersedes_a_saved_exact_line() {
+    let _g = nj_base::testlock::serial();
+    let _session = session::TempSession::new("subtitle-line-position");
+    let _restore = Restore(subtitle_size(), subtitle_position(), session::current_subtitle_burn(), session::current_subtitle_text());
+    let text = SubtitleTextAppearance { line_position: Some(SubtitleLinePosition::new(4)), ..SubtitleTextAppearance::default() };
+    let (tx, rx) = mpsc::channel();
+    select_subtitle_appearance(SubtitleSize::Medium, SubtitlePosition::High, SubtitleBurnOptions::DEFAULT, text, tx);
+    assert!(recv(&rx));
+    assert_eq!(session::load().subtitle_text.line_position, text.line_position);
+    let (tx, rx) = mpsc::channel();
+    select_subtitle_position(SubtitlePosition::Middle, Some(tx));
+    assert!(recv(&rx));
+    assert_eq!(session::current_subtitle_text().line_position, None);
+    assert_eq!(session::load().subtitle_text.line_position, None);
 }

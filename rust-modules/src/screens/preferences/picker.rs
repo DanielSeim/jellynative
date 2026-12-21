@@ -127,7 +127,8 @@ impl PickerPage {
             Value::PreferredVideoCodec(value) => crate::catalog::session::current_transcode_codecs().video == *value,
             Value::PreferredVideoAudioCodec(value) => crate::catalog::session::current_transcode_codecs().audio == *value,
             Value::SubtitleSize(v) => crate::catalog::session::peek().subtitle_size() == *v,
-            Value::SubtitlePosition(v) => crate::catalog::session::peek().subtitle_position() == *v,
+            Value::SubtitlePosition(v) => crate::catalog::session::peek().subtitle_position() == *v
+                && crate::catalog::session::current_subtitle_text().line_position.is_none(),
             _ => true,
         }
     }

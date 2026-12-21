@@ -154,7 +154,15 @@ pub(crate) fn draw_subtitles(hud_up: bool, suppressed: bool) {
 /// `route::subtitle_position`) — native ASS/SSA keeps its authored style instead
 /// (`docs/ass-subtitles.md`).
 pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
-    let scale = subtitle_size_scale(crate::route::subtitle_size());
+    draw_caption(Painter::root(), text, hud_up, crate::player::text_style::TextStyle::current());
+}
+
+pub(crate) fn draw_subtitle_preview(p: Painter, text: &str, style: crate::player::text_style::TextStyle) {
+    draw_caption(p, text, false, style);
+}
+
+fn draw_caption(p: Painter, text: &str, hud_up: bool, style: crate::player::text_style::TextStyle) {
+    let scale = subtitle_size_scale(style.size);
     let max_chars = ((42.0 / scale).round() as usize).max(20);
     let mut lines: Vec<String> = Vec::new();
     for seg in text.split('\n') {
@@ -178,16 +186,21 @@ pub(crate) fn draw_subtitle_message(text: &str, hud_up: bool) {
     let cx = SCR_W * 0.5;
     // sit near the bottom normally; lift above the scrubber/tabs while the HUD is up; the viewer's
     // Position pick lifts it further still, same direction, on top of that
-    let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y })
-        - subtitle_position_lift(crate::route::subtitle_position());
-    let block_top = baseline - n * lh;
-    let appearance = crate::catalog::session::current_subtitle_text();
+    let block_top = if style.appearance.line_position.is_none() {
+        let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y }) - subtitle_position_lift(style.position);
+        baseline - n * lh
+    } else if style.default_caption_top() {
+        (style.default_caption_margin() as f32).min((SCR_H - n * lh).max(0.0))
+    } else {
+        let lift = if hud_up { crate::player::text_style::HUD_LIFT } else { 0.0 };
+        (SCR_H - style.default_caption_margin() as f32 - lift - n * lh).max(0.0)
+    };
+    let appearance = style.appearance;
     let [red, green, blue] = appearance.color.rgb();
     let tone = subtitle_ink();
     let ink = [f32::from(red) / 255.0 * tone[0], f32::from(green) / 255.0 * tone[1], f32::from(blue) / 255.0 * tone[2], tone[3]];
     let bold = i32::from(appearance.weight == crate::catalog::session::SubtitleTextWeight::Bold);
     let outline = theme::scrim_black(0.85);
-    let p = Painter::root();
     for (i, ln) in lines.iter().enumerate() {
         let top = block_top + i as f32 * lh;
         if let Ok(cs) = CString::new(ln.as_str()) {

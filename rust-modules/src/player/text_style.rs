@@ -39,9 +39,6 @@ pub(crate) fn side_margin(scale: f32) -> u32 {
 pub(crate) fn bottom_margin_v(position: SubtitlePosition) -> u32 {
     (97.0 + position_lift(position)).round() as u32
 }
-pub(crate) fn bottom_anchor_y(position: SubtitlePosition) -> f32 {
-    SCR_H - bottom_margin_v(position) as f32
-}
 pub(crate) fn font_size(scale: f32) -> f64 {
     CAPTION_FACE as f64 * scale as f64 * INTER_BOLD_WIN_EM
 }
@@ -71,6 +68,20 @@ impl TextStyle {
             appearance: crate::catalog::session::current_subtitle_text(),
         }
     }
+    pub(crate) fn default_caption_top(&self) -> bool {
+        self.appearance.line_position.is_some_and(|position| position.value() >= 0)
+    }
+
+    /// The legacy baseline remains available for stored low/middle/high choices. The stock slider
+    /// counts 1.35 text-height lines from the selected edge and is bounded to leave room for text.
+    pub(crate) fn default_caption_margin(&self) -> u32 {
+        let Some(position) = self.appearance.line_position else { return bottom_margin_v(self.position); };
+        let line = position.value();
+        let distance = if line < 0 { f32::from((line + 1).abs()) } else { f32::from(line) };
+        let margin = distance * CAPTION_FACE * 1.35 * self.scale();
+        margin.min((SCR_H - 2.0 * CAPTION_LINE_PITCH * self.scale()).max(0.0)).round() as u32
+    }
+
     pub(crate) fn scale(&self) -> f32 {
         size_scale(self.size)
     }

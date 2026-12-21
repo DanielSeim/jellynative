@@ -1,4 +1,8 @@
 {
+  "jellyfin.user.subtitle_vertical_position": "Posición vertical",
+  "jellyfin.user.subtitle_vertical_position_help": "Número de línea donde aparece el texto. Los números positivos indican de arriba hacia abajo. Los números negativos indican de abajo hacia arriba.",
+  "jellyfin.user.subtitle_preview": "Vista previa",
+  "jellyfin.user.subtitle_preview_text": "Estas opciones afectan a los subtítulos en este dispositivo",
   "jellyfin.user.subtitle_text_size": "Tamaño del texto",
   "jellyfin.user.subtitle_smaller": "Más pequeño",
   "jellyfin.user.subtitle_normal": "Normal",
