@@ -815,7 +815,7 @@ pub(crate) fn finish_playback(
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
 ) -> bool {
-    if bridge.syncplay.advance(false) { return true; }
+    if bridge.syncplay.finish_occurrence() { return true; }
     let repeat = crate::route::video_repeat(ps);
     if repeat == crate::catalog::VideoRepeat::One && play_video_repeat(ps, pa, pages, bridge) { return true; }
     if repeat != crate::catalog::VideoRepeat::One
