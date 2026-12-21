@@ -3046,11 +3046,11 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
 }
 
 fn library_icon(item: &PmsMovie) -> Icon {
-    use crate::catalog_fetch::{KIND_HOME_VIDEO_LIBRARY, KIND_MOVIE_LIBRARY, KIND_MUSIC_LIBRARY,
+    use crate::catalog_fetch::{KIND_HOME_VIDEO_LIBRARY, KIND_LIVE_TV_LIBRARY, KIND_MOVIE_LIBRARY, KIND_MUSIC_LIBRARY,
         KIND_MUSIC_VIDEO_LIBRARY, KIND_PLAYLIST_LIBRARY, KIND_SERIES_LIBRARY};
     match item.kind {
         KIND_MOVIE_LIBRARY => Icon::LibraryMovie,
-        KIND_SERIES_LIBRARY => Icon::LibraryTv,
+        KIND_SERIES_LIBRARY | KIND_LIVE_TV_LIBRARY => Icon::LibraryTv,
         KIND_HOME_VIDEO_LIBRARY => Icon::LibraryPhoto,
         KIND_MUSIC_VIDEO_LIBRARY => Icon::LibraryMusicVideo,
         KIND_MUSIC_LIBRARY => Icon::LibraryMusic,

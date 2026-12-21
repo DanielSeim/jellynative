@@ -59,6 +59,7 @@ pub(crate) const KIND_HOME_VIDEO_LIBRARY: c_int = 10;
 pub(crate) const KIND_MUSIC_VIDEO_LIBRARY: c_int = 11;
 pub(crate) const KIND_PLAYLIST_LIBRARY: c_int = 12;
 pub(crate) const KIND_HOME_AUDIO: c_int = 13;
+pub(crate) const KIND_LIVE_TV_LIBRARY: c_int = 14;
 
 pub(crate) fn listable(type_str: &str) -> bool {
     matches!(type_str, "movie" | "show" | "season" | "episode")
@@ -146,7 +147,7 @@ pub struct PmsMovie {
 
 impl PmsMovie {
     pub(crate) fn is_library_tile(&self) -> bool {
-        matches!(self.kind, KIND_LIBRARY..=KIND_PLAYLIST_LIBRARY)
+        matches!(self.kind, KIND_LIBRARY..=KIND_PLAYLIST_LIBRARY | KIND_LIVE_TV_LIBRARY)
     }
 
     /// Played fraction for the amber resume bar, or None when not in progress — THE one

@@ -781,7 +781,7 @@ impl<'a> Jf<'a> {
         let live_answered = channels.is_some();
         let mut out = Vec::new();
         let libraries: Vec<_> = views.into_iter().filter(|view| {
-            matches!(view.collection_type.as_deref(), Some("music" | "playlists"))
+            matches!(view.collection_type.as_deref(), Some("music" | "playlists" | "livetv"))
                 || convert::view_item_types(view).is_some()
         }).collect();
         if !libraries.is_empty() {
