@@ -374,7 +374,7 @@ impl Editor {
                 size::LABEL,
                 false,
             );
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_caption())
                 .h(HAlign::Right)
                 .draw(p, Rect::new(960.0, 150.0, 700.0, 50.0));
         }

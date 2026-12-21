@@ -199,24 +199,24 @@ impl<H: SyncPlayLike> Screen<H> for SyncPlayMenu {
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
         let focus = f.focus.current.filter(|focus| focus.entry == self.entry).map(|key| key.elem);
-        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
-        icons::draw(p, Icon::BackArrow, BACK_FRAME.inset(18.0), if focus == Some(BACK) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+        theme::draw_stock_page(p);
+        icons::draw(p, Icon::BackArrow, BACK_FRAME.inset(18.0), if focus == Some(BACK) { theme::stock_accent() } else { theme::stock_text() });
         f.stop(p, Stop { key: self.key(BACK), rect: BACK_FRAME, rest_rect: BACK_FRAME, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct });
         let frame = self.frame(f.measure);
         let title_y = frame.y - if self.subtitle.is_empty() { 85.0 } else { 124.0 };
-        TextView::new(&self.title, 46, theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).h(HAlign::Center).max_lines(1)
+        TextView::new(&self.title, 46, theme::stock_text()).with_measure(f.measure).h(HAlign::Center).max_lines(1)
             .draw(p, Rect::new(360.0, title_y, 1200.0, 65.0));
-        if !self.subtitle.is_empty() { TextView::new(&self.subtitle, 27, theme::JELLYFIN_CARD_CAPTION).with_measure(f.measure).h(HAlign::Center).max_lines(1)
+        if !self.subtitle.is_empty() { TextView::new(&self.subtitle, 27, theme::stock_caption()).with_measure(f.measure).h(HAlign::Center).max_lines(1)
             .draw(p, Rect::new(360.0, title_y + 62.0, 1200.0, 44.0)); }
         for (index, row) in self.rows.iter().enumerate() {
             let Some(rect) = self.row_rect(index, f.measure) else { continue };
             let selected = focus == Some(row.key);
-            let ink = if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
-            if selected { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+            let ink = if selected { theme::TINT_WHITE } else { theme::stock_text() };
+            if selected { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
             icons::draw(p, row.icon, Rect::new(rect.x + 30.0, rect.cy() - 20.0, 40.0, 40.0), ink);
             TextView::new(&row.title, 27, ink).with_measure(f.measure).max_lines(1)
                 .draw(p, Rect::new(rect.x + 114.0, rect.y + if row.subtitle.is_empty() { 42.0 } else { 24.0 }, rect.w - 118.0, 42.0));
-            if !row.subtitle.is_empty() { TextView::new(&row.subtitle, 27, if selected { ink } else { theme::JELLYFIN_CARD_CAPTION })
+            if !row.subtitle.is_empty() { TextView::new(&row.subtitle, 27, if selected { ink } else { theme::stock_caption() })
                 .with_measure(f.measure).max_lines(1).draw(p, Rect::new(rect.x + 114.0, rect.y + 66.0, rect.w - 118.0, 42.0)); }
             f.stop(p, Stop { key: self.key(row.key), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct });
         }

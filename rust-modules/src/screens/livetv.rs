@@ -1273,9 +1273,9 @@ impl LiveTvScreen {
     fn draw_channel(&self,p:Painter,channel:usize,focused:bool,measure:&dyn Measure)->Rect{
         let row=&self.rows[channel];
         let rect=Rect::new(GUIDE_LEFT,self.row_y(channel,self.scroll.pos),TIMELINE_X-GUIDE_LEFT,ROW_H);
-        let ground=if focused{theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_MOVIE_BACKGROUND};
+        let ground=if focused{theme::stock_accent()}else{theme::stock_page()};
         p.rrect(rect,0.0,0.0,ground);
-        let ink=if focused{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+        let ink=if focused{theme::TINT_WHITE}else{theme::stock_text()};
         let number=measure.fit_line(&row.channel.number,120.0,size::HEADLINE,false);
         Label::new(number.as_ptr(),size::HEADLINE,ink).draw(p,Rect::new(rect.x+30.0,rect.y,120.0,rect.h));
         let art=Rect::new(TIMELINE_X-56.0,rect.y+12.0,37.0,55.0);
@@ -1286,7 +1286,7 @@ impl LiveTvScreen {
             let label=measure.fit_line(&row.movie.title,127.0,size::CAPTION,false);
             Label::new(label.as_ptr(),size::CAPTION,ink).draw(p,Rect::new(rect.x+82.0,rect.y,130.0,rect.h));
         }
-        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::JELLYFIN_HEADER);
+        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::stock_panel());
         rect
     }
 
@@ -1294,9 +1294,9 @@ impl LiveTvScreen {
         let row = &self.rows[channel];
         let rect = self.list_rect(channel, self.list_scroll.pos);
         if focused {
-            p.rrect(rect.inset(-7.0), LIST_RADIUS + 7.0, LIST_RADIUS + 7.0, theme::JELLYFIN_HEADER_ACTIVE);
+            p.rrect(rect.inset(-7.0), LIST_RADIUS + 7.0, LIST_RADIUS + 7.0, theme::stock_accent());
         }
-        p.rrect(rect, LIST_RADIUS, LIST_RADIUS, theme::JELLYFIN_HEADER);
+        p.rrect(rect, LIST_RADIUS, LIST_RADIUS, theme::stock_panel());
         let art = Rect::new(rect.x + 13.0, rect.y + 13.0, 240.0, 240.0);
         if !widgets::draw_contained_art(p, art, row.movie.sid.raw(), &row.movie.thumb, 0.0) {
             crate::ui::icons::draw(p, Icon::LibraryLiveTv, Rect::new(art.cx()-50.0,art.cy()-50.0,100.0,100.0), theme::JELLYFIN_CARD_ICON);
@@ -1308,12 +1308,12 @@ impl LiveTvScreen {
         let mut title_width = rect.w - 64.0;
         if row.channel.favourite {
             title_width -= 24.0;
-            crate::ui::icons::draw(p, Icon::Star, Rect::new(rect.x+rect.w-43.0,rect.y+273.0,24.0,24.0), theme::JELLYFIN_CARD_TITLE);
+            crate::ui::icons::draw(p, Icon::Star, Rect::new(rect.x+rect.w-43.0,rect.y+273.0,24.0,24.0), theme::stock_text());
         }
         for (index, (text, width)) in [(name.as_str(), title_width), (current.map_or("", |p| p.name.as_str()), rect.w-64.0), (times.as_str(), rect.w-45.0)].into_iter().enumerate() {
             let size = if index == 0 { size::LABEL } else { size::CAPTION };
             let text = measure.fit_line(text, width, size, false);
-            Label::new(text.as_ptr(), size, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION }).h(HAlign::Left)
+            Label::new(text.as_ptr(), size, if index == 0 { theme::stock_text() } else { theme::stock_caption() }).h(HAlign::Left)
                 .draw(p, Rect::new(rect.x+32.0,rect.y+262.0+index as f32*31.0,width,42.0));
         }
         rect
@@ -1331,10 +1331,10 @@ impl LiveTvScreen {
         let colored=if visible&&settings.colors{match category{
             Category::Sports=>theme::JELLYFIN_GUIDE_SPORTS,Category::Movie=>theme::JELLYFIN_GUIDE_MOVIE,
             Category::Kids=>theme::JELLYFIN_GUIDE_KIDS,Category::News=>theme::JELLYFIN_GUIDE_NEWS,
-            _=>theme::JELLYFIN_MOVIE_BACKGROUND}}else{theme::JELLYFIN_MOVIE_BACKGROUND};
-        let fill=if focused{theme::JELLYFIN_HEADER_ACTIVE}else if airing{theme::JELLYFIN_HEADER}else{colored};
+            _=>theme::stock_page()}}else{theme::stock_page()};
+        let fill=if focused{theme::stock_accent()}else if airing{theme::stock_panel()}else{colored};
         p.rrect(rect,0.0,0.0,fill);
-        let ink=if focused{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+        let ink=if focused{theme::TINT_WHITE}else{theme::stock_text()};
         if visible&&rect.w>2.0*CELL_PAD{
             let name=programme.map_or(msg::jellyfin_livetv_nothing_on(),|item|item.name.as_str());
             let mut badges=Vec::new();
@@ -1361,7 +1361,7 @@ impl LiveTvScreen {
                 x+=badge_width+8.0;
             }
         }
-        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::JELLYFIN_HEADER);
+        p.rrect(Rect::new(rect.x,rect.y+rect.h-1.0,rect.w,1.0),0.0,0.0,theme::stock_panel());
         Some(rect)
     }
 
@@ -1374,7 +1374,7 @@ impl LiveTvScreen {
             let x=self.x_of(mark,self.pan.pos);
             if x>=TIMELINE_X-1.0&&x<=SCR_W+MARK_W*0.5{
                 let text=measure.fit_line(&self.clock(mark).to_lowercase(),MARK_W,size::HEADLINE,false);
-                Label::new(text.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+                Label::new(text.as_ptr(),size::HEADLINE,theme::stock_text()).h(HAlign::Center)
                     .draw(p,Rect::new(x-MARK_W*0.5+13.0,AXIS_TOP,MARK_W,AXIS_H));
             }
             mark+=HALF_HOUR_MS;
@@ -1390,7 +1390,7 @@ impl LiveTvScreen {
             let title=if self.guide_settings.editing(){msg::jellyfin_livetv_guide_settings()}else if let Some(title)=self.programs.editor_title(){title}else{self.dvr_browser.title().unwrap_or_default()};
             widgets::draw_tv_page_header(p,f.measure,frame,title,Rect::new(112.0,0.0,1600.0,129.0),size::HEADLINE);
             let rect=Rect::new(22.0,28.0,75.0,75.0);
-            crate::ui::icons::draw(p,Icon::BackArrow,Rect::new(40.0,47.0,38.0,38.0),if focused==Some(BACK){theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_CARD_TITLE});
+            crate::ui::icons::draw(p,Icon::BackArrow,Rect::new(40.0,47.0,38.0,38.0),if focused==Some(BACK){theme::stock_accent()}else{theme::stock_header_ink()});
             if f.records_stops()&&!self.dvr_browser.confirming(){f.stop(p,Stop{key:self.key(BACK),rect,rest_rect:rect,clip:frame,hover:Hover::Focus,activate:Activate::Direct});}
             return;
         }
@@ -1407,11 +1407,11 @@ impl LiveTvScreen {
             if let Some(frame) = self.header_rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some());
                 crate::ui::icons::draw(p, icon, Rect::new(frame.cx()-19.0, frame.cy()-19.0, 38.0, 38.0),
-                    if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+                    if active { theme::stock_accent() } else { if self.detail.is_some() { theme::stock_text() } else { theme::stock_header_ink() } });
             }
         }
-        if let Some(frame) = self.header_rect(PLAYER, f.cx) { widgets::TvLibraryChrome::draw_audio_player(p, frame, focused == Some(PLAYER)); }
-        widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME, widgets::TvLibraryChrome::CLOCK_FRAME], [focused == Some(SEARCH), focused == Some(ACCOUNT)], 38.0, size::LABEL);
+        if let Some(frame) = self.header_rect(PLAYER, f.cx) { widgets::TvLibraryChrome::draw_audio_player_with_ink(p, frame, focused == Some(PLAYER), if self.detail.is_some() { theme::stock_text() } else { theme::stock_header_ink() }); }
+        widgets::TvLibraryChrome::draw_with_ink(H::detail_chrome(f.cx), p, [widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME, widgets::TvLibraryChrome::CLOCK_FRAME], [focused == Some(SEARCH), focused == Some(ACCOUNT)], 38.0, size::LABEL, if self.detail.is_some() { theme::stock_text() } else { theme::stock_header_ink() });
         if f.records_stops() && !self.dvr.confirming() {
             for elem in keys {
                 let rect = self.header_rect(elem, f.cx).expect("available header control");
@@ -1425,7 +1425,7 @@ impl LiveTvScreen {
         let p = f.painter.alpha(f.page_alpha);
         let Some(row) = self.detail_row() else {
             let text = f.measure.fit_line(msg::jellyfin_livetv_failed(), 1200.0, size::BODY, false);
-            Label::new(text.as_ptr(), size::BODY, theme::JELLYFIN_CARD_TITLE).draw(p, Rect::new(623.0,200.0,1200.0,80.0));
+            Label::new(text.as_ptr(), size::BODY, theme::stock_text()).draw(p, Rect::new(623.0,200.0,1200.0,80.0));
             return;
         };
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
@@ -1438,19 +1438,19 @@ impl LiveTvScreen {
         widgets::draw_contained_art(p, art, row.movie.sid.raw(), art_key, 7.0);
         let title_bold=programme.is_none()||!self.dvr.is_series();
         let title=f.measure.fit_line(&name,1200.0,size::DISPLAY,title_bold);
-        let title=Label::new(title.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left);
+        let title=Label::new(title.as_ptr(),size::DISPLAY,theme::stock_text()).h(HAlign::Left);
         if title_bold{title.bold().draw(p,Rect::new(623.0,113.0,1200.0,65.0));}else{title.draw(p,Rect::new(623.0,113.0,1200.0,65.0));}
         for &elem in self.detail_actions() {
             let rect = self.detail_action_rect(elem).expect("available detail action");
             let active = focused == Some(elem);
             if elem == DETAIL_PLAY {
-                p.rrect(rect, 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
+                p.rrect(rect, 7.0, 7.0, theme::stock_accent());
             } else if active {
-                p.rrect(rect, 10.0, 10.0, theme::JELLYFIN_HEADER_ACTIVE);
+                p.rrect(rect, 10.0, 10.0, theme::stock_accent());
             }
             let icon = match elem { DETAIL_PLAY=>Icon::Play, DETAIL_FAVORITE=>Icon::FavoriteHeart, _=>Icon::MoreVertical };
             let ink = if elem==DETAIL_PLAY || active { theme::TINT_WHITE }
-                else if elem==DETAIL_FAVORITE && row.channel.favourite { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+                else if elem==DETAIL_FAVORITE && row.channel.favourite { theme::stock_accent() } else { theme::stock_text() };
             let side = if elem==DETAIL_MORE { 40.0 } else if active { 47.0 } else { 40.0 };
             crate::ui::icons::draw(p, icon, Rect::new(rect.cx()-side/2.0,rect.cy()-side/2.0,side,side),ink);
             if f.records_stops() && !self.dvr.confirming() { f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: Rect::FULL, hover: Hover::Focus, activate: Activate::Direct }); }
@@ -1460,38 +1460,38 @@ impl LiveTvScreen {
             let episode=self.dvr.episode_line();
             let shift=if let Some(episode)=episode.as_ref(){
                 let title=f.measure.fit_line(episode,1200.0,size::HEADLINE,true);
-                Label::new(title.as_ptr(),size::HEADLINE,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(623.0,183.0,1200.0,45.0));54.0
+                Label::new(title.as_ptr(),size::HEADLINE,theme::stock_text()).bold().h(HAlign::Left).draw(p,Rect::new(623.0,183.0,1200.0,45.0));54.0
             }else{0.0};
             let overview_y=if !self.detail_playable()&&self.dvr.actions().is_empty(){326.0+shift}else{self.dvr.overview_y(self.detail_playable()).max(453.0+shift)};
             if let (Some((meta,name)),Some(link))=(self.programme_meta(),self.detail_channel_rect(f.measure)){
                 let text=f.measure.fit_line(&meta,link.x-623.0-8.0,size::LABEL,false);
-                Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,link.x-623.0-8.0,48.0));
+                Label::new(text.as_ptr(),size::LABEL,theme::stock_text()).h(HAlign::Left).draw(p,Rect::new(623.0,177.0+shift,link.x-623.0-8.0,48.0));
                 let active=focused==Some(DETAIL_CHANNEL_LINK);
-                if active{p.rrect(Rect::new(link.x,link.cy()-19.0,link.w,38.0),1.0,1.0,theme::JELLYFIN_HEADER_ACTIVE);}
+                if active{p.rrect(Rect::new(link.x,link.cy()-19.0,link.w,38.0),1.0,1.0,theme::stock_accent());}
                 let font=if active{size::HEADLINE}else{size::LABEL};
                 let title=f.measure.fit_line(&name,link.w-6.0,font,false);
-                Label::new(title.as_ptr(),font,if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE}).h(HAlign::Center).draw(p,link);
+                Label::new(title.as_ptr(),font,if active{theme::TINT_WHITE}else{theme::stock_text()}).h(HAlign::Center).draw(p,link);
                 if f.records_stops()&&!self.dvr.confirming(){f.stop(p,Stop{key:self.key(DETAIL_CHANNEL_LINK),rect:link,rest_rect:link,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Press});}
             }
-            TextView::new(&item.overview,size::LABEL,theme::JELLYFIN_CARD_TITLE).with_measure(f.measure).max_lines(3)
+            TextView::new(&item.overview,size::LABEL,theme::stock_text()).with_measure(f.measure).max_lines(3)
                 .draw(p,Rect::new(623.0,overview_y,1200.0,130.0));
             if !item.genres.is_empty() {
                 let genre = f.measure.fit_line(msg::browse_library_genre(),180.0,size::LABEL,false);
-                Label::new(genre.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(623.0,overview_y+129.0,180.0,48.0));
+                Label::new(genre.as_ptr(),size::LABEL,theme::stock_text()).h(HAlign::Left).draw(p,Rect::new(623.0,overview_y+129.0,180.0,48.0));
                 let value=f.measure.fit_line(&item.genres.join(", "),1030.0,size::LABEL,true);
-                Label::new(value.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).bold().h(HAlign::Left).draw(p,Rect::new(807.0,overview_y+129.0,1030.0,48.0));
+                Label::new(value.as_ptr(),size::LABEL,theme::stock_text()).bold().h(HAlign::Left).draw(p,Rect::new(807.0,overview_y+129.0,1030.0,48.0));
             }
             self.dvr.draw(self.entry,self.detail_playable(),f);
             self.dvr.draw_confirmation(self.entry,f);
             return;
         }
         let programmes=self.detail_programmes();
-        if self.channel_schedule.failed()||self.channel_schedule.busy(){let status=if self.channel_schedule.failed(){msg::jellyfin_livetv_failed()}else{msg::jellyfin_livetv_loading()};let text=f.measure.fit_line(status,600.0,size::LABEL,false);Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_CAPTION).draw(p,Rect::new(663.0,376.0,600.0,50.0));}
+        if self.channel_schedule.failed()||self.channel_schedule.busy(){let status=if self.channel_schedule.failed(){msg::jellyfin_livetv_failed()}else{msg::jellyfin_livetv_loading()};let text=f.measure.fit_line(status,600.0,size::LABEL,false);Label::new(text.as_ptr(),size::LABEL,theme::stock_caption()).draw(p,Rect::new(663.0,376.0,600.0,50.0));}
         if programmes.is_empty() { return; }
         let start = self.detail_clock() + programmes[self.detail_top.min(programmes.len()-1)].start_ms.div_euclid(1000);
         let date = crate::ui::fmt::date_of_day(start,true);
         let date=f.measure.fit_line(&date,1190.0,size::DISPLAY,false);
-        Label::new(date.as_ptr(),size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(p,Rect::new(663.0,432.0,1190.0,68.0));
+        Label::new(date.as_ptr(),size::DISPLAY,theme::stock_text()).h(HAlign::Left).draw(p,Rect::new(663.0,432.0,1190.0,68.0));
         let _scope=f.clip(p,DETAIL_PROGRAM_CLIP);
         let clipped=p.clipped(DETAIL_PROGRAM_CLIP);
         for (index, item) in programmes.iter().enumerate().skip(self.detail_top).take(DETAIL_PROGRAM_ROWS+1) {
@@ -1499,9 +1499,9 @@ impl LiveTvScreen {
             let elem=DETAIL_PROGRAM_FIRST+index as u32;
             if focused==Some(elem) { clipped.rrect(rect,8.0,8.0,theme::JELLYFIN_DIALOG_FOCUS); }
             let absolute=self.detail_clock()+item.start_ms.div_euclid(1000);let time=f.measure.fit_line(&crate::ui::fmt::time_of_day(absolute,crate::ui::fmt::local_offset_s(absolute)),rect.w-28.0,size::LABEL,false);
-            Label::new(time.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+6.0,rect.w-28.0,40.0));
+            Label::new(time.as_ptr(),size::LABEL,theme::stock_text()).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+6.0,rect.w-28.0,40.0));
             let text=f.measure.fit_line(&item.name,rect.w-28.0,size::LABEL,false);
-            Label::new(text.as_ptr(),size::LABEL,theme::JELLYFIN_CARD_CAPTION).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+42.0,rect.w-28.0,40.0));
+            Label::new(text.as_ptr(),size::LABEL,theme::stock_caption()).h(HAlign::Left).draw(clipped,Rect::new(rect.x+15.0,rect.y+42.0,rect.w-28.0,40.0));
             if f.records_stops() { f.stop(clipped,Stop { key:self.key(elem),rect,rest_rect:rect,clip:DETAIL_PROGRAM_CLIP,hover:Hover::Focus,activate:Activate::Press }); }
         }
     }
@@ -1558,7 +1558,7 @@ impl LiveTvScreen {
         let count = msg::music_artist_range(&start.to_string(), &(self.channel_page_start + self.rows.len()).to_string(), &total.to_string());
         let count = f.measure.fit_line(&count, 320.0, size::LABEL, false);
         let frame = if self.channel_paged() { Rect::new(745.0,208.0,115.0,75.0) } else { Rect::new(742.0,208.0,320.0,75.0) };
-        Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(p, frame);
+        Label::new(count.as_ptr(), size::LABEL, theme::stock_text()).h(HAlign::Center).draw(p, frame);
         if self.channel_paged() {
             self.draw_channel_pager(f, p, CHANNEL_PREVIOUS, 0.0);
             self.draw_channel_pager(f, p, CHANNEL_NEXT, 0.0);
@@ -1576,13 +1576,13 @@ impl LiveTvScreen {
         let bottom = LIST_TOP + self.rows.len().div_ceil(LIST_COLUMNS) as f32 * LIST_PITCH - self.list_scroll.pos;
         if self.channel_paged() {
             if bottom + 5.28 < SCR_H {
-                Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+                Label::new(count.as_ptr(), size::LABEL, theme::stock_text()).h(HAlign::Center)
                     .draw(clipped, Rect::new(800.0,bottom+5.28,115.0,75.08));
                 self.draw_channel_pager(f, clipped, CHANNEL_PREVIOUS_BOTTOM, self.list_scroll.pos);
                 self.draw_channel_pager(f, clipped, CHANNEL_NEXT_BOTTOM, self.list_scroll.pos);
             }
         } else if bottom < SCR_H - 70.0 {
-            Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center)
+            Label::new(count.as_ptr(), size::LABEL, theme::stock_text()).h(HAlign::Center)
                 .draw(clipped, Rect::new(800.0,bottom,320.0,55.0));
         }
     }
@@ -1592,7 +1592,7 @@ impl LiveTvScreen {
         let key = self.key(elem);
         let enabled = self.channel_pager_enabled(elem);
         let focused = f.focus.current == Some(key);
-        let ink = if enabled { theme::JELLYFIN_CARD_TITLE } else { theme::dim(theme::JELLYFIN_CARD_TITLE,0.35) };
+        let ink = if enabled { theme::stock_text() } else { theme::dim(theme::stock_text(),0.35) };
         let side = if focused { 49.4 } else { 38.0 };
         let icon = if matches!(elem,CHANNEL_PREVIOUS | CHANNEL_PREVIOUS_BOTTOM) { Icon::BackArrow } else { Icon::ForwardArrow };
         icons::draw(painter,icon,Rect::new(rect.cx()-side*0.5,rect.cy()-side*0.5,side,side),ink);
@@ -1610,7 +1610,7 @@ impl LiveTvScreen {
         if self.guide_dates.failed()||self.guide_dates.busy()||self.guide_settings.failed()||self.guide_settings.busy(){
             let status=if self.guide_dates.failed()||self.guide_settings.failed(){msg::jellyfin_livetv_failed()}else{msg::jellyfin_livetv_loading()};
             let text=f.measure.fit_line(status,600.0,size::CAPTION,false);
-            Label::new(text.as_ptr(),size::CAPTION,theme::JELLYFIN_CARD_CAPTION).h(HAlign::Right).draw(p,Rect::new(1256.0,118.0,600.0,34.0));
+            Label::new(text.as_ptr(),size::CAPTION,theme::stock_caption()).h(HAlign::Right).draw(p,Rect::new(1256.0,118.0,600.0,34.0));
         }
         let focused=self.focused(f.focus.current);
         let station=f.focus.current.filter(|key|key.entry==self.entry).and_then(|key|self.row_of(key.elem));
@@ -2029,7 +2029,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LiveTvScreen {
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
-        f.painter.rrect(Rect::FULL,0.0,0.0,theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(f.painter);
         self.ground_ready = f.page_alpha >= 0.995;
         self.draw_page(f);
         if let Some(expanded)=self.channel_filter { channel_filter::draw(f,self.entry,expanded,self.favourites_only); }

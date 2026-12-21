@@ -803,7 +803,7 @@ impl Programs {
                 &page.total.to_string(),
             );
             let count = f.measure.fit_line(&count, 270.0, size::LABEL, false);
-            Label::new(count.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+            Label::new(count.as_ptr(), size::LABEL, theme::stock_text())
                 .h(HAlign::Center)
                 .draw(p, Rect::new(650.0, 208.0, 140.0, 100.0));
         }
@@ -812,12 +812,12 @@ impl Programs {
                 continue;
             };
             let ink = if focused == Some(elem) {
-                theme::JELLYFIN_HEADER_ACTIVE
+                theme::stock_accent()
             } else {
-                theme::JELLYFIN_CARD_TITLE
+                theme::stock_text()
             };
             if matches!(elem, LIST_SORT | LIST_FILTER | LIST_VIEW) && focused == Some(elem) {
-                p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                p.rrect(rect, 5.0, 5.0, theme::stock_accent());
             }
             if elem == LIST_SORT {
                 let text = msg::jellyfin_livetv_category_sort_value(program_options::sort_label(
@@ -830,7 +830,7 @@ impl Programs {
                     if focused == Some(elem) {
                         theme::TINT_WHITE
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_text()
                     },
                 )
                 .bold()
@@ -914,7 +914,7 @@ impl Programs {
             let text =
                 f.measure
                     .fit_line(msg::jellyfin_livetv_loading(), 1200.0, size::LABEL, false);
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_caption())
                 .draw(p, Rect::new(76.0, 321.0, 1200.0, 70.0));
             return;
         }
@@ -923,7 +923,7 @@ impl Programs {
                 let error =
                     f.measure
                         .fit_line(msg::jellyfin_livetv_failed(), 1200.0, size::LABEL, false);
-                Label::new(error.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                Label::new(error.as_ptr(), size::LABEL, theme::stock_caption())
                     .draw(p, Rect::new(76.0, 321.0, 1200.0, 70.0));
             }
             return;
@@ -972,7 +972,7 @@ impl Programs {
                 let label =
                     f.measure
                         .fit_line(&card.programme.name, rect.w - 142.0, size::LABEL, false);
-                Label::new(label.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(
+                Label::new(label.as_ptr(), size::LABEL, theme::stock_text()).draw(
                     clipped,
                     Rect::new(rect.x + 128.0, rect.y, rect.w - 142.0, rect.h),
                 );
@@ -1027,7 +1027,7 @@ impl Programs {
                     &page.total.to_string(),
                 );
                 let text = f.measure.fit_line(&count, 400.0, size::LABEL, false);
-                Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                Label::new(text.as_ptr(), size::LABEL, theme::stock_text())
                     .h(HAlign::Center)
                     .draw(clipped, Rect::new(760.0, y, 400.0, 40.0));
             }
@@ -1071,9 +1071,9 @@ impl Programs {
             && !card.artwork.is_empty()
         {
             if focused == Some(elem) {
-                p.rrect(rect.inset(-9.0), 9.0, 9.0, theme::JELLYFIN_HEADER_ACTIVE);
+                p.rrect(rect.inset(-9.0), 9.0, 9.0, theme::stock_accent());
             }
-            p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER);
+            p.rrect(rect, 4.0, 4.0, theme::stock_panel());
             widgets::draw_contained_art(p, rect, sid, &card.artwork, 4.0);
         } else {
             card_row::draw_webos_tile(p, art, rect, focused == Some(elem), None);
@@ -1083,7 +1083,7 @@ impl Programs {
                 p,
                 Rect::new(rect.x, rect.y + rect.h - 8.0, rect.w, 8.0),
                 frac,
-                theme::JELLYFIN_HEADER_ACTIVE,
+                theme::stock_accent(),
                 theme::GUIDE_PROGRESS_TRACK,
             );
         }
@@ -1191,9 +1191,9 @@ impl Programs {
                 .fit_line(label(shelf.section), 1740.0, size::DISPLAY, false);
             let elem = HEADER_FIRST + index as u32;
             let ink = if focused == Some(elem) {
-                theme::JELLYFIN_HEADER_ACTIVE
+                theme::stock_accent()
             } else {
-                theme::JELLYFIN_CARD_TITLE
+                theme::stock_text()
             };
             Label::new(heading.as_ptr(), size::DISPLAY, ink)
                 .h(HAlign::Left)
@@ -1223,7 +1223,7 @@ impl Programs {
                 let error =
                     f.measure
                         .fit_line(msg::jellyfin_livetv_failed(), 1740.0, size::LABEL, false);
-                Label::new(error.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                Label::new(error.as_ptr(), size::LABEL, theme::stock_caption())
                     .h(HAlign::Left)
                     .draw(clipped, Rect::new(76.0, y + 66.0, 1740.0, 45.0));
             }

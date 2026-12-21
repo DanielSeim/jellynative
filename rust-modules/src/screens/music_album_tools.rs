@@ -326,11 +326,11 @@ impl AlbumTools<'_> {
             } else if self.albums() { ALBUM_COUNT } else { ARTIST_COUNT };
             let size = if self.page_controls() || self.albums() { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
             let label = f.measure.fit_line(&count, frame.w, size, false);
-            Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(painter, frame);
+            Label::new(label.as_ptr(), size, theme::stock_text()).h(HAlign::Center).draw(painter, frame);
             if let Some(y) = self.bottom_y {
                 let frame = Rect::new(810.0,y,114.0,75.0);
                 let label = f.measure.fit_line(&count,frame.w,theme::size::LABEL,false);
-                Label::new(label.as_ptr(),theme::size::LABEL,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(painter,frame);
+                Label::new(label.as_ptr(),theme::size::LABEL,theme::stock_text()).h(HAlign::Center).draw(painter,frame);
             }
         }
         for (elem, icon) in [(PREVIOUS_PAGE, Icon::BackArrow), (NEXT_PAGE, Icon::ForwardArrow), (PREVIOUS_BOTTOM, Icon::BackArrow), (NEXT_BOTTOM, Icon::ForwardArrow)] {
@@ -338,7 +338,7 @@ impl AlbumTools<'_> {
                 let key = self.key(elem);
                 let focused = f.focus.current == Some(key);
                 let enabled = self.pager_enabled(elem);
-                let ink = if enabled { theme::JELLYFIN_CARD_TITLE } else { theme::dim(theme::JELLYFIN_CARD_TITLE,0.35) };
+                let ink = if enabled { theme::stock_text() } else { theme::dim(theme::stock_text(),0.35) };
                 let size = if focused { 49.4 } else { 38.0 };
                 icons::draw(painter,icon,Rect::new(rect.cx()-size/2.0,rect.cy()-size/2.0,size,size),ink);
                 if enabled { f.stop(painter,Stop { key,rect,rest_rect:rect,clip:Rect::FULL,hover:Hover::Focus,activate:Activate::Direct }); }
@@ -379,7 +379,7 @@ impl AlbumTools<'_> {
     fn draw_view_menu<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
         p.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
         let back = Rect::new(30.0, 29.0, 56.0, 56.0);
-        icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+        icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::stock_text());
         f.stop(p, Stop { key: self.key(DISMISS), rect: back, rest_rect: back, clip: Rect::FULL,
             hover: Hover::Ignore, activate: Activate::Direct });
         for (index, view) in ArtistView::ALL.into_iter().enumerate() {
@@ -407,7 +407,7 @@ impl AlbumTools<'_> {
                     .unwrap_or(theme::size::LABEL)
             } else { theme::JELLYFIN_SHELF_HEADING_SIZE };
             let label = f.measure.fit_line(text, width, size, false);
-            Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
+            Label::new(label.as_ptr(), size, theme::stock_text())
                 .draw(p, Rect::new(frame.x + inset, y, width, 42.0));
         };
         draw(msg::music_album_order_sort_by(), frame.y + if menu == Menu::SongSort { 47.0 } else { 24.0 });
@@ -420,19 +420,19 @@ impl AlbumTools<'_> {
         let key = self.key(elem);
         let focused = f.focus.current == Some(key);
         let ink = if focused { theme::SURFACE_APP } else if selected {
-            theme::JELLYFIN_HEADER_ACTIVE
-        } else if group == RAIL && self.albums() { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE };
+            theme::stock_accent()
+        } else if group == RAIL && self.albums() { theme::stock_caption() } else { theme::stock_text() };
         let size = if group == RAIL { if self.albums() { theme::size::CAPTION } else { theme::size::JELLYFIN_CARD_CAPTION } }
             else if group == POPUP && self.menu == Some(Menu::SongSort) { theme::size::LABEL }
             else { theme::size::JELLYFIN_CARD_TITLE };
         if let Some(icon) = icon {
-            if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::JELLYFIN_CARD_TITLE); }
+            if focused { p.rrect(rect, rect.h * 0.5, rect.h * 0.5, theme::stock_text()); }
             let icon_size = if self.albums() && elem == VIEW { 48.0 }
                 else if self.songs() || self.albums() { 40.0 } else { 30.0 };
             icons::draw(p, icon, Rect::new(rect.cx() - icon_size / 2.0, rect.cy() - icon_size / 2.0, icon_size, icon_size), ink);
             if focused {
                 let label = f.measure.fit_line(text, 148.0, theme::size::JELLYFIN_CARD_CAPTION, false);
-                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_TITLE)
+                Label::new(label.as_ptr(), theme::size::JELLYFIN_CARD_CAPTION, theme::stock_text())
                     .h(HAlign::Center).draw(p, Rect::new(rect.cx() - 74.0, rect.y + rect.h + 1.0, 148.0, 19.0));
             }
         } else if group == POPUP && self.menu == Some(Menu::SongSort) {
@@ -441,9 +441,9 @@ impl AlbumTools<'_> {
             let radius = 10.0;
             let ring = Rect::new(rect.x + 10.0, rect.cy() - radius, radius * 2.0, radius * 2.0);
             if focused {
-                p.rrect(rect, 4.0, 4.0, theme::JELLYFIN_HEADER);
+                p.rrect(rect, 4.0, 4.0, theme::stock_panel());
             }
-            let mark = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+            let mark = if focused { theme::stock_accent() } else { theme::stock_text() };
             p.rring(ring, radius, 2.0, mark);
             if selected {
                 let dot_radius = 4.0;
@@ -453,10 +453,10 @@ impl AlbumTools<'_> {
             let left = 42.0;
             let label_frame = Rect::new(rect.x + left, rect.y, rect.w - left - 8.0, rect.h);
             let label = f.measure.fit_line(text, label_frame.w, size, false);
-            Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
+            Label::new(label.as_ptr(), size, theme::stock_text()).draw(p, label_frame);
         } else {
             let label = f.measure.fit_line(text, rect.w - 8.0, size, false);
-            if focused { p.rrect(rect, 4.0, 0.0, theme::JELLYFIN_CARD_TITLE); }
+            if focused { p.rrect(rect, 4.0, 0.0, theme::stock_text()); }
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).draw(p, rect);
         }
         f.stop(p, Stop { key, rect, rest_rect: rect, clip, hover: Hover::Focus, activate: Activate::Direct });

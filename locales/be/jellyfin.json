@@ -1,4 +1,7 @@
 {
+  "jellyfin.user.theme": "Тэма",
+  "jellyfin.user.theme_dark": "Dark",
+  "jellyfin.user.theme_light": "Light",
   "jellyfin.user.fast_image_fade": "Паскораная анімацыя",
   "jellyfin.user.fast_image_fade_help": "Выкарыстоўваць хуткія анімацыі і пераходы.",
   "jellyfin.user.blurhash": "Уключыць размытыя запаўняльнікі для выяў",

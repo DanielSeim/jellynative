@@ -614,3 +614,5 @@ The Live TV channel page window changes the screen shape to 3737694917391118152 
 The native screensaver Display preferences change the screen shape to 17150488508355562185 and combined fingerprint to 9419653192016300043. The three anchors were recaptured and validated in [50790010702](https://github.com/DanielSeim/jellynative/actions/runs/50790010702).
 
 The stock artwork fade and BlurHash settings change the screen shape to 9572548136799909344 and combined fingerprint to 7144147976947489190. The three anchors were recaptured and validated in [50794499813](https://github.com/DanielSeim/jellynative/actions/runs/50794499813).
+
+The six stock display themes add the account draft choice and change the screen shape to 1725779712774694488 and combined fingerprint to 9481962224384313294. The three anchors were recaptured and validated in [50799446364](https://github.com/DanielSeim/jellynative/actions/runs/50799446364).

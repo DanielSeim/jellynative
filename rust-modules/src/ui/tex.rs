@@ -357,6 +357,12 @@ fn resolve_key(key: PosterKey) -> (u32, f32, f32) {
     })
 }
 
+/// Resolve an admitted application-owned texture, updating its normal render LRU stamp.
+pub(crate) fn texture_id(key: PosterKey) -> Option<u32> {
+    let (id, _, _) = resolve_key(key);
+    (id != 0).then_some(id)
+}
+
 /// Is `key`'s texture resident right now? A peek for diagnostics: no LRU touch, no draw stamp.
 pub fn resident(key: PosterKey) -> bool {
     CACHE.with(|c| c.borrow().resident.contains_key(&key))

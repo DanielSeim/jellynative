@@ -73,7 +73,7 @@ fn text(p: Painter, m: &dyn Measure, r: Rect, value: &str, size: i32, bold: bool
         return;
     }
     let run = m.fit_line(value, r.w, size, bold);
-    let label = Label::new(run.as_ptr(), size, theme::JELLYFIN_CARD_TITLE);
+    let label = Label::new(run.as_ptr(), size, theme::stock_text());
     if bold {
         label.bold().draw(p, r);
     } else {
@@ -117,7 +117,7 @@ pub(super) fn paint(
     pending: bool,
     scroll: f32,
 ) -> f32 {
-    p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+    theme::draw_stock_page(p);
     p.clip(Rect::new(0.0, HEADER, 1920.0, VIEW));
     let mut y = 201.0 - scroll;
     if let Some(info) = info.filter(|info| !info.sources.is_empty()) {
@@ -177,13 +177,13 @@ pub(super) fn paint(
         Rect::new(0.0, 0.0, 1920.0, HEADER),
         0.0,
         0.0,
-        theme::JELLYFIN_HEADER,
+        theme::stock_panel(),
     );
     icons::draw(
         p,
         icons::Icon::BackArrow,
         BACK.inset(18.5),
-        theme::JELLYFIN_CARD_TITLE,
+        theme::stock_text(),
     );
     text(
         p,

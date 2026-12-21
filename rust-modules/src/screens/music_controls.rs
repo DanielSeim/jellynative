@@ -127,8 +127,8 @@ impl<'a> MusicControls<'a> {
             }
         }
         let chrome = H::music_chrome(f.cx);
-        widgets::TvLibraryChrome::draw(chrome, p, [SEARCH_BUTTON, ACCOUNT_BUTTON, CLOCK],
-            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 38.0, super::PLAYER_TYPE);
+        widgets::TvLibraryChrome::draw_with_ink(chrome, p, [SEARCH_BUTTON, ACCOUNT_BUTTON, CLOCK],
+            [focus == Some(SEARCH), focus == Some(ACCOUNT)], 38.0, super::PLAYER_TYPE, theme::JELLYFIN_CARD_TITLE);
         for elem in [SEARCH, ACCOUNT] {
             if self.enabled(elem) {
                 let frame = Self::rect(elem).expect("player header control");

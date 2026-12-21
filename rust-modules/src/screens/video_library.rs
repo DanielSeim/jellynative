@@ -694,9 +694,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         let p = f.painter.alpha(f.page_alpha);
         let focused = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
         if self.menu == Menu::View {
-            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_ACTION_BACKGROUND);
+            theme::draw_stock_page(p);
             let back = Rect::new(30.0, 29.0, 56.0, 56.0);
-            icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+            icons::draw(p, Icon::ChevronLeft, back.inset(12.0), theme::stock_text());
             f.stop(p, Stop { key: self.key(DISMISS), rect: back, rest_rect: back, clip: Rect::FULL,
                 hover: Hover::Ignore, activate: Activate::Direct });
             for (index, view) in ViewMode::ALL.into_iter().enumerate() {
@@ -708,13 +708,14 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             }
             return;
         }
-        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(p);
         widgets::draw_tv_page_header(p, f.measure, HEADER_RECT, &self.library.name, Rect::new(219.0, 0.0, 232.0, 117.0), theme::size::HEADLINE);
         for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup), (PLAY, Icon::Play), (SHUFFLE, Icon::Shuffle), (VIEW, Icon::MusicGrid), (SORT, Icon::AlbumSort), (FILTER, Icon::Filter)] {
             if let Some(rect) = self.rect(elem, f.cx) {
                 let active = focused == Some(elem) || (elem == GROUP && H::syncplay(f.cx).member.is_some())
                     || (elem == FILTER && self.query.filters.active());
-                icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+                let idle_ink = if matches!(elem, BACK | HOME | GROUP) { theme::stock_header_ink() } else { theme::stock_text() };
+                icons::draw(p, icon, Rect::new(rect.cx()-19.0, rect.cy()-19.0, 38.0, 38.0), if active { theme::stock_accent() } else { idle_ink });
             }
         }
         {
@@ -729,26 +730,26 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                 let focus = focused == Some(TAB + index as u32);
                 let selected = index == self.tab_index();
                 let size=if focus {theme::size::HEADLINE} else {theme::size::LABEL};
-                let ink=if focus {theme::JELLYFIN_HEADER_ACTIVE} else if selected {theme::TINT_WHITE} else {theme::JELLYFIN_CARD_CAPTION};
+                let ink=if focus {theme::stock_accent()} else if selected {theme::stock_selected_tab()} else {theme::stock_header_caption()};
                 let label=f.measure.fit_line(self.tab_label(self.tabs()[index]),rect.w,size,true);
                 Label::new(label.as_ptr(),size,ink).h(HAlign::Center).bold().draw(p,rect);
             }
         }
         let (range_start, range_end) = self.page_range();
         let count = msg::music_artist_range(&range_start.to_string(), &range_end.to_string(), &self.total.to_string());
-        if self.grid_controls() { text(p, f.measure, Rect::new(if self.page_controls() {589.3} else {680.0},208.0,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
+        if self.grid_controls() { text(p, f.measure, Rect::new(if self.page_controls() {589.3} else {680.0},208.0,105.0,75.0), &count, theme::size::LABEL, theme::stock_text(), true); }
         for (elem, icon) in [(PREVIOUS_PAGE, Icon::BackArrow), (NEXT_PAGE, Icon::ForwardArrow), (PREVIOUS_BOTTOM, Icon::BackArrow), (NEXT_BOTTOM, Icon::ForwardArrow)] {
             if let Some(rect) = self.pager_rect(elem) {
-                let ink = if focused == Some(elem) { theme::JELLYFIN_HEADER_ACTIVE }
-                    else if self.pager_enabled(elem) { theme::JELLYFIN_CARD_TITLE }
-                    else { theme::dim(theme::JELLYFIN_CARD_TITLE, 0.35) };
+                let ink = if focused == Some(elem) { theme::stock_accent() }
+                    else if self.pager_enabled(elem) { theme::stock_text() }
+                    else { theme::dim(theme::stock_text(), 0.35) };
                 icons::draw(p, icon, Rect::new(rect.cx()-19.0,rect.cy()-19.0,38.0,38.0), ink);
             }
         }
-        if let Some(y) = self.bottom_pager_y() { text(p, f.measure, Rect::new(815.0,y,105.0,75.0), &count, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true); }
+        if let Some(y) = self.bottom_pager_y() { text(p, f.measure, Rect::new(815.0,y,105.0,75.0), &count, theme::size::LABEL, theme::stock_text(), true); }
         let (first,last) = self.visible();
         for (index,shelf) in self.shelves.iter().enumerate().skip(self.top).take(2) {
-            text(p,f.measure,self.heading_rect(index),&shelf.name,theme::size::DISPLAY,if focused==Some(HEADING+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE },false);
+            text(p,f.measure,self.heading_rect(index),&shelf.name,theme::size::DISPLAY,if focused==Some(HEADING+index as u32) { theme::stock_accent() } else { theme::stock_text() },false);
         }
         {
             let _clip = f.clip(p, CARDS_CLIP);
@@ -779,7 +780,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                         widgets::card(p, art_rect, art, 4.0, false, 1.0, 0.0);
                         let scale = if active { 1.025 } else { 1.0 };
                         let mut right = visual.x + visual.w - 34.0 * scale;
-                        let ink = if active { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION };
+                        let ink = if active { theme::stock_text() } else { theme::stock_caption() };
                         if artwork.is_some_and(|art| art.has_subtitles) {
                             let badge = Rect::new(right - 60.0 * scale, visual.cy() - 20.0 * scale, 60.0 * scale, 40.0 * scale);
                             widgets::draw_tv_media_badge(p, f.measure, badge, "CC");
@@ -796,23 +797,23 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                         let width = (right - x).max(1.0);
                         if row.kind == "episode" {
                             let label = Rect::new(x, visual.y + 22.0, width, 39.0);
-                            text(p, f.measure, label, title, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                            text(p, f.measure, label, title, theme::size::LABEL, theme::stock_text(), false);
                             text(p, f.measure, Rect::new(x, label.y + 39.0, width, 36.0), &caption,
-                                theme::size::CAPTION, theme::JELLYFIN_CARD_CAPTION, false);
+                                theme::size::CAPTION, theme::stock_caption(), false);
                         } else {
                             text(p, f.measure, Rect::new(x, visual.y, width, visual.h), &row.title,
-                                theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                                theme::size::LABEL, theme::stock_text(), false);
                         }
                     }
                     ViewMode::PosterCard | ViewMode::ThumbCard => {
                         let panel = Rect::new(rect.x - 13.0, rect.y - 13.0, rect.w + 26.0, rect.h + 116.0);
-                        p.rrect(panel, 18.0, 18.0, if active { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_HEADER });
+                        p.rrect(panel, 18.0, 18.0, if active { theme::stock_accent() } else { theme::stock_panel() });
                         widgets::card(p, rect, art, 5.0, false, 1.0, 0.0);
-                        let ink = if active { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+                        let ink = if active { theme::TINT_WHITE } else { theme::stock_text() };
                         let label = Rect::new(rect.x + 8.0, rect.y + rect.h + 8.0, rect.w - 16.0, 39.0);
                         text(p, f.measure, label, title, theme::size::LABEL, ink, true);
                         text(p, f.measure, Rect::new(label.x, label.y + label.h, label.w, 30.0), &caption,
-                            theme::size::CAPTION, if active { ink } else { theme::JELLYFIN_CARD_CAPTION }, true);
+                            theme::size::CAPTION, if active { ink } else { theme::stock_caption() }, true);
                     }
                     ViewMode::Banner => crate::ui::card_row::draw_webos_tile(p, art, rect, active, None),
                     ViewMode::Poster | ViewMode::Thumb => {
@@ -826,27 +827,27 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
         let (queue_loading, queue_failed) = H::video_shuffle_status(f.cx, self.library.sid, &self.library.section.to_string());
         if queue_loading || queue_failed {
             let label = if queue_loading { msg::jellyfin_detail_shuffle_loading() } else { msg::jellyfin_detail_shuffle_failed() };
-            text(p,f.measure,Rect::new(540.0,130.0,840.0,55.0),label,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
+            text(p,f.measure,Rect::new(540.0,130.0,840.0,55.0),label,theme::size::LABEL,theme::stock_text(),true);
         } else if self.save_failed {
             text(p, f.measure, Rect::new(540.0, 130.0, 840.0, 55.0), msg::settings_playback_save_failed(),
-                theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true);
+                theme::size::LABEL, theme::stock_text(), true);
         }
         if self.failed && !self.rows.is_empty() {
-            text(p,f.measure,Rect::new(810.0,540.0,300.0,82.0),msg::jellyfin_library_retry(),theme::size::BODY,theme::JELLYFIN_HEADER_ACTIVE,true);
+            text(p,f.measure,Rect::new(810.0,540.0,300.0,82.0),msg::jellyfin_library_retry(),theme::size::BODY,theme::stock_accent(),true);
         }
         if self.rows.is_empty() {
             let label = if self.failed { msg::jellyfin_library_retry() } else if self.receipt.is_some() { msg::browse_library_loading() } else { msg::jellyfin_library_empty() };
-            text(p,f.measure,Rect::new(700.0,500.0,520.0,150.0),label,theme::size::BODY,theme::JELLYFIN_CARD_TITLE,true);
+            text(p,f.measure,Rect::new(700.0,500.0,520.0,150.0),label,theme::size::BODY,theme::stock_text(),true);
         } else if self.grid_controls() && !self.page_controls() && self.next.is_none() && self.rows.len() <= self.columns() * self.visible_rows() {
             let geometry = self.geometry();
             let rows = self.rows.len().div_ceil(geometry.columns);
             let bottom_gap = if self.view == ViewMode::List { 20.0 } else { 0.0 };
             let y = (geometry.y + rows as f32 * geometry.pitch_y + bottom_gap).min(1025.0);
-            text(p,f.measure,Rect::new(790.0,y,340.0,55.0),&count,theme::size::LABEL,theme::JELLYFIN_CARD_TITLE,true);
+            text(p,f.measure,Rect::new(790.0,y,340.0,55.0),&count,theme::size::LABEL,theme::stock_text(),true);
         }
         for (index, letter) in LETTERS.iter().enumerate().filter(|_| self.grid_controls()) {
             let frame = Rect::new(1862.0,340.0+index as f32*27.0,35.0,27.0);
-            text(p,f.measure,frame,&(*letter as char).to_string(),theme::size::CAPTION,if focused==Some(LETTER+index as u32) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_CAPTION },true);
+            text(p,f.measure,frame,&(*letter as char).to_string(),theme::size::CAPTION,if focused==Some(LETTER+index as u32) { theme::stock_accent() } else { theme::stock_caption() },true);
         }
         let keys = if self.menu == Menu::Closed {
             let mut keys = self.header_keys(f.cx); keys.extend(self.tool_keys()); keys.extend(self.pager_keys()); keys.extend((first..last).map(|i| CARD+i as u32)); if self.grid_controls() { keys.extend(LETTER..LETTER+LETTERS.len() as u32); }
@@ -861,7 +862,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                 self.filter_view().draw(f, p);
             } else if self.menu == Menu::Sort {
                 let panel = self.sort_panel();
-                p.rrect(panel, 4.0, 4.0, theme::JELLYFIN_ACTION_BACKGROUND);
+                p.rrect(panel, 4.0, 4.0, theme::stock_page());
                 f.stop(p, Stop { key: self.key(DISMISS), rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL,
                     hover: Hover::Ignore, activate: Activate::Direct });
                 f.stop(p, Stop { key: self.key(PANEL_BACKGROUND), rect:panel, rest_rect:panel, clip:panel,
@@ -872,7 +873,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
                     let frame = Rect::new(panel.x + 40.0, y, panel.w - 52.0, 42.0);
                     let size = [theme::size::DISPLAY, theme::size::TITLE, theme::size::HEADLINE, theme::size::BODY]
                         .into_iter().find(|&size| f.measure.width_str(title, size, false) <= frame.w).unwrap_or(theme::size::LABEL);
-                    text(p, f.measure, frame, title, size, theme::JELLYFIN_CARD_TITLE, false);
+                    text(p, f.measure, frame, title, size, theme::stock_text(), false);
                 }
                 for index in 0..self.menu_len() {
                     let selected = self.sort_options().get(index).map_or_else(

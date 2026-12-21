@@ -2393,7 +2393,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let hero_vis = if stock.is_some() { 1.0 } else { hero_alpha(self.scroll.pos, HERO_FADE) };
         if let Some(detail) = stock {
             if !preview.picture {
-                p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+                theme::draw_stock_page(p);
                 if crate::jf::store::current_detail_backdrops() && !detail.art.is_empty() {
                     let (texture, width, height) = crate::ui::widgets::resolve_tex_wh_on(detail.sid.raw(), &detail.art, 1920, 1080, 0);
                     if texture != 0 && width > 0.0 && height > 0.0 {
@@ -2410,7 +2410,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                 let (loading, failed) = H::video_shuffle_status(f.cx, detail.sid, &detail.rk);
                 if loading || failed {
                     let label = if loading { nj_platform::i18n::msg::jellyfin_detail_shuffle_loading() } else { nj_platform::i18n::msg::jellyfin_detail_shuffle_failed() };
-                    crate::ui::text_view::TextView::new(label, 27, theme::JELLYFIN_CARD_TITLE).with_measure(measure)
+                    crate::ui::text_view::TextView::new(label, 27, theme::stock_text()).with_measure(measure)
                         .max_lines(1).draw(hero, Rect::new(1170.0, stock_series::chain(detail).btn_y + 18.0, 650.0, 50.0));
                 }
             } else {

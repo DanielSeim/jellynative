@@ -224,7 +224,7 @@ impl Suggestions<'_> {
         let labels = [msg::music_suggestion_added(), msg::music_suggestion_recent(), msg::music_suggestion_frequent()];
         let heading = |offset| Rect::new(HEADING.x, HEADING.y + offset, HEADING.w, HEADING.h);
         if (0..3).all(|row| !self.shelves.shown(row)) {
-            TextView::new(msg::music_empty(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+            TextView::new(msg::music_empty(), theme::size::JELLYFIN_CARD_TITLE, theme::stock_text())
                 .with_measure(f.measure).max_lines(1).draw(p, heading(0.0));
         }
         for (row, label) in labels.into_iter().enumerate() {
@@ -232,7 +232,7 @@ impl Suggestions<'_> {
             let offset = self.row_offset(row);
             let frame = heading(offset);
             if offset < 0.0 || frame.y >= CLIP.y + CLIP.h { continue; }
-            TextView::new(label, theme::JELLYFIN_SHELF_HEADING_SIZE, theme::JELLYFIN_CARD_TITLE)
+            TextView::new(label, theme::JELLYFIN_SHELF_HEADING_SIZE, theme::stock_text())
                 .with_measure(f.measure).max_lines(1).draw(p, frame);
             let shelf = &self.shelves.rows[row];
             let first = self.shelves.left[row];
@@ -253,7 +253,7 @@ impl Suggestions<'_> {
                 }
                 self.stop(f, p, row, retry);
             } else if !shelf.published && !shelf.failed {
-                TextView::new(msg::music_loading(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+                TextView::new(msg::music_loading(), theme::size::JELLYFIN_CARD_TITLE, theme::stock_text())
                     .with_measure(f.measure).max_lines(1).draw(p, Rect::new(HEADING.x, CARD_Y + offset, HEADING.w, HEADING.h));
             }
         }

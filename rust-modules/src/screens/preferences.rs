@@ -50,6 +50,7 @@ impl PickerKind {
         Self::VideoAudioChannels => nj_platform::i18n::msg::jellyfin_user_channels_title(),
         Self::PlaybackSkip(target) => target.direction.label(),
         Self::DisplayLanguage => nj_platform::i18n::msg::jellyfin_user_display_language(),
+        Self::DisplayTheme => nj_platform::i18n::msg::jellyfin_user_theme(),
         Self::Screensaver => nj_platform::i18n::msg::jellyfin_user_screensaver(),
         Self::DateTimeLocale(_) => nj_platform::i18n::msg::jellyfin_user_date_locale(),
         Self::NetworkBitrate(target) => target.network.label(),
@@ -80,7 +81,7 @@ impl PickerKind {
     fn copy(self) -> &'static str { match self {
         Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) => "",
         Self::DisplayLanguage => nj_platform::i18n::msg::settings_language_copy(),
-        Self::Screensaver | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => "",
+        Self::DisplayTheme | Self::Screensaver | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => "",
         Self::Quality => nj_platform::i18n::msg::settings_playback_quality_copy(),
         Self::DirectPlay => nj_platform::i18n::msg::settings_playback_direct_play_copy(),
         Self::SubtitleBurn => nj_platform::i18n::msg::jellyfin_user_burn_subtitles_help(),
@@ -99,7 +100,7 @@ impl PickerKind {
     /// The field-list page this field belongs to.
     fn kind(self) -> Kind {
         match self {
-            Self::Quality | Self::DirectPlay | Self::SubtitleBurn | Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow | Self::SubtitleFont | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::Screensaver | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => Kind::Playback,
+            Self::Quality | Self::DirectPlay | Self::SubtitleBurn | Self::SubtitleWeight | Self::SubtitleColor | Self::SubtitleStyling | Self::SubtitleShadow | Self::SubtitleFont | Self::SubtitleSize | Self::SubtitlePosition | Self::NextEpisode | Self::SkipInterval | Self::InstantDpadSeeking | Self::EpisodeNavigation | Self::DtsPassthrough | Self::TruehdPassthrough | Self::HbrSupport | Self::HomeSection(_) | Self::HomeOrientation | Self::LibraryLanding(_) | Self::VideoAudioChannels | Self::PlaybackSkip(_) | Self::DisplayLanguage | Self::DisplayTheme | Self::Screensaver | Self::DateTimeLocale(_) | Self::NetworkBitrate(_) | Self::SegmentAction(_) | Self::VideoResolution | Self::PreferredVideoCodec | Self::PreferredVideoAudioCodec => Kind::Playback,
             Self::AudioLanguage | Self::SubtitleMode | Self::SubtitleLanguage | Self::DefaultAudioTrack => Kind::AudioSubtitles,
         }
     }
@@ -119,7 +120,7 @@ pub(crate) fn display_language_label(language: nj_platform::i18n::Preference) ->
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Value { Screensaver(crate::jf::preferences::ScreensaverMode), SubtitleStyling(crate::catalog::session::SubtitleStylingMode), SubtitleShadow(crate::catalog::session::SubtitleTextShadow), SubtitleFont(crate::catalog::session::SubtitleFont), SubtitleWeight(crate::catalog::session::SubtitleTextWeight), SubtitleColor(crate::catalog::session::SubtitleTextColor), SubtitleBurn(crate::catalog::session::SubtitleBurnMode), PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
+pub(super) enum Value { DisplayTheme(crate::jf::preferences::DisplayTheme), Screensaver(crate::jf::preferences::ScreensaverMode), SubtitleStyling(crate::catalog::session::SubtitleStylingMode), SubtitleShadow(crate::catalog::session::SubtitleTextShadow), SubtitleFont(crate::catalog::session::SubtitleFont), SubtitleWeight(crate::catalog::session::SubtitleTextWeight), SubtitleColor(crate::catalog::session::SubtitleTextColor), SubtitleBurn(crate::catalog::session::SubtitleBurnMode), PreferredVideoCodec(crate::catalog::session::PreferredVideoCodec), PreferredVideoAudioCodec(crate::catalog::session::PreferredVideoAudioCodec), VideoResolution(crate::catalog::session::VideoResolutionLimit), SegmentAction(crate::jf::video_preferences::SegmentTarget, crate::jf::video_preferences::SegmentAction), NetworkBitrate(crate::jf::video_preferences::BitrateTarget, crate::jf::video_preferences::VideoBitrate), DateTimeLocale(crate::jf::preferences::DateLocaleTarget, nj_platform::i18n::DateLocale), DisplayLanguage(nj_platform::i18n::Preference), PlaybackSkip(crate::jf::video_preferences::SkipTarget, crate::jf::video_preferences::SkipLength), LibraryLanding(crate::jf::home_preferences::LandingTarget, crate::jf::home_preferences::Landing), HomeOrientation(Option<crate::jf::home_preferences::Orientation>), VideoAudioChannels(crate::jf::video_preferences::AudioChannels), HomeSection(u8, crate::jf::home_preferences::Section), Quality(Quality), DirectPlay(DirectPlayMode), SubtitleSize(SubtitleSize), SubtitlePosition(SubtitlePosition), NextEpisode(NextEpisodeMode), SkipInterval(SkipInterval), EpisodeNavigation(EpisodeNavigation), InstantDpadSeeking(InstantDpadSeeking), DtsPassthrough(DtsPassthrough), TruehdPassthrough(DtsPassthrough), HbrSupport(bool), Language(String), Mode(SubtitleMode), DefaultTrack(bool) }
 
 /// The hashed half of a transaction: what the page shows while a load or save is in flight.
 struct Io { busy: bool, status: String }
@@ -375,6 +376,7 @@ impl FormId for RowId {
             Self::Field(PickerKind::SubtitleShadow) => 43,
             Self::Field(PickerKind::SubtitleFont) => 44,
             Self::Field(PickerKind::Screensaver) => 45,
+            Self::Field(PickerKind::DisplayTheme) => 46,
             Self::Retry => 6,
         })
     }
@@ -501,6 +503,7 @@ fn fields_of(inputs: &FieldListInputs<'_>) -> &'static [PickerKind] {
 fn resolve_value(field: PickerKind, quality: Quality, direct_play: DirectPlayMode, prefs: Option<&AudioPreferences>) -> Value {
     match field {
         PickerKind::DisplayLanguage => Value::DisplayLanguage(nj_platform::i18n::saved_preference()),
+        PickerKind::DisplayTheme => Value::DisplayTheme(crate::jf::store::current_display_preferences().theme),
         PickerKind::Screensaver => Value::Screensaver(crate::jf::store::current_display_preferences().screensaver.mode),
         PickerKind::DateTimeLocale(target) => Value::DateTimeLocale(target, target.current()),
         PickerKind::NetworkBitrate(target) => Value::NetworkBitrate(target, target.current()),
@@ -555,6 +558,7 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
             .map(|choice| (choice.label(), Value::NetworkBitrate(target, choice))).collect(),
         PickerKind::DateTimeLocale(target) => nj_platform::i18n::DateLocale::options()
             .map(|choice| (choice.label().into(), Value::DateTimeLocale(target, choice))).collect(),
+        PickerKind::DisplayTheme => crate::jf::preferences::DisplayTheme::ALL.into_iter().map(|theme| (theme.label().into(), Value::DisplayTheme(theme))).collect(),
         PickerKind::Screensaver => crate::jf::preferences::ScreensaverMode::ALL.into_iter().map(|mode| (mode.label().into(), Value::Screensaver(mode))).collect(),
         PickerKind::DisplayLanguage => {
             use nj_platform::i18n::Preference::*;

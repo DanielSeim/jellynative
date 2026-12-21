@@ -175,7 +175,7 @@ impl PickerPage {
             },
             PickerKind::PlaybackSkip(_)=>286.0,
             PickerKind::DisplayLanguage=>310.0,
-            PickerKind::Screensaver=>440.0,
+            PickerKind::Screensaver | PickerKind::DisplayTheme=>440.0,
             PickerKind::DateTimeLocale(_)=>550.0,
             PickerKind::NetworkBitrate(_)=>310.0,
             PickerKind::PreferredVideoCodec=>222.9,
@@ -271,6 +271,7 @@ impl PickerPage {
             let choice = match (target.field, value) {
                 (PickerKind::DisplayLanguage, Value::DisplayLanguage(value)) => PreferenceDraftChoice::DisplayLanguage(value),
                 (PickerKind::Screensaver, Value::Screensaver(value)) => PreferenceDraftChoice::Screensaver(value),
+                (PickerKind::DisplayTheme, Value::DisplayTheme(value)) => PreferenceDraftChoice::DisplayTheme(value),
                 (PickerKind::DateTimeLocale(expected), Value::DateTimeLocale(actual, value)) if expected == actual => PreferenceDraftChoice::DateLocale(value),
                 (PickerKind::SubtitleLanguage, Value::Language(value)) => PreferenceDraftChoice::Language(value),
                 (PickerKind::SubtitleMode, Value::Mode(value)) => PreferenceDraftChoice::Mode(value),
@@ -364,12 +365,12 @@ impl PickerPage {
         use crate::ui::{Rect,icons::{self,Icon},label::{HAlign,Label},screen::{Activate,Hover,Stop}};
         let p=f.painter.alpha(f.page_alpha);
         let focus=f.focus.current.filter(|key|key.entry==self.entry).map(|key|key.elem);
-        p.rrect(Rect::FULL,0.0,0.0,theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(p);
         icons::draw(p,Icon::BackArrow,NATIVE_BACK_FRAME.inset(18.5),if focus==Some(NATIVE_BACK){
-            theme::JELLYFIN_HEADER_ACTIVE}else{theme::JELLYFIN_CARD_TITLE});
+            theme::stock_accent()}else{theme::stock_text()});
         let layout=self.layout();
         let title=f.measure.fit_line(self.native_title(),layout.narrative.w,theme::size::DISPLAY,false);
-        Label::new(title.as_ptr(),theme::size::DISPLAY,theme::JELLYFIN_CARD_TITLE).h(HAlign::Center).draw(p,layout.narrative);
+        Label::new(title.as_ptr(),theme::size::DISPLAY,theme::stock_text()).h(HAlign::Center).draw(p,layout.narrative);
         let frame=layout.sectioned_table();
         let mut stops=Vec::new();
         {
@@ -378,8 +379,8 @@ impl PickerPage {
                 let Some(row)=self.form.table.sections.iter().flat_map(|section|&section.rows).nth(index) else{return};
                 let Some(key)=self.form.key_at(index) else{return};
                 let active=focus==Some(key.0);
-                if active{p.rrect(rect,5.0,5.0,theme::JELLYFIN_HEADER_ACTIVE);}
-                let ink=if active{theme::TINT_WHITE}else{theme::JELLYFIN_CARD_TITLE};
+                if active{p.rrect(rect,5.0,5.0,theme::stock_select_focus());}
+                let ink=if active{theme::TINT_WHITE}else{theme::stock_text()};
                 if row.checked{icons::draw(p,Icon::Check,Rect::new(rect.x+30.0,rect.cy()-16.0,32.0,32.0),ink);}
                 let label_rect=Rect::new(rect.x+115.0,rect.y,rect.w-132.0,rect.h);
                 let label=f.measure.fit_line(&row.label,label_rect.w,theme::size::LABEL,false);
@@ -389,7 +390,7 @@ impl PickerPage {
         }
         if !self.state.io.status.is_empty(){
             let status=f.measure.fit_line(&self.state.io.status,1794.0,theme::size::CAPTION,false);
-            Label::new(status.as_ptr(),theme::size::CAPTION,theme::JELLYFIN_CARD_CAPTION)
+            Label::new(status.as_ptr(),theme::size::CAPTION,theme::stock_caption())
                 .h(HAlign::Center).draw(p,Rect::new(63.0,layout.narrative.y-45.0,1794.0,38.0));
         }
         stops.push((NATIVE_BACK,NATIVE_BACK_FRAME));

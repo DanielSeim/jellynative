@@ -240,7 +240,7 @@ impl View<'_> {
         } else if self.filters.receipt.is_some() {
             let size = theme::size::JELLYFIN_CARD_TITLE;
             let text = f.measure.fit_line(msg::music_loading(), rect.w - 24.0, size, false);
-            Label::new(text.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, rect.inset(12.0));
+            Label::new(text.as_ptr(), size, theme::stock_text()).draw(p, rect.inset(12.0));
         }
     }
 

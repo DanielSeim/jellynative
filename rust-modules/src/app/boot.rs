@@ -1430,6 +1430,7 @@ pub(crate) unsafe fn construct(
         last_input,
         screensaver: super::screensaver::State::default(),
         artwork_checked_at: None,
+        stock_theme: Default::default(),
         loop_t,
         iters_ct,
         loop_shown,

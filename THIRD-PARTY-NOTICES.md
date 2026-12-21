@@ -524,7 +524,7 @@ runtime notices listed below:
 
 | File | Required by |
 |---|---|
-| `licenses/Jellyfin-Web-GPL-2.0.txt` | Jellyfin Web locale strings (source: v10.11.11) |
+| `licenses/Jellyfin-Web-GPL-2.0.txt` | Jellyfin Web locale strings and theme artwork (source: v10.11.11) |
 | `licenses/LGPL-2.1.txt` | FFmpeg, FriBidi, GLib, GNU C Library (§1) — GNU Lesser General Public License, version 2.1 |
 | `licenses/MIT.txt` | Feather Icons, Heroicons, the MIT-elected Rust packages, Sentry Native and libunwind (§2.2, §2.4, §2.6). One copy of the MIT text; the copyright holders it refers to are the ones named in this file |
 | `licenses/Apache-2.0.txt` | Google Material Design Icons; calendrical_calculations; moxcms; pxfm; compiler_builtins (§2.2, §2.4) |
@@ -565,6 +565,16 @@ Some localized interface labels and help text in `locales/*/jellyfin.json` are a
 by the Jellyfin Web contributors. The upstream [package metadata](https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/package.json)
 specifies GPL-2.0-or-later. The upstream license text is included verbatim in
 `licenses/Jellyfin-Web-GPL-2.0.txt`; the combined application elects GPL-3.0-or-later.
+
+The original Blue Radiance and Purple Haze backgrounds are vendored unchanged from Jellyfin Web
+v10.11.11 (commit `35c0793ece3adbd247eab290ae1effab851f3d37`). Their themed native presentation
+is covered by the same upstream GPL-2.0-or-later license. Both images are embedded in the native
+executable and are also included in the corresponding source.
+
+| Asset | Original source | SHA-256 |
+| --- | --- | --- |
+| `assets/jellyfin-theme-blueradiance.jpg` | [Blue Radiance background](https://github.com/jellyfin/jellyfin-web/blob/35c0793ece3adbd247eab290ae1effab851f3d37/src/themes/blueradiance/bg.jpg) | `385ad02ab5e9f7d46e8cab28c0c09489e99a97cb5f94758190c052ee607890d3` |
+| `assets/jellyfin-theme-purplehaze.jpg` | [Purple Haze background](https://github.com/jellyfin/jellyfin-web/blob/35c0793ece3adbd247eab290ae1effab851f3d37/src/themes/purplehaze/bg.jpg) | `0771b1c1e22ffcdd8294236ff68304a19e123157c5be2adb6f5c98841c68fc6f` |
 
 ## Source-only attribution
 

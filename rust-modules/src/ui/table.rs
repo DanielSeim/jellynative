@@ -728,8 +728,8 @@ impl TableView {
             previous = Some((index, rect.y + rect.h));
             let Some(row) = rows.get(index) else { return; };
             let active = selected == Some(index);
-            if active { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
-            let ink = if active { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+            if active { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
+            let ink = if active { theme::TINT_WHITE } else { theme::stock_text() };
             if let Some(icon) = row.licon {
                 icons::draw(p, icon, Rect::new(rect.x + 32.0, rect.cy() - 16.0, 32.0, 32.0), ink);
             }
