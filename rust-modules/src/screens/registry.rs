@@ -2765,7 +2765,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // Channel detail full schedule and nested programme links retain their navigation state.
 // Signed per-category sort, artwork and settings editor state joins the census.
 // DVR selector position and bounded numeric padding edit state join the census.
-const SCREEN_SHAPES_PIN: u64 = 0xaaa9_5a2b_f815_7d27;
+// The signed channel context-menu role joins the argument census.
+const SCREEN_SHAPES_PIN: u64 = 0x38e6_63fd_4588_1c15;
 
 #[cfg(test)]
 mod arg_tests {
