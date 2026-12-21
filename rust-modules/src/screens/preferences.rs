@@ -391,7 +391,7 @@ struct State {
 impl LogicalState for State {
     fn write(&self, c: &mut Canon) {
         c.u8(self.kind as u8).u32(self.selected).bool(self.io.busy).str(&self.io.status)
-            .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.values.len() as u32);
+            .u8(self.quality.code()).u8(self.direct_play as u8).u32(self.values.len() as u32);
         for v in &self.values { c.str(v); }
     }
     fn probe(&self, out: &mut String) {
@@ -576,8 +576,9 @@ fn field_options(field: PickerKind, quality: Quality, direct_play: DirectPlayMod
             .map(|orientation| (orientation.label().into(), Value::HomeOrientation(Some(orientation)))).collect(),
         PickerKind::HomeSection(slot) => crate::jf::home_preferences::Section::OPTIONS.into_iter()
             .map(|section| (section.label().into(), Value::HomeSection(slot, section))).collect(),
-        PickerKind::Quality => crate::route::available_quality_ladder().iter()
-            .map(|q| (q.label().into(), Value::Quality(*q))).collect(),
+        PickerKind::Quality => crate::route::available_quality_ladder().iter().copied()
+            .chain(std::iter::once(quality).filter(|q| matches!(q, Quality::Stock(_))))
+            .map(|q| (q.label().into(), Value::Quality(q))).collect(),
         PickerKind::DirectPlay => [DirectPlayMode::Auto, DirectPlayMode::Forced, DirectPlayMode::Disabled]
             .into_iter().map(|m| (mode_label(m).into(), Value::DirectPlay(m))).collect(),
         PickerKind::SubtitleWeight => crate::catalog::session::SubtitleTextWeight::OPTIONS.into_iter()
