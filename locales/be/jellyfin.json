@@ -572,5 +572,17 @@
   "jellyfin.media.refresh_queued": "Абнавіць у чарзе.",
   "jellyfin.media.refresh_pending": "Запытваецца абнаўленне метаданых…",
   "jellyfin.media.refresh_failed": "Сервер не пацвердзіў запыт абнаўлення метаданых. Праверце сервер перад паўторнай спробай.",
-  "jellyfin.media.refresh_refused": "Абнаўленне метаданых для гэтага элемента больш не дазволена."
+  "jellyfin.media.refresh_refused": "Абнаўленне метаданых для гэтага элемента больш не дазволена.",
+  "jellyfin.subtitles.editor_title": "Субтытры",
+  "jellyfin.subtitles.editor_action": "Рэдагаваць субтытры",
+  "jellyfin.subtitles.editor_my": "Мае субтытры",
+  "jellyfin.subtitles.editor_search": "Пошук субтытраў",
+  "jellyfin.subtitles.editor_language": "Мова",
+  "jellyfin.subtitles.editor_file": "Файл",
+  "jellyfin.subtitles.editor_confirm": "Пацвердзіце выдаленне",
+  "jellyfin.subtitles.editor_delete_body": "Вы ўпэўнены, што хочаце выдаліць гэты файл субтытраў?",
+  "jellyfin.subtitles.editor_submit": "Пошук",
+  "jellyfin.subtitles.editor_download": "Спампаваць",
+  "jellyfin.subtitles.editor_deleted": "Субцітры выдалены.",
+  "jellyfin.subtitles.editor_unconfirmed": "Сервер не пацвердзіў выдаленне. Абнавіце спіс перад паўторнай спробай."
 }

@@ -572,5 +572,17 @@
   "jellyfin.media.refresh_queued": "Aktualisierung eingereiht.",
   "jellyfin.media.refresh_pending": "Metadatenaktualisierung wird angefordert…",
   "jellyfin.media.refresh_failed": "Der Server hat die Metadatenaktualisierung nicht bestätigt. Bitte vor einem erneuten Versuch den Server prüfen.",
-  "jellyfin.media.refresh_refused": "Die Metadatenaktualisierung ist für dieses Element nicht mehr autorisiert."
+  "jellyfin.media.refresh_refused": "Die Metadatenaktualisierung ist für dieses Element nicht mehr autorisiert.",
+  "jellyfin.subtitles.editor_title": "Untertitel",
+  "jellyfin.subtitles.editor_action": "Untertitel bearbeiten",
+  "jellyfin.subtitles.editor_my": "Meine Untertitel",
+  "jellyfin.subtitles.editor_search": "Nach Untertiteln suchen",
+  "jellyfin.subtitles.editor_language": "Sprache",
+  "jellyfin.subtitles.editor_file": "Datei",
+  "jellyfin.subtitles.editor_confirm": "Löschen bestätigen",
+  "jellyfin.subtitles.editor_delete_body": "Bist du sicher, dass du diese Untertitel-Datei löschen willst?",
+  "jellyfin.subtitles.editor_submit": "Suche",
+  "jellyfin.subtitles.editor_download": "Download",
+  "jellyfin.subtitles.editor_deleted": "Untertitel entfernt.",
+  "jellyfin.subtitles.editor_unconfirmed": "Der Server hat die Entfernung nicht bestätigt. Bitte vor einem erneuten Versuch die Liste aktualisieren."
 }

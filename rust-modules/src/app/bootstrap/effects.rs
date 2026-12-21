@@ -206,7 +206,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
             },
             ContentPanel::Tracks { page } => json!({"tracks":page}),
             ContentPanel::AddToPlaylist => json!("add_to_playlist"),
-            ContentPanel::MetadataRefresh { .. } => return Err("unsupported controlled administrator panel"),
+            ContentPanel::MetadataRefresh { .. } | ContentPanel::SubtitleEditor { .. } => return Err("unsupported controlled administrator panel"),
             ContentPanel::About => json!("about"),
             ContentPanel::Bio => json!("bio"),
             ContentPanel::CollectionAbout => json!("collection_about"),

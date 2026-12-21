@@ -53,6 +53,7 @@ pub(crate) fn route_word(route: &AppArg) -> &'static str {
         | AppArg::AccountMenu
         | AppArg::SyncPlayMenu
         | AppArg::MetadataRefresh { .. }
+        | AppArg::SubtitleEditor { .. }
         | AppArg::NavigationSidebar { .. }
         | AppArg::ItemMenu(_)
         | AppArg::PlayerOverlay(_)

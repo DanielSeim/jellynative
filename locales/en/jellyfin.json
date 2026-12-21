@@ -2369,5 +2369,53 @@
   "jellyfin.media.refresh_refused": {
     "value": "Metadata refresh is no longer authorized for this item.",
     "description": "Native stock administrator metadata refresh form"
+  },
+  "jellyfin.subtitles.editor_title": {
+    "value": "Subtitles",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_action": {
+    "value": "Edit subtitles",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_my": {
+    "value": "My Subtitles",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_search": {
+    "value": "Search for Subtitles",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_language": {
+    "value": "Language",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_file": {
+    "value": "File",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_confirm": {
+    "value": "Confirm Deletion",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_delete_body": {
+    "value": "Are you sure you wish to delete this subtitle file?",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_submit": {
+    "value": "Search",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_download": {
+    "value": "Download",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_deleted": {
+    "value": "Subtitle removed.",
+    "description": "Native stock administrator subtitle editor"
+  },
+  "jellyfin.subtitles.editor_unconfirmed": {
+    "value": "The server did not confirm removal. Refresh the list before retrying.",
+    "description": "Native stock administrator subtitle editor"
   }
 }
