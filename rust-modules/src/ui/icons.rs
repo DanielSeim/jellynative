@@ -278,6 +278,7 @@ pub enum Icon {
     PlaylistRemove,
     VerticalTop,
     VerticalBottom,
+    ForwardArrow,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -328,6 +329,7 @@ fn src(id: Icon) -> &'static str {
         Icon::Chevron => include_str!("../../../assets/icons/chevron.svg"),
         Icon::ChevronLeft => include_str!("../../../assets/icons/chevron-left.svg"),
         Icon::BackArrow => include_str!("../../../assets/icons/back-arrow.svg"),
+        Icon::ForwardArrow => include_str!("../../../assets/icons/forward-arrow.svg"),
         Icon::ChevronDown => include_str!("../../../assets/icons/chevron-down.svg"),
         Icon::ChevronUp => include_str!("../../../assets/icons/chevron-up.svg"),
         Icon::CheckCircleFill => include_str!("../../../assets/icons/check-circle-fill.svg"),

@@ -542,12 +542,25 @@ pub(crate) struct DateLocaleTarget {
 }
 
 /// Account-local display choices written together by the native Display form.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayPreferences {
     pub date_locale: nj_platform::i18n::DateLocale,
     pub detail_backdrops: bool,
     pub next_up: super::home_preferences::NextUp,
     pub episode_home_images: bool,
+    pub library_page_size: u16,
+}
+
+impl DisplayPreferences {
+    pub(crate) const DEFAULT_PAGE_SIZE: u16 = 100;
+    pub(crate) const MAX_PAGE_SIZE: u16 = 1000;
+}
+
+impl Default for DisplayPreferences {
+    fn default() -> Self {
+        Self { date_locale: Default::default(), detail_backdrops: false, next_up: Default::default(),
+            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE }
+    }
 }
 
 pub(crate) fn change_display(sid: crate::catalog::ServerId, binding: super::music::Binding, choices: DisplayPreferences) -> bool {

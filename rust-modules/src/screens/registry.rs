@@ -58,7 +58,7 @@ pub(crate) enum AppFx {
     PreferenceDraftPick { target: super::family::PreferenceDraftTarget, choice: PreferenceDraftChoice },
     GlobalSearch { scope: crate::jf::global_search::Scope, query: String, reply: std::sync::mpsc::Sender<Option<crate::jf::global_search::Results>> },
     UserPreferenceAction { preferences: crate::jf::user_preferences::Preferences, request: crate::jf::user_preferences::Request, reply: std::sync::mpsc::Sender<bool> },
-    VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
+    VideoLibrary { library: crate::jf::video_library::Library, query: crate::jf::video_library::Query, start: usize, limit: Option<usize>, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::VisualPage>> },
     VideoLibraryFilters { library: crate::jf::video_library::Library, tab: crate::jf::video_library::Tab, reply: std::sync::mpsc::Sender<Option<crate::jf::video_library::Facets>> },
     Session(crate::auth::SessionCmd),
     SessionEffect(crate::auth::owner::SessionFx),
@@ -2792,7 +2792,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // DVR selector position and bounded numeric padding edit state join the census.
 // The signed channel context-menu role joins the argument census.
 // The signed video deletion confirmation state joins the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0xd981_3c8a_452b_6577;
+const SCREEN_SHAPES_PIN: u64 = 0xd6be_5621_ed29_50ab;
 
 #[cfg(test)]
 mod arg_tests {

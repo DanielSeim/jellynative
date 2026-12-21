@@ -198,6 +198,8 @@ pub struct Stored {
     pub(crate) detail_backdrops: Option<bool>,
     #[serde(default, deserialize_with = "read_next_up", skip_serializing_if = "Option::is_none")]
     pub(crate) next_up: Option<super::home_preferences::NextUp>,
+    #[serde(default, deserialize_with = "read_library_page_size", skip_serializing_if = "Option::is_none")]
+    pub(crate) library_page_size: Option<u16>,
     #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
     pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
     #[serde(default, deserialize_with = "read_program_options", skip_serializing_if="Option::is_none")]
@@ -238,6 +240,7 @@ impl Stored {
             episode_home_images: None,
             detail_backdrops: None,
             next_up: None,
+            library_page_size: None,
             live_guide: None,
             live_program_options: None,
         }
@@ -851,12 +854,18 @@ pub(crate) fn current_episode_home_images() -> bool {
     roster.current().and_then(|user| user.episode_home_images).unwrap_or(false)
 }
 
+fn read_library_page_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value::<u16>(value).ok().filter(|size| *size <= super::preferences::DisplayPreferences::MAX_PAGE_SIZE))
+}
+
 fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences {
     super::preferences::DisplayPreferences {
         date_locale: user.date_locale,
         detail_backdrops: user.detail_backdrops.unwrap_or(false),
         next_up: user.next_up.unwrap_or_default(),
         episode_home_images: user.episode_home_images.unwrap_or(false),
+        library_page_size: user.library_page_size.unwrap_or(super::preferences::DisplayPreferences::DEFAULT_PAGE_SIZE),
     }
 }
 
@@ -866,20 +875,21 @@ pub(crate) fn current_display_preferences() -> super::preferences::DisplayPrefer
 }
 
 pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: super::preferences::DisplayPreferences) -> bool {
-    if choices.next_up.days > super::home_preferences::NextUp::MAX_DAYS { return false; }
+    if choices.next_up.days > super::home_preferences::NextUp::MAX_DAYS || choices.library_page_size > super::preferences::DisplayPreferences::MAX_PAGE_SIZE { return false; }
     with_roster(|roster| {
         let Some(index) = roster.active else { return false; };
         let Some(user) = roster.users.get_mut(index) else { return false; };
         if user.server != server || user.user_id != user_id { return false; }
         if display_preferences(user) == choices { return true; }
-        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images);
+        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size);
         user.date_locale = choices.date_locale;
         user.detail_backdrops = Some(choices.detail_backdrops);
         user.next_up = Some(choices.next_up);
         user.episode_home_images = Some(choices.episode_home_images);
+        user.library_page_size = Some(choices.library_page_size);
         if persist(roster) { true } else {
             let user = &mut roster.users[index];
-            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images) = old;
+            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size) = old;
             false
         }
     })

@@ -604,3 +604,5 @@ The stock subtitle styling mode and shadow options change the screen shape to 54
 The stock subtitle font choices change the screen shape to 11511821155399080580 and combined fingerprint to 1909283651786986098. The three anchors were recaptured and validated in [50769200578](https://github.com/DanielSeim/jellynative/actions/runs/50769200578).
 
 The generic scoped account draft picker changes the screen shape to 15672874742789662071 and combined fingerprint to 11847858965942249689. The three anchors were recaptured and validated in [50774265766](https://github.com/DanielSeim/jellynative/actions/runs/50774265766).
+
+The stock library page size and native movie and series page navigation change the screen shape to 15473900073404420267 and combined fingerprint to 15877224396428172909. The three anchors were recaptured and validated in [50778982350](https://github.com/DanielSeim/jellynative/actions/runs/50778982350).

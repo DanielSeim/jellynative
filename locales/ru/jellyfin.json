@@ -1,4 +1,7 @@
 {
+  "jellyfin.user.library_page_size": "Размер страницы медиатеки",
+  "jellyfin.user.library_page_size_help": "Задать количество элементов для отображения на странице медиатеки. Задайте 0 для отключения разбивки страниц.",
+  "jellyfin.user.display_libraries": "Медиатеки",
   "jellyfin.user.subtitle_appearance_disclaimer": "Следующие параметры не применимы к графическим субтитрам, упомянутым выше, или субтитрам ASS/SSA, которые внедряют собственные стили.",
   "jellyfin.user.subtitle_font": "Шрифт",
   "jellyfin.user.subtitle_font_default": "По умолчанию",

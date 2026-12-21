@@ -1,4 +1,7 @@
 {
+  "jellyfin.user.library_page_size": "Größe der Bibliotheksseiten",
+  "jellyfin.user.library_page_size_help": "Setzt die Anzahl der auf einer Seite angezeigten Objekte. Auf 0 setzen, um alle Elemente auf einer Seite anzuzeigen.",
+  "jellyfin.user.display_libraries": "Bibliotheken",
   "jellyfin.user.subtitle_appearance_disclaimer": "Die folgenden Einstellungen gelten nicht für die oben erwähnten grafischen Untertitel oder ASS-/SSA-Untertitel, die ihre eigenen Stile einbetten.",
   "jellyfin.user.subtitle_font": "Schriftart",
   "jellyfin.user.subtitle_font_default": "Standard",

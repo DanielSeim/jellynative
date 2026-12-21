@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -43,7 +43,6 @@ const SEARCH: u32 = 4;
 const ACCOUNT: u32 = 5;
 const PLAYER: u32 = 7;
 const ROW: u32 = 16;
-const NEXT_UP_DAYS_ROW: u32 = ROW + 3;
 const FIELD: u32 = 64;
 const SUBMIT: u32 = 68;
 const HOME_FIXED_ROWS: usize = 12;
@@ -64,6 +63,7 @@ enum Action {
     EpisodeHomeImages,
     DetailBackdrops,
     NextUpDays,
+    LibraryPageSize,
     NextUpRewatch,
     LimitSupportedResolution,
     DtsToggle,
@@ -94,6 +94,7 @@ impl Action {
             Self::EpisodeHomeImages => Some(msg::jellyfin_user_episode_home_images_help()),
             Self::DetailBackdrops => Some(msg::jellyfin_user_backdrops_help()),
             Self::NextUpDays => Some(msg::jellyfin_user_next_up_days_help()),
+            Self::LibraryPageSize => Some(msg::jellyfin_user_library_page_size_help()),
             Self::NextUpRewatch => Some(msg::jellyfin_user_next_up_rewatch_help()),
             Self::LimitSupportedResolution => Some(msg::jellyfin_user_limit_supported_resolution_help()),
             Self::DtsToggle => Some(msg::jellyfin_user_enable_dts_help()),
@@ -183,6 +184,23 @@ impl SubtitleDraft {
             (PickerKind::SubtitlePosition, PreferenceDraftChoice::Position(value)) => self.position = *value,
             _ => (),
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DisplayNumber { LibraryPageSize, NextUpDays }
+
+impl DisplayNumber {
+    fn from_action(action: Action) -> Option<Self> {
+        match action { Action::LibraryPageSize => Some(Self::LibraryPageSize), Action::NextUpDays => Some(Self::NextUpDays), _ => None }
+    }
+
+    fn value(self, choices: crate::jf::preferences::DisplayPreferences) -> u16 {
+        match self { Self::LibraryPageSize => choices.library_page_size, Self::NextUpDays => choices.next_up.days }
+    }
+
+    fn set(self, choices: &mut crate::jf::preferences::DisplayPreferences, value: u16) {
+        match self { Self::LibraryPageSize => choices.library_page_size = value, Self::NextUpDays => choices.next_up.days = value }
     }
 }
 
@@ -347,6 +365,7 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
+                row(msg::jellyfin_user_library_page_size(), Icon::SettingsGear, Action::LibraryPageSize),
                 row(msg::jellyfin_user_backdrops(), Icon::Check, Action::DetailBackdrops),
                 row(msg::jellyfin_user_next_up_days(), Icon::SettingsGear, Action::NextUpDays),
                 row(msg::jellyfin_user_next_up_rewatch(), Icon::Check, Action::NextUpRewatch),
@@ -622,9 +641,10 @@ impl PreferencesScreen {
             match index {
                 0 => 377.0,
                 1 => 580.0,
-                2 => 738.0,
+                2 => 894.0,
                 3 => 1052.0,
-                _ => 1210.0 + (index - 4) as f32 * 158.0,
+                4 => 1366.0,
+                _ => 1524.0 + (index - 5) as f32 * 158.0,
             }
         } else if self.preferences.page == Page::Subtitles {
             let pgs_height = if self.subtitle_burn().mode == SubtitleBurnMode::Auto { 160.0 } else { 0.0 };
@@ -755,13 +775,28 @@ impl PreferencesScreen {
         self.display_draft.unwrap_or_else(DisplayDraft::current)
     }
 
-    fn finish_display_days<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
-        let Some(days) = self.fields[0].text().parse::<u16>().ok().filter(|days| *days <= crate::jf::home_preferences::NextUp::MAX_DAYS) else {
+    fn display_number_at(&self, elem: u32) -> Option<DisplayNumber> {
+        if self.preferences.page != Page::Display { return None; }
+        let index = elem.checked_sub(ROW)? as usize;
+        DisplayNumber::from_action(self.rows().get(index)?.action)
+    }
+
+    fn editing_display_number(&self) -> Option<DisplayNumber> {
+        self.editing.and_then(|elem| self.display_number_at(elem))
+    }
+
+    fn finish_display_number<H: SyncPlayLike>(&mut self, fx: &mut Effects<'_, H>) -> bool {
+        let Some(number) = self.editing_display_number() else { return false; };
+        let maximum = match number {
+            DisplayNumber::LibraryPageSize => crate::jf::preferences::DisplayPreferences::MAX_PAGE_SIZE,
+            DisplayNumber::NextUpDays => crate::jf::home_preferences::NextUp::MAX_DAYS,
+        };
+        let Some(value) = self.fields[0].text().parse::<u16>().ok().filter(|value| *value <= maximum) else {
             self.result = Some(false);
             fx.invalidate(Provenance::Input);
             return false;
         };
-        if let Some(draft) = &mut self.display_draft { draft.choices.next_up.days = days; }
+        if let Some(draft) = &mut self.display_draft { number.set(&mut draft.choices, value); }
         self.close_keyboard(fx);
         self.result = None;
         fx.invalidate(Provenance::Input);
@@ -976,9 +1011,11 @@ impl PreferencesScreen {
             DirectPlayMode, EpisodeNavigation, InstantDpadSeeking, NextEpisodeMode,
         };
         match action {
-            Action::NextUpDays => if self.editing == Some(NEXT_UP_DAYS_ROW) {
-                self.fields[0].text().to_owned()
-            } else { self.display().choices.next_up.days.to_string() },
+            Action::NextUpDays | Action::LibraryPageSize => {
+                let number = DisplayNumber::from_action(action).unwrap();
+                if self.editing_display_number() == Some(number) { self.fields[0].text().to_owned() }
+                else { number.value(self.display().choices).to_string() }
+            },
             Action::Settings(SettingsPage::RootBack) => match crate::route::root_back() {
                 crate::catalog::session::RootBack::PlatformHome => {
                     msg::settings_root_back_home().into()
@@ -1164,8 +1201,8 @@ impl PreferencesScreen {
     fn activate<H: SyncPlayLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         if self.saving_subtitles || self.preferences.page == Page::Display && self.receipt.is_some() { return; }
         if self.editing.is_some() && self.editing != Some(elem) {
-            if self.preferences.page == Page::Display && self.editing == Some(NEXT_UP_DAYS_ROW) {
-                if !self.finish_display_days(fx) { return; }
+            if self.editing_display_number().is_some() {
+                if !self.finish_display_number(fx) { return; }
             } else { self.close_keyboard(fx); }
         }
         match elem {
@@ -1221,8 +1258,8 @@ impl PreferencesScreen {
                                 fx.invalidate(Provenance::Input);
                             }
                         },
-                        Action::NextUpDays => {
-                            let value = self.display().choices.next_up.days.to_string();
+                        Action::NextUpDays | Action::LibraryPageSize => {
+                            let value = DisplayNumber::from_action(row.action).unwrap().value(self.display().choices).to_string();
                             let len = value.len();
                             self.fields[0] = TextBuffer::new(value, len);
                             self.open_keyboard(elem, fx);
@@ -1239,7 +1276,7 @@ impl PreferencesScreen {
         }
     }
     fn edit<H: SyncPlayLike>(&mut self, edit: &TextEdit, fx: &mut Effects<'_, H>) {
-        if self.preferences.page == Page::Display && self.editing == Some(NEXT_UP_DAYS_ROW) {
+        if self.editing_display_number().is_some() {
             match edit {
                 TextEdit::Commit(value) if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) && self.fields[0].text().len() + value.len() <= 4 => self.fields[0].insert(value),
                 TextEdit::Commit(_) => {},
@@ -1339,6 +1376,7 @@ impl LogicalState for PreferencesScreen {
         c.option(self.display_draft.map(|draft| draft.choices.date_locale), |c, choice| {
             c.str(choice.tag());
         });
+        c.option(self.display_draft.map(|draft| draft.choices.library_page_size), |c, size| { c.u32(u32::from(size)); });
         c.option(self.display_draft.map(|draft| draft.choices.episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
@@ -1387,7 +1425,7 @@ impl LogicalState for PreferencesScreen {
                 self.display().choices.date_locale.tag(), nj_platform::i18n::current().date_locale().tag());
             let _ = write!(out, " episode_home_images={} backdrops={}", self.display().choices.episode_home_images, self.display().choices.detail_backdrops);
             let next_up = self.display().choices.next_up;
-            let _ = write!(out, " next_up_days={} next_up_rewatch={}", next_up.days, next_up.rewatch);
+            let _ = write!(out, " next_up_days={} next_up_rewatch={} library_page_size={}", next_up.days, next_up.rewatch, self.display().choices.library_page_size);
         }
         if self.preferences.page == Page::Playback {
             let _ = write!(out, " video_channels={:?}", crate::jf::store::current_video_audio_channels());
@@ -1521,8 +1559,8 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
             ScreenEvent::Activate(elem) => self.activate(*elem, fx),
             ScreenEvent::FocusMoved { to, .. } => {
                 if self.editing.is_some_and(|elem| elem != to.elem) {
-                    if self.preferences.page == Page::Display && self.editing == Some(NEXT_UP_DAYS_ROW) {
-                        self.finish_display_days(fx);
+                    if self.editing_display_number().is_some() {
+                        self.finish_display_number(fx);
                     } else { self.close_keyboard(fx); }
                 }
                 if !self.rows().is_empty()
@@ -1582,8 +1620,8 @@ impl<H: SyncPlayLike> Machine<H> for PreferencesScreen {
                         } else if *key == Key::Back {
                             self.close_keyboard(fx);
                         } else if *key == Key::Ok {
-                            if self.preferences.page == Page::Display && elem == NEXT_UP_DAYS_ROW {
-                                self.finish_display_days(fx);
+                            if self.display_number_at(elem).is_some() {
+                                self.finish_display_number(fx);
                             } else if self.preferences.page == Page::QuickConnect {
                                 self.close_keyboard(fx);
                                 self.submit(fx);
@@ -2111,6 +2149,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             widgets::draw_tv_form_checkbox(p, f.measure, rect, row.name, focus == Some(elem), self.preview_subtitles);
                             continue;
                         }
+                        if matches!(row.action, Action::LibraryPageSize) {
+                            text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
+                                msg::jellyfin_user_display_libraries(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                        }
                         if matches!(row.action, Action::NextUpDays) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
                                 msg::browse_home_hub_next_up(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
@@ -2279,10 +2321,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             theme::JELLYFIN_CARD_TITLE,
                             false,
                         );
-                        if matches!(row.action, Action::NextUpDays) {
+                        if matches!(row.action, Action::NextUpDays | Action::LibraryPageSize) {
                             let help = if self.result == Some(false) && selected {
                                 msg::jellyfin_user_failed()
-                            } else { msg::jellyfin_user_next_up_days_help() };
+                            } else { row.action.form_help().unwrap_or_default() };
                             {
                                 TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
                                     .with_measure(f.measure).max_lines(2)

@@ -1692,9 +1692,9 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::VideoLibrary { library, query, start, reply } => {
+            AppFx::VideoLibrary { library, query, start, limit, reply } => {
                 nj_base::task::spawn_small("jf-video-library", move || {
-                    let _ = reply.send(crate::jf::video_library::visual_page(&library, &query, start));
+                    let _ = reply.send(crate::jf::video_library::visual_page(&library, &query, start, limit));
                     nj_machine::idle::invalidate();
                 });
             }

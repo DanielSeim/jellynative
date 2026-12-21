@@ -1,4 +1,7 @@
 {
+  "jellyfin.user.library_page_size": "Памер старонкі бібліятэкі",
+  "jellyfin.user.library_page_size_help": "Усталюйце колькасць элементаў для паказу на старонцы бібліятэкі. Усталюйце 0, каб адключыць пэйджынг.",
+  "jellyfin.user.display_libraries": "Медыятэкі",
   "jellyfin.user.subtitle_appearance_disclaimer": "Наступныя налады не прымяняюцца да графічных субтытраў, згаданых вышэй, або да субтытраў ASS/SSA, у якія ўбудаваны ўласныя стылі.",
   "jellyfin.user.subtitle_font": "Шрыфт",
   "jellyfin.user.subtitle_font_default": "Па змаўчанні",
