@@ -447,3 +447,26 @@ mod bitrate_tests {
         assert_eq!(serde_json::from_str::<VideoBitrate>("999").unwrap(), VideoBitrate::default());
     }
 }
+
+/// The independent signed-account-local choices displayed on the native Playback form.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AccountPlaybackDraft {
+    pub(crate) channels: AudioChannels,
+    pub(crate) skips: SkipLengths,
+    pub(crate) bitrates: VideoBitrates,
+    pub(crate) segments: SegmentActions,
+    pub(crate) next_overlay: Option<bool>,
+}
+
+impl AccountPlaybackDraft {
+    pub(crate) fn current() -> Self {
+        super::store::current_account_playback_preferences()
+    }
+
+    pub(crate) fn save(self, sid: crate::catalog::ServerId, binding: super::music::Binding) -> bool {
+        let Ok(seat) = super::signed_in::SignedIn::capture(sid) else { return false; };
+        if seat.binding() != binding || !seat.is_current() { return false; }
+        let Some(client) = crate::catalog::client_for(sid) else { return false; };
+        super::store::set_account_playback_preferences(&client.origin().server_url(), &seat.user, self)
+    }
+}

@@ -1084,6 +1084,35 @@ pub(crate) fn set_home_section(server: &str, user_id: &str, slot: usize,
     })
 }
 
+/// The Playback form reads the five independent account-local choices under one roster lock.
+pub(crate) fn current_account_playback_preferences() -> super::video_preferences::AccountPlaybackDraft {
+    let roster = ROSTER.lock().unwrap_or_else(|error| error.into_inner());
+    roster.current().map_or_else(Default::default, |user| super::video_preferences::AccountPlaybackDraft {
+        channels: user.video_audio_channels.unwrap_or_default(),
+        skips: user.playback_skip_lengths.unwrap_or_default(),
+        bitrates: user.video_bitrates.unwrap_or_default(),
+        segments: user.segment_actions.unwrap_or_default(),
+        next_overlay: user.next_video_overlay,
+    })
+}
+
+pub(crate) fn set_account_playback_preferences(server: &str, user_id: &str, choices: super::video_preferences::AccountPlaybackDraft) -> bool {
+    with_roster(|roster| {
+        let Some(index) = roster.active else { return false; };
+        let Some(user) = roster.users.get_mut(index) else { return false; };
+        if user.server != server || user.user_id != user_id { return false; }
+        let old = (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay);
+        let next = (Some(choices.channels), Some(choices.skips), Some(choices.bitrates), Some(choices.segments), choices.next_overlay);
+        if old == next { return true; }
+        (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay) = next;
+        if persist(roster) { true } else {
+            let user = &mut roster.users[index];
+            (user.video_audio_channels, user.playback_skip_lengths, user.video_bitrates, user.segment_actions, user.next_video_overlay) = old;
+            false
+        }
+    })
+}
+
 /// Publish all local Home choices in one roster write. The old values remain authoritative if
 /// persistence fails, and only the currently active signed account can be changed.
 pub(crate) fn set_home_preferences(server: &str, user_id: &str,

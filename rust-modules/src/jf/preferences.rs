@@ -406,6 +406,18 @@ impl PreferenceRequest {
         })
     }
 
+    pub(crate) fn save_playback(&self, base: &PreferenceSnapshot, desired: PreferenceSnapshot)
+        -> Result<PreferenceSnapshot, PreferenceError>
+    {
+        let _io = PREFERENCE_IO.lock().unwrap_or_else(|e| e.into_inner());
+        self.with_server(|send| {
+            let saved = self.save_prepared(base, desired, true, send)?;
+            let observed = self.load_with(send)?;
+            if !observed.preferences.same_fields(&saved.preferences) { return Err(PreferenceError::Stale); }
+            Ok(observed)
+        })
+    }
+
     fn save_prepared(&self, base: &PreferenceSnapshot, mut desired: PreferenceSnapshot, idempotent: bool,
         send: &mut dyn FnMut(Method, &str, Option<&[u8]>) -> Answer)
         -> Result<PreferenceSnapshot, PreferenceError>
