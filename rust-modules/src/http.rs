@@ -82,7 +82,7 @@ pub(crate) enum Method {
     Get,
     Put,
     Post,
-    /// Jellyfin's `DELETE /UserPlayedItems/{id}` (mark unplayed). Body-less.
+    /// Jellyfin body-less DELETE requests, including watch state, playlists and media.
     Delete,
 }
 
