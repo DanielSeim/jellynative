@@ -331,6 +331,10 @@ impl<H: SyncPlayLike> Machine<H> for SearchScreen {
                     focus: crate::ui::screen::FocusTarget::Elem(self.key(FIELD)),
                 })),
             )),
+            ScreenEvent::App(crate::screens::registry::AppMsg::MediaDeleted { sid, binding, .. }) if *sid == self.scope.sid && *binding == self.scope.binding => {
+                self.loaded=None; self.receipt=None; self.results=None; self.debounce_ms=0;
+                self.load(fx,0);
+            }
             ScreenEvent::Tick(tick) => {
                 if crate::jf::favorites::binding(self.scope.sid) != Some(self.scope.binding) {
                     self.open_keyboard(fx, false);

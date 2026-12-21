@@ -264,6 +264,7 @@ pub struct BaseItemDto {
     /// `movies | tvshows | boxsets | music | homevideos | …` on a library view.
     pub collection_type: Option<String>,
     pub is_folder: bool,
+    pub can_delete: Option<bool>,
     pub parent_id: Option<String>,
     pub overview: Option<String>,
     pub taglines: Vec<String>,

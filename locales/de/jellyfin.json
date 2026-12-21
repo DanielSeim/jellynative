@@ -435,5 +435,11 @@
   "jellyfin.livetv.category_logo": "Logo",
   "jellyfin.livetv.category_thumb": "Miniaturansicht",
   "jellyfin.livetv.category_list": "Liste",
-  "jellyfin.livetv.category_filters": "Filter"
+  "jellyfin.livetv.category_filters": "Filter",
+  "jellyfin.media.delete": "Löschen",
+  "jellyfin.media.delete_media": "Medien löschen",
+  "jellyfin.media.delete_episode": "Lösche Folge",
+  "jellyfin.media.delete_title": "Objekt löschen",
+  "jellyfin.media.delete_confirm": "Das Löschen dieses Objekts löscht die Datei vom Laufwerk und aus deiner Medienbibliothek. Bist du wirklich sicher?",
+  "jellyfin.media.delete_failed": "Fehler beim Löschen des Objekts vom Server. Bitte stelle sicher, dass Jellyfin Schreibzugriff auf den Medienordner hat und versuche es erneut."
 }

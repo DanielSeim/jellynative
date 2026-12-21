@@ -435,5 +435,11 @@
   "jellyfin.livetv.category_logo": "Логотип",
   "jellyfin.livetv.category_thumb": "Эскиз",
   "jellyfin.livetv.category_list": "Список",
-  "jellyfin.livetv.category_filters": "Фильтры"
+  "jellyfin.livetv.category_filters": "Фильтры",
+  "jellyfin.media.delete": "Удалить",
+  "jellyfin.media.delete_media": "Удалить медиа",
+  "jellyfin.media.delete_episode": "Удалить эпизод",
+  "jellyfin.media.delete_title": "Удалить элемент",
+  "jellyfin.media.delete_confirm": "При удалении данного элемента он удалится и из файловой системы, и из медиатеки. Вы действительно хотите продолжить?",
+  "jellyfin.media.delete_failed": "Произошла ошибка при удалении элемента с сервера. Убедитесь, что Jellyfin имеет доступ на запись в папку с медиа, и повторите попытку."
 }

@@ -176,6 +176,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
     Ok(match request {
         ContentReq::GlobalSearchOpen { .. } => return Err("unsupported controlled native global search navigation"),
         ContentReq::LiveChannelMenu { .. } => return Err("unsupported controlled Live TV channel menu"),
+        ContentReq::MediaDeleted { .. } => return Err("unsupported controlled media deletion"),
         ContentReq::NativeSettings(_) => return Err("unsupported controlled native settings navigation"),
         ContentReq::VideoShuffle | ContentReq::VideoLibraryCancel | ContentReq::VideoLibraryQueue { .. } => return Err("unsupported controlled video shuffle"),
         ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),
@@ -219,7 +220,7 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Session(command) => json!({"session":wire(command)?}),
         AppFx::SessionEffect(effect) => json!({"session_effect":wire(effect)?}),
         AppFx::Preferences(_) => return Err("unsupported controlled preferences effect"),
-        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicItemFavorite { .. } | AppFx::MusicSongFavoriteRead { .. } | AppFx::MusicLyrics { .. } | AppFx::MusicRefreshPlaylist { .. } | AppFx::MusicPlaylistAccessRead { .. } | AppFx::MusicPlaylistOccurrenceRead { .. } | AppFx::MusicAlbumRead { .. } | AppFx::MusicAlbumArtistRead { .. } | AppFx::MediaInfoRead { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } => return Err("unsupported controlled music effect"),
+        AppFx::Music { .. } | AppFx::MusicSavePreferences { .. } | AppFx::MusicCategoryFacets { .. } | AppFx::MusicItemFavorite { .. } | AppFx::MusicSongFavoriteRead { .. } | AppFx::MusicLyrics { .. } | AppFx::MusicRefreshPlaylist { .. } | AppFx::MusicPlaylistAccessRead { .. } | AppFx::MusicPlaylistOccurrenceRead { .. } | AppFx::MusicAlbumRead { .. } | AppFx::MusicAlbumArtistRead { .. } | AppFx::MediaInfoRead { .. } | AppFx::MediaDelete { .. } | AppFx::MusicFavoritesChanged | AppFx::MusicSuggestions { .. } => return Err("unsupported controlled music effect"),
         AppFx::Playlist { .. } | AppFx::AudioPlaylist { .. } => return Err("unsupported controlled playlist effect"),
         AppFx::JfAuth(_) => return Err("unsupported controlled Jellyfin sign-in effect"),
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),

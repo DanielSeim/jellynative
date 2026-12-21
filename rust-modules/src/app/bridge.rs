@@ -1718,6 +1718,12 @@ impl Bridge {
             AppFx::MusicFavoritesChanged => {
                 if self.favorites.active() { self.refresh_favorites(); }
             }
+            AppFx::MediaDelete { sid, binding, key, reply } => {
+                nj_base::task::spawn_small("media-delete", move || {
+                    let _ = reply.send(crate::jf::media_delete::delete(sid, binding, &key));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaInfoRead { sid, binding, key, reply } => {
                 nj_base::task::spawn_small("media-info", move || {
                     let _ = reply.send(crate::jf::media_info::read(sid, binding, &key));

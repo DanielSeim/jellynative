@@ -459,6 +459,9 @@ impl<H: SyncPlayLike> Machine<H> for LibraryScreen {
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match ev {
             ScreenEvent::Enter(_) => { if self.rows.is_empty() { self.request(fx); } }
+            ScreenEvent::App(crate::screens::registry::AppMsg::MediaDeleted { sid, key, binding }) if *sid == self.library.sid && *binding == self.library.binding => {
+                if self.rows.iter().any(|row| row.rating_key == *key) { self.reload(fx); }
+            }
             ScreenEvent::Tick(_) => {
                 if crate::jf::favorites::binding(self.library.sid) != Some(self.library.binding) {
                     self.rows.clear(); self.artwork.clear(); self.shelves.clear(); self.total = 0; self.next = None; self.receipt = None; self.failed = true; self.filter_panel = Default::default();

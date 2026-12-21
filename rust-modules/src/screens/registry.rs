@@ -83,6 +83,12 @@ pub(crate) enum AppFx {
         view: crate::jf::music::ArtistView,
     },
     MusicFavoritesChanged,
+    MediaDelete {
+        sid: crate::catalog::ServerId,
+        binding: crate::jf::music::Binding,
+        key: String,
+        reply: std::sync::mpsc::Sender<crate::jf::media_delete::Outcome>,
+    },
     MediaInfoRead {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
@@ -1216,6 +1222,7 @@ pub(crate) enum ContentReq {
     SyncPlayOpen,
     SyncPlayAction(crate::screens::syncplay_menu::Action),
     LiveChannelMenu { key: String, binding: crate::jf::music::Binding },
+    MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     Music(crate::screens::music::Page),
     MusicItemMenu { row: Box<crate::jf::music::Row>, binding: crate::jf::music::Binding,
         group: crate::jf::favorites::MusicGroup, source: crate::jf::music::Listing, query: crate::jf::music::AlbumQuery,
@@ -1530,6 +1537,7 @@ pub(crate) enum AppMsg {
     Library(LibraryCmd),
     LibraryEdit { target: crate::stores::browse::SectionAddress, edit: crate::stores::browse::QueryEdit },
     LibrarySelect(crate::stores::browse::SectionAddress),
+    MediaDeleted { sid: crate::catalog::ServerId, key: String, binding: crate::jf::music::Binding },
     DetailRestore {
         spot: crate::metadata::Spot,
         episode: Option<String>,

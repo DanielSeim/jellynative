@@ -530,6 +530,33 @@ impl Browser {
         }));
         fx.invalidate(Provenance::Input);
     }
+    pub(super) fn media_deleted<H: AppLike>(
+        &mut self,
+        key: &str,
+        binding: (u32, u32),
+        fx: &mut Effects<'_, H>,
+    ) {
+        if self.binding != Some(binding) || self.editor.is_some() {
+            return;
+        }
+        let mut changed = false;
+        for page in &mut self.pages {
+            for group in &mut page.groups {
+                let before = group.cards.len();
+                group
+                    .cards
+                    .retain(|card| card.kind != Kind::Recording || card.id != key);
+                changed |= before != group.cards.len();
+            }
+            page.groups.retain(|group| !group.cards.is_empty());
+        }
+        if changed {
+            let start = self.pages.last().map_or(0, |page| page.start);
+            self.receipt = None;
+            self.request(start, fx);
+        }
+    }
+
     pub(super) fn poll<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         if let Some(receipt) = &self.receipt {
             let result = match receipt.try_recv() {

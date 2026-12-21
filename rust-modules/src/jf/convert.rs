@@ -532,6 +532,7 @@ pub fn item(it: &BaseItemDto, section_id: i64) -> Metadata {
         viewed_leaf_count,
         view_count: if ud.played { ud.play_count.max(1) } else { 0 },
         favorite: it.user_data.as_ref().map(|data| data.is_favorite),
+        jellyfin_can_delete: it.can_delete,
         thumb,
         parent_thumb,
         art,
