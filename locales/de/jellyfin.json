@@ -685,5 +685,16 @@
   "jellyfin.artwork.previous": "Vorheriges",
   "jellyfin.artwork.next": "Nächstes",
   "jellyfin.artwork.download": "Download",
-  "jellyfin.artwork.no_results": "Keine Ergebnisse gefunden."
+  "jellyfin.artwork.no_results": "Keine Ergebnisse gefunden.",
+  "jellyfin.identify.title": "Identifizieren",
+  "jellyfin.identify.help": "Gib ein oder mehrere Suchkriterien ein. Entferne Kriterien, um die Suchergebnisse zu erweitern.",
+  "jellyfin.identify.name": "Name",
+  "jellyfin.identify.year": "Jahr",
+  "jellyfin.identify.provider": "￼-ID",
+  "jellyfin.identify.results": "Suchergebnisse",
+  "jellyfin.identify.replace_images": "Vorhandene Bilder ersetzen",
+  "jellyfin.identify.search": "Suche",
+  "jellyfin.identify.submit": "OK",
+  "jellyfin.identify.required": "Bitte gib einen Namen oder eine externe ID an.",
+  "jellyfin.identify.collection": "Collection"
 }

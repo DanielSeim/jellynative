@@ -2821,5 +2821,49 @@
   "jellyfin.artwork.no_results": {
     "value": "No results found.",
     "description": "Stock administrator image editor label"
+  },
+  "jellyfin.identify.title": {
+    "value": "Identify",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.help": {
+    "value": "Enter one or more search criteria. Remove criteria to increase search results.",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.name": {
+    "value": "Name",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.year": {
+    "value": "Year",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.provider": {
+    "value": "￼ Id",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.results": {
+    "value": "Search Results",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.replace_images": {
+    "value": "Replace existing images",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.search": {
+    "value": "Search",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.submit": {
+    "value": "OK",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.required": {
+    "value": "Please enter a name or an external ID.",
+    "description": "Stock television Identify dialog"
+  },
+  "jellyfin.identify.collection": {
+    "value": "Collection",
+    "description": "Stock television Identify dialog"
   }
 }

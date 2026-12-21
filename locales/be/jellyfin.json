@@ -685,5 +685,16 @@
   "jellyfin.artwork.previous": "Папярэдні",
   "jellyfin.artwork.next": "Далей",
   "jellyfin.artwork.download": "Спампаваць",
-  "jellyfin.artwork.no_results": "Вынікі не знойдзены."
+  "jellyfin.artwork.no_results": "Вынікі не знойдзены.",
+  "jellyfin.identify.title": "Ідэнтыфікаваць",
+  "jellyfin.identify.help": "Увядзіце адзін або некалькі крытэрыяў пошуку. Выдаліце крытэрыі, каб павялічыць вынікі пошуку.",
+  "jellyfin.identify.name": "Імя",
+  "jellyfin.identify.year": "Год",
+  "jellyfin.identify.provider": "￼ Ідэнтыфікатар",
+  "jellyfin.identify.results": "Вынікі пошуку",
+  "jellyfin.identify.replace_images": "Замяніць існуючыя выявы",
+  "jellyfin.identify.search": "Пошук",
+  "jellyfin.identify.submit": "ОК",
+  "jellyfin.identify.required": "Увядзіце імя або знешні ідэнтыфікатар.",
+  "jellyfin.identify.collection": "Collection"
 }

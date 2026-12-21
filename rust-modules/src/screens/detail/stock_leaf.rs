@@ -28,13 +28,15 @@ pub(super) const MENU_REFRESH: u32 = 30;
 pub(super) const MENU_SUBTITLE_EDITOR: u32 = 31;
 pub(super) const MENU_METADATA_EDITOR: u32 = 32;
 pub(super) const MENU_IMAGE_EDITOR: u32 = 33;
-pub(super) const MENU_KEYS: [u32; 12] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY, MENU_DELETE, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM, MENU_REFRESH, MENU_SUBTITLE_EDITOR, MENU_METADATA_EDITOR, MENU_IMAGE_EDITOR];
+pub(super) const MENU_IDENTIFY: u32 = 34;
+pub(super) const MENU_KEYS: [u32; 13] = [MENU_INFO, MENU_PLAYLIST, MENU_TRAILER, MENU_ABOUT, MENU_BACK_KEY, MENU_DELETE, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM, MENU_REFRESH, MENU_SUBTITLE_EDITOR, MENU_METADATA_EDITOR, MENU_IMAGE_EDITOR, MENU_IDENTIFY];
 pub(super) const MENU_BACK: Rect = Rect::new(29.0, 29.0, 60.0, 60.0);
 pub(super) fn menu_items(detail: &Detail, playlist: bool) -> Vec<u32> {
     [(detail.jellyfin_can_delete == Some(true) && matches!(detail.kind.as_str(), "movie" | "episode") && detail.has_own_file()).then_some(MENU_DELETE),
         (detail.has_own_file() && detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_METADATA_EDITOR),
         (detail.has_own_file() && detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_IMAGE_EDITOR),
         (detail.has_own_file() && detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_SUBTITLE_EDITOR),
+        (detail.kind == "movie" && detail.has_own_file() && detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_IDENTIFY),
         detail.has_own_file().then_some(MENU_INFO),
         (detail.jellyfin_refresh_binding.is_some() && detail.jellyfin_refresh_binding == crate::jf::music::binding(detail.sid)).then_some(MENU_REFRESH),
         playlist.then_some(MENU_PLAYLIST),
@@ -59,6 +61,7 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
             MENU_DELETE => (Icon::Delete, if detail.kind == "episode" { msg::jellyfin_media_delete_episode() } else { msg::jellyfin_media_delete_media() }),
             MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
             MENU_REFRESH => (Icon::Restart, msg::jellyfin_media_refresh_title()),
+            MENU_IDENTIFY => (Icon::Search, msg::jellyfin_identify_title()),
             MENU_IMAGE_EDITOR => (Icon::LibraryPhoto, msg::jellyfin_artwork_title()),
             MENU_METADATA_EDITOR => (Icon::Edit, msg::jellyfin_metadata_action()),
             MENU_SUBTITLE_EDITOR => (Icon::StockClosedCaption, msg::jellyfin_subtitles_editor_action()),

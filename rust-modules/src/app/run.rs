@@ -2737,6 +2737,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 | AppArg::SubtitleEditor { .. }
         | AppArg::MetadataEditor { .. }
         | AppArg::ImageEditor { .. }
+        | AppArg::Identify { .. }
                 | AppArg::NavigationSidebar { .. }
                 | AppArg::ItemMenu(_)
                 | AppArg::PlayerOverlay(_)
