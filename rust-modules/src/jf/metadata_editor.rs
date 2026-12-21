@@ -472,7 +472,7 @@ pub(crate) fn parse_text(doc: &Document, field: &Field, text: &str) -> Option<Va
             if text.trim().is_empty() {
                 Value::Null
             } else {
-                let n = text.trim().replace(',', '.').parse::<f64>().ok()?;
+                let n = text.trim().replace(',', ".").parse::<f64>().ok()?;
                 if !n.is_finite() {
                     return None;
                 }
