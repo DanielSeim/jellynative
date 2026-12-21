@@ -120,8 +120,8 @@ impl HeaderActions {
                 TvLibraryChrome::draw_audio_player(painter, rect, focused);
             } else {
                 let size = 46.0;
-                let ink = if focused || self.group_member { theme::JELLYFIN_HEADER_ACTIVE }
-                    else { theme::JELLYFIN_CARD_TITLE };
+                let ink = if focused || self.group_member { theme::stock_accent() }
+                    else { theme::stock_header_ink() };
                 icons::draw(painter, Icon::SyncPlayGroup, Rect::new(rect.cx()-size*0.5, rect.cy()-size*0.5, size, size), ink);
             }
             f.stop(painter, Stop { key: FocusKey{entry,elem}, rect, rest_rect:rect, clip:frame,
@@ -154,8 +154,8 @@ impl MusicHeader {
         let size = self.icon_size;
         for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
             let rect = self.controls[index];
-            let ink = if focus == Some(HEADER_KEYS[index]) { theme::JELLYFIN_HEADER_ACTIVE }
-                else { theme::JELLYFIN_CARD_TITLE };
+            let ink = if focus == Some(HEADER_KEYS[index]) { theme::stock_accent() }
+                else { theme::stock_header_ink() };
             icons::draw(painter, icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size), ink);
         }
         TvLibraryChrome::draw(chrome, painter, [self.controls[2], self.controls[3], self.clock],

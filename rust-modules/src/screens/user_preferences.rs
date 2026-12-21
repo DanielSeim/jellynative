@@ -33,7 +33,7 @@ use nj_machine::machine::{
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
-pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
+pub(crate) const SHAPE: &str = "NativePreferences{entry:u32,instance:u32,preferences:Preferences,scroll:u32,editing:opt<u32>,field_lengths:[u64;3],pending:bool,result:opt<bool>,account:opt<AudioPreferencesV3{home_libraries:[(bool,bool,opt<u8>)]}>,account_pending:bool,account_failed:bool,home_orientation:opt<u8>,library_order:[u64],groups:[bool],pending_home_focus:opt<(u8,str,bool)>,playback_skip:opt<(u8,u8)>,display_language:opt<str>,date_locale:opt<str>,library_page_size:opt<u32>,screensaver:opt<(u8,u32,u32)>,artwork:opt<(bool,bool)>,display_theme:opt<u8>,network_bitrates:opt<(opt<u64>,opt<u64>)>,segment_actions:opt<[u8;5]>,video_resolution:opt<(u8,bool)>,transcode_codecs:opt<(u8,u8,bool,bool)>,subtitle_draft:opt<(str,str,u8,u8,u8,bool,bool,u8,u8,u8,u8,u8,opt<u8>)>,can_transcode_video:bool,saving_subtitles:bool,preview_subtitles:bool}";
 const HEADER: GroupId = GroupId(1);
 const BODY: GroupId = GroupId(2);
 const BACK: u32 = 1;
@@ -255,6 +255,7 @@ impl DisplayDraft {
         Some(match field {
             PickerKind::DisplayLanguage => Value::DisplayLanguage(self.language),
             PickerKind::Screensaver => Value::Screensaver(self.choices.screensaver.mode),
+            PickerKind::DisplayTheme => Value::DisplayTheme(self.choices.theme),
             PickerKind::DateTimeLocale(target) => Value::DateTimeLocale(target, self.choices.date_locale),
             _ => return None,
         })
@@ -264,6 +265,7 @@ impl DisplayDraft {
         match (field, choice) {
             (PickerKind::DisplayLanguage, PreferenceDraftChoice::DisplayLanguage(language)) => self.language = *language,
             (PickerKind::Screensaver, PreferenceDraftChoice::Screensaver(mode)) => self.choices.screensaver.mode = *mode,
+            (PickerKind::DisplayTheme, PreferenceDraftChoice::DisplayTheme(theme)) => self.choices.theme = *theme,
             (PickerKind::DateTimeLocale(_), PreferenceDraftChoice::DateLocale(locale)) => self.choices.date_locale = *locale,
             _ => (),
         }
@@ -402,6 +404,8 @@ impl PreferencesScreen {
                     Action::Settings(SettingsPage::NativePicker(PickerKind::DateTimeLocale(crate::jf::preferences::DateLocaleTarget {
                         sid: self.preferences.sid, binding: self.preferences.binding,
                     })))),
+                row(msg::jellyfin_user_theme(), Icon::SettingsGear,
+                    Action::Settings(SettingsPage::NativePicker(PickerKind::DisplayTheme))),
                 row(msg::jellyfin_user_screensaver(), Icon::SettingsGear,
                     Action::Settings(SettingsPage::NativePicker(PickerKind::Screensaver))),
                 row(msg::jellyfin_user_screensaver_time(), Icon::SettingsGear, Action::ScreensaverTime),
@@ -1071,6 +1075,7 @@ impl PreferencesScreen {
             Action::Settings(SettingsPage::NativePicker(field)) => match field {
                 PickerKind::DisplayLanguage => super::preferences::display_language_label(self.display().language).into(),
                 PickerKind::Screensaver => self.display().choices.screensaver.mode.label().into(),
+                PickerKind::DisplayTheme => self.display().choices.theme.label().into(),
                 PickerKind::DateTimeLocale(_) => self.display().choices.date_locale.label().into(),
                 PickerKind::NetworkBitrate(target) => target.current().label(),
                 PickerKind::SegmentAction(target) => target.current().label().into(),
@@ -1426,6 +1431,7 @@ impl LogicalState for PreferencesScreen {
         c.option(self.display_draft.map(|draft| draft.choices.library_page_size), |c, size| { c.u32(u32::from(size)); });
         c.option(self.display_draft.map(|draft| draft.choices.screensaver), |c, choice| { c.u8(choice.mode as u8).u32(choice.idle_seconds).u32(choice.interval_seconds); });
         c.option(self.display_draft.map(|draft| draft.choices.artwork), |c, choice| { c.bool(choice.fast_fade).bool(choice.blurhash); });
+        c.option(self.display_draft.map(|draft| draft.choices.theme), |c, theme| { c.u8(theme as u8); });
         c.option(self.display_draft.map(|draft| draft.choices.episode_home_images), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.detail_backdrops), |c, enabled| { c.bool(enabled); });
         c.option(self.display_draft.map(|draft| draft.choices.next_up), |c, prefs| { c.u32(u32::from(prefs.days)).bool(prefs.rewatch); });
@@ -1475,6 +1481,7 @@ impl LogicalState for PreferencesScreen {
             let _ = write!(out, " episode_home_images={} backdrops={}", self.display().choices.episode_home_images, self.display().choices.detail_backdrops);
             let artwork = self.display().choices.artwork;
             let _ = write!(out, " fast_image_fade={} blurhash={}", artwork.fast_fade, artwork.blurhash);
+            let _ = write!(out, " display_theme={:?}", self.display().choices.theme);
             let saver = self.display().choices.screensaver;
             let _ = write!(out, " screensaver={:?} screensaver_time={} screensaver_interval={}", saver.mode, saver.idle_seconds, saver.interval_seconds);
             let next_up = self.display().choices.next_up;
@@ -1861,7 +1868,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
             .current
             .filter(|key| key.entry == self.entry)
             .map(|key| key.elem);
-        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(p);
         widgets::draw_tv_page_header(
             p,
             f.measure,
@@ -1881,9 +1888,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                     icon,
                     rect.inset(18.5),
                     if focus == Some(elem) || elem == GROUP && H::syncplay(f.cx).member.is_some() {
-                        theme::JELLYFIN_HEADER_ACTIVE
+                        theme::stock_accent()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_header_ink()
                     },
                 );
             }
@@ -1926,7 +1933,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         Rect::new(243.0, 256.0 - y, 1434.0, 66.0),
                         &self.preferences.name,
                         theme::size::DISPLAY,
-                        theme::JELLYFIN_CARD_TITLE,
+                        theme::stock_text(),
                         false,
                     );
                     text(
@@ -1935,7 +1942,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         Rect::new(243.0, 968.0 - y, 1434.0, 66.0),
                         msg::jellyfin_user_heading(),
                         theme::size::DISPLAY,
-                        theme::JELLYFIN_CARD_TITLE,
+                        theme::stock_text(),
                         false,
                     );
                     for (index, row) in self.rows().iter().enumerate() {
@@ -1946,12 +1953,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         }
                         let selected = focus == Some(elem);
                         if selected {
-                            p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                            p.rrect(rect, 5.0, 5.0, theme::stock_accent());
                         }
                         let ink = if selected {
                             theme::TINT_WHITE
                         } else {
-                            theme::JELLYFIN_CARD_TITLE
+                            theme::stock_text()
                         };
                         icons::draw(
                             p,
@@ -1972,7 +1979,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(rect.x, rect.y + rect.h - 1.0, rect.w, 1.0),
                             0.0,
                             0.0,
-                            theme::JELLYFIN_HEADER,
+                            theme::stock_panel(),
                         );
                     }
                 }
@@ -1991,7 +1998,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(485.0, 229.0, 1150.0, 80.0),
                             &self.preferences.name,
                             theme::size::HEADLINE,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             false,
                         );
                     } else {
@@ -2001,13 +2008,13 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(63.0, 229.0, 1458.0, 66.0),
                             msg::jellyfin_user_quick_connect(),
                             theme::size::DISPLAY,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             false,
                         );
                         TextView::new(
                             msg::jellyfin_user_quick_instruction(),
                             theme::size::LABEL,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                         )
                         .with_measure(f.measure)
                         .max_lines(3)
@@ -2033,15 +2040,15 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             label,
                             theme::size::LABEL,
                             if selected {
-                                theme::JELLYFIN_HEADER_ACTIVE
+                                theme::stock_accent()
                             } else {
-                                theme::JELLYFIN_CARD_TITLE
+                                theme::stock_text()
                             },
                             false,
                         );
-                        p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
+                        p.rrect(rect, 5.0, 5.0, theme::stock_field());
                         if selected {
-                            p.rring(rect, 5.0, 3.0, theme::JELLYFIN_HEADER_ACTIVE);
+                            p.rring(rect, 5.0, 3.0, theme::stock_accent());
                         }
                         let value = if profile {
                             std::iter::repeat_n('•', self.fields[index].text().chars().count())
@@ -2055,12 +2062,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             rect.inset(16.0),
                             &value,
                             theme::size::LABEL,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             false,
                         );
                     }
                     let submit = self.rect(SUBMIT, f.cx).unwrap();
-                    p.rrect(submit, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                    p.rrect(submit, 5.0, 5.0, theme::stock_accent());
                     text(
                         p,
                         f.measure,
@@ -2093,7 +2100,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             ),
                             label,
                             theme::size::LABEL,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             true,
                         );
                     }
@@ -2114,12 +2121,12 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         Rect::new(231.0, 229.0 - scroll, 1458.0, 66.0),
                         title,
                         theme::size::DISPLAY,
-                        theme::JELLYFIN_CARD_TITLE,
+                        theme::stock_text(),
                         false,
                     );
                     if page == Page::Display && nj_platform::i18n::saved_preference() != nj_platform::i18n::current().preference() {
                         text(p, f.measure, Rect::new(235.0, 480.0 - scroll, 1454.0, 44.0),
-                            msg::settings_language_pending(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, false);
+                            msg::settings_language_pending(), theme::size::LABEL, theme::stock_caption(), false);
                     }
                     if page == Page::Playback {
                         text(
@@ -2128,7 +2135,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(231.0, 951.0 - scroll, 1458.0, 66.0),
                             msg::jellyfin_settings_video_quality(),
                             theme::size::DISPLAY,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             false,
                         );
                     }
@@ -2143,7 +2150,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 SubtitleMode::Always => msg::jellyfin_settings_mode_always_help(),
                                 SubtitleMode::None => msg::jellyfin_settings_mode_none_help(),
                             };
-                            TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                            TextView::new(help, theme::size::LABEL, theme::stock_caption())
                                 .with_measure(f.measure)
                                 .max_lines(2)
                                 .draw(p, Rect::new(235.0, 606.0 - scroll, 1454.0, 82.0));
@@ -2161,7 +2168,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(231.0, 290.0 - scroll, 1458.0, 35.0),
                             message,
                             theme::size::CAPTION,
-                            theme::JELLYFIN_CARD_CAPTION,
+                            theme::stock_caption(),
                             false,
                         );
                     }
@@ -2173,7 +2180,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             let height = self.subtitle_sample_height();
                             let sample = Rect::new(231.0, rect.y - 268.6 - height, 1458.0, height);
                             text(p, f.measure, Rect::new(231.0, sample.y - 119.6, 1458.0, 65.6),
-                                msg::jellyfin_user_subtitle_appearance(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::jellyfin_user_subtitle_appearance(), theme::size::DISPLAY, theme::stock_text(), false);
                             let purple = [170.0/255.0, 92.0/255.0, 195.0/255.0, 1.0];
                             let cyan = [0.0, 164.0/255.0, 220.0/255.0, 1.0];
                             // CSS 140 degree gradient projected onto the measured TV sample panel.
@@ -2183,16 +2190,16 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             if let Some(style) = self.subtitle_preview_style() {
                                 if !self.preview_raster.draw_inline(p, style, Rect::new(sample.x+73.0, sample.y+49.0, sample.w-146.0, sample.h-98.0)) {
                                     let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
-                                    text(p, f.measure, sample, message, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, true);
+                                    text(p, f.measure, sample, message, theme::size::LABEL, theme::stock_text(), true);
                                 }
                             }
-                            TextView::new(msg::jellyfin_user_subtitle_appearance_disclaimer(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                            TextView::new(msg::jellyfin_user_subtitle_appearance_disclaimer(), theme::size::LABEL, theme::stock_caption())
                                 .with_measure(f.measure).max_lines(2).draw(p, Rect::new(231.0, rect.y - 208.0, 1458.0, 96.0));
                         }
                         if matches!(row.action, Action::VerticalSubtitleLine) {
                             widgets::draw_tv_form_slider(p, f.measure, rect, row.name, self.subtitle_line().fraction(), focus == Some(elem));
                             if let Some(help) = row.action.form_help() {
-                                TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                TextView::new(help, theme::size::LABEL, theme::stock_caption())
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x + 4.0, rect.y + rect.h + 3.0, rect.w, 68.0));
                             }
@@ -2204,23 +2211,23 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                         }
                         if matches!(row.action, Action::LibraryPageSize) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
-                                msg::jellyfin_user_display_libraries(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::jellyfin_user_display_libraries(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         if matches!(row.action, Action::NextUpDays) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
-                                msg::browse_home_hub_next_up(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::browse_home_hub_next_up(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         if matches!(row.action, Action::AutoNextEpisode) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
-                                msg::jellyfin_user_playback_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::jellyfin_user_playback_advanced(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         if matches!(row.action, Action::DtsToggle) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
-                                msg::jellyfin_user_video_advanced(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::jellyfin_user_video_advanced(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::SegmentAction(target))) if target.kind == crate::jf::video_preferences::SegmentKind::Intro) {
                             text(p, f.measure, Rect::new(231.0, rect.y - 126.0, 1458.0, 62.0),
-                                msg::jellyfin_user_segment_actions(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                msg::jellyfin_user_segment_actions(), theme::size::DISPLAY, theme::stock_text(), false);
                         }
                         let selected = focus == Some(elem);
                         let heading_room = if matches!(row.action, Action::HomeGroup(_)) { 170.0 }
@@ -2232,9 +2239,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             continue;
                         }
                         let label_ink = if selected {
-                            theme::JELLYFIN_HEADER_ACTIVE
+                            theme::stock_accent()
                         } else {
-                            theme::JELLYFIN_CARD_TITLE
+                            theme::stock_text()
                         };
                         if let Action::HomeOrder(view, down) = row.action {
                             if !down {
@@ -2242,19 +2249,19 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 if view == 0 {
                                     text(p, f.measure, Rect::new(231.0, y - 110.0, 1458.0, 72.0),
                                         msg::jellyfin_user_home_library_order(), theme::size::DISPLAY,
-                                        theme::JELLYFIN_CARD_TITLE, false);
+                                        theme::stock_text(), false);
                                 }
-                                p.rrect(Rect::new(231.0, y, 1458.0, HOME_ORDER_ROW), 0.0, 0.0, theme::JELLYFIN_HEADER);
+                                p.rrect(Rect::new(231.0, y, 1458.0, HOME_ORDER_ROW), 0.0, 0.0, theme::stock_panel());
                                 let circle = Rect::new(260.0, y + 7.0, 77.0, 77.0);
-                                p.rrect(circle, 38.5, 38.5, theme::JELLYFIN_HEADER_ACTIVE);
+                                p.rrect(circle, 38.5, 38.5, theme::stock_accent());
                                 icons::draw(p, Icon::LibraryMixed, circle.inset(21.0), theme::TINT_WHITE);
                                 if let Some(library) = self.home_libraries().get(view) {
                                     text(p, f.measure, Rect::new(365.0, y, 1080.0, HOME_ORDER_ROW),
-                                        &library.name, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                                        &library.name, theme::size::LABEL, theme::stock_text(), false);
                                 }
                             }
-                            if selected { p.rrect(rect.inset(4.0), 36.0, 36.0, theme::JELLYFIN_HEADER_ACTIVE); }
-                            icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
+                            if selected { p.rrect(rect.inset(4.0), 36.0, 36.0, theme::stock_accent()); }
+                            icons::draw(p, row.icon, rect.inset(23.0), if selected { theme::TINT_WHITE } else { theme::stock_text() });
                             continue;
                         }
                         if matches!(row.action, Action::DefaultTrack | Action::RememberAudio | Action::RememberSubtitle | Action::AutoNextEpisode | Action::NextVideoOverlay | Action::EpisodeHomeImages | Action::DetailBackdrops | Action::NextUpRewatch | Action::FastImageFade | Action::BlurHash | Action::LimitSupportedResolution | Action::DtsToggle | Action::TruehdToggle | Action::HidePlayed | Action::HomeLibrary(_) | Action::HomeMedia(_) | Action::HomeGroup(_) | Action::RenderPgs | Action::AlwaysBurnSubtitles) {
@@ -2265,7 +2272,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                     .and_then(|row| row.action.home_library_index());
                                 if previous_library != library_index {
                                     text(p, f.measure, Rect::new(rect.x, rect.y - 113.0, rect.w, 72.0),
-                                        &library.name, theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                        &library.name, theme::size::DISPLAY, theme::stock_text(), false);
                                 }
                             }
                             let folder = match row.action {
@@ -2274,9 +2281,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             };
                             if matches!(row.action, Action::HomeGroup(0)) {
                                 text(p, f.measure, Rect::new(231.0, rect.y - 165.0, 1458.0, 72.0),
-                                    msg::jellyfin_user_home_library_folders(), theme::size::DISPLAY, theme::JELLYFIN_CARD_TITLE, false);
+                                    msg::jellyfin_user_home_library_folders(), theme::size::DISPLAY, theme::stock_text(), false);
                                 text(p, f.measure, Rect::new(231.0, rect.y - 83.0, 1458.0, 50.0),
-                                    msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE, false);
+                                    msg::jellyfin_user_home_group_description(), theme::size::LABEL, theme::stock_text(), false);
                             }
                             let checked = match row.action {
                                 Action::LimitSupportedResolution => crate::catalog::session::current_limit_supported_resolution(),
@@ -2302,10 +2309,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             }) };
                             let check = Rect::new(rect.x, rect.cy() - 24.5, 49.0, 49.0);
                             if checked {
-                                p.rrect(check, 4.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);
+                                p.rrect(check, 4.0, 4.0, theme::stock_accent());
                                 icons::draw(p, Icon::Check, check.inset(8.0), theme::TINT_WHITE);
                             } else {
-                                p.rring(check, 4.0, 3.0, theme::JELLYFIN_CARD_TITLE);
+                                p.rring(check, 4.0, 3.0, theme::stock_text());
                             }
                             if selected {
                                 p.rring(check, 4.0, 3.0, theme::TINT_WHITE);
@@ -2316,30 +2323,30 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 Rect::new(rect.x + 65.0, rect.y, rect.w - 65.0, rect.h),
                                 folder.map_or(row.name, |folder| folder.name.as_str()),
                                 theme::size::LABEL,
-                                theme::JELLYFIN_CARD_TITLE,
+                                theme::stock_text(),
                                 false,
                             );
                             if let Some(help) = row.action.form_help() {
-                                TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                TextView::new(help, theme::size::LABEL, theme::stock_caption())
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x + 4.0, rect.y + rect.h - 3.0, rect.w - 4.0, 68.0));
                             }
                             if matches!(row.action, Action::HomeGroup(index) if index + 1 == self.grouping_options().len()) {
                                 text(p, f.measure, Rect::new(235.0, rect.y + rect.h + 10.0, 1458.0, 50.0),
-                                    msg::jellyfin_user_home_group_help(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, false);
+                                    msg::jellyfin_user_home_group_help(), theme::size::LABEL, theme::stock_caption(), false);
                             }
                             continue;
                         }
                         if matches!(row.action, Action::SaveSubtitles | Action::SaveDisplay) {
                             let button = if selected { rect.scaled(1.2) } else { rect };
-                            p.rrect(button, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                            p.rrect(button, 5.0, 5.0, theme::stock_accent());
                             let label = if self.saving_subtitles || self.receipt.is_some() { msg::jellyfin_user_working() } else { row.name };
                             let size = if selected { 32 } else { theme::size::LABEL };
                             let label = f.measure.fit_line(label, button.w, size, true);
                             Label::new(label.as_ptr(), size, theme::TINT_WHITE).bold().h(HAlign::Center).draw(p, button);
                             if self.result == Some(true) {
                                 text(p, f.measure, Rect::new(rect.x, button.y + button.h + 12.0, rect.w, 44.0),
-                                    msg::jellyfin_user_settings_saved(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                                    msg::jellyfin_user_settings_saved(), theme::size::LABEL, theme::stock_caption(), true);
                             }
                             continue;
                         }
@@ -2357,14 +2364,14 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             label_ink,
                             false,
                         );
-                        p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
+                        p.rrect(rect, 5.0, 5.0, theme::stock_field());
                         if selected {
-                            p.rring(rect, 5.0, 2.0, theme::JELLYFIN_HEADER_ACTIVE);
+                            p.rring(rect, 5.0, 2.0, theme::stock_accent());
                         }
                         if matches!(row.action, Action::Settings(SettingsPage::NativePicker(PickerKind::HomeOrientation))) {
                             text(p, f.measure, Rect::new(rect.x + 4.0, rect.y + rect.h + 4.0, rect.w, 44.0),
                                 msg::jellyfin_user_home_orientation_help(), theme::size::LABEL,
-                                theme::JELLYFIN_CARD_CAPTION, false);
+                                theme::stock_caption(), false);
                         }
                         let value = self.form_value(row.action);
                         text(
@@ -2373,7 +2380,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             Rect::new(rect.x + 17.0, rect.y, rect.w - 90.0, rect.h),
                             &value,
                             theme::size::HEADLINE,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                             false,
                         );
                         if DisplayNumber::from_action(row.action).is_some() {
@@ -2381,7 +2388,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                                 msg::jellyfin_user_failed()
                             } else { row.action.form_help().unwrap_or_default() };
                             {
-                                TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                                TextView::new(help, theme::size::LABEL, theme::stock_caption())
                                     .with_measure(f.measure).max_lines(2)
                                     .draw(p, Rect::new(rect.x, rect.y + rect.h + 3.0, rect.w, 68.0));
                             }
@@ -2391,7 +2398,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             p,
                             Icon::ChevronDown,
                             Rect::new(rect.x + rect.w - 55.0, rect.cy() - 16.0, 32.0, 32.0),
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                         );
                         let codec_help = match row.action {
                             Action::Settings(SettingsPage::NativePicker(PickerKind::SubtitleBurn)) => Some(msg::jellyfin_user_burn_subtitles_help()),
@@ -2401,7 +2408,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
                             _ => None,
                         };
                         if let Some(help) = codec_help {
-                            TextView::new(help, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                            TextView::new(help, theme::size::LABEL, theme::stock_caption())
                                 .with_measure(f.measure).max_lines(2)
                                 .draw(p, Rect::new(rect.x, rect.y + rect.h + 3.0, rect.w, 68.0));
                         }
@@ -2432,7 +2439,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for PreferencesScreen {
             if let Some(style) = self.subtitle_preview_style() {
                 if !self.preview_raster.draw_full(p, style) {
                     let message = self.preview_raster.error(style).map_or(msg::jellyfin_user_working(), crate::player::ass::Fault::message);
-                    text(p, f.measure, Rect::new(231.0, 500.0, 1458.0, 80.0), message, theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION, true);
+                    text(p, f.measure, Rect::new(231.0, 500.0, 1458.0, 80.0), message, theme::size::LABEL, theme::stock_caption(), true);
                 }
             }
         }
@@ -2455,6 +2462,18 @@ mod subtitle_draft_tests {
         assert_ne!(saved.choices.date_locale, draft.choices.date_locale);
         draft.apply(PickerKind::SubtitleMode, &PreferenceDraftChoice::DateLocale(Default::default()));
         assert_eq!(draft.choices.date_locale, locale);
+    }
+
+    #[test]
+    fn theme_picker_stages_the_display_choice_only() {
+        use crate::jf::preferences::DisplayTheme;
+        let saved = DisplayDraft { language: Default::default(), choices: Default::default() };
+        let mut draft = saved;
+        for theme in DisplayTheme::ALL {
+            draft.apply(PickerKind::DisplayTheme, &PreferenceDraftChoice::DisplayTheme(theme));
+            assert_eq!(draft.choices.theme, theme);
+        }
+        assert_eq!(saved.choices.theme, DisplayTheme::Dark);
     }
 
     #[test]

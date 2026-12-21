@@ -560,7 +560,7 @@ impl HeadingStyle {
     fn ink(self) -> [f32; 4] {
         match self {
             Self::Standard => theme::TEXT_HEADING,
-            Self::Jellyfin | Self::WebOs => theme::JELLYFIN_CARD_TITLE,
+            Self::Jellyfin | Self::WebOs => theme::stock_text(),
         }
     }
 }
@@ -768,8 +768,8 @@ pub(crate) fn draw_webos_library_button(p: Painter, rect: Rect, icon: crate::ui:
     let measured = measure.fit_line(title, (rect.w - pad * 2.0 - icon_size - gap).max(0.0), size, true);
     let text_width = measure.width(&measured, size, true);
     let left = rect.cx() - (icon_size + gap + text_width) * 0.5;
-    let color = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
-    let background = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_LIBRARY_BUTTON };
+    let color = if focused { theme::TINT_WHITE } else { theme::stock_text() };
+    let background = if focused { theme::stock_accent() } else { theme::stock_button() };
     p.rrect(rect, 5.0 * scale, 5.0 * scale, background);
     crate::ui::icons::draw(p, icon, Rect::new(left, rect.cy() - icon_size * 0.5, icon_size, icon_size), color);
     Label::new(measured.as_ptr(), size, color).bold().h(HAlign::Left)
@@ -780,7 +780,7 @@ pub(crate) fn draw_webos_library_button(p: Painter, rect: Rect, icon: crate::ui:
 pub(crate) fn draw_webos_tile(p: Painter, art: Art, rect: Rect, focused: bool, resume: Option<f32>) {
     if focused {
         let border = Rect::new(rect.x - 13.0, rect.y - 13.0, rect.w + 26.0, rect.h + 26.0);
-        p.rrect(border, 18.0, 18.0, theme::JELLYFIN_HEADER_ACTIVE);
+        p.rrect(border, 18.0, 18.0, theme::stock_accent());
     }
     card(p, rect, art, 5.0, false, 1.0, 0.0);
     if let Some(frac) = resume { resume_bar(p, rect, frac, 5.0); }
@@ -799,7 +799,7 @@ pub(crate) fn draw_webos_tile_label_lines<const N: usize>(p: Painter, rect: Rect
         if text.is_empty() { continue; }
         let size = if index == 0 { theme::size::LABEL } else { theme::size::CAPTION };
         let measured = measure.fit_line(text, rect.w, size, false);
-        Label::new(measured.as_ptr(), size, if index == 0 { theme::JELLYFIN_CARD_TITLE } else { theme::JELLYFIN_CARD_CAPTION })
+        Label::new(measured.as_ptr(), size, if index == 0 { theme::stock_text() } else { theme::stock_caption() })
             .h(HAlign::Center).draw(p, Rect::new(rect.x, y + index as f32 * 35.0, rect.w, 44.0));
     }
 }
@@ -821,9 +821,9 @@ pub(crate) fn draw_tile_labels(
     };
     if jellyfin_tv {
         let y = visual_bottom + 6.0;
-        draw(title, y, 24.0, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE);
+        draw(title, y, 24.0, theme::size::JELLYFIN_CARD_TITLE, theme::stock_text());
         if !caption.is_empty() {
-            draw(caption, y + 26.0, 20.0, theme::size::JELLYFIN_CARD_CAPTION, theme::JELLYFIN_CARD_CAPTION);
+            draw(caption, y + 26.0, 20.0, theme::size::JELLYFIN_CARD_CAPTION, theme::stock_caption());
         }
         return;
     }

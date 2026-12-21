@@ -612,7 +612,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
             .current
             .filter(|key| key.entry == self.entry)
             .map(|key| key.elem);
-        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(p);
         widgets::draw_tv_page_header(
             p,
             f.measure,
@@ -632,9 +632,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     icon,
                     rect.inset(18.5),
                     if focus == Some(elem) || elem == GROUP && H::syncplay(f.cx).member.is_some() {
-                        theme::JELLYFIN_HEADER_ACTIVE
+                        theme::stock_accent()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_header_ink()
                     },
                 );
             }
@@ -670,11 +670,11 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     p,
                     Icon::Search,
                     Rect::new(151.0, field.y + 11.0, 50.0, 44.0),
-                    theme::JELLYFIN_CARD_CAPTION,
+                    theme::stock_caption(),
                 );
-                p.rrect(field, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
+                p.rrect(field, 5.0, 5.0, theme::stock_field());
                 if focus == Some(FIELD) || self.editing {
-                    p.rring(field, 5.0, 4.0, theme::JELLYFIN_HEADER_ACTIVE);
+                    p.rring(field, 5.0, 4.0, theme::stock_accent());
                 }
                 let empty = self.term.text().is_empty();
                 label(
@@ -688,9 +688,9 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     },
                     theme::size::HEADLINE,
                     if empty {
-                        theme::JELLYFIN_CARD_CAPTION
+                        theme::stock_caption()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_text()
                     },
                     false,
                 );
@@ -703,7 +703,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     Rect::new(63.0, 325.0 - self.scroll as f32, 1794.0, 80.0),
                     msg::music_suggestions(),
                     theme::size::DISPLAY,
-                    theme::JELLYFIN_CARD_TITLE,
+                    theme::stock_text(),
                     true,
                 );
                 for (index, hit) in self.suggestions().iter().enumerate() {
@@ -713,7 +713,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                         continue;
                     }
                     if focus == Some(elem) {
-                        p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+                        p.rrect(rect, 5.0, 5.0, theme::stock_accent());
                     }
                     label(
                         p,
@@ -724,7 +724,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                         if focus == Some(elem) {
                             theme::TINT_WHITE
                         } else {
-                            theme::JELLYFIN_HEADER_ACTIVE
+                            theme::stock_accent()
                         },
                         true,
                     );
@@ -743,7 +743,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     Rect::new(63.0, y, 1794.0, 60.0),
                     heading(*kind),
                     theme::size::DISPLAY,
-                    theme::JELLYFIN_CARD_TITLE,
+                    theme::stock_text(),
                     false,
                 );
                 let first = self.left[row];
@@ -778,7 +778,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     Rect::new(63.0, field.y - 42.0, 1794.0, 32.0),
                     msg::jellyfin_search_partial(),
                     theme::size::CAPTION,
-                    theme::JELLYFIN_CARD_CAPTION,
+                    theme::stock_caption(),
                     true,
                 );
             }
@@ -789,7 +789,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     Rect::new(63.0, 340.0, 1794.0, 80.0),
                     msg::jellyfin_search_loading(),
                     theme::size::LABEL,
-                    theme::JELLYFIN_CARD_TITLE,
+                    theme::stock_text(),
                     true,
                 );
             }
@@ -810,7 +810,7 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for SearchScreen {
                     Rect::new(63.0, 340.0, 1794.0, 80.0),
                     &message,
                     theme::size::LABEL,
-                    theme::JELLYFIN_CARD_TITLE,
+                    theme::stock_text(),
                     true,
                 );
             }

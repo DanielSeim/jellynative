@@ -249,9 +249,9 @@ impl Dates {
             let selected = index == self.selected;
             let focused = focus == Some(elem);
             let ink = if focused || selected {
-                theme::JELLYFIN_HEADER_ACTIVE
+                theme::stock_accent()
             } else {
-                theme::with_a(theme::JELLYFIN_CARD_CAPTION, 0.6)
+                theme::with_a(theme::stock_caption(), 0.6)
             };
             let font = if focused { size::LABEL } else { size::CAPTION };
             let label = f.measure.fit_line(&weekday, rect.w, font, false);

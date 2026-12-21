@@ -1538,7 +1538,7 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         self.ground_ready = f.page_alpha >= 0.995;
         if let Some(view) = self.detail_view() {
             let painter = f.painter.alpha(f.page_alpha);
-            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            theme::draw_stock_page(painter);
             view.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status(), H::music_chrome(f.cx));
             return;
         }
@@ -1549,14 +1549,14 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
         }
         if let (Some(view), Some(tabs)) = (self.suggestions(), self.tabs()) {
             let painter = f.painter.alpha(f.page_alpha);
-            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            theme::draw_stock_page(painter);
             if self.binding == music::binding(self.sid) { view.draw(f, painter, self.sid); }
             tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
             return;
         }
         if let (Some(grid), Some(tabs)) = (self.category_grid(), self.tabs()) {
             let painter = f.painter.alpha(f.page_alpha);
-            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
+            theme::draw_stock_page(painter);
             grid.draw(f, painter, self.sid, self.binding == music::binding(self.sid), self.status());
             tabs.draw(f, painter, self.page.title(), H::music_chrome(f.cx));
             if let Some(tools) = self.album_tools() { tools.draw(f, painter); }

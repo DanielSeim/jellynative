@@ -1,4 +1,16 @@
 {
+  "jellyfin.user.theme": {
+    "value": "Тэма",
+    "description": "Stock Display theme choice"
+  },
+  "jellyfin.user.theme_dark": {
+    "value": "Dark",
+    "description": "Stock Display theme choice"
+  },
+  "jellyfin.user.theme_light": {
+    "value": "Light",
+    "description": "Stock Display theme choice"
+  },
   "jellyfin.user.fast_image_fade": "Паскораная анімацыя",
   "jellyfin.user.fast_image_fade_help": "Выкарыстоўваць хуткія анімацыі і пераходы.",
   "jellyfin.user.blurhash": "Уключыць размытыя запаўняльнікі для выяў",

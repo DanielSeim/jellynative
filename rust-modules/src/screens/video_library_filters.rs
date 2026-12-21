@@ -413,7 +413,7 @@ impl<'a> View<'a> {
     }
 
     pub fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter) {
-        painter.rrect(PANEL, 4.0, 4.0, theme::JELLYFIN_ACTION_BACKGROUND);
+        painter.rrect(PANEL, 4.0, 4.0, theme::stock_page());
         let _scope = f.clip(painter, PANEL);
         let p = painter.clipped(PANEL);
         let scroll = f
@@ -425,7 +425,7 @@ impl<'a> View<'a> {
             let rect = section.rect(0, scroll);
             let ground = Rect::new(rect.x, rect.y + 8.0, rect.w, section.extent() - 13.0);
             if ground.intersect(VIEWPORT).h > 0.0 {
-                p.rrect(ground, 4.0, 4.0, theme::JELLYFIN_HEADER);
+                p.rrect(ground, 4.0, 4.0, theme::stock_panel());
             }
             if rect.intersect(VIEWPORT).h > 0.0 {
                 let key = self.key(section.key(0));
@@ -488,7 +488,7 @@ impl<'a> View<'a> {
             Label::new(
                 text.as_ptr(),
                 theme::size::LABEL,
-                theme::JELLYFIN_CARD_TITLE,
+                theme::stock_text(),
             )
             .draw(p, rect.inset(12.0));
         }

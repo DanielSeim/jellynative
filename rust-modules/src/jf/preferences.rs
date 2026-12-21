@@ -597,6 +597,36 @@ impl Default for ArtworkPreferences {
     fn default() -> Self { Self { fast_fade: true, blurhash: true } }
 }
 
+/// Stock Jellyfin television palettes, persisted independently for each signed account.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub(crate) enum DisplayTheme {
+    AppleTv,
+    BlueRadiance,
+    #[default]
+    Dark,
+    Light,
+    PurpleHaze,
+    Wmc,
+}
+
+impl DisplayTheme {
+    pub(crate) const ALL: [Self; 6] = [Self::AppleTv, Self::BlueRadiance, Self::Dark, Self::Light, Self::PurpleHaze, Self::Wmc];
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::AppleTv => "Apple TV",
+            Self::BlueRadiance => "Blue Radiance",
+            Self::Dark => msg::jellyfin_user_theme_dark(),
+            Self::Light => msg::jellyfin_user_theme_light(),
+            Self::PurpleHaze => "Purple Haze",
+            Self::Wmc => "WMC",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct DisplayPreferences {
     pub date_locale: nj_platform::i18n::DateLocale,
@@ -606,6 +636,7 @@ pub(crate) struct DisplayPreferences {
     pub library_page_size: u16,
     pub screensaver: ScreensaverPreferences,
     pub artwork: ArtworkPreferences,
+    pub theme: DisplayTheme,
 }
 
 impl DisplayPreferences {
@@ -616,7 +647,7 @@ impl DisplayPreferences {
 impl Default for DisplayPreferences {
     fn default() -> Self {
         Self { date_locale: Default::default(), detail_backdrops: false, next_up: Default::default(),
-            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default(), artwork: Default::default() }
+            episode_home_images: false, library_page_size: Self::DEFAULT_PAGE_SIZE, screensaver: Default::default(), artwork: Default::default(), theme: Default::default() }
     }
 }
 

@@ -1065,8 +1065,8 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
         let p = f.painter.alpha(f.page_alpha);
         let r = self.frame(f.measure);
         if self.stock {
-            p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_ACTION_BACKGROUND);
-            crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::JELLYFIN_CARD_TITLE);
+            theme::draw_stock_page(p);
+            crate::ui::icons::draw(p, Icon::BackArrow, STOCK_BACK_FRAME.inset(18.5), theme::stock_text());
             let selected = f.focus.current.filter(|key| key.entry == self.entry)
                 .and_then(|key| self.form.index_of_key(RowKey(key.elem)));
             {
@@ -1082,7 +1082,7 @@ impl<H: AppLike + crate::screens::registry::MetadataLike> Screen<H> for ItemMenu
                     None => nj_platform::i18n::msg::music_loading(),
                 }};
                 let text = f.measure.fit_line(message, 1650.0, theme::size::LABEL, false);
-                crate::ui::label::Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                crate::ui::label::Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text())
                     .h(crate::ui::label::HAlign::Center).draw(p, Rect::new(135.0, 980.0, 1650.0, 50.0));
             }
             f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: STOCK_BACK }, rect: STOCK_BACK_FRAME,

@@ -163,20 +163,20 @@ impl DetailView<'_> {
         let focus = f.focus.current;
         if self.more_open {
             let back = Rect::new(30.0, 29.0, 56.0, 56.0);
-            icons::draw(p, Icon::BackArrow, back.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+            icons::draw(p, Icon::BackArrow, back.inset(12.0), theme::stock_text());
             self.stop(f, p, super::BACK, back);
             for (index, elem) in self.commands().enumerate() {
                 let rect = self.menu_frame(index);
-                if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
+                if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::stock_accent()); }
                 let (label, icon) = match elem {
                     MENU_QUEUE => (msg::music_add_to_queue(), Icon::PlaylistAdd),
                     MENU_NEXT => (msg::music_play_next(), Icon::PlaylistAdd),
                     MENU_EDIT => (msg::jellyfin_playlist_edit(), Icon::Edit),
                     _ => (msg::music_view_album_artist(), Icon::User),
                 };
-                icons::draw(p, icon, Rect::new(rect.x + 20.0, rect.cy() - 15.0, 30.0, 30.0), theme::JELLYFIN_CARD_TITLE);
+                icons::draw(p, icon, Rect::new(rect.x + 20.0, rect.cy() - 15.0, 30.0, 30.0), theme::stock_text());
                 let label = f.measure.fit_line(label, rect.w - 76.0, theme::size::LABEL, false);
-                Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                Label::new(label.as_ptr(), theme::size::LABEL, theme::stock_text())
                     .draw(p, Rect::new(rect.x + 65.0, rect.y, rect.w - 76.0, rect.h));
                 self.stop(f, p, elem, rect);
             }
@@ -206,12 +206,12 @@ impl DetailView<'_> {
             let focused = focus == Some(self.key(elem));
             if focused {
                 let frame = if self.kind != Kind::Album { Rect::new(rect.x - 9.6, rect.y - 8.8, rect.w + 19.2, rect.h + 17.6) } else { rect };
-                p.rrect(frame, 7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
+                p.rrect(frame, 7.0, 7.0, theme::stock_accent());
             }
             let size = if elem == TRANSPORT { 42.0 } else { 40.0 };
             let favorite = elem == ALBUM_FAVORITE;
             let ink = if favorite && self.detail.is_some_and(|detail| detail.favorite) { theme::DANGER }
-                else { theme::JELLYFIN_CARD_TITLE };
+                else { theme::stock_text() };
             icons::draw(if favorite && self.favorite_pending { p.alpha(0.5) } else { p },
                 icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size), ink);
             self.stop(f, p, elem, rect);
@@ -232,10 +232,10 @@ impl DetailView<'_> {
             }
         }
         text(f, self.name, Rect::new(TRACK_X, 113.0, TRACK_WIDTH, 66.0), theme::size::DISPLAY,
-            true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+            true, HAlign::Left, theme::stock_text());
         if let Some(row) = source.filter(|_| self.kind == Kind::Album) {
             text(f, &row.artist, Rect::new(TRACK_X, 187.0, TRACK_WIDTH, 36.0), theme::size::HEADLINE,
-                true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                true, HAlign::Left, theme::stock_text());
         }
         if let Some(total) = self.total.filter(|_| self.kind != Kind::Artist) {
             let count = msg::music_album_track_count(&total.to_string());
@@ -243,26 +243,26 @@ impl DetailView<'_> {
                 crate::ui::fmt::dur_short(row.duration_ms.saturating_add(30_000).max(60_000)));
             let meta = duration.map_or_else(|| count.clone(), |duration| format!("{count}    {duration}"));
             text(f, &meta, Rect::new(TRACK_X, if self.kind == Kind::Playlist { 179.0 } else { 233.0 }, TRACK_WIDTH, 36.0), theme::size::LABEL,
-                false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                false, HAlign::Left, theme::stock_text());
         }
         if self.kind == Kind::Artist {
             if let Some(duration) = parent.filter(|row| row.duration_ms > 0) {
                 text(f, &crate::ui::fmt::dur_short(duration.duration_ms.saturating_add(30_000).max(60_000)),
-                    Rect::new(TRACK_X, 179.0, TRACK_WIDTH, 36.0), theme::size::LABEL, false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                    Rect::new(TRACK_X, 179.0, TRACK_WIDTH, 36.0), theme::size::LABEL, false, HAlign::Left, theme::stock_text());
             }
             text(f, msg::music_albums(), Rect::new(TRACK_X, 553.4, TRACK_WIDTH, 65.6),
-                theme::size::DISPLAY, false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                theme::size::DISPLAY, false, HAlign::Left, theme::stock_text());
         }
         if let Some(detail) = self.detail.filter(|detail| !detail.genres.is_empty() && self.kind != Kind::Artist) {
             let genre_label = if detail.genres.len() == 1 { msg::browse_library_genre() } else { msg::music_genres() };
             text(f, genre_label, Rect::new(TRACK_X, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, 184.0, 46.0), theme::size::LABEL,
-                false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                false, HAlign::Left, theme::stock_text());
             text(f, &detail.genres.join(" · "), Rect::new(TRACK_X + 184.0, if self.kind == Kind::Playlist { 465.0 } else { 518.0 }, TRACK_WIDTH - 184.0, 46.0),
-                theme::size::LABEL, true, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                theme::size::LABEL, true, HAlign::Left, theme::stock_text());
         }
         if !status.is_empty() {
             text(f, status, Rect::new(TRACK_X, 455.0, TRACK_WIDTH, 48.0), theme::size::LABEL,
-                false, HAlign::Left, theme::JELLYFIN_CARD_TITLE);
+                false, HAlign::Left, theme::stock_text());
         }
         let first = ((scroll - self.track_top()) / self.track_height()).floor().max(0.0) as usize * self.columns();
         for (index, row) in self.rows.iter().enumerate().skip(first) {
@@ -277,12 +277,12 @@ impl DetailView<'_> {
                     fallback: widgets::JellyfinCard::Media { icon: Some(Icon::LibraryMusic), watched: false },
                 }, 4.0, focus == Some(self.key(elem)), 1.0, 0.0);
                 let label = f.measure.fit_line(&row.name, card.w, theme::size::LABEL, false);
-                Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                Label::new(label.as_ptr(), theme::size::LABEL, theme::stock_text())
                     .h(HAlign::Center).draw(p, Rect::new(card.x, card.y + card.h + 12.0, card.w, 44.0));
                 self.stop(f, p, elem, rect);
                 continue;
             }
-            if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER); }
+            if focus == Some(self.key(elem)) { p.rrect(rect, 6.0, 6.0, theme::stock_panel()); }
             let number = row.track.map_or(index as i64 + 1, |track| track).to_string();
             let duration = (row.duration_ms > 0).then(|| super::time(row.duration_ms as u64)).unwrap_or_default();
             let label = |value: &str, frame: Rect, alignment, ink| {
@@ -297,13 +297,13 @@ impl DetailView<'_> {
                     0.0, false, 1.0, 0.0);
                 142.0
             } else {
-                label(&number, Rect::new(rect.x, rect.y, 52.0, rect.h), HAlign::Center, theme::JELLYFIN_CARD_TITLE);
+                label(&number, Rect::new(rect.x, rect.y, 52.0, rect.h), HAlign::Center, theme::stock_text());
                 64.0
             };
             label(&row.name, Rect::new(rect.x + offset, rect.y, rect.w - offset - 120.0, rect.h),
-                HAlign::Left, if self.kind == Kind::Playlist { theme::JELLYFIN_CARD_CAPTION } else { theme::JELLYFIN_CARD_TITLE });
+                HAlign::Left, if self.kind == Kind::Playlist { theme::stock_caption() } else { theme::stock_text() });
             label(&duration, Rect::new(rect.x + rect.w - 112.0, rect.y, 78.0, rect.h),
-                HAlign::Right, theme::JELLYFIN_CARD_CAPTION);
+                HAlign::Right, theme::stock_caption());
             self.stop(f, p, elem, rect);
         }
         if let Some((elem, label)) = self.footer {

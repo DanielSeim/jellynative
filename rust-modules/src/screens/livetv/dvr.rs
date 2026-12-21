@@ -382,9 +382,9 @@ impl Dvr {
                         msg::jellyfin_livetv_timer_settings()
                     };
                     let ink = if focused == Some(elem) {
-                        theme::JELLYFIN_HEADER_ACTIVE
+                        theme::stock_accent()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_text()
                     };
                     let text = f.measure.fit_line(label, drawn.w - 24.0, size::LABEL, true);
                     Label::new(text.as_ptr(), size::LABEL, ink)
@@ -424,7 +424,7 @@ impl Dvr {
                 let ink = if recorded {
                     theme::DANGER
                 } else {
-                    theme::JELLYFIN_CARD_TITLE
+                    theme::stock_text()
                 };
                 let side = 24.0 * s;
                 let icon_left = if elem == SERIES { 28.0 } else { 33.0 };
@@ -448,9 +448,9 @@ impl Dvr {
                     text.as_ptr(),
                     font,
                     if self.receipt.is_some() {
-                        theme::JELLYFIN_CARD_CAPTION
+                        theme::stock_caption()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_text()
                     },
                 )
                 .bold()
@@ -483,9 +483,9 @@ impl Dvr {
                 Notice::Failed => msg::jellyfin_livetv_recording_failed(),
             };
             let frame = Rect::new(610.0, 963.0, 700.0, 78.0);
-            p.rrect(frame, 9.0, 9.0, theme::JELLYFIN_HEADER);
+            p.rrect(frame, 9.0, 9.0, theme::stock_panel());
             let text = f.measure.fit_line(text, frame.w - 40.0, size::LABEL, false);
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_text())
                 .h(HAlign::Center)
                 .draw(p, frame);
         }
@@ -501,14 +501,14 @@ impl Dvr {
         }
         let p = f.painter.alpha(f.page_alpha);
         p.rrect(Rect::FULL, 0.0, 0.0, theme::scrim_black(0.6));
-        p.rrect(CONFIRM_FRAME, 10.0, 10.0, theme::JELLYFIN_HEADER);
+        p.rrect(CONFIRM_FRAME, 10.0, 10.0, theme::stock_panel());
         let title = f.measure.fit_line(
             msg::jellyfin_livetv_confirm_recording(),
             650.0,
             size::HEADLINE,
             true,
         );
-        Label::new(title.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
+        Label::new(title.as_ptr(), size::HEADLINE, theme::stock_text())
             .bold()
             .h(HAlign::Left)
             .draw(p, Rect::new(630.0, 390.0, 650.0, 90.0));
@@ -530,7 +530,7 @@ impl Dvr {
                 6.0,
                 6.0,
                 if focused {
-                    theme::JELLYFIN_HEADER_ACTIVE
+                    theme::stock_accent()
                 } else {
                     theme::JELLYFIN_RECORDING_BUTTON
                 },

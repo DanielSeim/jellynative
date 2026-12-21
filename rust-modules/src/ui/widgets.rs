@@ -867,7 +867,7 @@ pub(crate) fn card_named(p: Painter, frame: Rect, art: Art, fan_name: Option<&st
                         Rect::new(r.cx() - d * 0.5, r.cy() - d * 0.5, d, d), theme::JELLYFIN_CARD_ICON);
                 } else {
                     let slot = r.inset(12.0);
-                    let text = TextView::new(title, theme::size::TITLE, theme::JELLYFIN_CARD_TITLE)
+                    let text = TextView::new(title, theme::size::TITLE, theme::stock_text())
                         .with_measure(&LegacyMeasure).bold().h(HAlign::Center)
                         .break_long_words().max_lines(3);
                     let height = text.measure_h(slot.w);
@@ -2393,7 +2393,7 @@ impl TvHomeControl {
     }
 
     fn draw_icon(self, p: Painter, icon: crate::ui::icons::Icon, focused: bool, player_available: bool) {
-        let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        let ink = if focused { theme::stock_accent() } else { theme::stock_header_ink() };
         let frame = self.frame_active(player_available);
         if self == Self::Player {
             TvLibraryChrome::draw_audio_player(p, frame, focused);
@@ -2404,11 +2404,11 @@ impl TvHomeControl {
     }
 
     fn draw_account(p: Painter, data: ProfileChipRead<'_>, focused: bool) {
-        draw_tv_profile(p, Self::Account.icon_frame(), Some(data), focused);
+        draw_tv_profile(p, Self::Account.icon_frame(), Some(data), focused, theme::stock_header_ink());
     }
 }
 
-fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>, focused: bool) {
+fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>, focused: bool, idle_ink: [f32; 4]) {
     if let Some(data) = profile.filter(|data| !data.thumb.is_empty()) {
         let (texture, width, height) = resolve_tex_wh_on(data.src, data.thumb, 64, 64, 0);
         if texture != 0 {
@@ -2417,7 +2417,7 @@ fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>
             return;
         }
     }
-    let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    let ink = if focused { theme::stock_accent() } else { idle_ink };
     crate::ui::icons::draw(p, crate::ui::icons::Icon::User, frame, ink);
 }
 
@@ -2436,8 +2436,7 @@ impl TvHomeHeader {
                 self.logo = nj_gfx::img::img_upload_rgba(rgba.as_ptr(), w as i32, h as i32);
             }
         }
-        p.rrect(Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT),
-            0.0, 0.0, theme::JELLYFIN_HEADER);
+        theme::draw_stock_header(p, Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT));
         if self.logo != 0 {
             p.tex(self.logo, Rect::new(27.0, 22.0, 74.0, 74.0), 0.0, theme::TINT_WHITE);
         }
@@ -2445,20 +2444,20 @@ impl TvHomeHeader {
             let Some(label) = chrome.labels.labels.get(index).and_then(|label| CString::new(label.as_str()).ok()) else { continue };
             let selected = (control == TvHomeControl::Favorites) == favorites;
             let size = 27;
-            let ink = if focus == Some(control) { theme::JELLYFIN_HEADER_ACTIVE }
-                else if selected { theme::TINT_WHITE }
-                else { theme::JELLYFIN_CARD_CAPTION };
+            let ink = if focus == Some(control) { theme::stock_accent() }
+                else if selected { theme::stock_selected_tab() }
+                else { theme::stock_header_caption() };
             Label::new(label.as_ptr(), size, ink).bold().h(HAlign::Center).draw(p, control.frame());
         }
         if syncplay {
             let frame = TvHomeControl::Menu.frame_active(player_available);
             crate::ui::icons::draw(p, Icon::SyncPlayGroup, Rect::new(frame.cx()-19.0,frame.cy()-19.0,38.0,38.0),
-                if group_active || focus == Some(TvHomeControl::Menu) { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+                if group_active || focus == Some(TvHomeControl::Menu) { theme::stock_accent() } else { theme::stock_header_ink() });
         } else { TvHomeControl::Menu.draw_icon(p, Icon::Navigation, focus == Some(TvHomeControl::Menu), player_available); }
         if player_available { TvHomeControl::Player.draw_icon(p, Icon::LibraryMusic, focus == Some(TvHomeControl::Player), true); }
         TvHomeControl::Search.draw_icon(p, Icon::Search, focus == Some(TvHomeControl::Search), player_available);
         TvHomeControl::draw_account(p, chrome.profile, focus == Some(TvHomeControl::Account));
-        Label::new(clock.as_ptr(), 27, theme::JELLYFIN_CARD_TITLE)
+        Label::new(clock.as_ptr(), 27, theme::stock_header_ink())
             .h(HAlign::Right).draw(p, Rect::new(1758.0, 22.0, 119.0, 75.0));
     }
 }
@@ -2487,23 +2486,32 @@ impl TvLibraryChrome<'_> {
 
     /// Active audio remains reachable from any signed-in television page.
     pub(crate) fn draw_audio_player(p: Painter, frame: Rect, focused: bool) {
+        Self::draw_audio_player_with_ink(p, frame, focused, theme::stock_header_ink());
+    }
+
+    pub(crate) fn draw_audio_player_with_ink(p: Painter, frame: Rect, focused: bool, idle_ink: [f32; 4]) {
         let size = if focused { 45.0 * 1.3 } else { 45.0 };
-        let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        let ink = if focused { theme::stock_accent() } else { idle_ink };
         crate::ui::icons::draw(p, crate::ui::icons::Icon::LibraryMusic,
             Rect::new(frame.cx() - size / 2.0, frame.cy() - size / 2.0, size, size), ink);
     }
 
     pub(crate) fn draw(value: Option<Self>, p: Painter, frames: [Rect; 3], focus: [bool; 2],
         icon_size: f32, clock_size: i32) {
+        Self::draw_with_ink(value, p, frames, focus, icon_size, clock_size, theme::stock_header_ink());
+    }
+
+    pub(crate) fn draw_with_ink(value: Option<Self>, p: Painter, frames: [Rect; 3], focus: [bool; 2],
+        icon_size: f32, clock_size: i32, idle_ink: [f32; 4]) {
         let [search, account, clock_frame] = frames;
         let [search_focused, account_focused] = focus;
         let icon = |frame: Rect| Rect::new(frame.cx() - icon_size / 2.0, frame.cy() - icon_size / 2.0,
             icon_size, icon_size);
-        let ink = if search_focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+        let ink = if search_focused { theme::stock_accent() } else { idle_ink };
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Search, icon(search), ink);
-        draw_tv_profile(p, icon(account), value.map(|chrome| chrome.profile), account_focused);
+        draw_tv_profile(p, icon(account), value.map(|chrome| chrome.profile), account_focused, idle_ink);
         if let Some(chrome) = value {
-            Label::new(chrome.clock.as_ptr(), clock_size, theme::JELLYFIN_CARD_TITLE)
+            Label::new(chrome.clock.as_ptr(), clock_size, idle_ink)
                 .h(HAlign::Right).draw(p, clock_frame);
         }
     }
@@ -2513,8 +2521,8 @@ impl TvLibraryChrome<'_> {
 pub(crate) fn draw_tv_filter_row(p: Painter, measure: &dyn nj_machine::machine::Measure,
     rect: Rect, label: &str, focused: bool, icon: Option<crate::ui::icons::Icon>, checked: Option<bool>) {
     use crate::ui::icons::{self, Icon};
-    let ground = if focused { theme::JELLYFIN_HEADER } else { theme::JELLYFIN_ACTION_BACKGROUND };
-    let ink = theme::JELLYFIN_CARD_TITLE;
+    let ground = if focused { theme::stock_panel() } else { theme::stock_page() };
+    let ink = theme::stock_text();
     if focused { p.rrect(rect.inset(2.0), 4.0, 4.0, ground); }
     if let Some(icon) = icon {
         icons::draw(p, icon, Rect::new(rect.x + rect.w - 51.0, rect.cy() - 14.0, 28.0, 28.0), ink);
@@ -2522,7 +2530,7 @@ pub(crate) fn draw_tv_filter_row(p: Painter, measure: &dyn nj_machine::machine::
     }
     if let Some(checked) = checked {
         let box_frame = Rect::new(rect.x + 14.0, rect.cy() - 13.5, 27.0, 27.0);
-        let mark = if checked { theme::JELLYFIN_HEADER_ACTIVE } else { ink };
+        let mark = if checked { theme::stock_accent() } else { ink };
         p.rrect(box_frame, 2.0, 2.0, mark);
         if checked { icons::draw(p, Icon::Check, box_frame.inset(2.0), ground); }
         else { p.rrect(box_frame.inset(2.0), 1.0, 1.0, ground); }
@@ -2540,9 +2548,9 @@ pub(crate) fn draw_tv_filter_heading(p: Painter, measure: &dyn nj_machine::machi
     use crate::ui::icons::{self, Icon};
     let base = Rect::new(frame.x, frame.y + 8.0, frame.w, 93.2);
     let rect = if focused { base.scaled(1.2) } else { base };
-    if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    if focused { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
     let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
-    let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    let ink = if focused { theme::TINT_WHITE } else { theme::stock_text() };
     let inset = if focused { 34.0 } else { 28.0 };
     let title = Rect::new(rect.x + inset, rect.y, rect.w - inset - 70.0, rect.h);
     let label = measure.fit_line(label, title.w, size, false);
@@ -2558,32 +2566,32 @@ pub(crate) fn draw_tv_filter_checkbox(p: Painter, measure: &dyn nj_machine::mach
     let center = (frame.x + 39.0, frame.cy() - 3.5);
     let size = match (focused, checked) { (true, false) => 49.0, (true, true) => 43.2, _ => 36.0 };
     let square = Rect::new(center.0 - size / 2.0, center.1 - size / 2.0, size, size);
-    let mark = if focused || checked { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    let mark = if focused || checked { theme::stock_accent() } else { theme::stock_text() };
     p.rrect(square, 2.0, 2.0, mark);
     if checked {
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, square.inset(6.0), theme::TINT_WHITE);
     } else {
-        p.rrect(square.inset(if focused { 3.0 } else { 2.5 }), 1.0, 1.0, theme::JELLYFIN_HEADER);
+        p.rrect(square.inset(if focused { 3.0 } else { 2.5 }), 1.0, 1.0, theme::stock_panel());
     }
     let text_frame = Rect::new(frame.x + 76.0, frame.y - 3.5, frame.w - 88.0, frame.h);
     let text = measure.fit_line(label, text_frame.w, theme::size::LABEL, false);
-    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, text_frame);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text()).draw(p, text_frame);
 }
 
 /// Stock television settings select field. Focus widens the framed field, while its label stays aligned.
 pub(crate) fn draw_tv_form_select(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, value: &str, focused: bool) {
     let label = measure.fit_line(label, frame.w, theme::size::LABEL, false);
-    Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+    Label::new(label.as_ptr(), theme::size::LABEL, theme::stock_text())
         .draw(p, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
     let rect = if focused { Rect::new(frame.x - 29.0, frame.y, frame.w + 57.0, frame.h) } else { frame };
-    p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_SEARCH_FIELD);
-    if focused { p.rring(rect, 5.0, 2.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    p.rrect(rect, 5.0, 5.0, theme::stock_field());
+    if focused { p.rring(rect, 5.0, 2.0, theme::stock_accent()); }
     let value = measure.fit_line(value, rect.w - 100.0, theme::size::HEADLINE, false);
-    Label::new(value.as_ptr(), theme::size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
+    Label::new(value.as_ptr(), theme::size::HEADLINE, theme::stock_text())
         .draw(p, Rect::new(rect.x + 17.0, rect.y, rect.w - 100.0, rect.h));
     crate::ui::icons::draw(p, crate::ui::icons::Icon::ChevronDown,
-        Rect::new(rect.x + rect.w - 71.0, rect.cy() - 13.0, 26.0, 26.0), theme::JELLYFIN_CARD_TITLE);
+        Rect::new(rect.x + rect.w - 71.0, rect.cy() - 13.0, 26.0, 26.0), theme::stock_text());
 }
 
 /// The rail geometry is shared by the TV form's rendering and its pointer hit mapping.
@@ -2596,30 +2604,30 @@ pub(crate) fn draw_tv_form_slider(p: Painter, measure: &dyn nj_machine::machine:
     frame: Rect, label: &str, fraction: f32, focused: bool) {
     let label = measure.fit_line(label, frame.w, theme::size::LABEL, false);
     Label::new(label.as_ptr(), theme::size::LABEL,
-        if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE })
+        if focused { theme::stock_accent() } else { theme::stock_text() })
         .draw(p, Rect::new(frame.x, frame.y - 47.0, frame.w, 44.0));
     let rail = tv_form_slider_rail(frame);
     p.rrect(rail, 0.0, 0.0, theme::JELLYFIN_SLIDER_TRACK);
     let filled = rail.w * fraction.clamp(0.0, 1.0);
-    if filled > 0.0 { p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    if filled > 0.0 { p.rrect(Rect::new(rail.x, rail.y, filled, rail.h), 0.0, 0.0, theme::stock_accent()); }
     let radius = if focused { 18.0 } else { 15.0 };
     p.rrect(Rect::new(rail.x + filled - radius, rail.cy() - radius, radius * 2.0, radius * 2.0),
-        radius, radius, theme::JELLYFIN_HEADER_ACTIVE);
+        radius, radius, theme::stock_accent());
 }
 
 /// Stock television form checkbox, with the full-size 49px square and independent focus ink.
 pub(crate) fn draw_tv_form_checkbox(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, label: &str, focused: bool, checked: bool) {
     let square = Rect::new(frame.x, frame.cy() - 24.5, 49.0, 49.0);
-    let ink = if focused || checked { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    let ink = if focused || checked { theme::stock_accent() } else { theme::stock_text() };
     p.rrect(square, 3.0, 3.0, ink);
     if checked {
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Check, square.inset(6.0), theme::TINT_WHITE);
     } else {
-        p.rrect(square.inset(3.0), 1.0, 1.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        p.rrect(square.inset(3.0), 1.0, 1.0, theme::stock_page());
     }
     let text = measure.fit_line(label, frame.w - 64.0, theme::size::LABEL, false);
-    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text())
         .draw(p, Rect::new(frame.x + 64.0, frame.y, frame.w - 64.0, frame.h));
 }
 
@@ -2631,19 +2639,19 @@ pub(crate) fn draw_tv_sort_radio(p: Painter, measure: &dyn nj_machine::machine::
         let halo = Rect::new(ring.cx() - 26.0, ring.cy() - 26.0, 52.0, 52.0);
         p.rrect(halo, 26.0, 26.0, theme::JELLYFIN_DIALOG_FOCUS);
     }
-    let mark = if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE };
+    let mark = if focused { theme::stock_accent() } else { theme::stock_text() };
     p.rring(ring, 14.0, 3.5, mark);
     if selected { p.rrect(ring.inset(7.0), 7.0, 7.0, mark); }
     let label_frame = Rect::new(frame.x + 54.0, frame.y, frame.w - 62.0, frame.h);
     let text = measure.fit_line(label, label_frame.w, theme::size::LABEL, false);
-    Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
+    Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text()).draw(p, label_frame);
 }
 
 /// The native stock view action sheet uses the selected check and focused cyan row.
 pub(crate) fn draw_tv_view_option(p: Painter, measure: &dyn nj_machine::machine::Measure,
     rect: Rect, label: &str, focused: bool, selected: bool) {
-    if focused { p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
-    let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+    if focused { p.rrect(rect, 6.0, 6.0, theme::stock_accent()); }
+    let ink = if focused { theme::TINT_WHITE } else { theme::stock_text() };
     if selected {
         crate::ui::icons::draw(p, crate::ui::icons::Icon::Check,
             Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), ink);
@@ -2658,7 +2666,7 @@ pub(crate) fn draw_tv_media_badge(p: Painter, measure: &dyn nj_machine::machine:
     frame: Rect, label: &str) {
     p.rrect(frame, 7.0, 7.0, theme::JELLYFIN_MEDIA_BADGE);
     let label = measure.fit_line(label, frame.w - 8.0, theme::size::LABEL, true);
-    Label::new(label.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+    Label::new(label.as_ptr(), theme::size::LABEL, theme::stock_text())
         .bold().h(HAlign::Center).draw(p, frame);
 }
 
@@ -2670,7 +2678,7 @@ pub(crate) fn draw_tv_remaining_count(p: Painter, measure: &dyn nj_machine::mach
     let size = theme::size::CAPTION;
     let width = (measure.width_str(&text, size, false) + 18.0).max(36.0);
     let frame = Rect::new(card.x + card.w - width - 8.0, card.y + 8.0, width, 36.0);
-    p.rrect(frame, 18.0, 18.0, theme::JELLYFIN_HEADER_ACTIVE);
+    p.rrect(frame, 18.0, 18.0, theme::stock_accent());
     let label = measure.fit_line(&text, frame.w, size, false);
     Label::new(label.as_ptr(), size, theme::TINT_WHITE).h(HAlign::Center).draw(p, frame);
 }
@@ -2721,7 +2729,7 @@ impl TvLibraryTabs<'_> {
             let selected = index == self.selected;
             let focused = self.focused == Some(index);
             let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
-            let ink = if focused { theme::JELLYFIN_HEADER_ACTIVE } else if selected { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_CAPTION };
+            let ink = if focused { theme::stock_accent() } else if selected { theme::stock_selected_tab() } else { theme::stock_header_caption() };
             let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
         }
@@ -2730,9 +2738,9 @@ impl TvLibraryTabs<'_> {
 
 pub(crate) fn draw_tv_page_header(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, title: &str, title_frame: Rect, size: i32) {
-    p.rrect(frame, 0.0, 0.0, theme::JELLYFIN_HEADER);
+    theme::draw_stock_header(p, frame);
     let title = measure.fit_line(title, title_frame.w, size, false);
-    Label::new(title.as_ptr(), size, theme::JELLYFIN_CARD_TITLE).draw(p, title_frame);
+    Label::new(title.as_ptr(), size, theme::stock_header_ink()).draw(p, title_frame);
 }
 
 pub(crate) const SIDEBAR_BUTTON_FRAME: Rect = Rect::new(
@@ -4827,7 +4835,7 @@ impl View for TransportButton {
         if self.jellyfin_tv {
             let icon = match self.which { 1 => Icon::LibraryMusic, 2 => Icon::SettingsGear,
                 3 => Icon::Previous, 4 => Icon::Next, _ => Icon::Cc };
-            let ink = if self.focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::TEXT_PRIMARY };
+            let ink = if self.focused { theme::stock_accent() } else { theme::TEXT_PRIMARY };
             let p = if self.enabled { p } else { p.alpha(theme::INK_DISABLED[3]) };
             let size = r.w * 0.55;
             crate::ui::icons::draw(p, icon, Rect::new(r.cx()-size*0.5,r.cy()-size*0.5,size,size), ink);

@@ -204,6 +204,8 @@ pub struct Stored {
     pub(crate) screensaver: Option<super::preferences::ScreensaverPreferences>,
     #[serde(default, deserialize_with = "read_artwork", skip_serializing_if = "Option::is_none")]
     pub(crate) artwork: Option<super::preferences::ArtworkPreferences>,
+    #[serde(default, deserialize_with = "read_theme", skip_serializing_if = "Option::is_none")]
+    pub(crate) theme: Option<super::preferences::DisplayTheme>,
     #[serde(default, deserialize_with = "read_live_guide", skip_serializing_if = "Option::is_none")]
     pub(crate) live_guide: Option<super::livetv::guide_options::Settings>,
     #[serde(default, deserialize_with = "read_program_options", skip_serializing_if="Option::is_none")]
@@ -247,6 +249,7 @@ impl Stored {
             library_page_size: None,
             screensaver: None,
             artwork: None,
+            theme: None,
             live_guide: None,
             live_program_options: None,
         }
@@ -875,6 +878,11 @@ fn read_artwork<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::
     Ok(serde_json::from_value(value).ok())
 }
 
+fn read_theme<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<super::preferences::DisplayTheme>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
 fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences {
     super::preferences::DisplayPreferences {
         date_locale: user.date_locale,
@@ -884,6 +892,7 @@ fn display_preferences(user: &Stored) -> super::preferences::DisplayPreferences 
         library_page_size: user.library_page_size.unwrap_or(super::preferences::DisplayPreferences::DEFAULT_PAGE_SIZE),
         screensaver: user.screensaver.unwrap_or_default(),
         artwork: user.artwork.unwrap_or_default(),
+        theme: user.theme.unwrap_or_default(),
     }
 }
 
@@ -899,7 +908,7 @@ pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: supe
         let Some(user) = roster.users.get_mut(index) else { return false; };
         if user.server != server || user.user_id != user_id { return false; }
         if display_preferences(user) == choices { return true; }
-        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork);
+        let old = (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme);
         user.date_locale = choices.date_locale;
         user.detail_backdrops = Some(choices.detail_backdrops);
         user.next_up = Some(choices.next_up);
@@ -907,9 +916,10 @@ pub(crate) fn set_display_preferences(server: &str, user_id: &str, choices: supe
         user.library_page_size = Some(choices.library_page_size);
         user.screensaver = Some(choices.screensaver);
         user.artwork = Some(choices.artwork);
+        user.theme = Some(choices.theme);
         if persist(roster) { true } else {
             let user = &mut roster.users[index];
-            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork) = old;
+            (user.date_locale, user.detail_backdrops, user.next_up, user.episode_home_images, user.library_page_size, user.screensaver, user.artwork, user.theme) = old;
             false
         }
     })
@@ -1305,6 +1315,23 @@ mod tests {
             device_user: id.into(),
             ..Stored::new(&Origin::parse("http://10.0.0.2:8096").unwrap(), &signed_in())
         }
+    }
+
+    #[test]
+    fn stock_theme_roundtrips_and_isolated_accounts_keep_their_defaults() {
+        use crate::jf::preferences::DisplayTheme;
+        let mut roster = Roster::default();
+        let mut a = user("a", "one");
+        a.theme = Some(DisplayTheme::PurpleHaze);
+        roster.remember(a);
+        roster.remember(user("b", "two"));
+        let decoded = Roster::from_value(&roster.to_value().unwrap()).unwrap();
+        assert_eq!(display_preferences(decoded.users.iter().find(|user| user.user_id == "a").unwrap()).theme, DisplayTheme::PurpleHaze);
+        assert_eq!(display_preferences(decoded.users.iter().find(|user| user.user_id == "b").unwrap()).theme, DisplayTheme::Dark);
+        let mut invalid = serde_json::to_value(user("c", "three")).unwrap();
+        invalid["theme"] = serde_json::json!("future_theme");
+        let decoded: Stored = serde_json::from_value(invalid).unwrap();
+        assert_eq!(display_preferences(&decoded).theme, DisplayTheme::Dark);
     }
 
     #[test]

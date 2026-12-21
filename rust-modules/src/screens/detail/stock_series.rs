@@ -62,15 +62,15 @@ pub(super) fn episode_rect(detail: &Detail, index: usize, top: f32) -> Rect {
 }
 
 fn text(p: Painter, measure: &dyn Measure, value: &str, rect: Rect, size: i32, bold: bool, center: bool) {
-    let label = TextView::new(value, size, theme::JELLYFIN_CARD_TITLE).with_measure(measure).max_lines(1);
+    let label = TextView::new(value, size, theme::stock_text()).with_measure(measure).max_lines(1);
     let label = if center { label.h(HAlign::Center) } else { label };
     if bold { label.bold().draw(p, rect); } else { label.draw(p, rect); }
 }
 
 fn image(p: Painter, detail: &Detail, rect: Rect, thumb: &str, title: &str, selected: bool, watched: bool, res: (i32, i32)) {
-    if selected { p.rrect(rect.inset(-13.0), 16.0, 16.0, theme::JELLYFIN_HEADER_ACTIVE); }
+    if selected { p.rrect(rect.inset(-13.0), 16.0, 16.0, theme::stock_accent()); }
     if thumb.is_empty() {
-        p.rrect(rect, 6.0, 6.0, theme::JELLYFIN_SEARCH_FIELD);
+        p.rrect(rect, 6.0, 6.0, theme::stock_field());
     } else {
         widgets::card(p, rect, widgets::Art::Jellyfin { sid: detail.sid.raw(), key: thumb, res, title,
             fallback: widgets::JellyfinCard::Media { icon: None, watched } }, 6.0, false, 1.0, 0.0);
@@ -84,7 +84,7 @@ pub(super) fn draw_hero(p: Painter, detail: &Detail, measure: &dyn Measure) {
     text(p, measure, title, Rect::new(X, 129.0, W, 66.0), 48, true, false);
     if season { text(p, measure, &detail.title, Rect::new(X, 193.0, W, 46.0), 31, true, false); }
     if !detail.summary.is_empty() {
-        TextView::new(&detail.summary, 27, theme::JELLYFIN_CARD_TITLE).with_measure(measure).max_lines(2)
+        TextView::new(&detail.summary, 27, theme::stock_text()).with_measure(measure).max_lines(2)
             .draw(p, Rect::new(X, if season { 378.0 } else { 324.0 }, W, 80.0));
     }
 }
@@ -112,7 +112,7 @@ pub(super) fn draw_episodes(p: Painter, detail: &Detail, measure: &dyn Measure, 
             let label = format!("S{}:E{} - {}", episode.season, episode.index, episode.title);
             text(p, measure, &label, Rect::new(frame.x, frame.y + 238.0, frame.w, 38.0), 27, false, true);
         } else {
-            if focused == Some(index) { p.rrect(frame.inset(-13.0), 16.0, 16.0, theme::JELLYFIN_HEADER_ACTIVE); }
+            if focused == Some(index) { p.rrect(frame.inset(-13.0), 16.0, 16.0, theme::stock_accent()); }
             let still = Rect::new(frame.x, frame.y, 576.0, frame.h);
             image(p, detail, still, &episode.thumb, &episode.title, false, episode.watched, (576, 384));
             let title = format!("{}. {}", episode.index, episode.title);

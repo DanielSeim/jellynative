@@ -179,13 +179,13 @@ impl MusicGrid<'_> {
         let count = nj_platform::i18n::msg::music_artist_range(&usize::from(loaded > 0).to_string(), &loaded.to_string(), &total.to_string());
         let size = if matches!(self.kind, Kind::Album | Kind::AlbumCard | Kind::AlbumList | Kind::SongList) { theme::size::LABEL } else { theme::size::JELLYFIN_CARD_TITLE };
         let label = f.measure.fit_line(&count, frame.w, size, false);
-        Label::new(label.as_ptr(), size, theme::JELLYFIN_CARD_TITLE)
+        Label::new(label.as_ptr(), size, theme::stock_text())
             .h(HAlign::Center).draw(painter, frame);
     }
 
     pub(super) fn draw<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, painter: Painter,
         sid: ServerId, show_artwork: bool, status: &str) {
-        TextView::new(status, theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE)
+        TextView::new(status, theme::size::JELLYFIN_CARD_TITLE, theme::stock_text())
             .with_measure(f.measure).h(HAlign::Center).max_lines(1).draw(painter, STATUS);
         let geometry = self.kind.geometry();
         if self.kind == Kind::SongList {
@@ -269,9 +269,9 @@ impl MusicTile<'_> {
     fn draw_album_labels<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, title: Rect, alignment: HAlign) {
         let caption = Rect::new(title.x, title.y + 39.0, title.w, 31.0);
         let text = f.measure.fit_line(&self.row.name, title.w, theme::size::LABEL, false);
-        Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).h(alignment).draw(painter, title);
+        Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text()).h(alignment).draw(painter, title);
         let subtitle = f.measure.fit_line(self.subtitle, caption.w, theme::size::CAPTION, false);
-        Label::new(subtitle.as_ptr(), theme::size::CAPTION, theme::JELLYFIN_CARD_CAPTION).h(alignment).draw(painter, caption);
+        Label::new(subtitle.as_ptr(), theme::size::CAPTION, theme::stock_caption()).h(alignment).draw(painter, caption);
     }
 
     fn art(&self, card: Rect, sid: ServerId, show_artwork: bool) -> widgets::Art<'_> {
@@ -284,45 +284,45 @@ impl MusicTile<'_> {
 
     fn draw_list<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, rect: Rect,
         sid: ServerId, show_artwork: bool, focused: bool) {
-        if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+        if focused { painter.rrect(rect, 5.0, 5.0, theme::stock_panel()); }
         let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
         widgets::card(painter, card, self.art(card, sid, show_artwork), 4.0, false, 1.0, 0.0);
         let label = Rect::new(card.x + card.w + 20.0, rect.y, rect.w - 245.0, rect.h);
         let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
-        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::stock_text()).draw(painter, label);
         if self.row.duration_ms > 0 {
             let duration = crate::ui::fmt::dur_short(self.row.duration_ms);
             let duration_frame = Rect::new(rect.x + rect.w - 200.0, rect.y, 166.0, rect.h);
             let text = f.measure.fit_line(&duration, duration_frame.w, theme::size::JELLYFIN_CARD_TITLE, false);
-            Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::stock_caption())
                 .h(HAlign::Right).draw(painter, duration_frame);
         }
     }
 
     fn draw_song<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, rect: Rect,
         sid: ServerId, show_artwork: bool, focused: bool, album: bool) {
-        if focused { painter.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER); }
+        if focused { painter.rrect(rect, 5.0, 5.0, theme::stock_panel()); }
         let card = Rect::new(rect.x + 13.5, rect.y + 6.75, 108.0, 108.0);
         widgets::card(painter, card, self.art(card, sid, show_artwork), 2.0, false, 1.0, 0.0);
         let label = Rect::new(card.x + card.w + 20.25, rect.y + 24.375, rect.w - 310.0, 36.375);
         let text = f.measure.fit_line(&self.row.name, label.w, theme::size::LABEL, false);
-        Label::new(text.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        Label::new(text.as_ptr(), theme::size::LABEL, theme::stock_text()).draw(painter, label);
         let caption = Rect::new(label.x, label.y + label.h, label.w, label.h);
         let artist = f.measure.fit_line(&self.row.artist, caption.w, theme::size::LABEL, false);
-        Label::new(artist.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION).draw(painter, caption);
+        Label::new(artist.as_ptr(), theme::size::LABEL, theme::stock_caption()).draw(painter, caption);
         if self.row.duration_ms > 0 {
             let duration = if album { crate::ui::fmt::dur_short(self.row.duration_ms.saturating_add(30_000).max(60_000)) }
                 else { super::time(self.row.duration_ms as u64) };
             let frame = Rect::new(rect.x + rect.w - 140.0, rect.y, 128.0, rect.h);
             let duration = f.measure.fit_line(&duration, frame.w, theme::size::LABEL, false);
-            Label::new(duration.as_ptr(), theme::size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(duration.as_ptr(), theme::size::LABEL, theme::stock_caption())
                 .h(HAlign::Right).draw(painter, frame);
         }
     }
 
     fn draw_poster_card<H: AppLike>(&self, f: &DrawFrame<'_, '_, H>, painter: Painter, card: Rect,
         panel: Rect, sid: ServerId, show_artwork: bool, focused: bool, album: bool) {
-        painter.rrect(panel, 19.0, 19.0, theme::JELLYFIN_HEADER);
+        painter.rrect(panel, 19.0, 19.0, theme::stock_panel());
         widgets::card(painter, card, self.art(card, sid, show_artwork), 4.0, focused, 1.0, f32::from(focused));
         if album {
             self.draw_album_labels(f, painter, Rect::new(card.x + 21.0, card.y + card.h + 9.0, card.w - 32.0, 39.0), HAlign::Left);
@@ -330,7 +330,7 @@ impl MusicTile<'_> {
         }
         let label = Rect::new(card.x + 21.0, card.y + card.h + 6.0, card.w - 32.0, 48.0);
         let text = f.measure.fit_line(&self.row.name, label.w, theme::size::JELLYFIN_CARD_TITLE, false);
-        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::JELLYFIN_CARD_TITLE).draw(painter, label);
+        Label::new(text.as_ptr(), theme::size::JELLYFIN_CARD_TITLE, theme::stock_text()).draw(painter, label);
     }
 }
 

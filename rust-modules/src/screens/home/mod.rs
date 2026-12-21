@@ -1638,6 +1638,7 @@ impl HomeScreen {
         let focus = self.focused_loc(visible_focus);
         let grid_focus = self.focused_grid(visible_focus);
         let p = f.painter.alpha(f.page_alpha);
+        if self.flat_shelves() || view.favorites { theme::draw_stock_page(p); }
         if !self.flat_shelves() && !view.favorites {
             let slide = self.slide_offsets();
             // Re-bind the art to the heroes `slide` is about: an event delivered after this frame's

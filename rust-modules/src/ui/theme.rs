@@ -634,11 +634,178 @@ pub const JELLYFIN_GUIDE_MOVIE: [f32; 4] = rgb8(0x5e, 0x35, 0xb1);
 pub const JELLYFIN_GUIDE_KIDS: [f32; 4] = rgb8(0x03, 0x9b, 0xe5);
 pub const JELLYFIN_GUIDE_NEWS: [f32; 4] = rgb8(0x43, 0xa0, 0x47);
 pub const JELLYFIN_GUIDE_INDICATOR: [f32; 4] = rgb8(0x55,0x55,0x55);
-pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x12, 0x12, 0x12);
+pub const JELLYFIN_MOVIE_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
 pub const JELLYFIN_ACTION_BACKGROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
 /// Empty artwork block on a TV music artist detail.
 pub const JELLYFIN_DETAIL_PLACEHOLDER: [f32; 4] = rgb8(0x24, 0x24, 0x24);
 pub const JELLYFIN_CARD_CAPTION: [f32; 4] = rgb8(0x99, 0x99, 0x99);
+/// Account-selected stock television color scheme. The render thread owns its current selection.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum StockTheme {
+    AppleTv,
+    BlueRadiance,
+    #[default]
+    Dark,
+    Light,
+    PurpleHaze,
+    Wmc,
+}
+
+thread_local! {
+    static STOCK_THEME: std::cell::Cell<StockTheme> = const { std::cell::Cell::new(StockTheme::Dark) };
+}
+
+impl StockTheme {
+    pub(crate) fn current() -> Self { STOCK_THEME.get() }
+    pub(crate) fn select(self) -> bool { STOCK_THEME.replace(self) != self }
+
+    pub(crate) const fn artwork(self) -> Option<nj_machine::machine::PosterKey> {
+        use nj_machine::machine::PosterKey;
+        match self {
+            Self::BlueRadiance => Some(PosterKey(u32::MAX - 1)),
+            Self::PurpleHaze => Some(PosterKey(u32::MAX - 2)),
+            _ => None,
+        }
+    }
+
+    const fn page(self) -> [f32; 4] {
+        match self {
+            Self::AppleTv => rgb8(0xd5, 0xe9, 0xf2),
+            Self::BlueRadiance => rgb8(0x03, 0x33, 0x61),
+            Self::Dark => JELLYFIN_MOVIE_BACKGROUND,
+            Self::Light => rgb8(0xf2, 0xf2, 0xf2),
+            Self::PurpleHaze => rgb8(0x03, 0x03, 0x22),
+            Self::Wmc => rgb8(0x0f, 0x35, 0x62),
+        }
+    }
+
+    const fn text(self) -> [f32; 4] {
+        match self {
+            Self::AppleTv | Self::Light => with_a(BLACK, 0.87),
+            Self::PurpleHaze => with_a(rgb8(248, 248, 254), 0.973),
+            Self::Wmc => with_a(WHITE, 0.90),
+            _ => JELLYFIN_CARD_TITLE,
+        }
+    }
+
+    const fn caption(self) -> [f32; 4] {
+        match self {
+            Self::AppleTv => with_a(BLACK, 0.50),
+            Self::Light => rgb8(0x88, 0x88, 0x88),
+            Self::Dark => JELLYFIN_CARD_CAPTION,
+            _ => with_a(WHITE, 0.50),
+        }
+    }
+
+    const fn header_ink(self) -> [f32; 4] {
+        match self {
+            Self::AppleTv => with_a(BLACK, 0.70),
+            Self::Light => with_a(WHITE, 0.87),
+            Self::Wmc => with_a(WHITE, 0.78),
+            _ => self.text(),
+        }
+    }
+
+    const fn accent(self) -> [f32; 4] {
+        match self {
+            Self::PurpleHaze => rgb8(12, 232, 214),
+            _ => JELLYFIN_HEADER_ACTIVE,
+        }
+    }
+
+    const fn panel(self) -> [f32; 4] {
+        match self {
+            Self::AppleTv => WHITE,
+            Self::Light => rgb8(0xe8, 0xe8, 0xe8),
+            Self::BlueRadiance => rgb8(0x01, 0x14, 0x32),
+            Self::PurpleHaze => rgb8(0x23, 0x0c, 0x33),
+            Self::Wmc => rgb8(0x0c, 0x24, 0x50),
+            Self::Dark => JELLYFIN_HEADER,
+        }
+    }
+}
+
+pub(crate) fn stock_text() -> [f32; 4] { StockTheme::current().text() }
+pub(crate) fn stock_caption() -> [f32; 4] { StockTheme::current().caption() }
+pub(crate) fn stock_accent() -> [f32; 4] { StockTheme::current().accent() }
+pub(crate) fn stock_panel() -> [f32; 4] { StockTheme::current().panel() }
+pub(crate) fn stock_page() -> [f32; 4] { StockTheme::current().page() }
+pub(crate) fn stock_field() -> [f32; 4] {
+    match StockTheme::current() {
+        StockTheme::AppleTv | StockTheme::Light => with_a(WHITE, 0.90),
+        StockTheme::Dark => JELLYFIN_SEARCH_FIELD,
+        theme => theme.panel(),
+    }
+}
+pub(crate) fn stock_button() -> [f32; 4] {
+    match StockTheme::current() {
+        StockTheme::Dark => JELLYFIN_LIBRARY_BUTTON,
+        theme => theme.panel(),
+    }
+}
+pub(crate) fn stock_header_ink() -> [f32; 4] { StockTheme::current().header_ink() }
+pub(crate) fn stock_header_caption() -> [f32; 4] {
+    match StockTheme::current() {
+        StockTheme::AppleTv => with_a(BLACK, 0.50),
+        StockTheme::Light => with_a(WHITE, 0.50),
+        theme => theme.caption(),
+    }
+}
+pub(crate) fn stock_selected_tab() -> [f32; 4] {
+    match StockTheme::current() {
+        StockTheme::BlueRadiance | StockTheme::Light => JELLYFIN_HEADER_ACTIVE,
+        StockTheme::PurpleHaze => rgb8(248, 248, 254),
+        _ => WHITE,
+    }
+}
+
+// Draw the stock background with its original image or sRGB gradient. The photo is admitted by
+// the existing render texture cache and uses the same residency accounting as ordinary backdrops.
+pub(crate) fn draw_stock_page(p: super::Painter) {
+    let theme = StockTheme::current();
+    let frame = super::Rect::FULL;
+    if let Some(key) = theme.artwork() {
+        if let Some(id) = super::tex::texture_id(key) {
+            p.tex(id, frame, 0.0, TINT_WHITE);
+            return;
+        }
+    }
+    if theme == StockTheme::Wmc {
+        draw_stock_gradient(p, frame, &[(0.0, rgb8(0x0f,0x35,0x62)), (0.5, rgb8(0x11,0x62,0xa4)), (1.0, rgb8(0x03,0x21,0x5f))], false);
+    } else {
+        p.rrect(frame, 0.0, 0.0, theme.page());
+    }
+}
+
+pub(crate) fn draw_stock_header(p: super::Painter, frame: super::Rect) {
+    match StockTheme::current() {
+        StockTheme::AppleTv => draw_stock_gradient(p, frame, &[
+            (0.0,rgb8(0xbc,0xbc,0xbc)), (0.25,rgb8(0xa7,0xb4,0xb7)), (0.5,rgb8(0xbe,0xb5,0xa5)),
+            (0.75,rgb8(0xad,0xbe,0xc2)), (1.0,rgb8(0xb9,0xc7,0xcb))], true),
+        StockTheme::BlueRadiance => draw_stock_gradient(p, frame, &[
+            (0.0,rgb8(0x29,0x1a,0x31)), (0.25,rgb8(0x03,0x36,0x64)), (0.5,rgb8(0x01,0x14,0x32)),
+            (0.75,rgb8(0x14,0x1a,0x3a)), (1.0,rgb8(0x29,0x1a,0x31))], true),
+        StockTheme::PurpleHaze => draw_stock_gradient(p, frame, &[
+            (0.0,rgb8(0,4,0x20)), (0.18,rgb8(6,0x25,0x6f)), (0.38,rgb8(0x2b,5,0x2b)),
+            (0.68,rgb8(0x2b,5,0x2b)), (0.81,rgb8(6,0x25,0x6f)), (1.0,rgb8(0,4,0x20))], true),
+        StockTheme::Wmc => draw_stock_gradient(p, frame, &[(0.0,rgb8(0x0c,0x24,0x50)), (1.0,rgb8(8,0x1b,0x3b))], false),
+        StockTheme::Light => p.rrect(frame, 0.0, 0.0, JELLYFIN_LIBRARY_BUTTON),
+        StockTheme::Dark => p.rrect(frame, 0.0, 0.0, JELLYFIN_HEADER),
+    }
+}
+
+fn draw_stock_gradient(p: super::Painter, frame: super::Rect, stops: &[(f32, [f32; 4])], horizontal: bool) {
+    for stops in stops.windows(2) {
+        let [(first, start), (last, end)] = [stops[0], stops[1]];
+        let extent = last - first;
+        if horizontal {
+            p.grad4(super::Rect::new(frame.x + frame.w * first, frame.y, frame.w * extent, frame.h), [start, end, end, start]);
+        } else {
+            p.grad4(super::Rect::new(frame.x, frame.y + frame.h * first, frame.w, frame.h * extent), [start, start, end, end]);
+        }
+    }
+}
+
 /// Filled media information tag in the stock television video list.
 pub const JELLYFIN_MEDIA_BADGE: [f32; 4] = rgb8(0x3c, 0x3c, 0x3c);
 /// A Live TV guide cell: a programme yet to start (`screens::livetv`) — a quiet overlay weight, so

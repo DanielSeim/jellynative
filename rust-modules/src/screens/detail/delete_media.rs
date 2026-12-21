@@ -81,9 +81,9 @@ impl Dialog {
         }
     }
     pub(super) fn draw(&self, p: Painter, measure: &dyn Measure, focus: Option<u32>) {
-        p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+        theme::draw_stock_page(p);
         let title = measure.fit_line(msg::jellyfin_media_delete_title(), 1000.0, 46, false);
-        Label::new(title.as_ptr(), 46, theme::JELLYFIN_CARD_TITLE)
+        Label::new(title.as_ptr(), 46, theme::stock_text())
             .h(HAlign::Center)
             .draw(p, Rect::new(484.0, 340.0, 1000.0, 80.0));
         let text = if self.failed {
@@ -91,7 +91,7 @@ impl Dialog {
         } else {
             msg::jellyfin_media_delete_confirm()
         };
-        TextView::new(text, theme::size::LABEL, theme::JELLYFIN_CARD_TITLE)
+        TextView::new(text, theme::size::LABEL, theme::stock_text())
             .with_measure(measure)
             .h(HAlign::Center)
             .draw(p, Rect::new(525.0, 474.0, 870.0, 120.0));
@@ -102,11 +102,11 @@ impl Dialog {
             let focused = focus == Some(elem);
             let rect = Self::rect(elem, focused);
             let color = if focused {
-                theme::JELLYFIN_HEADER_ACTIVE
+                theme::stock_accent()
             } else if elem == MENU_DELETE_CONFIRM {
                 theme::JELLYFIN_DELETE_BUTTON
             } else {
-                theme::JELLYFIN_LIBRARY_BUTTON
+                theme::stock_button()
             };
             let p = if self.pending() { p.alpha(0.55) } else { p };
             p.rrect(rect, 6.0, 6.0, color);

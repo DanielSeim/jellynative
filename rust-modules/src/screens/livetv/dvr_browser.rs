@@ -1303,9 +1303,9 @@ impl Browser {
                 18.0,
                 18.0,
                 if focused {
-                    theme::JELLYFIN_HEADER_ACTIVE
+                    theme::stock_accent()
                 } else {
-                    theme::JELLYFIN_HEADER
+                    theme::stock_panel()
                 },
             );
         }
@@ -1342,9 +1342,9 @@ impl Browser {
             widgets::card(p, logo, art, 0.0, false, 1.0, 0.0);
             let frame = Rect::new(rect.x + 120.0, rect.y + rect.h, rect.w - 124.0, 42.0);
             let name = f.measure.fit_line(&card.name, frame.w, size::LABEL, false);
-            Label::new(name.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, frame);
+            Label::new(name.as_ptr(), size::LABEL, theme::stock_text()).draw(p, frame);
             let text = f.measure.fit_line(&times, frame.w, size::CAPTION, false);
-            Label::new(text.as_ptr(), size::CAPTION, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), size::CAPTION, theme::stock_caption())
                 .draw(p, Rect::new(frame.x, frame.y + 34.0, frame.w, 42.0));
         } else if card.kind == Kind::SeriesTimer {
             card_row::draw_webos_tile_label_lines(
@@ -1390,7 +1390,7 @@ impl Browser {
             };
             let text = f.measure.fit_line(label, 1200.0, size::LABEL, false);
             let rect = Rect::new(245.0, 240.0, 1200.0, 75.0);
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, rect);
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_text()).draw(p, rect);
             if editor.failed {
                 self.stop(f, p, entry, RETRY, rect);
             }
@@ -1510,7 +1510,7 @@ impl Browser {
                         size::LABEL,
                         false,
                     );
-                    Label::new(help.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+                    Label::new(help.as_ptr(), size::LABEL, theme::stock_caption())
                         .draw(p, Rect::new(rect.x, rect.y + 55.0, rect.w, 49.0));
                 } else if field < 5 {
                     widgets::draw_tv_form_select(p, f.measure, rect, title, value, on);
@@ -1521,22 +1521,22 @@ impl Browser {
                         .filter(|input| input.row as usize == row);
                     let value = input.map_or(value, |input| input.text.text());
                     let text = f.measure.fit_line(title, rect.w, size::LABEL, false);
-                    Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+                    Label::new(text.as_ptr(), size::LABEL, theme::stock_text())
                         .draw(p, Rect::new(rect.x, rect.y - 49.0, rect.w, 44.0));
                     let visual = rect;
-                    p.rrect(visual, 6.0, 6.0, theme::JELLYFIN_SEARCH_FIELD);
+                    p.rrect(visual, 6.0, 6.0, theme::stock_field());
                     if on || input.is_some() {
                         let ink = if input.is_some_and(|input| input.invalid) {
                             theme::DANGER
                         } else {
-                            theme::JELLYFIN_HEADER_ACTIVE
+                            theme::stock_accent()
                         };
                         p.rring(visual, 5.0, 3.0, ink);
                     }
                     let text = f
                         .measure
                         .fit_line(value, rect.w - 110.0, size::HEADLINE, false);
-                    Label::new(text.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_TITLE).draw(
+                    Label::new(text.as_ptr(), size::HEADLINE, theme::stock_text()).draw(
                         p,
                         Rect::new(visual.x + 16.0, rect.y, visual.w - 110.0, rect.h),
                     );
@@ -1548,7 +1548,7 @@ impl Browser {
                             Rect::new(x, visual.y + 13.0, 2.0, visual.h - 26.0),
                             0.0,
                             0.0,
-                            theme::JELLYFIN_CARD_TITLE,
+                            theme::stock_text(),
                         );
                     }
                     let suffix = if field == 5 {
@@ -1557,7 +1557,7 @@ impl Browser {
                         msg::jellyfin_livetv_minutes_after()
                     };
                     let text = f.measure.fit_line(suffix, 270.0, size::CAPTION, false);
-                    Label::new(text.as_ptr(), size::CAPTION, theme::JELLYFIN_CARD_CAPTION)
+                    Label::new(text.as_ptr(), size::CAPTION, theme::stock_caption())
                         .h(HAlign::Left)
                         .draw(p, Rect::new(rect.x + rect.w + 16.0, rect.y, 185.0, rect.h));
                 }
@@ -1585,7 +1585,7 @@ impl Browser {
                 Rect::new(590.0, 355.0, 740.0, 350.0),
                 10.0,
                 10.0,
-                theme::JELLYFIN_HEADER,
+                theme::stock_panel(),
             );
             let label = f.measure.fit_line(
                 msg::jellyfin_livetv_confirm_recording(),
@@ -1593,7 +1593,7 @@ impl Browser {
                 size::HEADLINE,
                 true,
             );
-            Label::new(label.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_TITLE)
+            Label::new(label.as_ptr(), size::HEADLINE, theme::stock_text())
                 .bold()
                 .draw(p, Rect::new(630.0, 390.0, 650.0, 90.0));
             for (elem, label) in [
@@ -1637,7 +1637,7 @@ impl Browser {
             };
             let text = f.measure.fit_line(text, 1200.0, size::LABEL, false);
             let rect = Rect::new(740.0, 208.0, 440.0, 75.0);
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_text())
                 .h(HAlign::Center)
                 .draw(p, rect);
             if self.failed {
@@ -1658,9 +1658,9 @@ impl Browser {
                     },
                     Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
                     if focus == Some(elem) {
-                        theme::JELLYFIN_HEADER_ACTIVE
+                        theme::stock_accent()
                     } else {
-                        theme::JELLYFIN_CARD_TITLE
+                        theme::stock_text()
                     },
                 );
                 self.stop(f, p, entry, elem, rect);
@@ -1673,7 +1673,7 @@ impl Browser {
                 &page.total.to_string(),
             );
             let text = f.measure.fit_line(&count, 270.0, size::LABEL, false);
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_text())
                 .h(HAlign::Center)
                 .draw(p, Rect::new(825.0, 157.0, 270.0, 75.0));
         }
@@ -1689,9 +1689,9 @@ impl Browser {
                     && title == msg::jellyfin_livetv_latest_recordings();
                 let text = f.measure.fit_line(title, 1700.0, size::DISPLAY, false);
                 let ink = if more && focus == Some(MORE) {
-                    theme::JELLYFIN_HEADER_ACTIVE
+                    theme::stock_accent()
                 } else {
-                    theme::JELLYFIN_CARD_TITLE
+                    theme::stock_text()
                 };
                 Label::new(text.as_ptr(), size::DISPLAY, ink).draw(
                     p,

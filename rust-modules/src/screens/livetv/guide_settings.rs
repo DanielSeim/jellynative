@@ -269,9 +269,9 @@ impl State {
             Icon::MoreVertical,
             Rect::new(TOOL.cx() - 17.0, TOOL.cy() - 17.0, 34.0, 34.0),
             if focused {
-                theme::JELLYFIN_HEADER_ACTIVE
+                theme::stock_accent()
             } else {
-                theme::JELLYFIN_CARD_TITLE
+                theme::stock_text()
             },
         );
     }
@@ -291,7 +291,7 @@ impl State {
             (1074.0, msg::jellyfin_livetv_categories()),
         ] {
             let text = f.measure.fit_line(heading, 1100.0, size::HEADLINE, false);
-            Label::new(text.as_ptr(), size::HEADLINE, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), size::HEADLINE, theme::stock_caption())
                 .draw(p, Rect::new(245.0, y - self.scroll, 1100.0, 50.0));
         }
         let labels = [
@@ -373,7 +373,7 @@ impl State {
                 size::LABEL,
                 false,
             );
-            Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_CAPTION)
+            Label::new(text.as_ptr(), size::LABEL, theme::stock_caption())
                 .draw(p, Rect::new(1000.0, 150.0, 700.0, 50.0));
         }
     }

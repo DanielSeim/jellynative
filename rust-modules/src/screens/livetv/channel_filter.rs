@@ -33,9 +33,9 @@ pub(super) fn rect(elem: u32, expanded: bool) -> Option<Rect> {
 
 pub(super) fn draw_tool(p: Painter, frame: Rect, focused: bool, active: bool) {
     let ink = if focused || active {
-        theme::JELLYFIN_HEADER_ACTIVE
+        theme::stock_accent()
     } else {
-        theme::JELLYFIN_CARD_TITLE
+        theme::stock_text()
     };
     let side = if focused { 42.0 } else { 38.0 };
     icons::draw(
@@ -54,7 +54,7 @@ pub(super) fn draw<H: AppLike>(
 ) {
     let p = f.painter.alpha(f.page_alpha);
     p.rrect(Rect::FULL, 0.0, 0.0, theme::scrim_black(0.55));
-    p.rrect(frame(expanded), 8.0, 8.0, theme::JELLYFIN_MOVIE_BACKGROUND);
+    p.rrect(frame(expanded), 8.0, 8.0, theme::stock_page());
     let focus = f
         .focus
         .current
@@ -71,12 +71,12 @@ pub(super) fn draw<H: AppLike>(
             heading
         };
         if selected {
-            p.rrect(visual, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+            p.rrect(visual, 5.0, 5.0, theme::stock_accent());
         }
         let ink = if selected {
             theme::TINT_WHITE
         } else {
-            theme::JELLYFIN_CARD_TITLE
+            theme::stock_text()
         };
         let font = if selected { 36 } else { size::LABEL };
         let text = f
@@ -99,12 +99,12 @@ pub(super) fn draw<H: AppLike>(
             heading
         };
         if selected {
-            p.rrect(visual, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE);
+            p.rrect(visual, 5.0, 5.0, theme::stock_accent());
         }
         let ink = if selected {
             theme::TINT_WHITE
         } else {
-            theme::JELLYFIN_CARD_TITLE
+            theme::stock_text()
         };
         let text = f.measure.fit_line(
             msg::music_album_filters(),
@@ -123,18 +123,18 @@ pub(super) fn draw<H: AppLike>(
         );
     }
     if let Some(row) = rect(FAVOURITE, expanded) {
-        p.rrect(row, 0.0, 0.0, theme::JELLYFIN_HEADER);
+        p.rrect(row, 0.0, 0.0, theme::stock_panel());
         let square = Rect::new(row.x + 34.0, row.y + 41.0, 49.0, 49.0);
         let ink = if favourite || focus == Some(FAVOURITE) {
-            theme::JELLYFIN_HEADER_ACTIVE
+            theme::stock_accent()
         } else {
-            theme::JELLYFIN_CARD_TITLE
+            theme::stock_text()
         };
         p.rrect(square, 3.0, 3.0, ink);
         if favourite {
             icons::draw(p, Icon::Check, square.inset(6.0), theme::TINT_WHITE);
         } else {
-            p.rrect(square.inset(3.0), 1.0, 1.0, theme::JELLYFIN_HEADER);
+            p.rrect(square.inset(3.0), 1.0, 1.0, theme::stock_panel());
         }
         let label_frame = Rect::new(row.x + 98.0, row.y + 32.0, row.w - 107.0, 71.0);
         let text = f.measure.fit_line(
@@ -143,7 +143,7 @@ pub(super) fn draw<H: AppLike>(
             size::LABEL,
             false,
         );
-        Label::new(text.as_ptr(), size::LABEL, theme::JELLYFIN_CARD_TITLE).draw(p, label_frame);
+        Label::new(text.as_ptr(), size::LABEL, theme::stock_text()).draw(p, label_frame);
     }
     if f.records_stops() {
         for elem in [HEADING, FAVOURITE] {

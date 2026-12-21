@@ -152,6 +152,7 @@ pub(crate) enum PickerKind {
     SubtitleShadow,
     SubtitleFont,
     Screensaver,
+    DisplayTheme,
 }
 
 impl SettingsPage {
@@ -193,6 +194,7 @@ impl PickerKind {
             Self::SubtitleShadow=>40,
             Self::SubtitleFont=>41,
             Self::Screensaver=>42,
+            Self::DisplayTheme=>43,
         }
     }
     /// The page that lists this field (its picker is pushed from there and returns there).
@@ -201,7 +203,7 @@ impl PickerKind {
             PickerKind::Quality | PickerKind::DirectPlay | PickerKind::SubtitleBurn | PickerKind::SubtitleWeight | PickerKind::SubtitleColor | PickerKind::SubtitleStyling | PickerKind::SubtitleShadow | PickerKind::SubtitleFont | PickerKind::SubtitleSize | PickerKind::SubtitlePosition | PickerKind::NextEpisode | PickerKind::SkipInterval | PickerKind::InstantDpadSeeking | PickerKind::EpisodeNavigation | PickerKind::DtsPassthrough | PickerKind::TruehdPassthrough | PickerKind::HbrSupport | PickerKind::VideoAudioChannels | PickerKind::PlaybackSkip(_) | PickerKind::NetworkBitrate(_) | PickerKind::SegmentAction(_) | PickerKind::VideoResolution | PickerKind::PreferredVideoCodec | PickerKind::PreferredVideoAudioCodec => SettingsPage::Playback,
             PickerKind::AudioLanguage | PickerKind::SubtitleMode | PickerKind::SubtitleLanguage | PickerKind::DefaultAudioTrack => SettingsPage::AudioSubtitles,
             PickerKind::HomeSection(_) | PickerKind::HomeOrientation | PickerKind::LibraryLanding(_) => SettingsPage::Favourites,
-            PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) | PickerKind::Screensaver => SettingsPage::Language,
+            PickerKind::DisplayLanguage | PickerKind::DateTimeLocale(_) | PickerKind::Screensaver | PickerKind::DisplayTheme => SettingsPage::Language,
         }
     }
 }

@@ -53,6 +53,7 @@ pub(crate) enum PreferenceDraftChoice {
     DisplayLanguage(nj_platform::i18n::Preference),
     DateLocale(nj_platform::i18n::DateLocale),
     Screensaver(crate::jf::preferences::ScreensaverMode),
+    DisplayTheme(crate::jf::preferences::DisplayTheme),
 }
 
 pub(crate) enum AppFx {

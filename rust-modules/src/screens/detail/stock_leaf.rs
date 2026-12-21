@@ -38,14 +38,14 @@ pub(super) fn menu_rect(index: usize, count: usize) -> Rect {
 }
 
 pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, playlist: bool, selected: Option<u32>) {
-    p.rrect(Rect::FULL, 0.0, 0.0, theme::JELLYFIN_MOVIE_BACKGROUND);
-    if selected == Some(MENU_BACK_KEY) { p.rrect(MENU_BACK, 6.0, 6.0, theme::JELLYFIN_HEADER_ACTIVE); }
-    icons::draw(p, Icon::BackArrow, MENU_BACK.inset(12.0), theme::JELLYFIN_CARD_TITLE);
+    theme::draw_stock_page(p);
+    if selected == Some(MENU_BACK_KEY) { p.rrect(MENU_BACK, 6.0, 6.0, theme::stock_accent()); }
+    icons::draw(p, Icon::BackArrow, MENU_BACK.inset(12.0), theme::stock_text());
     let items = menu_items(detail, playlist);
     for (index, key) in items.iter().copied().enumerate() {
         let rect = menu_rect(index, items.len());
         let focused = selected == Some(key);
-        if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        if focused { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
         let (icon, label) = match key {
             MENU_DELETE => (Icon::Delete, if detail.kind == "episode" { msg::jellyfin_media_delete_episode() } else { msg::jellyfin_media_delete_media() }),
             MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
@@ -53,7 +53,7 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
             MENU_TRAILER => (Icon::Trailer, msg::browse_detail_trailer()),
             _ => (Icon::Info, msg::browse_detail_about()),
         };
-        let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+        let ink = if focused { theme::TINT_WHITE } else { theme::stock_text() };
         icons::draw(p, icon, Rect::new(rect.x + 33.0, rect.cy() - 15.0, 30.0, 30.0), ink);
         line(p, measure, label, Rect::new(rect.x + 114.0, rect.y + 23.0, rect.w - 118.0, 45.0), 27, false, ink);
     }
@@ -80,23 +80,23 @@ pub(super) fn draw_header(p: Painter, selected: Option<u32>, chrome: Option<widg
     for (index, icon) in [Icon::BackArrow, Icon::Home].into_iter().enumerate() {
         let rect = header_rect(index, player);
         let focused = selected == Some(HEADER_KEYS[index]);
-        if focused { p.rrect(rect, 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        if focused { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
         icons::draw(p, icon, Rect::new(rect.cx() - 19.0, rect.cy() - 19.0, 38.0, 38.0),
-            if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE });
+            if focused { theme::TINT_WHITE } else { theme::stock_text() });
     }
     for index in 2..4 {
-        if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index, player), 5.0, 5.0, theme::JELLYFIN_HEADER_ACTIVE); }
+        if selected == Some(HEADER_KEYS[index]) { p.rrect(header_rect(index, player), 5.0, 5.0, theme::stock_accent()); }
     }
     if group.0 {
         let rect = header_rect(4, player);
         let focused = selected == Some(HEADER_KEYS[4]);
         icons::draw(p, Icon::SyncPlayGroup, Rect::new(rect.cx()-23.0,rect.cy()-23.0,46.0,46.0),
-            if focused || group.1 { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_CARD_TITLE });
+            if focused || group.1 { theme::stock_accent() } else { theme::stock_text() });
     }
-    if player { widgets::TvLibraryChrome::draw_audio_player(p, header_rect(5, player), selected == Some(HEADER_KEYS[5])); }
-    widgets::TvLibraryChrome::draw(chrome, p,
+    if player { widgets::TvLibraryChrome::draw_audio_player_with_ink(p, header_rect(5, player), selected == Some(HEADER_KEYS[5]), theme::stock_text()); }
+    widgets::TvLibraryChrome::draw_with_ink(chrome, p,
         [header_rect(2, player), header_rect(3, player), Rect::new(1758.0, 22.0, 119.0, 75.0)],
-        [selected == Some(HEADER_KEYS[2]), selected == Some(HEADER_KEYS[3])], 38.0, 27);
+        [selected == Some(HEADER_KEYS[2]), selected == Some(HEADER_KEYS[3])], 38.0, 27, theme::stock_text());
 }
 
 pub(super) fn applies(detail: &Detail) -> bool {
@@ -113,7 +113,7 @@ pub(super) fn chain(detail: &Detail) -> HeroChain {
 }
 
 fn overview<'a>(detail: &'a Detail, measure: &'a dyn Measure) -> TextView<'a> {
-    TextView::new(&detail.summary, 27, theme::JELLYFIN_CARD_TITLE).with_measure(measure)
+    TextView::new(&detail.summary, 27, theme::stock_text()).with_measure(measure)
 }
 
 pub(super) fn content_top(detail: &Detail, measure: &dyn Measure) -> f32 {
@@ -189,8 +189,8 @@ pub(super) fn draw(p: Painter, detail: &Detail, measure: &dyn Measure, ends: Opt
         sid: detail.sid.raw(), key: &detail.thumb, res: resolution, title: &detail.title,
         fallback: widgets::JellyfinCard::Media { icon: Some(if episode { Icon::Play } else { Icon::LibraryMovie }), watched: false },
     }, 6.0, false, 1.0, 0.0);
-    let primary = theme::JELLYFIN_CARD_TITLE;
-    let secondary = theme::JELLYFIN_CARD_CAPTION;
+    let primary = theme::stock_text();
+    let secondary = theme::stock_caption();
     let title = if episode && !detail.show_title.is_empty() { &detail.show_title } else { &detail.title };
     line(p, measure, title, Rect::new(X, 129.0, W, 66.0), 48, true, primary);
     if episode {
@@ -243,28 +243,28 @@ pub(super) fn draw_actions(p: Painter, detail: &Detail, measure: &dyn Measure, s
                     .unwrap_or_else(|| msg::browse_detail_version().to_owned()),
                 _ => unreachable!(),
             };
-            p.rrect(rect, 5.0, 5.0, if focused { theme::JELLYFIN_HEADER_ACTIVE } else { theme::JELLYFIN_SEARCH_FIELD });
-            let ink = if focused { theme::TINT_WHITE } else { theme::JELLYFIN_CARD_TITLE };
+            p.rrect(rect, 5.0, 5.0, if focused { theme::stock_accent() } else { theme::stock_field() });
+            let ink = if focused { theme::TINT_WHITE } else { theme::stock_text() };
             line(p, measure, &value, Rect::new(rect.x + 2.0, rect.y + 11.0, rect.w - 48.0, rect.h - 11.0), 27, false, ink);
             icons::draw(p, Icon::ChevronDown, Rect::new(rect.x + rect.w - 40.0, rect.cy() - 13.0, 26.0, 26.0), ink);
             continue;
         }
         if focused {
             p.rrect(Rect::new(rect.x - 9.6, rect.y - 8.0, rect.w + 19.2, rect.h + 16.0),
-                7.0, 7.0, theme::JELLYFIN_HEADER_ACTIVE);
+                7.0, 7.0, theme::stock_accent());
         }
         let (icon, ink) = match control {
             HeroCtl::Play => (Icon::Play, theme::TINT_WHITE),
-            HeroCtl::Shuffle => (Icon::Shuffle, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Restart => (Icon::Restart, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Trailer => (Icon::Trailer, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::More => (Icon::MoreVertical, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Favorite => (Icon::FavoriteHeart, if detail.favorite == Some(true) { theme::DANGER } else { theme::JELLYFIN_CARD_TITLE }),
-            HeroCtl::MarkWatched => (Icon::Check, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::MarkUnwatched => (Icon::Check, theme::JELLYFIN_HEADER_ACTIVE),
-            HeroCtl::AddToPlaylist => (Icon::PlaylistAdd, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Tracks | HeroCtl::Subtitles => (Icon::Audio, theme::JELLYFIN_CARD_TITLE),
-            HeroCtl::Version | HeroCtl::Alt => (Icon::ChevronDown, theme::JELLYFIN_CARD_TITLE),
+            HeroCtl::Shuffle => (Icon::Shuffle, theme::stock_text()),
+            HeroCtl::Restart => (Icon::Restart, theme::stock_text()),
+            HeroCtl::Trailer => (Icon::Trailer, theme::stock_text()),
+            HeroCtl::More => (Icon::MoreVertical, theme::stock_text()),
+            HeroCtl::Favorite => (Icon::FavoriteHeart, if detail.favorite == Some(true) { theme::DANGER } else { theme::stock_text() }),
+            HeroCtl::MarkWatched => (Icon::Check, theme::stock_text()),
+            HeroCtl::MarkUnwatched => (Icon::Check, theme::stock_accent()),
+            HeroCtl::AddToPlaylist => (Icon::PlaylistAdd, theme::stock_text()),
+            HeroCtl::Tracks | HeroCtl::Subtitles => (Icon::Audio, theme::stock_text()),
+            HeroCtl::Version | HeroCtl::Alt => (Icon::ChevronDown, theme::stock_text()),
         };
         let ink = if focused && !(control == HeroCtl::Favorite && detail.favorite == Some(true)) { theme::TINT_WHITE } else { ink };
         let p = if control == HeroCtl::Favorite && favorite_pending { p.alpha(0.5) } else { p };
