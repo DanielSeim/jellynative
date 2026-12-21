@@ -57,7 +57,7 @@ fn manifest(dir: &Path) -> Result<Manifest, Fault> {
 }
 
 fn face_path(dir: &Path, file: &str) -> Result<PathBuf, Fault> {
-    if file.is_empty() || !file.ends_with(".ttf") || file.contains(['/', '\', '\0']) || file.starts_with('.') {
+    if file.is_empty() || !file.ends_with(".ttf") || file.contains(['/', '\\', '\0']) || file.starts_with('.') {
         return Err(Fault::FontsUnavailable);
     }
     Ok(dir.join(file))
