@@ -25,6 +25,9 @@ use crate::ui::{Painter, Rect};
 /// range (at the ceiling), so it is never a row and never in the D-pad column. A click on it pops.
 pub(crate) const TITLE_KEY: u32 = crate::ui::table_screen::BAND_BASE;
 
+/// The stock fullscreen television action sheet's pointer-only Back button.
+pub(crate) const STOCK_SHEET_BACK: Rect = Rect::new(21.0, 20.0, 75.0, 75.0);
+
 /// Is `elem` the title band's pointer-only key ([`TITLE_KEY`])?
 pub(crate) fn is_title_key(elem: u32) -> bool {
     elem == TITLE_KEY
@@ -123,6 +126,8 @@ pub(crate) trait PopoverPanel {
     type Dest: Clone;
     fn form(&self) -> &FormTable<Self::Id, Self::Act, Self::Dest>;
     fn motion(&self) -> &PanelMotion;
+    /// A fullscreen stock action sheet has a fixed Back target and no sliding card.
+    fn fullscreen(&self) -> bool { false }
     /// The panel's natural (layout) rect.
     fn panel_rect(&self, measure: &dyn Measure) -> Rect;
     /// The card as drawn this frame.
@@ -191,7 +196,7 @@ pub(crate) fn popover_place<S: PopoverPanel, E: IndexElem>(
 ) -> Option<Placed> {
     let natural = s.panel_rect(measure);
     let clip = s.shown_rect(measure);
-    let dx = s.motion().live_dx();
+    let dx = if s.fullscreen() { 0.0 } else { s.motion().live_dx() };
     let placed = |rest: Rect, index: Option<u32>| Placed {
         rect: Rect::new(rest.x + dx, rest.y, rest.w, rest.h),
         rest_rect: rest,
@@ -199,6 +204,7 @@ pub(crate) fn popover_place<S: PopoverPanel, E: IndexElem>(
         index,
     };
     if key.index() == Some(TITLE_KEY) {
+        if s.fullscreen() { return Some(Placed { rect: STOCK_SHEET_BACK, rest_rect: STOCK_SHEET_BACK, clip: Rect::FULL, index: None }); }
         return Some(placed(s.form().table.title_rect(natural)?, None));
     }
     let i = s.form().index_of_key(RowKey(key.index()?))? as u32;
@@ -224,7 +230,7 @@ pub(crate) fn popover_register_stops<S: PopoverPanel, H: Host>(
 {
     let p = Painter::root();
     let r = s.panel_rect(f.measure);
-    let dx = s.motion().live_dx();
+    let dx = if s.fullscreen() { 0.0 } else { s.motion().live_dx() };
     let clip = s.shown_rect(f.measure);
     let moved = |rect: Rect| Rect::new(rect.x + dx, rect.y, rect.w, rect.h);
     let form = s.form();
@@ -246,14 +252,15 @@ pub(crate) fn popover_register_stops<S: PopoverPanel, H: Host>(
             );
         }
     }
-    if let Some(band) = form.table.title_rect(r) {
+    let title = if s.fullscreen() { Some(STOCK_SHEET_BACK) } else { form.table.title_rect(r) };
+    if let Some(band) = title {
         f.stop(
             p,
             Stop {
                 key: FocusKey { entry, elem: H::Elem::of_index(TITLE_KEY) },
                 rect: moved(band),
                 rest_rect: band,
-                clip,
+                clip: if s.fullscreen() { Rect::FULL } else { clip },
                 hover: Hover::Ignore,
                 activate: Activate::Direct,
             },

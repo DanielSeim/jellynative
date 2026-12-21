@@ -81,7 +81,7 @@ use crate::ui::frame::Budget;
 use crate::ui::geom::IndexElem;
 use nj_machine::machine::{Canon, Cx, EntryId, FocusKey, GroupId, Host, Measure};
 use crate::ui::popover::Popover;
-use crate::ui::screen::{At, Dir, DrawFrame, Focusable, GroupSpec, Part, Placed, Step, Activate, Hover, Stop};
+use crate::ui::screen::{At, Dir, DrawFrame, Focusable, GroupSpec, Part, Placed, Step};
 use crate::ui::form::{Activation, Form, FormId, FormSection, FormTable, RowKey, RowKind};
 use crate::ui::page_stack::{
     self, popover_group_of, popover_groups, popover_neighbour, popover_place,
@@ -1382,15 +1382,18 @@ impl TrackMenuState {
         self.renderer = sig.renderer;
         self.sub_sig = Some(sig);
         let (form, model) = self.sub_root_form(ps, meta);
-        self.root_tracks = if self.stock { visible_subs(ps, meta) } else { model
-            .sections
+        self.root_tracks = if self.stock {
+            visible_subs(ps, meta)
+        } else {
+            model.sections
             .iter()
             .flat_map(|sec| &sec.rows)
             .filter_map(|row| match row {
                 SubRow::Flat(t) | SubRow::InLanguage(t) => Some(t.i),
                 _ => None,
             })
-            .collect() };
+            .collect()
+        };
         self.other = if self.stock { Vec::new() } else { model.other };
         form
     }
@@ -1662,7 +1665,7 @@ impl TrackMenuState {
         if self.stock_root() {
             let p = Painter::root().alpha(appear);
             theme::draw_stock_page(p);
-            crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, STOCK_TRACK_BACK.inset(18.5), theme::stock_text());
+            crate::ui::icons::draw(p, crate::ui::icons::Icon::BackArrow, page_stack::STOCK_SHEET_BACK.inset(18.5), theme::stock_text());
             let title = if self.tab == 0 { nj_platform::i18n::msg::widgets_tracks_audio() } else { nj_platform::i18n::msg::widgets_tracks_subtitles() };
             self.form.table.draw_webos_choices(p, self.panel_rect(measure), title, measure);
             return;
@@ -1698,8 +1701,6 @@ impl TrackMenuState {
 /// which needs `&mut` for its own lazy layout work) stays a direct call on the owned `Panel` from
 /// `PlayerOverlayScreen::draw`'s `&mut self`; [`Part::draw`] below only registers stops, which is
 /// read-only geometry like everything else in this impl.
-const STOCK_TRACK_BACK: Rect = Rect::new(21.0, 20.0, 75.0, 75.0);
-
 pub(crate) struct TrackMenuPart<'a> {
     pub(crate) state: &'a TrackMenuState,
     pub(crate) entry: EntryId,
@@ -1716,6 +1717,7 @@ impl PopoverPanel for TrackMenuState {
     fn motion(&self) -> &PanelMotion {
         &self.motion
     }
+    fn fullscreen(&self) -> bool { self.stock_root() }
     fn panel_rect(&self, measure: &dyn Measure) -> Rect {
         TrackMenuState::panel_rect(self, measure)
     }
@@ -1738,14 +1740,6 @@ where
         popover_neighbour(self.state, self.entry, key, dir)
     }
     fn place(&self, key: &H::Elem, cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
-        if self.state.stock_root() {
-            let i = key.index()?;
-            if i == crate::ui::page_stack::TITLE_KEY { return Some(Placed { rect: STOCK_TRACK_BACK, rest_rect: STOCK_TRACK_BACK, clip: Rect::FULL, index: None }); }
-            let index = self.state.form.index_of_key(RowKey(i))? as u32;
-            let clip = self.state.panel_rect(cx.measure);
-            let rect = self.state.form.table.row_frame(clip, index as i32)?;
-            return Some(Placed { rect, rest_rect: rect, clip, index: Some(index) });
-        }
         popover_place(self.state, key, cx.measure)
     }
     fn reconcile(&self, want: FocusKey<H::Elem>, _cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
@@ -1778,17 +1772,6 @@ where
     /// popover's own paint happens directly on the owned state from `PlayerOverlayScreen::draw`
     /// (struct doc above).
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>, _rect: Rect) {
-        if self.state.stock_root() {
-            let p = Painter::root();
-            let clip = self.state.panel_rect(f.measure);
-            self.state.form.table.visible_row_frames(clip, |index, rect| {
-                if let Some(key) = self.state.form.key_at(index) {
-                    f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: H::Elem::of_index(key.0) }, rect, rest_rect: rect, clip, hover: Hover::Focus, activate: Activate::Direct });
-                }
-            });
-            f.stop(p, Stop { key: FocusKey { entry: self.entry, elem: H::Elem::of_index(crate::ui::page_stack::TITLE_KEY) }, rect: STOCK_TRACK_BACK, rest_rect: STOCK_TRACK_BACK, clip: Rect::FULL, hover: Hover::Ignore, activate: Activate::Direct });
-            return;
-        }
         popover_register_stops(self.state, self.entry, f);
     }
 }
