@@ -3196,7 +3196,7 @@ pub(crate) fn nav_tab(
         }
         HomeTab::LiveTv => {
             let Some(sid) = rig.chrome.live_server() else { return };
-            AppArg::LiveTv { sid }
+            AppArg::LiveTv { sid, library:None }
         }
     };
     nav_peer(d, arg, ret);

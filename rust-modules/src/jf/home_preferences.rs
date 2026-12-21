@@ -205,6 +205,12 @@ pub(crate) enum Landing {
     Artists,
     Playlists,
     Songs,
+    LivePrograms,
+    LiveGuide,
+    LiveChannels,
+    LiveRecordings,
+    LiveSchedule,
+    LiveSeries,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,6 +218,7 @@ pub(crate) enum LandingKind {
     Movies,
     Series,
     Music,
+    LiveTv,
 }
 
 impl LandingKind {
@@ -220,6 +227,7 @@ impl LandingKind {
             "movies" => Some(Self::Movies),
             "tvshows" => Some(Self::Series),
             "music" => Some(Self::Music),
+            "livetv" => Some(Self::LiveTv),
             _ => None,
         }
     }
@@ -230,6 +238,7 @@ impl LandingKind {
             Self::Movies => &[Movies, Suggestions, Favorites, Collections, Genres],
             Self::Series => &[Shows, Suggestions, Upcoming, Genres, Networks, Episodes],
             Self::Music => &[Albums, Suggestions, AlbumArtists, Artists, Playlists, Songs, Genres],
+            Self::LiveTv => &[LivePrograms, LiveGuide, LiveChannels, LiveRecordings, LiveSchedule, LiveSeries],
         }
     }
 }
@@ -252,6 +261,12 @@ impl Landing {
             Self::Artists => msg::music_artists(),
             Self::Playlists => msg::music_playlists(),
             Self::Songs => msg::music_tracks(),
+            Self::LivePrograms => msg::jellyfin_livetv_programs(),
+            Self::LiveGuide => msg::jellyfin_livetv_guide(),
+            Self::LiveChannels => msg::jellyfin_livetv_channels(),
+            Self::LiveRecordings => msg::jellyfin_livetv_recordings(),
+            Self::LiveSchedule => msg::jellyfin_livetv_schedule(),
+            Self::LiveSeries => msg::jellyfin_livetv_series(),
         }
     }
 

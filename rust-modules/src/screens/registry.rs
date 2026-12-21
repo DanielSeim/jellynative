@@ -1914,7 +1914,7 @@ pub(crate) enum AppArg {
         binding: Option<crate::jf::music::Binding>,
     },
     /// The Live TV tab of a signed-in Jellyfin server (`screens::livetv`).
-    LiveTv { sid: crate::catalog::ServerId },
+    LiveTv { sid: crate::catalog::ServerId, library: Option<i64> },
     /// The item context menu (`screens::item_menu`), presented on the shared `ModalStack` over
     /// whichever card surface the hold happened on. **Everything the popover is about travels on
     /// the argument** — the row, its server, the anchor it hangs beside, and the two bits an
@@ -1988,7 +1988,7 @@ pub(crate) enum AppArg {
 pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},RecentlyAdded{sid:u32,section:i64,episodes:bool,name:str},Favorites{sid:u32,group:str,instance:u32,token:u32,name:str},VideoLibrary{sid:u32,section:u64,name:str,series:bool},UserPreferences{sid:u32,name:str,server:str,page:u32},GlobalSearch{sid:u32}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute,NativePicker(PickerKind{code:u8,LibraryLanding:{sid:u32,instance:u32,token:u32,library:u64,kind:u8},PlaybackSkip:{sid:u32,instance:u32,token:u32,direction:u8},DateTimeLocale:{sid:u32,instance:u32,token:u32},NetworkBitrate:{sid:u32,instance:u32,token:u32,network:u8},SegmentAction:{sid:u32,instance:u32,token:u32,kind:u8}})},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
+     Playlists{sid:u32,item:Option<str>},Music{sid:u32,page:MusicPage},LiveTv{sid:u32,library:?i64},TracksPanel{page:i32,subject:Option<(u32,str,u32,u32)>},AboutPanel,PersonBio,CollectionAbout,AccountMenu,SyncPlayMenu,NavigationSidebar{tabs:[u32],selected:u32},\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},MusicItem{group:u8,binding:(u32,u32),can_queue:bool,row:MusicRow,source:MusicListing,query:{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64}}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,home_queue:[{sid:u32,rk:str,kind:u32}]},\
      Versions{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
@@ -2017,7 +2017,7 @@ impl LogicalState for AppArg {
                 c.u32(35).u32(u32::from(sid.raw())).bool(item.is_some());
                 if let Some(rk) = item { c.str(rk); }
             }
-            Self::LiveTv { sid } => { c.u32(37).u32(u32::from(sid.raw())); }
+            Self::LiveTv { sid, library } => { c.u32(37).u32(u32::from(sid.raw())).option(*library,|c,key|{c.u64(key as u64);}); }
             Self::Music { sid, page, .. } => { c.u32(40).u32(u32::from(sid.raw())); page.write(c); }
             Self::AccountMenu => { c.u32(8); }
             Self::SyncPlayMenu => { c.u32(42); }
@@ -2248,7 +2248,7 @@ where
                 Box::new(crate::screens::playlists::PlaylistsScreen::new_audio(entry, id, *sid, *binding, intent.clone())),
             AppArg::Music { sid, page, binding } => Box::new(crate::screens::music::MusicScreen::new(entry, id, *sid, page.clone(), *binding)),
             AppArg::Playlists { sid, item } => Box::new(crate::screens::playlists::PlaylistsScreen::new(entry, id, *sid, item.clone())),
-            AppArg::LiveTv { sid } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid)),
+            AppArg::LiveTv { sid, library } => Box::new(crate::screens::livetv::LiveTvScreen::new(entry, *sid, *library)),
             AppArg::NavigationSidebar { tabs, selected } => Box::new(
                 crate::screens::navigation_sidebar::NavigationSidebar::new(entry, tabs, *selected)),
             AppArg::AccountMenu => Box::new(crate::screens::account_menu::AccountMenuScreen::new(entry)),
@@ -2818,7 +2818,7 @@ mod arg_tests {
             assert!((r.chrome() == Chrome::TabBar), "a bar-wearing page carries the chip");
         }
         for r in [
-            AppArg::LiveTv { sid: crate::catalog::ServerId::UNSET },
+            AppArg::LiveTv { sid: crate::catalog::ServerId::UNSET, library:None },
             AppArg::Content(crate::screens::registry::ContentArg::Detail {
                 sid: crate::catalog::ServerId::UNSET, rk: String::new(),
             }),

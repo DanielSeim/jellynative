@@ -97,7 +97,7 @@ pub(crate) fn every_route() -> [AppArg; 16] {
         AppArg::Content(ContentArg::GlobalSearch(crate::jf::global_search::Scope {sid,binding:(0,0)})),
         AppArg::Search,
         AppArg::Playlists { sid, item: None },
-        AppArg::LiveTv { sid },
+        AppArg::LiveTv { sid, library:None },
         AppArg::Music { sid, page: crate::screens::music::Page::Libraries, binding: None },
         AppArg::Player,
     ]
