@@ -12,8 +12,19 @@ pub(super) fn seek_stays_hidden(ps: &crate::route::PlaybackSession, dismissed: b
 
 impl PlayerScreen {
     /// The newest tap remains the viewer's position until it can safely reach the pipeline.
-    pub(super) fn jump_position(&self, ps: &crate::route::PlaybackSession) -> i64 {
+    pub(crate) fn jump_position(&self, ps: &crate::route::PlaybackSession) -> i64 {
         self.queued_jump.unwrap_or_else(|| crate::player::intended_pos_ns(ps))
+    }
+
+    /// Chapter buttons use the same last-target behavior as rapid ordinary seeks.
+    pub(crate) fn defer_jump_if_busy(&mut self, ps: &crate::route::PlaybackSession, target: i64) -> bool {
+        if crate::player::loading(ps) || crate::player::seek_preroll_active() {
+            self.queued_jump = Some(target);
+            true
+        } else {
+            self.queued_jump = None;
+            false
+        }
     }
 
     /// Background suspension saves this target into its reload, consuming the deferred request.
@@ -55,10 +66,7 @@ impl PlayerScreen {
         else { self.hud.dismissed = false; self.hud.extend(now, input::HUD_LINGER_MS); }
         // A second av_seek while the first keyframe is still queued can anchor stale packets.
         // Keep only the latest destination until both the seek and paused-frame prime finish.
-        if crate::player::loading(ps) || crate::player::seek_preroll_active() {
-            self.queued_jump = Some(target);
-        } else {
-            self.queued_jump = None;
+        if !self.defer_jump_if_busy(ps, target) {
             Self::ask(fx, PlayerReq::CommitSeek(target));
         }
         self.publish();

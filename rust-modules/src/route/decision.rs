@@ -7306,6 +7306,48 @@ fn request_explicit_queue(ps: &mut PlaybackSession, meta: &mut crate::stores::me
     request_play_inner(ps, meta, request, 0, None, None, false)
 }
 
+/// The occurrence, rather than a rating key lookup, determines signed explicit navigation.
+fn explicit_video_neighbour(ps: &PlaybackSession, forward: bool) -> Option<(&ExplicitQueue, usize)> {
+    let queue = ps.request.as_ref()?.explicit_queue.as_ref()?;
+    let current = queue.rows.get(queue.index)?;
+    if current.sid != cur_sid(ps) || current.rk != cur_rk(ps)
+        || crate::jf::favorites::binding(current.sid) != Some(queue.binding) { return None; }
+    let index = if forward { queue.index.checked_add(1)? } else { queue.index.checked_sub(1)? };
+    queue.rows.get(index)?;
+    Some((queue, index))
+}
+
+pub(crate) fn video_neighbours(ps: &PlaybackSession) -> (bool, bool) {
+    if explicit_queue_active(ps) {
+        (explicit_video_neighbour(ps, false).is_some(), explicit_video_neighbour(ps, true).is_some())
+    } else { episode_neighbours(ps) }
+}
+
+pub(crate) fn adjacent_video(ps: &PlaybackSession, forward: bool) -> Option<UpNext> {
+    if explicit_queue_active(ps) {
+        let (queue, index) = explicit_video_neighbour(ps, forward)?;
+        explicit_up_next_of(&queue.rows[index])
+    } else { adjacent_episode(ps, forward) }
+}
+
+/// Explicit previous/next commands keep duplicate occurrences distinct and preserve the repeat mode.
+pub(crate) fn request_play_video_neighbour(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::MetadataStore,
+    u: UpNext, ctx: &str, resume_ns: i64, forward: bool) -> bool {
+    if explicit_queue_active(ps) {
+        let Some((queue, index)) = explicit_video_neighbour(ps, forward) else { return false };
+        if queue.rows[index].rk != u.rk { return false; }
+        let mut queue = queue.clone();
+        queue.index = index;
+        let mode = ps.video_repeat;
+        let origin = ps.repeat_origin.clone();
+        let started = request_explicit_queue(ps, meta, queue, ctx);
+        if started { preserve_video_repeat(ps, mode, origin); }
+        started
+    } else {
+        request_play_up_next(ps, meta, u, ctx, resume_ns)
+    }
+}
+
 pub(crate) fn explicit_queue_active(ps: &PlaybackSession) -> bool {
     ps.request.as_ref().is_some_and(|request| request.explicit_queue.is_some())
 }

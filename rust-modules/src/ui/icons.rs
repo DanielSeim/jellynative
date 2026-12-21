@@ -281,6 +281,8 @@ pub enum Icon {
     ForwardArrow,
     StockClosedCaption,
     StockFavorite,
+    StockPreviousChapter,
+    StockNextChapter,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -327,6 +329,8 @@ fn src(id: Icon) -> &'static str {
         Icon::Cc => include_str!("../../../assets/icons/cc.svg"),
         Icon::StockClosedCaption => include_str!("../../../assets/icons/stock-closed-caption.svg"),
         Icon::StockFavorite => include_str!("../../../assets/icons/stock-favorite.svg"),
+        Icon::StockPreviousChapter => include_str!("../../../assets/icons/stock-previous-chapter.svg"),
+        Icon::StockNextChapter => include_str!("../../../assets/icons/stock-next-chapter.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
         Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),

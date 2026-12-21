@@ -1896,6 +1896,7 @@ pub(crate) unsafe fn land_results(app: &mut App, fr: &mut Frame) {
                         &mut app.adapters.player,
                         fr.ctrl,
                         fr.now,
+                        &mut app.repause_at,
                         &mut app.refresh_hubs_at,
                         &mut app.pages,
                         &mut app.bridge,
