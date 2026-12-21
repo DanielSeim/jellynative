@@ -773,7 +773,7 @@ impl TableView {
             if active { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
             let ink = if active { theme::TINT_WHITE } else { theme::stock_text() };
             if row.checked {
-                icons::draw(p, icons::Icon::Check, Rect::new(rect.x + 34.0, rect.cy() - 13.0, 26.0, 26.0), ink);
+                icons::draw(p, icons::Icon::Check, Rect::new(rect.x + 29.0, rect.cy() - 18.0, 36.0, 36.0), ink);
             }
             let leading = if choices { 114.0 } else { 30.0 };
             let aside_w = row.readout().map_or(0.0, |text| measure.width_str(text, theme::size::CAPTION, false) + 28.0)

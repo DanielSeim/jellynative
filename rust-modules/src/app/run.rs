@@ -2225,6 +2225,8 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         // frame: `PlayerOverlayScreen::step`'s `Tick` arm.)
         // Re-samples on its own 2 Hz hold; a no-op when the panel is off.
         app.diagnostics.update(&app.player.session, fr.now);
+        let player_open = super::bridge::player(&app.pages).is_some();
+        app.bridge.playback_information.update(&app.player.session, player_open, fr.now);
         // …and the lab upload's toast, which expires on a clock rather than a spring.
         crate::lab::update(fr.now);
         #[cfg(feature = "threadcheck")]
@@ -2492,6 +2494,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                         // rects. See `bridge::player_diagnostics_visible` (issue #163).
                         if super::bridge::player_diagnostics_visible(&app.pages) {
                             app.diagnostics.draw();
+                            app.bridge.playback_information.draw();
                         }
                     } else {
                         // Open the shared popover frame FIRST: it takes this frame's page damage

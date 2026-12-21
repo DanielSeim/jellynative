@@ -5018,6 +5018,11 @@ fn is_no_video_copy(ps: &PlaybackSession) -> bool {
 fn cur_ceiling(ps: &PlaybackSession) -> Option<crate::catalog::Ceiling> {
     ps.cur_contract.ceiling
 }
+
+/// The current physical route bitrate limit, used by the stock Auto quality readout.
+pub(crate) fn active_quality_limit_kbps(ps: &PlaybackSession) -> Option<i64> {
+    cur_ceiling(ps).map(|ceiling| ceiling.max_kbps)
+}
 fn cur_delivery(ps: &PlaybackSession) -> crate::catalog::TranscodeDelivery {
     ps.cur_contract.delivery
 }
