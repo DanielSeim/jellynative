@@ -387,11 +387,15 @@ pub fn shipped(name: &str) -> &'static Result<Coverage, String> {
     static REG: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static BOLD: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static CJK: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static STOCK: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static STOCK_BOLD: OnceLock<Result<Coverage, String>> = OnceLock::new();
     let slot = match name {
         "appfont.ttf" => &REG,
         "appfont-bold.ttf" => &BOLD,
         "appfont-cjk.ttf" => &CJK,
-        other => panic!("no shipped-font slot for {other:?} — add one beside the other three"),
+        "stock-ui.ttf" => &STOCK,
+        "stock-ui-bold.ttf" => &STOCK_BOLD,
+        other => panic!("no shipped-font slot for {other:?} — add a cache slot"),
     };
     slot.get_or_init(|| {
         // The fonts are repository payload, not crate data — `pkg/` sits beside `rust-modules/`.
@@ -501,16 +505,36 @@ pub mod advances {
         }
     }
 
-    /// One of the two shipped text faces, parsed once for the test binary.
-    pub fn shipped(bold: bool) -> &'static Face {
+    /// The native UI uses the stock Arial-compatible face for a complete supported string and
+    /// keeps the established Inter fallback for mixed or otherwise unsupported text.
+    pub struct UiFace {
+        primary: Face,
+        fallback: Face,
+    }
+
+    impl UiFace {
+        pub fn width(&self, s: &str, size: i32) -> f32 {
+            let supported = s.chars().all(|ch| self.primary.glyph.contains_key(&(ch as u32))
+                && self.fallback.glyph.contains_key(&(ch as u32)));
+            let face = if s.is_ascii() || supported { &self.primary } else { &self.fallback };
+            face.width(s, size)
+        }
+    }
+
+    /// Actual native UI faces, parsed once for the test binary.
+    pub fn shipped(bold: bool) -> &'static UiFace {
         use std::sync::OnceLock;
-        static REG: OnceLock<Face> = OnceLock::new();
-        static BOLD: OnceLock<Face> = OnceLock::new();
-        let (slot, name) = if bold { (&BOLD, "appfont-bold.ttf") } else { (&REG, "appfont.ttf") };
+        static REG: OnceLock<UiFace> = OnceLock::new();
+        static BOLD: OnceLock<UiFace> = OnceLock::new();
+        let (slot, primary, fallback) = if bold { (&BOLD, "stock-ui-bold.ttf", "appfont-bold.ttf") }
+            else { (&REG, "stock-ui.ttf", "appfont.ttf") };
         slot.get_or_init(|| {
-            let p = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../pkg")).join(name);
-            let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-            Face::parse(&bytes).unwrap_or_else(|| panic!("{}: unreadable metrics tables", p.display()))
+            let read = |name| {
+                let p = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../pkg")).join(name);
+                let bytes = std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                Face::parse(&bytes).unwrap_or_else(|| panic!("{}: unreadable metrics tables", p.display()))
+            };
+            UiFace { primary: read(primary), fallback: read(fallback) }
         })
     }
 
@@ -632,6 +656,23 @@ mod tests {
             "pkg/{font} does not cover the declared set:\n  {}",
             gaps.join("\n  ")
         );
+    }
+
+    #[test]
+    fn stock_reference_faces_cover_german_and_match_measured_arial_advances() {
+        let sample = "My Media | Einstellungen | 00:11:22";
+        let german = "ÄÖÜäöüß Einstellungen Wiedergabe Übersicht";
+        for (bold, name, measured) in [(false, "stock-ui.ttf", 426.2783),
+            (true, "stock-ui-bold.ttf", 450.2461)] {
+            let coverage = cov(name);
+            assert!(german.chars().all(|ch| coverage.contains(ch as u32)));
+            let face = advances::shipped(bold);
+            let width = face.width(sample, 27);
+            // Old SDL_ttf rounds advances per glyph. The reference browser retains fractional
+            // kerning and advances, so allow that bounded difference for this complete string.
+            assert!((width - measured).abs() <= 10.0, "{name}: {width} vs {measured}");
+            assert_eq!(face.width("1111", 27), face.width("8888", 27));
+        }
     }
 
     #[test]
