@@ -22,7 +22,7 @@ use crate::ui::table_screen::{Header, TableScreen};
 use crate::ui::text_view::TextView;
 use crate::ui::{theme, widgets, Rect};
 use nj_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
-    Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId, TextEdit};
+    Handled, InputKind, InstanceId, Key, LogicalState, Machine, MachineId};
 use nj_machine::present::Provenance;
 use nj_platform::i18n::msg;
 
@@ -32,8 +32,6 @@ mod controls;
 mod queue_panel;
 #[path = "music_library_tabs.rs"]
 mod library_tabs;
-#[path = "music_library_search.rs"]
-mod library_search;
 #[path = "music_album_grid.rs"]
 mod album_grid;
 #[path = "music_lyrics.rs"]
@@ -50,7 +48,7 @@ mod album_filters;
 mod suggestions;
 
 pub(crate) const NAME: &str = "music";
-pub(crate) const SHAPE: &str = "Music{page:MusicPage,group_access:bool,group_member:bool,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:opt<u64>,playlist_revision:u64,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,search:opt<{draft:str,caret:u64,term:str,delay:u32,editing:bool,next_key:u32,top:u8,shelves:[{next:u64,loading:bool,failed:bool,left:u64,shape:u8,rows:[{key:u32,row:MusicRow,aspect:opt<f64bits>,year:opt<i64>}]};4]}>,playback_skip:(u8,u8)};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),Search{library:i64,name:str},PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}|Delete{playlist:i64,name:str}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
+pub(crate) const SHAPE: &str = "Music{page:MusicPage,group_access:bool,group_member:bool,busy:bool,failed:bool,changed:bool,next:u64,total:opt<u64>,rows:[MusicRow],sel:u32,scroll:f32,player_available:bool,queue_len:u64,current_song:opt<MusicRow>,song_favorite:opt<bool>,song_favorite_read:bool,song_favorite_write:opt<u64>,playing:opt<{phase:u8,paused:bool,position:u64,seekable:bool,pcm:if_active<{codec:str,rate:u32,channels:u8,bits:u8}>,queue:{index:u64,len:u64,shuffle:bool,repeat:u8,loading:bool,failed:bool}}>,queue_panel:{top:u64,len:u64,current:u64,revision:u64},category_queries:[{sort:u8,descending:bool,favorites:bool,initial:u8,facets:[[str];4],random_seed:u64};4],artist_views:[u8;3],album_menu:u8,category_facets:[{available:opt<u64>,loading:bool,failed:bool,expanded:u8};4],suggestions:{shelves:[{left:u64,next_key:u32,attempted:opt<u64>,loading:bool,published:bool,failed:bool,cards:[{key:u32,album:bool,row:MusicRow}]};3],scroll:u64,revision:u64},parent_detail:opt<{row:MusicRow,aspect:opt<f64bits>,genres:[str],favorite:bool,artist:opt<{id:u64,name:str}>,can_edit:bool}>,refreshing_playlist:opt<u64>,playlist_revision:u64,album_more_open:bool,favorite_pending:bool,favorite_failed:bool,playback_skip:(u8,u8)};MusicPage{Libraries,Categories{library:i64,name:str},List{library:i64,listing:MusicListing,name:str},Track{row:MusicRow,source:MusicListing},Playing(MusicRow),PlaylistEditor{intent:Edit{playlist:i64,name:str}|Add{song:i64}|SaveQueue{songs:[i64]}|Delete{playlist:i64,name:str}},Lyrics,QueueMenu};MusicListing{Libraries,Category{library:i64,kind:u8},Albums{library:i64,filter:u8,id:i64},AlbumTracks(i64),PlaylistTracks(i64),Favorites{group:u8},ArtistAlbums(i64),InstantMix,ArtistTracks{artist:i64,library:opt<i64>,album_artist:bool}};MusicRow{id:i64,position:u64,name:str,artwork:str,artist:str,album:str,duration:i64,disc:opt<i64>,track:opt<i64>}";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Page {
@@ -59,7 +57,6 @@ pub(crate) enum Page {
     List { library: i64, listing: Listing, name: String },
     Track { row: Box<music::Row>, source: Listing },
     Playing(Box<music::Row>),
-    Search { library: i64, name: String },
     PlaylistEditor(crate::jf::playlists::AudioIntent),
     Lyrics,
     QueueMenu,
@@ -88,7 +85,7 @@ impl Page {
             Self::Libraries => Some(Listing::Libraries),
             Self::List { listing, .. } => Some(*listing),
             Self::Categories { library, .. } => Some(Listing::Category { library: *library, category: Category::Albums }),
-            Self::Track { .. } | Self::Playing(_) | Self::Search { .. } | Self::PlaylistEditor(_) | Self::Lyrics | Self::QueueMenu => None,
+            Self::Track { .. } | Self::Playing(_) | Self::PlaylistEditor(_) | Self::Lyrics | Self::QueueMenu => None,
         }
     }
 
@@ -137,7 +134,7 @@ impl Page {
     }
 
     pub(crate) fn uses_tv_header(&self) -> bool {
-        matches!(self, Self::Search { .. } | Self::Playing(_) | Self::Lyrics | Self::QueueMenu) ||
+        matches!(self, Self::Playing(_) | Self::Lyrics | Self::QueueMenu) ||
             matches!(self.listing(), Some(Listing::Category { .. } | Listing::AlbumTracks(_) | Listing::PlaylistTracks(_)))
             || self.artist_source().is_some()
     }
@@ -145,7 +142,7 @@ impl Page {
     fn title(&self) -> &str {
         match self {
             Self::Libraries => msg::music_title(),
-            Self::Categories { name, .. } | Self::List { name, .. } | Self::Search { name, .. } => name,
+            Self::Categories { name, .. } | Self::List { name, .. } => name,
             Self::Track { row, .. } | Self::Playing(row) => &row.name,
             Self::PlaylistEditor(_) => msg::jellyfin_playlist_title(),
             Self::Lyrics => msg::music_lyrics(),
@@ -261,7 +258,6 @@ impl LogicalState for Page {
             Self::QueueMenu => "queue-menu",
             Self::Track { .. } => "song-info",
             Self::Playing(_) => "now-playing",
-            Self::Search { .. } => "music-search",
         });
     }
 
@@ -275,7 +271,6 @@ impl LogicalState for Page {
             }
             Self::Track { row, source } => { c.u8(3); write_row(c, row); write_listing(c, *source); }
             Self::Playing(row) => { c.u8(4); write_row(c, row); }
-            Self::Search { library, name } => { c.u8(5).u64(*library as u64).str(name); }
             Self::Lyrics => { c.u8(7); }
             Self::QueueMenu => { c.u8(8); }
             Self::PlaylistEditor(intent) => {
@@ -366,7 +361,6 @@ pub(crate) struct MusicScreen {
     album_menu: Option<album_tools::Menu>,
     category_filters: [album_filters::Filters; 4],
     suggestions: suggestions::Shelves,
-    search: Option<library_search::Search>,
     form: FormTable<Action, (), Infallible>,
     ground: RouteGround,
     ground_ready: bool,
@@ -388,7 +382,6 @@ impl MusicScreen {
         };
         let changed = binding.is_none() || binding != music::binding(sid);
         let next = page.listing().filter(|_| !changed).map(|_| 0);
-        let search = matches!(page, Page::Search { .. }).then(library_search::Search::default);
         let preferences = match (page.listing(), binding) {
             (Some(Listing::Category { library, .. }), Some(binding)) if !changed =>
                 music::browse_preferences(sid, binding, library),
@@ -399,7 +392,7 @@ impl MusicScreen {
             receipt: None, parent_detail: None, refreshing_playlist: None, playlist_revision: crate::jf::playlists::audio_revision(), album_more_open: false, favorite_receipt: None, favorite_failed: false, next, total: None, failed: false, changed,
             playing: None, current_song: None, song_favorite: None, song_favorite_read: None, song_favorite_write: None, player_available: false, queue_len: 0, player_status: String::new(), queue_panel: Default::default(), category_queries: [albums, album_artists, artists, preferences.songs], artist_views: preferences.artist_views, album_menu: None,
             category_filters: Default::default(),
-            suggestions: Default::default(), search,
+            suggestions: Default::default(),
             form: FormTable::new(BAND),
             ground: RouteGround::new(), ground_ready: false }
     }
@@ -555,10 +548,6 @@ impl MusicScreen {
             result_count: category.browse_option_index().and(self.total).map(|total| (self.rows.len(), total)) })
     }
 
-    fn search_view(&self) -> Option<library_search::SearchView<'_>> {
-        Some(library_search::SearchView { entry: self.entry, search: self.search.as_ref()? })
-    }
-
     fn now_playing(&self) -> Option<&music::Row> {
         match (&self.page, self.changed) {
             (Page::Playing(row), false) => Some(self.current_song.as_ref().unwrap_or(row)),
@@ -585,7 +574,6 @@ impl MusicScreen {
 
     fn status(&self) -> &str {
         if self.changed { msg::music_changed() }
-        else if let Some(search) = &self.search { search.status() }
         else if matches!(self.page, Page::Playing(_)) { &self.player_status }
         else if self.receipt.is_some() { msg::music_loading() }
         else if self.favorite_failed { msg::music_favorite_failed() }
@@ -895,8 +883,6 @@ impl MusicScreen {
             self.category_filters = Default::default();
             self.total = None;
             self.suggestions = Default::default();
-            self.search_keyboard(false, fx);
-            self.search = None;
             self.rows.clear();
             self.parent_detail = None;
             self.song_favorite = None;
@@ -1008,79 +994,6 @@ impl MusicScreen {
         self.rebuild(prefer, move_focus, fx);
     }
 
-    fn request_search<H: AppLike>(&mut self, kind: music::SearchKind, fx: &mut Effects<'_, H>) {
-        let (Some(search), Some(binding), Page::Search { library, .. }) =
-            (&mut self.search, self.binding, &self.page) else { return; };
-        let Some(start) = search.next(kind) else { return; };
-        let term = search.term().to_owned();
-        let (reply, receipt) = mpsc::channel();
-        search.requesting(kind, receipt);
-        fx.push(Fx::App(AppFx::MusicSearch { sid: self.sid, binding, library: *library, kind, start, term, reply }));
-        fx.invalidate(Provenance::Input);
-    }
-
-    fn poll_search<H: AppLike>(&mut self, elapsed_us: u32, focus: Option<u32>, fx: &mut Effects<'_, H>) {
-        let Some(search) = &mut self.search else { return; };
-        let due = search.due(elapsed_us);
-        let (changed, next_focus) = search.poll(focus);
-        if let Some(elem) = next_focus { self.focus_on(elem, fx); }
-        if changed { fx.invalidate(Provenance::Input); }
-        if due {
-            for kind in music::SearchKind::ALL { self.request_search(kind, fx); }
-        }
-    }
-
-    fn search_keyboard<H: AppLike>(&mut self, up: bool, fx: &mut Effects<'_, H>) {
-        let Some(search) = &mut self.search else { return; };
-        if search.editing() == up { return; }
-        search.set_editing(up);
-        fx.push(Fx::Deliver(MachineId::Instance(self.instance), Delivery::Keyboard { up }));
-        fx.invalidate(Provenance::Input);
-    }
-
-    fn search_input<H: AppLike>(&mut self, kind: &InputKind<u32>, fx: &mut Effects<'_, H>) -> bool {
-        let Some(search) = &mut self.search else { return false; };
-        let editing = search.editing();
-        let edit = match kind {
-            InputKind::SystemKeyboard(up) => {
-                search.set_editing(*up);
-                fx.invalidate(Provenance::Input);
-                return true;
-            }
-            InputKind::Text(edit) if editing => edit.clone(),
-            InputKind::Key { key, sym, edge, .. } if editing && *edge != Edge::Up => match (*key, *sym) {
-                (Key::Left, _) => TextEdit::Left,
-                (Key::Right, _) => TextEdit::Right,
-                (_, consts::SDLK_BACKSPACE) => TextEdit::Backspace,
-                (_, consts::SDLK_CLEAR) => TextEdit::Clear,
-                (Key::Back | Key::Ok, _) => { self.search_keyboard(false, fx); return true; }
-                (Key::Down, _) => {
-                    let first = search.first();
-                    self.search_keyboard(false, fx);
-                    if let Some(key) = first { self.focus_on(key, fx); }
-                    return true;
-                }
-                _ => return false,
-            },
-            _ => return false,
-        };
-        search.edit(&edit);
-        fx.invalidate(Provenance::Input);
-        true
-    }
-
-    fn open_search_hit(&self, kind: music::SearchKind, key: u32) -> Option<ContentReq> {
-        let Page::Search { library, .. } = self.page else { return None; };
-        let row = self.search.as_ref()?.row(kind, key)?;
-        let listing = match kind {
-            music::SearchKind::Playlists => Listing::PlaylistTracks(row.id),
-            music::SearchKind::Albums => Listing::AlbumTracks(row.id),
-            music::SearchKind::Artists => Listing::Albums { library, filter: AlbumFilter::Artist(row.id) },
-            music::SearchKind::Songs => return Some(ContentReq::MusicPlaySelection { row: Box::new(row.clone()), mix: false }),
-        };
-        Some(ContentReq::Music(Page::List { library, listing, name: row.name.clone() }))
-    }
-
     fn transport(&self, key: consts::Key) -> Option<ContentReq> {
         use consts::Key;
         match (&self.page, key) {
@@ -1110,24 +1023,6 @@ impl MusicScreen {
     }
 
     fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
-        if let Some(search) = &self.search {
-            use library_search::Command;
-            let request = match search.command(elem) {
-                Some(Command::Edit) => { self.search_keyboard(!search.editing(), fx); return; }
-                Some(Command::Field) => { self.focus_on(library_search::FIELD, fx); return; }
-                Some(Command::More(kind)) => { self.request_search(kind, fx); return; }
-                Some(Command::Hit(kind, key)) => self.open_search_hit(kind, key),
-                Some(Command::Back) => Some(ContentReq::Back),
-                Some(Command::Home) => Some(ContentReq::MainTab(HomeTab::Home)),
-                Some(Command::Profile) => Some(ContentReq::Account),
-                None => None,
-            };
-            if let Some(request) = request {
-                self.search_keyboard(false, fx);
-                fx.push(Fx::App(AppFx::Content(request)));
-            }
-            return;
-        }
         if self.is_parent_detail() && self.album_more_open {
             use album_detail::{MENU_ARTIST, MENU_EDIT, MENU_NEXT, MENU_QUEUE};
             if elem == BACK {
@@ -1344,15 +1239,12 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
             ScreenEvent::Mount => {
                 self.sync_player(cx, fx);
                 self.request(fx);
-                if self.search.is_some() { self.focus_on(library_search::FIELD, fx); }
-                else { self.rebuild(None, false, fx); }
+                self.rebuild(None, false, fx);
             }
             ScreenEvent::Uncover if self.is_playlist_detail() || (self.playlist_revision != crate::jf::playlists::audio_revision() && matches!(self.page.listing(),
                 Some(Listing::Category { category: Category::Playlists, .. } | Listing::Favorites(MusicGroup::Playlists)))) => {
                 self.refresh_playlist(fx);
             }
-            ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover | ScreenEvent::Suspend
-                if self.search.is_some() => self.search_keyboard(false, fx),
             ScreenEvent::Tick(t) => {
                 let focus = cx.focus.current;
                 let table = focus.is_none_or(|key| key.entry == self.entry
@@ -1363,9 +1255,8 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     .map_or(0, |stamp| stamp.revision);
                 let focused_elem = focus.filter(|key| key.entry == self.entry).map(|key| key.elem);
                 self.poll(table, focused_elem, revision, fx);
-                self.poll_search(t.dt_us, focused_elem, fx);
                 self.sync_player(cx, fx);
-                if self.search.is_none() && self.now_playing().is_none() && self.category_grid().is_none() && self.suggestions().is_none() && self.detail_view().is_none() {
+                if self.now_playing().is_none() && self.category_grid().is_none() && self.suggestions().is_none() && self.detail_view().is_none() {
                     let height = self.view().table.frame.h;
                     self.form.table.update(t.dt(), height);
                 }
@@ -1404,7 +1295,6 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                     fx.push(Fx::App(AppFx::Content(ContentReq::MusicSeekTo(target))));
                 }
             }
-            ScreenEvent::Input(input) if self.search_input(&input.kind, fx) => {},
             ScreenEvent::Input(input) if matches!(&input.kind, InputKind::Key {
                 key: Key::Right, edge: Edge::Down, at_edge: true, ..
             }) => {
@@ -1425,10 +1315,7 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
                 }
             }
             ScreenEvent::FocusMoved { to, .. } => {
-                if let Some(search) = &mut self.search {
-                    search.follow(to.elem);
-                    if to.elem != library_search::FIELD { self.search_keyboard(false, fx); }
-                } else if self.suggestions().is_some() {
+                if self.suggestions().is_some() {
                     self.suggestions.follow(to.elem);
                 } else {
                     super::family::form_focus(&mut self.form, to.elem);
@@ -1457,7 +1344,6 @@ impl<H: PlayerLike> Machine<H> for MusicScreen {
 
 impl<H: AppLike> Focusable<H> for MusicScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        if let Some(view) = self.search_view() { view.groups(cx, out); return; }
         if let Some(view) = self.detail_view() { view.groups(cx, out); return; }
         if let Some(tools) = self.album_tools() {
             if tools.menu.is_some() { tools.groups(cx, out); return; }
@@ -1473,7 +1359,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         }
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
-        if let Some(view) = self.search_view() { return view.group_of(key, cx); }
         if let Some(view) = self.detail_view() { return view.group_of(key, cx); }
         if let Some(tools) = self.album_tools() {
             let group = tools.group_of(key, cx);
@@ -1487,7 +1372,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         })
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
-        if let Some(view) = self.search_view() { return view.neighbour(key, dir, cx); }
         if let Some(view) = self.detail_view() { return view.neighbour(key, dir, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some() || tools.group_of(&key.elem, cx).is_some()) {
             return tools.neighbour(key, dir, cx);
@@ -1501,7 +1385,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         else { self.view().neighbour(key, dir, cx) }
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
-        if let Some(view) = self.search_view() { return view.place(key, cx, at); }
         if let Some(view) = self.detail_view() { return view.place(key, cx, at); }
         if let Some(tools) = self.album_tools() {
             let placement = tools.place(key, cx, at);
@@ -1515,7 +1398,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         })
     }
     fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if let Some(view) = self.search_view() { return view.reconcile(want, cx); }
         if let Some(view) = self.detail_view() { return view.reconcile(want, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some() || tools.group_of(&want.elem, cx).is_some()) {
             return tools.reconcile(want, cx);
@@ -1533,7 +1415,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
         else { self.view().reconcile(want, cx) }
     }
     fn seat(&self, group: GroupId, from: Placed, cx: &Cx<'_, H>) -> FocusKey<u32> {
-        if let Some(view) = self.search_view() { return view.seat(group, from, cx); }
         if let Some(view) = self.detail_view() { return view.seat(group, from, cx); }
         if let Some(tools) = self.album_tools().filter(|tools| tools.menu.is_some()
             || matches!(group, album_tools::TOOLBAR | album_tools::RAIL)) {
@@ -1551,7 +1432,6 @@ impl<H: AppLike> Focusable<H> for MusicScreen {
 
 impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn links(&self, out: &mut Vec<crate::ui::screen::Link>) {
-        if let Some(view) = self.search_view() { view.links(out); return; }
         if let Some(view) = self.detail_view() { view.links(out); return; }
         if self.album_menu.is_some() { return; }
         if self.now_playing().is_some() {
@@ -1601,12 +1481,6 @@ impl<H: PlayerLike> Screen<H> for MusicScreen {
     fn prepare(&mut self, _: &mut Budget, _: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         self.ground_ready = f.page_alpha >= 0.995;
-        if let Some(view) = self.search_view() {
-            let painter = f.painter.alpha(f.page_alpha);
-            painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
-            view.draw(f, painter, self.sid, self.binding == music::binding(self.sid));
-            return;
-        }
         if let Some(view) = self.detail_view() {
             let painter = f.painter.alpha(f.page_alpha);
             painter.rrect(Rect::FULL, 0.0, 0.0, theme::SURFACE_APP);
@@ -1670,7 +1544,6 @@ impl LogicalState for MusicScreen {
                 let _ = write!(out, " favorite={} favorite_pending={}", detail.favorite, self.favorite_receipt.is_some());
             }
         }
-        if let Some(search) = &self.search { search.probe(out); }
         if let Some(state) = self.playing {
             if let Some(favorite) = self.song_favorite {
                 let _ = write!(out, " song_favorite={} song_favorite_pending={}", favorite,
@@ -1731,8 +1604,6 @@ impl LogicalState for MusicScreen {
         }
         c.option(self.refreshing_playlist, |c, revision| { c.u64(revision); });
         c.u64(self.playlist_revision).bool(self.album_more_open).bool(self.favorite_receipt.is_some()).bool(self.favorite_failed);
-        c.bool(self.search.is_some());
-        if let Some(search) = &self.search { search.write(c); }
         let skip = crate::jf::store::current_skip_lengths();
         c.u8(skip.forward as u8).u8(skip.back as u8);
     }

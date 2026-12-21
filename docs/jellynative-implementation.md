@@ -167,17 +167,15 @@ My Media row loads its Albums tab directly, following the [Jellyfin TV reference
 The horizontal tabs keep the current category outside the Back stack. The library header follows
 the Jellyfin TV tab spacing and focus colors and shows the local clock and signed-in profile.
 The profile opens the existing account menu. Up from the results returns to the tabs. Down
-returns to the results, and Back returns to the library's caller. The search button opens a
-native search page for that library. It uses the TV-style header, a centered field backed by
-the system keyboard, and horizontal cover rows for playlists, artists, albums and songs. The music library header follows the 1080p TV reference with a 117px bar, a horizontally clipped tab row that follows focus, and cyan active and focused tab labels.
-The search sends the active library ID for every group. The Playlists tab can also show the
-viewer's playlists outside that library. Artist, album and playlist rows pick a cover shape from
-the first page's median artwork ratio and retain it while loading more. Songs use square artwork.
-Album captions show the production year when Jellyfin provides one. A paging request keeps its
-control focused while it loads and advances to the first new cover if the viewer stays on that
-control. Playlist results open in their saved track order, albums and artists open their music
-pages, and choosing a song opens the fullscreen player. Back restores focus to the library search
-button. The shared group owner also supports music playback; the scoped search header still needs its group affordance.
+returns to the results, and Back returns to the library's caller. The music library header follows
+the 1080p TV NativeShell reference with a 117px bar, a horizontally clipped tab row that follows
+focus, and cyan active and focused tab labels. Its Search action opens the shared signed-account
+global Search, including music playlists, artists, albums and songs alongside other server media.
+The centered field, native keyboard, result navigation and active Player and SyncPlay controls
+share that mounted Search screen. Playlist results retain saved track order, album and artist
+results open their native music details, and a song opens the fullscreen player. Back restores
+focus to the library Search button. Official NativeShell proof 50697123067 verified that the
+music-library Search button opens the common global route and its active Player shortcut.
 Suggestions loads the library's recently added music and two account-scoped playback history
 shelves independently. The recently added shelf groups new tracks by album. The two played
 shelves use Jellyfin's playback date and play count, and start an Instant Mix from the

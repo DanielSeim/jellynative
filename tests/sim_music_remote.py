@@ -200,24 +200,21 @@ def music_handler(regular, short, requested, offsets, opened_sections, artwork, 
                 stopped = any(path.endswith("/Stopped") for path, _ in reports)
                 items = [tracks[2], tracks[0]] if stopped else [tracks[0]]
                 return self._send(200, mock_jf.json_bytes({"Items": items}))
-            if q.get("SearchTerm") == ["Fixture"] and url.path in ("/Artists", "/Items"):
-                assert q["ParentId"] == [MUSIC_ID] and q["userId"] == [mock_jf.USER_ID], q
-                start = int(q["StartIndex"][0])
-                kind = "Artist" if url.path == "/Artists" else q["IncludeItemTypes"][0]
-                assert q["Fields"] == ["PrimaryImageAspectRatio"], q
-                if kind == "Playlist":
-                    assert q["MediaTypes"] == ["Audio"], q
-                matches = {
-                    "Playlist": [audio_playlist],
-                    "Artist": [mock_jf.item("8" * 32, "MusicArtist", "Fixture Artist")],
-                    "MusicAlbum": [album],
-                    "Audio": tracks,
-                }[kind]
-                music_queries.append((kind, start))
-                limit = int(q["Limit"][0])
-                return self._send(200, mock_jf.json_bytes({
-                    "Items": matches[start:start + limit], "TotalRecordCount": len(matches),
-                }))
+            if url.path == "/Items" and q.get("SortBy") == ["IsFavoriteOrLiked,Random"]:
+                assert q.get("UserId") == [mock_jf.USER_ID], q
+                return self._send(200, mock_jf.json_bytes({"Items": []}))
+            if q.get("SearchTerm") == ["Fixture"] and url.path in ("/Artists", "/Items", "/Persons"):
+                assert "ParentId" not in q and q.get("UserId") == [mock_jf.USER_ID], q
+                assert q["Recursive"] == ["true"] and q["Limit"] == ["800"], q
+                if url.path == "/Items":
+                    assert set(q["IncludeItemTypes"][0].split(",")) >= {"Playlist", "MusicAlbum", "Audio", "Movie"}, q
+                    matches = [audio_playlist, album, *tracks]
+                elif url.path == "/Artists":
+                    matches = [mock_jf.item("8" * 32, "MusicArtist", "Fixture Artist")]
+                else:
+                    matches = []
+                music_queries.append(url.path)
+                return self._send(200, mock_jf.json_bytes({"Items": matches, "TotalRecordCount": len(matches)}))
             if url.path == "/Items/Filters":
                 base = {"userId": [mock_jf.USER_ID], "ParentId": [MUSIC_ID]}
                 assert q in (base, dict(base, IncludeItemTypes=["MusicAlbum"]), dict(base, IncludeItemTypes=["Audio"])), q
@@ -449,31 +446,29 @@ def exercise(binary, out):
         send("back")
         wait_for("account menu restores the library header focus",
                  lambda: focus().get("acct") != "1" and focus().get("key", "").endswith(f":{account_key}"))
-        # The library search opens an owned native query. Artists, albums and songs are
-        # read from the same signed-in library and results open their usual native pages.
+        # The stock music-library Search icon opens the shared signed-account search.
         send("left")
         search_key = 0x4000_0000 - 36
         wait_for("the library search button", lambda: focus().get("key", "").endswith(f":{search_key}"))
         send("ok")
-        expect(page="music-search", keyboard="false")
+        expect(route="global_search", editing="false", busy="false")
         send("ok")
-        expect(page="music-search", keyboard="true")
+        expect(route="global_search", editing="true")
         send("txt:Fixture")
-        expect(page="music-search", results="1/1/1/60", searching="false")
-        assert set(music_queries) == {("Playlist", 0), ("Artist", 0), ("MusicAlbum", 0), ("Audio", 0)}
         send("ok")
-        expect(page="music-search", keyboard="false")
+        expect(route="global_search", shelves=4, rows=TRACK_COUNT+3, busy="false", editing="false")
+        assert set(music_queries) == {"/Items", "/Artists", "/Persons"}
         send("down")
         send("ok")
         expect(route="music", page="playlist-songs", rows=2, busy="false", press=0)
         send("back")
-        expect(page="music-search", results="1/1/1/60", searching="false")
+        expect(route="global_search", shelves=4, rows=TRACK_COUNT+3, busy="false")
         send("down")
         send("down")
         send("ok")
         expect(route="music", page="album-songs", rows=60, busy="false", press=0, album_detail=1)
         send("back")
-        expect(page="music-search", results="1/1/1/60", searching="false")
+        expect(route="global_search", shelves=4, rows=TRACK_COUNT+3, busy="false")
         send("back")
         expect(page="albums")
         wait_for("search restores focus to its library button", lambda: focus().get("key", "").endswith(f":{search_key}"))

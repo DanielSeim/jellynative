@@ -67,15 +67,6 @@ pub(crate) enum AppFx {
         want_detail: bool,
         reply: std::sync::mpsc::Sender<Option<crate::jf::music::BrowseReply>>,
     },
-    MusicSearch {
-        sid: crate::catalog::ServerId,
-        binding: crate::jf::music::Binding,
-        library: i64,
-        kind: crate::jf::music::SearchKind,
-        start: usize,
-        term: String,
-        reply: std::sync::mpsc::Sender<Option<crate::jf::music::Page<crate::jf::music::SearchRow>>>,
-    },
     MusicSuggestions {
         sid: crate::catalog::ServerId,
         binding: crate::jf::music::Binding,
