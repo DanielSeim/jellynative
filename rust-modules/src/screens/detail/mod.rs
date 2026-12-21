@@ -12,7 +12,7 @@ mod episodes;
 mod extras;
 mod hero;
 mod stock_leaf;
-use crate::screens::media_delete_dialog as delete_media;
+use crate::screens::registry::media_delete_dialog as delete_media;
 mod stock_series;
 
 fn stock_detail(detail: &Detail) -> bool { stock_leaf::applies(detail) || stock_series::applies(detail) }

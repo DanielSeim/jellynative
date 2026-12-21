@@ -4,7 +4,7 @@ use crate::jf::{
     metadata_editor::{self as metadata, Choice, Document, Draft, Error, Field, Kind},
     music::Binding,
 };
-use crate::screens::media_delete_dialog::{
+use crate::screens::registry::media_delete_dialog::{
     Dialog as DeleteDialog, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM,
 };
 use crate::screens::registry::{AppFx, AppLike, AppMsg, ContentPanel, ContentReq};
