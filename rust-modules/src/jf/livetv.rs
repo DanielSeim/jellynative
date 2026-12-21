@@ -6,6 +6,7 @@ pub(crate) mod channel_schedule;
 pub(crate) mod dvr;
 pub(crate) mod guide_dates;
 pub(crate) mod guide_options;
+pub(crate) mod program_preferences;
 
 use super::api::Q;
 use super::models::BaseItemDto;
@@ -73,9 +74,9 @@ impl ProgramSection {
 
     fn limit(self) -> usize { if self==Self::OnNow { 24 } else { 12 } }
 
-    fn query(self, user:&str) -> String { self.request(user,None) }
+    fn query(self, user:&str) -> String { self.request(user,None,None) }
 
-    fn request(self,user:&str,page:Option<usize>)->String {
+    fn request(self,user:&str,page:Option<usize>,sort:Option<program_preferences::Sort>)->String {
         let now=self==Self::OnNow;
         let query=Q::new(if now { "/LiveTv/Programs/Recommended" } else { "/LiveTv/Programs" })
             .s("UserId",user).i("Limit",if page.is_some(){PROGRAM_PAGE_SIZE as i64}else{self.limit() as i64})
@@ -84,6 +85,7 @@ impl ProgramSection {
             .s("EnableImageTypes",if now{"Primary,Thumb,Backdrop"}else{"Primary,Thumb"});
         let query=if let Some(start)=page {query.i("StartIndex",start as i64).b("HasAired",false)}
             else if now {query}else{query.b("HasAired",false)};
+        let query=if let Some(sort)=sort{query.s("SortBy",sort.by.query()).s("SortOrder",sort.order())}else{query};
         match self {
             Self::OnNow=>query.b("IsAiring",true),
             Self::Shows=>{
@@ -220,9 +222,9 @@ fn program_card(item:&BaseItemDto,section:ProgramSection,now_s:i64)->Option<Prog
 }
 
 /// The stock expanded category list, bound to the account that selected the heading.
-pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize)->Result<ProgramPage,Error>{
+pub(crate) fn program_page(sid:ServerId,binding:(u32,u32),section:ProgramSection,start:usize,sort:program_preferences::Sort)->Result<ProgramPage,Error>{
     let session=capture(sid,binding)?;
-    let response=session.send(Method::Get,&section.request(&session.user,Some(start)),None)?;
+    let response=session.send(Method::Get,&section.request(&session.user,Some(start),Some(sort)),None)?;
     let page:Page=serde_json::from_slice(&response).map_err(|_|Error::Failed)?;
     let read_unix_s=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0,|d|d.as_secs() as i64);
     let received=page.items.len().min(PROGRAM_PAGE_SIZE);
