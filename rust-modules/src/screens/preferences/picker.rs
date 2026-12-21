@@ -44,7 +44,7 @@ struct PickerState {
 impl LogicalState for PickerState {
     fn write(&self, c: &mut Canon) {
         c.u8(self.field.code()).u32(self.selected).bool(self.io.busy).str(&self.io.status)
-            .u8(self.quality as u8).u8(self.direct_play as u8).u32(self.checked)
+            .u8(self.quality.code()).u8(self.direct_play as u8).u32(self.checked)
             .bool(self.confirming).bool(self.affirmative).u32(self.alert_scroll).bool(self.native);
         c.option(self.draft, |c, target| target.write(c));
         if let PickerKind::LibraryLanding(target) = self.field { target.write(c); }

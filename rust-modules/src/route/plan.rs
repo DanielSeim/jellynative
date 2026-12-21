@@ -393,6 +393,7 @@ pub(super) fn quality_ladder_for(auto_ready: bool) -> &'static [Quality] {
 
 
 pub(super) fn supported_quality(q: Quality) -> Quality {
+    let q = if matches!(q, Quality::Stock(rate) if rate.max_kbps().is_none()) { Quality::Auto } else { q };
     if q == Quality::Auto && !auto_quality_ready() {
         Quality::Original
     } else {

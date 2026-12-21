@@ -211,6 +211,7 @@ fn selected_quality_class(q: crate::route::Quality) -> QualityClass {
         Q::P720 => QualityClass::M4,
         Q::P720Low => QualityClass::M2,
         Q::P480 => QualityClass::K720,
+        Q::Stock(rate) => QualityClass::from_kbps(rate.max_kbps().unwrap_or(0)),
     }
 }
 

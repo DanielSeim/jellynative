@@ -2561,6 +2561,8 @@ pub(crate) struct PlayingItem {
     /// stream's rate—when deciding whether a remote connection has enough headroom to carry the
     /// original file, because the transport also has to carry audio and container overhead.
     pub(crate) bitrate: i64,
+    /// The exact selected source's video-stream rate in kbps. Zero means the server did not publish it.
+    pub(crate) video_bitrate: i64,
     /// The played leaf's Dolby Vision layering — the direct-play gate's other refusal, beside the
     /// frame size above and for the same reason: the local fallback never asks PMS, so a file
     /// whose base layer we cannot display correctly (Profile 5, or a dual-layer Profile 7) would
@@ -2590,6 +2592,7 @@ impl PlayingItem {
             width: 0,
             height: 0,
             bitrate: 0,
+            video_bitrate: 0,
             dovi: Default::default(),
             markers: Vec::new(),
             chapters: Vec::new(),
@@ -2637,6 +2640,7 @@ fn cached_playing(state: &MetadataState, sid: crate::catalog::ServerId, rk: &str
             width: d.width,
             height: d.height,
             bitrate: d.bitrate,
+            video_bitrate: d.video.as_ref().map_or(0, |stream| stream.bitrate),
             dovi: d.dovi,
             markers: d.markers.clone(),
             chapters: d.chapters.clone(),
@@ -2676,6 +2680,7 @@ pub(crate) fn fetch_playing_item(sid: crate::catalog::ServerId, rk: &str, part: 
     let st = version
         .and_then(|m| m.part.first().map(|p| convert_streams(&p.stream)))
         .unwrap_or_default();
+    let video_bitrate = st.video.as_ref().map_or(0, |stream| stream.bitrate);
     let (audio, subs, video_fps, dovi) = (st.audio, st.subs, st.fps, st.dovi);
     // the frame size rides the same version the streams come from (route.rs's direct-play gate
     // tests it against the device bound — see the field doc)
@@ -2694,6 +2699,7 @@ pub(crate) fn fetch_playing_item(sid: crate::catalog::ServerId, rk: &str, part: 
         width,
         height,
         bitrate,
+        video_bitrate,
         dovi,
         markers,
         chapters,

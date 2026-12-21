@@ -289,15 +289,15 @@ impl PlayerOverlayScreen {
                 Panel::Chapters(crate::appkit::chapters_panel::ChaptersState::new(meta))
             }
             OverlayKind::More { quality: false } => {
-                Panel::More(crate::appkit::more_menu::MoreMenuState::new(ps))
+                Panel::More(crate::appkit::more_menu::MoreMenuState::new_for_item(ps, meta, false))
             }
             // Force Direct Play offers no Quality section, so there is no rung to land on: a
             // quality entry is the ordinary menu then (`more_menu::rows_for`).
             OverlayKind::More { quality: true } if crate::route::forced_direct_play(ps) => {
-                Panel::More(crate::appkit::more_menu::MoreMenuState::new(ps))
+                Panel::More(crate::appkit::more_menu::MoreMenuState::new_for_item(ps, meta, false))
             }
             OverlayKind::More { quality: true } => {
-                Panel::More(crate::appkit::more_menu::MoreMenuState::new_quality(ps))
+                Panel::More(crate::appkit::more_menu::MoreMenuState::new_for_item(ps, meta, true))
             }
             OverlayKind::Timing => {
                 let (lo, hi) = crate::player::subtitle_offset_range_ms();
@@ -849,7 +849,7 @@ impl<H: crate::screens::registry::PlayerLike + crate::screens::registry::Metadat
                     Panel::Tracks(p) => p.update(dt, cx.measure, ps, H::metadata(cx)),
                     Panel::Info(p) => p.update(dt),
                     Panel::Chapters(p) => p.update(dt, H::metadata(cx)),
-                    Panel::More(p) => p.update(dt, cx.measure, ps),
+                    Panel::More(p) => { p.set_source_bitrate(H::metadata(cx)); p.update(dt, cx.measure, ps); },
                     Panel::Timing(p) => p.update(dt),
                 }
                 // The transport must not auto-hide out from under a panel a viewer is reading —

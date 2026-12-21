@@ -404,7 +404,7 @@ pub(crate) fn playback_quality_override() -> Option<crate::catalog::session::Pla
 /// The log line a test greps must carry the SAME string the trigger accepts. `Quality::label()`
 /// is display text ("1080p \u{b7} 8 Mbps") and would make a case state its rung twice, in two
 /// spellings, with nothing keeping them in step — which is the shape that rots.
-pub(crate) fn quality_wire_name(q: crate::catalog::session::PlaybackQuality) -> &'static str {
+pub(crate) fn quality_wire_name(q: crate::catalog::session::PlaybackQuality) -> String {
     use crate::catalog::session::PlaybackQuality as Q;
     match q {
         Q::Auto => "auto",
@@ -414,7 +414,8 @@ pub(crate) fn quality_wire_name(q: crate::catalog::session::PlaybackQuality) -> 
         Q::P720 => "720p_4_mbps",
         Q::P720Low => "720p_2_mbps",
         Q::P480 => "480p_720_kbps",
-    }
+        Q::Stock(rate) => return format!("stock_{}", rate.max_kbps().unwrap_or(0)),
+    }.into()
 }
 
 fn parse_playback_quality(value: &str) -> Option<crate::catalog::session::PlaybackQuality> {
@@ -427,7 +428,7 @@ fn parse_playback_quality(value: &str) -> Option<crate::catalog::session::Playba
         "720p_4_mbps" => Some(PlaybackQuality::P720),
         "720p_2_mbps" => Some(PlaybackQuality::P720Low),
         "480p_720_kbps" => Some(PlaybackQuality::P480),
-        _ => None,
+        _ => crate::jf::video_preferences::VideoBitrate::from_kbps(value.strip_prefix("stock_")?.parse().ok()?).filter(|rate| rate.max_kbps().is_some()).map(PlaybackQuality::Stock),
     }
 }
 
@@ -1264,7 +1265,7 @@ mod tests {
         ] {
             let name = super::quality_wire_name(q);
             assert_eq!(
-                super::parse_playback_quality(name),
+                super::parse_playback_quality(&name),
                 Some(q),
                 "{name} does not round-trip"
             );

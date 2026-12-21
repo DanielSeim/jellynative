@@ -1659,9 +1659,32 @@ pub(crate) enum PlaybackQuality {
     /// 480p at 720 kbps.
     #[serde(rename = "480p_720_kbps")]
     P480,
+    /// Exact stock Jellyfin playback cap, independently of the resolution preference.
+    #[serde(rename = "stock_kbps")]
+    Stock(crate::jf::video_preferences::VideoBitrate),
 }
 
 impl PlaybackQuality {
+    /// Stable persisted/replay code. Existing seven quality values retain their original codes.
+    pub(crate) fn code(self) -> u8 {
+        match self {
+            Self::Auto => 0, Self::Original => 1,
+            Self::P1080High => 2, Self::P1080 => 3,
+            Self::P720 => 4, Self::P720Low => 5, Self::P480 => 6,
+            Self::Stock(rate) => if rate.max_kbps().is_some() { 6 + rate.slot() } else { 0 },
+        }
+    }
+
+    pub(crate) fn from_code(code: u8) -> Self {
+        match code {
+            0 => Self::Auto, 1 => Self::Original,
+            2 => Self::P1080High, 3 => Self::P1080,
+            4 => Self::P720, 5 => Self::P720Low, 6 => Self::P480,
+            n => crate::jf::video_preferences::VideoBitrate::from_slot(n - 6)
+                .map(Self::Stock).unwrap_or(Self::Original),
+        }
+    }
+
     /// A missing field in an OLD file is handled by [`Session::playback_quality`] and is always
     /// Original. This is only for a genuinely NEW file, where Auto is allowed to become the
     /// default after (and only after) its whole playback path declares itself ready.
