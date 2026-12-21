@@ -6,7 +6,7 @@ bold, underline, SRT colours, line breaks and alignment survive conversion; WebV
 entities are decoded, metadata blocks are skipped, and `line:0` places a sign at the top.
 Other WebVTT positioning and CSS are not implemented. Authored ASS/SSA remains intact.
 
-The existing track, forced-caption and delivery decisions are unchanged. An external
+Track and forced-caption selection share the same delivery path. The viewer can withdraw supported soft formats or request burning during video conversion through the native Subtitles form. An external
 Jellyfin subtitle is downloaded once; server-burned selections suppress every client
 subtitle path. External scripts survive backward seeks and Off/On. Embedded tracks
 retain a bounded read-ahead/history window and raw packet identities across seeks and
