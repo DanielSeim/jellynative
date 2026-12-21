@@ -1698,10 +1698,10 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
-            AppFx::Music { sid, binding, listing, album_query, start, want_detail, reply } => {
+            AppFx::Music { sid, binding, listing, album_query, start, limit, want_detail, reply } => {
                 let session = crate::jf::music::Session::capture(sid, binding);
                 nj_base::task::spawn_small("music", move || {
-                    let _ = reply.send(session.and_then(|session| session.browse_with_parent(listing, start, album_query, want_detail)));
+                    let _ = reply.send(session.and_then(|session| session.browse_with_window(listing, start, album_query, want_detail, limit)));
                     nj_machine::idle::invalidate();
                 });
             }
