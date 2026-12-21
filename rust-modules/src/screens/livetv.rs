@@ -20,6 +20,7 @@
 //! A cell is keyed by its channel and the MINUTE its programme starts, not by its position in the
 //! list, so a refresh that drops the programmes that have ended keeps the selection where it was.
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 mod programs;
 mod dvr;
 mod channel_filter;
@@ -50,7 +51,7 @@ use nj_machine::present::{PresentEvent, Provenance};
 use nj_platform::i18n::msg;
 
 pub(crate) const NAME: &str = "livetv";
-pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,channel_filter:Option<bool>,scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>}}";
+pub(crate) const SHAPE: &str = "LiveTv{sid:u32,binding:Option<[u32;2]>,busy:bool,failed:bool,age:?u32,view:u32,read:i64,offset:i64,channels:[{id:str,name:str,number:str,favourite:bool,thumb:str,programmes:[{id:str,name:str,start:i64,end:i64,genres:[str],thumb:str,episode_caption:str}]}],favourites:bool,channel_filter:Option<bool>,pending_marks:[{id:str,on:bool}],scroll:f32,velocity:f32,pan:f32,pan_velocity:f32,list_scroll:f32,list_velocity:f32,typed:str,jump:Option<u32>,detail:Option<{channel:str,programme:Option<{id:str,name:str,overview:str,genres:[str],thumb:str,episode_caption:str,start:i64,end:i64,read:i64}>,return_channel:bool,return_time:Option<i64>,programme_index:u32,return_program:Option<u32>}>,restore:Option<u32>,detail_top:u32,programs:{top:u32,left:[u32;6],shelves:[{read:i64,failed:bool,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}],listing:Option<{section:u32,requested:u32,busy:bool,failed:bool,top:u32,previous:[u32],page:Option<{start:u32,received:u32,total:u64,read:i64,cards:[{channel:str,id:str,name:str,overview:str,episode_caption:str,thumb:str,genres:[str],artwork:str,start:i64,end:i64}]}>}>,pending:Option<u32>},dvr:{context:Option<{sid:u32,binding:[u32;2],programme:str}>,status:Option<{managed:bool,series:bool,episode_title:Option<str>,season:Option<i64>,episode:Option<i64>,single:Option<str>,series_id:Option<str>,in_progress:bool}>,busy:bool,operation:Option<change>,confirmation:Option<change>,notice:Option<{kind:u32,at:u32}>}}";
 
 /// How old the guide may grow before it is read again.
 pub(crate) const REFRESH_MS: u32 = 5 * 60 * 1000;
@@ -203,6 +204,7 @@ pub(crate) struct LiveTvScreen {
     rows: Vec<Row>,
     favourites_only: bool,
     channel_filter: Option<bool>,
+    pending_marks: BTreeMap<String, bool>,
     /// Favourite marks sent to the server, answered `(channel id, on, taken)`.
     marks: (mpsc::Sender<(String, bool, bool)>, Receiver<(String, bool, bool)>),
     receipt: Option<Receiver<Result<Guide, Error>>>,
@@ -293,7 +295,7 @@ fn press_scale(scale: f32) -> f32 { if scale > 0.0 { scale } else { 1.0 } }
 
 impl LiveTvScreen {
     pub(crate) fn new(entry: EntryId, sid: ServerId) -> Self {
-        Self { entry, sid, binding: crate::jf::favorites::binding(sid), lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, marks: mpsc::channel(),
+        Self { entry, sid, binding: crate::jf::favorites::binding(sid), lineup: Vec::new(), rows: Vec::new(), favourites_only: false, channel_filter: None, pending_marks: BTreeMap::new(), marks: mpsc::channel(),
             receipt: None, failed: false, landed: None, answered: 0, read_unix_s: 0,
             offset_s: 0, now: 0, ground: RouteGround::new(), ground_ready: false,
             view: Show::Programs, programs: programs::Programs::new(), dvr:dvr::Dvr::new(), detail: None, restore: None, detail_top: 0, scroll: crate::ui::Spring::at(0.0), pan: crate::ui::Spring::at(0.0),
@@ -560,7 +562,7 @@ impl LiveTvScreen {
         let tools = self.tools();
         let (Some(&first), Some(&last)) = (tools.first(), tools.last()) else { return Rect::new(0.0, HEADER, 0.0, TOOLS_H) };
         let (a, b) = (self.tool_rect(first, measure), self.tool_rect(last, measure));
-        Rect::new(a.x, HEADER, b.x + b.w - a.x, TOOLS_H)
+        Rect::new(a.x, a.y, b.x + b.w - a.x, a.h)
     }
 
     /// The group showing the channels in the current view.
@@ -614,6 +616,8 @@ impl LiveTvScreen {
         let Some(row) = self.lineup.get(at) else { return };
         let Some(binding) = self.binding else { return };
         let (on, id) = (!row.channel.favourite, row.channel.item.id.clone());
+        if self.pending_marks.contains_key(&id) { return; }
+        self.pending_marks.insert(id.clone(), on);
         self.set_mark(at, on);
         fx.push(Fx::App(AppFx::LiveFavourite { sid: self.sid, binding, channel: id, on, reply: self.marks.0.clone() }));
         fx.invalidate(Provenance::Input);
@@ -622,9 +626,9 @@ impl LiveTvScreen {
     /// The server's answers to the marks sent: a refused one is put back.
     fn poll_marks<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         while let Ok((id, on, taken)) = self.marks.1.try_recv() {
-            if taken { continue; }
+            if self.pending_marks.remove(&id) != Some(on) { continue; }
             if let Some(at) = self.lineup.iter().position(|row| row.channel.item.id == id) {
-                self.set_mark(at, !on);
+                self.set_mark(at, if taken {on} else {!on});
                 fx.invalidate(Provenance::Input);
             }
         }
@@ -684,7 +688,10 @@ impl LiveTvScreen {
         self.receipt = None;
         self.answered = self.now;
         match result {
-            Ok(guide) => {
+            Ok(mut guide) => {
+                for channel in &mut guide.channels {
+                    if let Some(&on) = self.pending_marks.get(&channel.item.id) { channel.favourite = on; }
+                }
                 self.failed = false;
                 self.landed = Some(self.now);
                 self.read_unix_s = guide.read_unix_s;
@@ -1642,6 +1649,8 @@ impl LogicalState for LiveTvScreen {
         c.f32(self.scroll.pos).f32(self.scroll.vel).f32(self.pan.pos).f32(self.pan.vel)
             .f32(self.list_scroll.pos).f32(self.list_scroll.vel);
         c.bool(self.favourites_only).option(self.channel_filter, |c, expanded| { c.bool(expanded); });
+        c.u32(self.pending_marks.len() as u32);
+        for (id,on) in &self.pending_marks { c.str(id).bool(*on); }
         c.str(self.typing.typed()).option(self.jump, |c, at| { c.u32(at as u32); });
         c.option(self.detail.as_ref(), |c, detail| {
             c.str(&detail.channel_id).option(detail.programme.as_ref(), |c, detail| {
@@ -1903,6 +1912,9 @@ mod tests {
         assert_eq!(screen.tools(), &[SHOW_FAVOURITES], "the stock filter is always available after loading");
         let sent = marks_sent(|fx| screen.toggle_favourite(1, fx));
         assert_eq!(sent, [("b".to_owned(), true)]);
+        assert!(marks_sent(|fx| screen.toggle_favourite(1, fx)).is_empty(), "one mutation per channel");
+        screen.marks.0.send(("b".into(), true, true)).unwrap();
+        marks_sent(|fx| screen.poll_marks(fx));
         assert_eq!(screen.tools(), &[SHOW_FAVOURITES]);
         marks_sent(|fx| screen.filter(true, fx));
         assert!(screen.tool_checked(SHOW_FAVOURITES));
@@ -1913,6 +1925,14 @@ mod tests {
         assert!(ids(&screen).is_empty());
         marks_sent(|fx| screen.filter(false, fx));
         assert_eq!(ids(&screen), ["a", "b"]);
+    }
+
+    #[test]
+    fn stale_route_without_a_captured_account_cannot_dispatch_a_favourite_write() {
+        let mut screen = guide(1_765_092_600, vec![named("a", "1", false)]);
+        screen.binding = None;
+        assert!(marks_sent(|fx| screen.toggle_favourite(0, fx)).is_empty());
+        assert!(!screen.rows[0].channel.favourite);
     }
 
     /// A mark the server refuses is put back.

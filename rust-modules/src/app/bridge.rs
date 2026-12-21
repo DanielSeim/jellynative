@@ -1815,11 +1815,16 @@ impl Bridge {
                 });
             }
             AppFx::LiveFavourite { sid, binding, channel, on, reply } => {
-                nj_base::task::spawn_small("live-favourite", move || {
+                let fallback = (channel.clone(), reply.clone());
+                let spawned = nj_base::task::spawn_small("live-favourite", move || {
                     let taken = crate::jf::livetv::set_favourite(sid, binding, &channel, on).is_ok();
                     let _ = reply.send((channel, on, taken));
                     nj_machine::idle::invalidate();
                 });
+                if !spawned {
+                    let _ = fallback.1.send((fallback.0,on,false));
+                    nj_machine::idle::invalidate();
+                }
             }
             AppFx::Store(id, cmd) => out.push(Fx::Deliver(MachineId::Store(id.ord()), Delivery::Machine(AppMsg::Store(cmd)))),
             AppFx::StoreWork(work) => out.push(Fx::Deliver(
