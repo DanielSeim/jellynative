@@ -13,7 +13,7 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 | 0.7 | Music playback | Audio-only queue, verified lossless FLAC/PCM, shuffle, repeat, fullscreen on session start, background playback and Back navigation |
 | 0.8 | Settings and localization | German and English, account settings, accessible focus and recovery |
 | 0.9 | Beta | Performance, privacy, compatibility and source distribution audit |
-| 1.0 | Stable release | Device acceptance evidence, reproducible source/build instructions, rollback and verified Homebrew catalog listing |
+| 1.0 | Stable release | Device acceptance evidence, rebuildable corresponding source and verified public IPK; rootless installation and rollback deferred by the maintainer; Homebrew submission and independent catalog review follow publication |
 
 ## Execution rules
 
