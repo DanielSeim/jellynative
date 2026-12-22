@@ -2,9 +2,9 @@
 //!
 //! `Origin::parse` fills a missing port with PMS's 32400, which is never where Jellyfin listens, and
 //! a person at a television types `192.168.1.20` or `jellyfin.example.com` far more often than a
-//! whole URL. So a missing scheme or port becomes a short list instead of one guess: Jellyfin's own
-//! ports (8096 plaintext, 8920 TLS) and the reverse-proxy ones (80, 443), the likely one first — a
-//! LAN address is usually the bare server, a domain name usually sits behind https. A path after
+//! whole URL. IP literals use Jellyfin's default ports (8096 plaintext, 8920 explicit TLS)
+//! when no port is supplied; hostnames retain the reverse-proxy probes. A specified port is
+//! preserved for every candidate. A path after
 //! the address is where the server's API is mounted (`Origin::mount`), and every guess keeps it.
 use crate::catalog::{Origin, Scheme};
 
@@ -30,8 +30,13 @@ pub fn candidates(input: &str) -> Vec<Origin> {
     }
     let plain = |p: i32| (false, p);
     let tls = |p: i32| (true, p);
+    let ip_literal = host.parse::<std::net::IpAddr>().is_ok();
     let tries: Vec<(bool, i32)> = match (scheme, port) {
         (Some(t), Some(p)) => vec![(t, p)],
+        // An IP address without a port refers to Jellyfin's configured default, not an
+        // unrelated HTTP service on a different port. An explicit scheme still controls TLS.
+        (Some(false) | None, None) if ip_literal => vec![plain(8096)],
+        (Some(true), None) if ip_literal => vec![tls(8920)],
         (Some(false), None) => vec![plain(8096), plain(80)],
         (Some(true), None) => vec![tls(443), tls(8920)],
         (None, Some(p)) if p == 443 || p == 8920 => vec![tls(p), plain(p)],
@@ -94,16 +99,15 @@ mod tests {
 
     #[test]
     fn a_missing_port_tries_jellyfin_before_the_proxy_port() {
-        assert_eq!(bases("http://10.0.0.2"), ["http://10.0.0.2:8096", "http://10.0.0.2:80"]);
+        assert_eq!(bases("http://10.0.0.2"), ["http://10.0.0.2:8096"]);
         assert_eq!(bases("https://jf.example.com/"), ["https://jf.example.com:443", "https://jf.example.com:8920"]);
     }
 
     #[test]
     fn a_bare_lan_address_is_the_server_itself_first() {
-        assert_eq!(
-            bases("192.168.1.20"),
-            ["http://192.168.1.20:8096", "https://192.168.1.20:8920", "http://192.168.1.20:80", "https://192.168.1.20:443"]
-        );
+        assert_eq!(bases("192.168.1.20"), ["http://192.168.1.20:8096"]);
+        assert_eq!(bases("http://192.168.1.20"), ["http://192.168.1.20:8096"]);
+        assert_eq!(bases("192.168.1.20:12345"), ["http://192.168.1.20:12345", "https://192.168.1.20:12345"]);
         assert_eq!(bases("nas")[0], "http://nas:8096");
         assert_eq!(bases("media.local")[0], "http://media.local:8096");
     }

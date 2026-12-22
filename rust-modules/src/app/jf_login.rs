@@ -20,6 +20,9 @@ fn answer(what: &str, reply: Sender<JfAuthReply>, work: impl FnOnce() -> JfAuthR
 pub(super) fn execute(bridge: &mut super::bridge::Bridge, command: JfAuthCmd) {
     let client_id = crate::jf::store::install_id(&crate::catalog::session::peek().client_id);
     match command {
+        JfAuthCmd::Discover { reply } => answer("jf LAN discovery", reply, || {
+            JfAuthReply::Discovered(crate::jf::discovery::discover().map_err(|_| ()))
+        }),
         // A server that answers only over plain http, in a build that will not send a credential
         // there on its own, is admitted at once when the person already allowed it (the probe has
         // just proved which server answers), and otherwise asked about.

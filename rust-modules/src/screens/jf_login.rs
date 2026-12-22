@@ -9,13 +9,9 @@
 //! The password never reaches the logical state, the probe or the log: the canon carries field
 //! lengths only.
 //!
-//! **Layout** (approved redesign, 2026-10-09): two columns, each vertically centred on the screen.
-//! The left one is the narrative — a step eyebrow, a title that names the step, its explanation
-//! (on Quick Connect, three numbered instructions) and, on the first two steps, a two-row
-//! *Server → Sign in* tracker. The right one is ONE panel on the shared panel ground
-//! (`widgets::panel_ground`) holding the step's form; every control in it is full width except
-//! the server card's *Change server* pill and Quick Connect's centred pair. Focus walks the panel
-//! top to bottom ([`JfLoginScreen::order`]); Quick Connect's pair is a row.
+//! A centred stock-style server selection and login form shares the Jellyfin theme and branding.
+//! LAN discovery is independent of the authentication worker, with selectable results and the
+//! manual address field always available. The remote walks the same rectangles drawn by the form.
 //!
 //! **Without encryption** (approved design "Unencrypted connection consent"): a server that
 //! answers only over plain http, in a build that never sends a credential there on its own, is
@@ -25,7 +21,7 @@
 //! from then on.
 //!
 //! **Add a user** ([`JfLoginScreen::adding_user`], approved design "Multi-user profiles", boards 3
-//! and 3b): the same two columns on the server already signed in to, opening at *Who's signing
+//! and 3b): the same centered form on the server already signed in to, opening at *Who's signing
 //! in?* — the people the server lists (`GET /Users/Public`) as avatars, *Other user* to type a
 //! username, and Quick Connect. Picking someone with a password asks only for it, beside their
 //! avatar and *Not name?*; someone without one signs straight in; someone already on this
@@ -39,7 +35,6 @@ use crate::jf::auth::{AuthError, QuickConnect, SignedIn};
 use crate::catalog::Origin;
 use crate::ui::frame::Budget;
 use crate::ui::label::{HAlign, Label, VAlign};
-use crate::ui::route_screen::{RouteGround, RouteLayout};
 use crate::ui::screen::{
     Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Enter, FocusSource, FocusTarget,
     Focusable, GroupKind, GroupSpec, HitSource, Hover, Placed, RenderStrategy, Screen, ScreenEvent,
@@ -47,7 +42,7 @@ use crate::ui::screen::{
 };
 use crate::ui::text_buffer::TextBuffer;
 use crate::ui::text_view::TextView;
-use crate::ui::widgets::{Button, CtlPop, Spinner, CONTROL_GAP};
+use crate::ui::widgets::{BrandMark, Button, ControlStyle, CtlPop, Spinner, CONTROL_GAP};
 use crate::ui::{theme, Env, Painter, Rect, View};
 use nj_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind,
@@ -58,7 +53,7 @@ use nj_platform::i18n::msg;
 
 use super::registry::{word, AppFx, AppLike, JfAuthCmd, JfAuthReply, LoopReq};
 
-pub(crate) const SHAPE: &str = "JfLoginScreen{entry:u32,instance:u32,step:server|credentials|quick_connect|pick|consent,server_len:u32,user_len:u32,pass_len:u32,editing:Option<u32>,busy:Option<connecting|signing_in|starting|adopting>,waiting:bool,error:bool,origin:bool,adding:bool,people:u32,picked:bool,consent:Option<internet:bool>}";
+pub(crate) const SHAPE: &str = "JfLoginScreen{entry:u32,instance:u32,step:server|credentials|quick_connect|pick|consent,server_len:u32,user_len:u32,pass_len:u32,editing:Option<u32>,busy:Option<connecting|signing_in|starting|adopting>,waiting:bool,error:bool,origin:bool,adding:bool,people:u32,picked:bool,consent:Option<internet:bool>,manual_server:bool,discovery:u32,page:u32,scanning:bool,discovery_failed:bool}";
 
 const SERVER: u32 = 1;
 const CONNECT: u32 = 2;
@@ -74,16 +69,16 @@ const OTHER: u32 = 10;
 const ALLOW: u32 = 11;
 const NOT_NOW: u32 = 12;
 /// One line of what allowing means: its mark and its sentence.
-const BULLET_H: f32 = 92.0;
+const BULLET_H: f32 = 76.0;
 const BULLET_MARK: f32 = 30.0;
 /// *Add a user*: the person at position `i` of the server's list is `PERSON + i`.
 const PERSON: u32 = 100;
 /// The most people the list shows (the server's own sign-in screen pages a longer list); anyone
 /// else is *Other user*.
 const MAX_PEOPLE: usize = 11;
-const PEOPLE_COLS: usize = 4;
-const PERSON_DISC: f32 = 120.0;
-const PERSON_H: f32 = PERSON_DISC + 16.0 + 36.0 + 30.0;
+const PEOPLE_COLS: usize = 6;
+const PERSON_DISC: f32 = 104.0;
+const PERSON_H: f32 = PERSON_DISC + 12.0 + 36.0 + 20.0;
 /// `GroupId(0)` is the container's default fresh-mount target, so the first frame seats with no
 /// correction of its own.
 const GROUP: GroupId = GroupId(0);
@@ -93,13 +88,21 @@ const GROUP: GroupId = GroupId(0);
 const POLL_MS: u32 = 2_500;
 /// The *Recent* row: the server this television signed in to last, one press from reconnecting.
 const RECENT: u32 = 9;
+const DISCOVER: u32 = 13;
+const MORE_SERVERS: u32 = 14;
+const ADD_SERVER: u32 = 15;
+const BACK_SERVERS: u32 = 16;
+const DISCOVERED: u32 = 500;
+const DISCOVERY_PAGE: usize = 2;
+const SERVER_ROW_H: f32 = 64.0;
+const HEADER_H: f32 = 104.0;
+const DISCOVERY_CONTROL_H: f32 = 54.0;
 const LABEL_H: f32 = 32.0;
 const FIELD_H: f32 = 84.0;
-const FIELD_R: f32 = 20.0;
+const FIELD_R: f32 = 6.0;
 const FIELD_PAD: f32 = 28.0;
 /// The panel the form stands in: its corner and its inner padding.
-const PANEL_R: f32 = 28.0;
-const PANEL_PAD: f32 = 48.0;
+const PANEL_PAD: f32 = 20.0;
 /// A full-width primary control (Connect, Sign in, Quick Connect).
 const WIDE_H: f32 = 76.0;
 /// The server card on the sign-in step: a disc, the name and the address, and *Change server*.
@@ -107,7 +110,7 @@ const CARD_H: f32 = 72.0;
 const CARD_DISC: f32 = 56.0;
 const CHANGE_H: f32 = 56.0;
 /// The *Recent* row and its disc.
-const RECENT_H: f32 = 96.0;
+const RECENT_H: f32 = SERVER_ROW_H;
 const RECENT_DISC: f32 = 52.0;
 /// The status band (spinner line, or the error box): reserved whether or not it is drawn, so a
 /// landing answer never moves a control the viewer is standing on.
@@ -120,9 +123,6 @@ const CODE_R: f32 = 18.0;
 /// The QC step's pair of buttons.
 const PAIR_H: f32 = 68.0;
 /// The narrative's step tracker.
-const STEP_DISC: f32 = 44.0;
-const STEP_ROW_H: f32 = 76.0;
-const EYEBROW_H: f32 = 30.0;
 const FIELD_SZ: i32 = theme::size::HEADLINE;
 const BUTTON_SZ: i32 = theme::size::BODY;
 const CARET_W: f32 = 3.0;
@@ -202,6 +202,8 @@ struct Form {
     bullets: Vec<Rect>,
     or_rule: Option<Rect>,
     recent_caption: Option<Rect>,
+    discovery_caption: Option<Rect>,
+    intro: Option<Rect>,
     buttons: Vec<(u32, Rect)>,
 }
 
@@ -210,6 +212,7 @@ pub(crate) struct JfLoginScreen {
     instance: InstanceId,
     stage: Stage,
     server: TextBuffer,
+    manual_server: bool,
     user: TextBuffer,
     pass: TextBuffer,
     editing: Option<u32>,
@@ -225,7 +228,11 @@ pub(crate) struct JfLoginScreen {
     spin: nj_machine::motion::Phase,
     spin_ms: f32,
     pop: CtlPop<3>,
-    ground: RouteGround,
+    brand: BrandMark,
+    discovery_rx: Option<Receiver<JfAuthReply>>,
+    discovered: Vec<crate::jf::discovery::Server>,
+    discovery_failed: bool,
+    discovery_page: usize,
     recent: Option<Recent>,
     /// *Add a user* with a kept sign-in underneath, rather than a first sign-in.
     adding: bool,
@@ -292,6 +299,7 @@ impl JfLoginScreen {
             instance,
             stage: Stage::Server,
             server: TextBuffer::new(server, caret),
+            manual_server: false,
             user: TextBuffer::new(String::new(), 0),
             pass: TextBuffer::new(String::new(), 0),
             editing: None,
@@ -307,7 +315,11 @@ impl JfLoginScreen {
             spin: nj_machine::motion::Phase::default(),
             spin_ms: 0.0,
             pop: CtlPop::new(),
-            ground: RouteGround::new(),
+            brand: BrandMark::default(),
+            discovery_rx: None,
+            discovered: Vec::new(),
+            discovery_failed: false,
+            discovery_page: 0,
             recent,
             adding: false,
             people: None,
@@ -322,7 +334,8 @@ impl JfLoginScreen {
 
     fn fields(&self) -> &'static [u32] {
         match self.stage {
-            Stage::Server => &[SERVER],
+            Stage::Server if self.manual_server => &[SERVER],
+            Stage::Server => &[],
             // The person picked from the server's list has their name already: only the password.
             Stage::Credentials if self.picked.is_some() => &[PASS],
             Stage::Credentials => &[USER, PASS],
@@ -333,7 +346,8 @@ impl JfLoginScreen {
     /// The controls that pop on focus, in their [`CtlPop`] slots. A person's avatar is not one.
     fn buttons(&self) -> &'static [u32] {
         match self.stage {
-            Stage::Server => &[CONNECT, RECENT],
+            Stage::Server if self.manual_server => &[CONNECT, BACK_SERVERS],
+            Stage::Server => &[ADD_SERVER, RECENT, DISCOVER],
             Stage::Credentials => &[SIGN_IN, QUICK, CHANGE],
             Stage::QuickConnect => &[USE_PASSWORD, CHANGE],
             Stage::Pick => &[OTHER, QUICK],
@@ -355,11 +369,15 @@ impl JfLoginScreen {
     /// Connect's row.
     fn order(&self) -> Vec<u32> {
         match self.stage {
+            Stage::Server if self.manual_server => vec![SERVER, CONNECT, BACK_SERVERS],
             Stage::Server => {
-                let mut v = vec![SERVER, CONNECT];
+                let mut v = Vec::new();
                 if self.recent.is_some() {
                     v.push(RECENT);
                 }
+                v.extend((0..self.discovery_rows().len() as u32).map(|i| DISCOVERED + i));
+                if self.discovered.len() > DISCOVERY_PAGE { v.push(MORE_SERVERS); }
+                v.extend([ADD_SERVER, DISCOVER]);
                 v
             }
             Stage::Credentials => {
@@ -372,18 +390,57 @@ impl JfLoginScreen {
             Stage::Pick => {
                 let mut v: Vec<u32> = (0..self.shown().len() as u32).map(|i| PERSON + i).collect();
                 v.extend([OTHER, QUICK]);
+                if !self.adding { v.push(CHANGE); }
                 v
             }
             Stage::Consent => vec![ALLOW, NOT_NOW],
         }
     }
 
-    /// Focus across the server's list: LEFT/RIGHT along a row, UP/DOWN a column, DOWN from the last
-    /// row to Quick Connect and UP from it back to the row's end.
+    /// The discovered servers on the current page.
+    fn discovery_rows(&self) -> &[crate::jf::discovery::Server] {
+        let start = (self.discovery_page * DISCOVERY_PAGE).min(self.discovered.len());
+        &self.discovered[start..(start + DISCOVERY_PAGE).min(self.discovered.len())]
+    }
+
+    fn start_discovery<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if self.discovery_rx.is_some() { return; }
+        let (reply, rx) = mpsc::channel();
+        self.discovery_rx = Some(rx);
+        self.discovery_failed = false;
+        fx.push(Fx::App(AppFx::JfAuth(JfAuthCmd::Discover { reply })));
+        fx.invalidate(Provenance::Input);
+    }
+
+    fn drain_discovery<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        let Some(rx) = &self.discovery_rx else { return };
+        let result = match rx.try_recv() {
+            Ok(JfAuthReply::Discovered(result)) => result,
+            Err(TryRecvError::Empty) => return,
+            _ => Err(()),
+        };
+        self.discovery_rx = None;
+        self.discovery_failed = result.is_err();
+        if let Ok(servers) = result {
+            let recent = self.recent.as_ref().map(|server| crate::jf::address::candidates(&server.address)).unwrap_or_default();
+            self.discovered = servers.into_iter().filter(|server| {
+                !crate::jf::address::candidates(&server.address).iter().any(|origin| recent.contains(origin))
+            }).collect();
+            self.discovery_page = 0;
+        }
+        fx.invalidate(Provenance::Input);
+    }
+
+    /// Walk the public user grid and the actions beneath it.
     fn grid_step(&self, elem: u32, dir: Dir) -> Option<u32> {
         let grid = self.grid();
+        if elem == CHANGE && !self.adding { return (dir == Dir::Up).then_some(QUICK); }
         if elem == QUICK {
-            return (dir == Dir::Up).then(|| *grid.last().expect("Other user is always there"));
+            return match dir {
+                Dir::Up => grid.last().copied(),
+                Dir::Down if !self.adding => Some(CHANGE),
+                _ => None,
+            };
         }
         let i = grid.iter().position(|&e| e == elem)?;
         let n = grid.len();
@@ -418,8 +475,10 @@ impl JfLoginScreen {
     /// username, or the way back to the password.
     fn first(&self) -> u32 {
         match self.stage {
+            Stage::Server if self.manual_server => SERVER,
             Stage::Server if self.recent.is_some() => RECENT,
-            Stage::Server => SERVER,
+            Stage::Server if !self.discovered.is_empty() => DISCOVERED,
+            Stage::Server => ADD_SERVER,
             Stage::Credentials if self.picked.is_some() => PASS,
             Stage::Credentials => USER,
             Stage::QuickConnect => USE_PASSWORD,
@@ -506,6 +565,8 @@ impl JfLoginScreen {
         self.next_poll_ms = None;
         self.error = None;
         if stage == Stage::Server {
+            self.manual_server = false;
+            self.start_discovery(fx);
             self.origin = None;
             self.consent = None;
             self.server_name.clear();
@@ -609,8 +670,9 @@ impl JfLoginScreen {
                 } else {
                     info.server_name
                 };
-                self.go(Stage::Credentials, fx);
+                self.go(if self.adding { Stage::Credentials } else { Stage::Pick }, fx);
                 self.origin = Some(origin);
+                if !self.adding { self.load_people(fx); }
             }
             JfAuthReply::SignedIn(Ok(signed_in)) | JfAuthReply::Polled(Ok(Some(signed_in))) => {
                 self.adopt(signed_in, fx);
@@ -648,10 +710,13 @@ impl JfLoginScreen {
             JfAuthReply::Probed(Err(e))
             | JfAuthReply::SignedIn(Err(e))
             | JfAuthReply::QuickConnect(Err(e))
-            | JfAuthReply::Polled(Err(e))
-            | JfAuthReply::People(Err(e)) => self.fail(e),
+            | JfAuthReply::Polled(Err(e)) => self.fail(e),
+            JfAuthReply::People(Err(_)) => {
+                self.people = Some(Vec::new());
+                self.go(Stage::Credentials, fx);
+            }
             // Asked by the who's-watching screen, never by this one.
-            JfAuthReply::Checked(..) => {}
+            JfAuthReply::Checked(..) | JfAuthReply::Discovered(..) => {}
             JfAuthReply::Consent { origin, info, internet } => {
                 self.server_name = if info.server_name.trim().is_empty() { origin.host().to_owned() } else { info.server_name };
                 let server_id = crate::jf::ids::normalize(&info.id);
@@ -661,8 +726,9 @@ impl JfLoginScreen {
             }
             JfAuthReply::Allowed(Ok(())) => {
                 let origin = self.origin.clone();
-                self.go(Stage::Credentials, fx);
+                self.go(if self.adding { Stage::Credentials } else { Stage::Pick }, fx);
                 self.origin = origin;
+                if !self.adding { self.load_people(fx); }
             }
             JfAuthReply::Allowed(Err(e)) => self.fail(e),
         }
@@ -672,6 +738,7 @@ impl JfLoginScreen {
     fn tick<H: AppLike>(&mut self, t: Tick, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         self.now_ms = t.ms;
         self.drain(fx);
+        self.drain_discovery(fx);
         if self.rx.is_none() && self.next_poll_ms.is_some_and(|due| t.ms.wrapping_sub(due) < u32::MAX / 2) {
             self.poll(fx);
         }
@@ -694,7 +761,7 @@ impl JfLoginScreen {
             return;
         }
         match elem {
-            CHANGE if self.adding && self.picked.is_some() => {
+            CHANGE if self.picked.is_some() => {
                 self.go(Stage::Pick, fx);
                 if self.people.is_none() {
                     self.load_people(fx);
@@ -715,11 +782,26 @@ impl JfLoginScreen {
             return;
         }
         match elem {
+            ADD_SERVER => { self.manual_server = true; self.error = None; self.reseat(SERVER, fx); fx.invalidate(Provenance::Input); }
+            BACK_SERVERS => self.go(Stage::Server, fx),
             SERVER | USER | PASS => self.open(elem, fx),
             CONNECT => self.connect(fx),
             RECENT => {
                 if let Some(recent) = &self.recent {
                     let address = recent.address.clone();
+                    let caret = address.len();
+                    self.server = TextBuffer::new(address, caret);
+                    self.connect(fx);
+                }
+            }
+            DISCOVER => self.start_discovery(fx),
+            MORE_SERVERS => {
+                self.discovery_page = (self.discovery_page + 1) % self.discovered.len().div_ceil(DISCOVERY_PAGE);
+                fx.invalidate(Provenance::Input);
+            }
+            elem if (DISCOVERED..DISCOVERED + DISCOVERY_PAGE as u32).contains(&elem) => {
+                if let Some(server) = self.discovery_rows().get((elem - DISCOVERED) as usize) {
+                    let address = server.address.clone();
                     let caret = address.len();
                     self.server = TextBuffer::new(address, caret);
                     self.connect(fx);
@@ -813,14 +895,16 @@ impl JfLoginScreen {
                 self.busy = None;
                 fx.invalidate(Provenance::Input);
             }
+            Stage::Server if self.manual_server => self.go(Stage::Server, fx),
             Stage::Server => fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot))),
+            Stage::Credentials if self.people.as_ref().is_some_and(|p| !p.is_empty()) => self.go(Stage::Pick, fx),
             Stage::Credentials => self.go(Stage::Server, fx),
             Stage::QuickConnect => {
                 let origin = self.origin.clone();
                 self.go(Stage::Credentials, fx);
                 self.origin = origin;
             }
-            Stage::Pick => fx.push(Fx::App(AppFx::Loop(LoopReq::BackAtRoot))),
+            Stage::Pick => self.go(Stage::Server, fx),
             Stage::Consent => self.go(Stage::Server, fx),
         }
     }
@@ -835,6 +919,7 @@ impl JfLoginScreen {
                 self.busy = None;
                 fx.invalidate(Provenance::Input);
             }
+            Stage::Server if self.manual_server => self.go(Stage::Server, fx),
             Stage::QuickConnect if self.picked.is_some() || !listed => self.go(Stage::Credentials, fx),
             Stage::Credentials | Stage::QuickConnect if listed => self.go(Stage::Pick, fx),
             Stage::Consent => self.go(Stage::Server, fx),
@@ -855,12 +940,13 @@ impl JfLoginScreen {
     /// The panel's rects for this step. Built top-down from 0, then the whole panel is centred
     /// vertically on the screen and every rect moved with it.
     fn form(&self, measure: &dyn Measure) -> Form {
-        let layout = RouteLayout::screen();
-        let px = layout.content.x;
-        let pw = layout.content.w;
+        let pw = if self.stage == Stage::Pick {
+            (self.grid().len().min(PEOPLE_COLS) as f32 * 220.0 + 2.0 * PANEL_PAD).max(920.0)
+        } else { 920.0 };
+        let px = (crate::ui::consts::SCR_W - pw) * 0.5;
         let x = px + PANEL_PAD;
         let w = pw - 2.0 * PANEL_PAD;
-        let mut y = PANEL_PAD;
+        let mut y = PANEL_PAD + HEADER_H;
         let mut form = Form {
             panel: Rect::new(px, 0.0, pw, 0.0),
             card: None,
@@ -873,6 +959,8 @@ impl JfLoginScreen {
             bullets: Vec::new(),
             or_rule: None,
             recent_caption: None,
+            discovery_caption: None,
+            intro: None,
             buttons: Vec::new(),
         };
         let field = |form: &mut Form, y: &mut f32, field: u32| {
@@ -881,8 +969,13 @@ impl JfLoginScreen {
             form.fields.push((field, Rect::new(x, *y, w, FIELD_H)));
             *y += FIELD_H;
         };
+        if let Some(intro) = self.intro_text() {
+            let h = TextView::new(&intro, theme::size::CAPTION, theme::stock_caption()).with_measure(measure).measure_h(w);
+            form.intro = Some(Rect::new(x, y, w, h));
+            y += h + theme::space::SM;
+        }
         match self.stage {
-            Stage::Server => {
+            Stage::Server if self.manual_server => {
                 field(&mut form, &mut y, SERVER);
                 y += theme::space::XS;
                 form.hint = Some(Rect::new(x, y, w, LABEL_H));
@@ -890,16 +983,35 @@ impl JfLoginScreen {
                 form.status.y = y;
                 y += STATUS_H;
                 form.buttons.push((CONNECT, Rect::new(x, y, w, WIDE_H)));
+                y += WIDE_H + theme::space::SM;
+                form.buttons.push((BACK_SERVERS, Rect::new(x, y, w, WIDE_H)));
                 y += WIDE_H;
+            }
+            Stage::Server => {
                 if self.recent.is_some() {
-                    y += theme::space::LG;
-                    form.or_rule = Some(Rect::new(x, y, w, 1.0));
-                    y += 1.0 + theme::space::MD;
+                    y += theme::space::SM;
                     form.recent_caption = Some(Rect::new(x, y, w, LABEL_H));
                     y += LABEL_H + theme::space::SM;
                     form.buttons.push((RECENT, Rect::new(x, y, w, RECENT_H)));
                     y += RECENT_H;
                 }
+                y += theme::space::SM;
+                form.discovery_caption = Some(Rect::new(x, y, w, LABEL_H));
+                y += LABEL_H + theme::space::XS;
+                for (i, _) in self.discovery_rows().iter().enumerate() {
+                    form.buttons.push((DISCOVERED + i as u32, Rect::new(x, y, w, SERVER_ROW_H)));
+                    y += SERVER_ROW_H + theme::space::XS;
+                }
+                if self.discovered.len() > DISCOVERY_PAGE {
+                    form.buttons.push((MORE_SERVERS, Rect::new(x, y, w, DISCOVERY_CONTROL_H)));
+                    y += DISCOVERY_CONTROL_H + theme::space::XS;
+                }
+                form.status.y = y;
+                y += STATUS_H;
+                form.buttons.push((ADD_SERVER, Rect::new(x, y, w, WIDE_H)));
+                y += WIDE_H + theme::space::SM;
+                form.buttons.push((DISCOVER, Rect::new(x, y, w, DISCOVERY_CONTROL_H)));
+                y += DISCOVERY_CONTROL_H;
             }
             Stage::Credentials => {
                 let card = Rect::new(x, y, w, CARD_H);
@@ -966,11 +1078,14 @@ impl JfLoginScreen {
                 form.card = Some(Rect::new(x, y, w, LABEL_H));
                 y += LABEL_H + theme::space::LG;
                 let grid = self.grid();
-                let cell_w = w / PEOPLE_COLS as f32;
+                let columns = grid.len().min(PEOPLE_COLS);
+                let cell_w = w / columns as f32;
                 for (i, &elem) in grid.iter().enumerate() {
                     let (row, col) = (i / PEOPLE_COLS, i % PEOPLE_COLS);
                     let cy = y + row as f32 * (PERSON_H + theme::space::MD);
-                    let cx = x + col as f32 * cell_w + (cell_w - PERSON_DISC) * 0.5;
+                    let row_count = (grid.len() - row * PEOPLE_COLS).min(PEOPLE_COLS);
+                    let row_x = x + (w - row_count as f32 * cell_w) * 0.5;
+                    let cx = row_x + col as f32 * cell_w + (cell_w - PERSON_DISC) * 0.5;
                     form.buttons.push((elem, Rect::new(cx, cy, PERSON_DISC, PERSON_DISC)));
                 }
                 let rows = grid.len().div_ceil(PEOPLE_COLS);
@@ -981,11 +1096,16 @@ impl JfLoginScreen {
                 y += LABEL_H + theme::space::MD;
                 form.buttons.push((QUICK, Rect::new(x, y, w, WIDE_H)));
                 y += WIDE_H;
+                if !self.adding {
+                    y += theme::space::SM;
+                    form.buttons.push((CHANGE, Rect::new(x, y, w, DISCOVERY_CONTROL_H)));
+                    y += DISCOVERY_CONTROL_H;
+                }
             }
         }
         let h = y + PANEL_PAD;
         let safe = crate::ui::consts::SAFE;
-        let top = (safe.y + (safe.h - h) * 0.5).max(layout.content.y.min(safe.y));
+        let top = (safe.y + (safe.h - h) * 0.5).max(safe.y);
         form.panel = Rect::new(px, top, pw, h);
         let mv = |r: &mut Rect| r.y += top;
         form.card.as_mut().map(mv);
@@ -995,6 +1115,8 @@ impl JfLoginScreen {
         form.code_caption.as_mut().map(mv);
         form.or_rule.as_mut().map(mv);
         form.recent_caption.as_mut().map(mv);
+        form.discovery_caption.as_mut().map(mv);
+        form.intro.as_mut().map(mv);
         mv(&mut form.status);
         for (_, r) in form.labels.iter_mut().chain(form.fields.iter_mut()).chain(form.buttons.iter_mut()) {
             mv(r);
@@ -1006,6 +1128,7 @@ impl JfLoginScreen {
     /// password step is *Not name?*.
     fn label_of(&self, button: u32) -> CString {
         match (button, &self.picked) {
+            (MORE_SERVERS, _) => cstring(&format!("{} · {}/{}", msg::jellyfin_login_more_servers(), self.discovery_page + 1, self.discovered.len().div_ceil(DISCOVERY_PAGE))),
             (CHANGE, Some(person)) => cstring(&msg::jellyfin_login_not_user(&person.name)),
             _ => button_label(button).to_owned(),
         }
@@ -1033,14 +1156,14 @@ impl JfLoginScreen {
 
     fn draw_field(&self, p: Painter, field: u32, rect: Rect, focused: bool, measure: &dyn Measure) {
         let editing = self.editing == Some(field);
-        let fill = if focused { theme::with_a(theme::TEXT_PRIMARY, 0.14) } else { theme::CONTROL_IDLE_FILL };
+        let fill = theme::stock_field();
         p.rrect(rect, FIELD_R, FIELD_R, fill);
         if focused {
-            p.rring(rect, FIELD_R, 3.0, theme::ACCENT);
+            p.rring(rect, FIELD_R, 3.0, theme::stock_select_focus());
         } else if self.faulted(field) {
             p.rring(rect, FIELD_R, 2.0, theme::DANGER);
         } else {
-            p.rring(rect, FIELD_R, 1.5, theme::HAIRLINE);
+            p.rring(rect, FIELD_R, 1.5, theme::with_a(theme::stock_caption(), 0.45));
         }
         let inner = Rect::new(rect.x + FIELD_PAD, rect.y, rect.w - 2.0 * FIELD_PAD, rect.h);
         let buf = self.buffer(field);
@@ -1050,11 +1173,11 @@ impl JfLoginScreen {
         } else {
             (buf.text().to_owned(), buf.text()[..buf.caret()].to_owned())
         };
-        let ink = if editing { theme::FIELD_EDITING_INK } else { theme::TEXT_PRIMARY };
+        let ink = theme::stock_text();
         let mut caret_x = inner.x;
         if shown.is_empty() {
             if field == SERVER && !editing {
-                Label::new(msg::jellyfin_login_server_hint_c().as_ptr(), FIELD_SZ, theme::TEXT_TERTIARY)
+                Label::new(msg::jellyfin_login_server_hint_c().as_ptr(), FIELD_SZ, theme::stock_caption())
                     .draw(p, inner);
             }
         } else {
@@ -1091,7 +1214,7 @@ impl JfLoginScreen {
             p.rrect(cell, CODE_R, CODE_R, theme::scrim(0.40));
             p.rring(cell, CODE_R, 1.0, theme::HAIRLINE);
             let glyph = cstring(&ch.to_string());
-            Label::new(glyph.as_ptr(), theme::size::HERO, theme::TEXT_PRIMARY)
+            Label::new(glyph.as_ptr(), theme::size::HERO, theme::stock_text())
                 .bold()
                 .h(HAlign::Center)
                 .v(VAlign::Middle)
@@ -1113,9 +1236,9 @@ impl JfLoginScreen {
             let row = Rect::new(x, rect.y, rect.w - (x - rect.x), rect.h);
             Spinner::leading(row.x, row.cy())
                 .phase(self.spin_ms as u32)
-                .tint(theme::TEXT_SECONDARY)
+                .tint(theme::stock_caption())
                 .draw(&Env::inert(), p);
-            Label::new(line.as_ptr(), theme::size::BODY, theme::TEXT_SECONDARY)
+            Label::new(line.as_ptr(), theme::size::BODY, theme::stock_caption())
                 .v(VAlign::Middle)
                 .draw(p, Rect::new(row.x + gutter, row.y, row.w - gutter, row.h));
         } else if let Some(error) = &self.error {
@@ -1127,7 +1250,7 @@ impl JfLoginScreen {
             let mx = rect.x + pad;
             let tx = mx + mark + pad;
             let tw = rect.x + rect.w - pad - tx;
-            let view = TextView::new(error, theme::size::LABEL, theme::TEXT_PRIMARY)
+            let view = TextView::new(error, theme::size::LABEL, theme::stock_text())
                 .with_measure(measure)
                 .max_lines(2);
             let th = view.measure_h(tw);
@@ -1158,7 +1281,7 @@ impl JfLoginScreen {
         crate::ui::widgets::avatar_disc(p, disc, &person.name, &person.id, picture, false, theme::size::HEADLINE);
         let tx = disc.x + disc.w + theme::space::MD;
         let tw = (change_x - theme::space::MD - tx).max(0.0);
-        TextView::new(&person.name, theme::size::BODY, theme::TEXT_PRIMARY)
+        TextView::new(&person.name, theme::size::BODY, theme::stock_text())
             .bold()
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + 2.0, tw, rect.h * 0.5));
@@ -1166,7 +1289,7 @@ impl JfLoginScreen {
             Some(origin) => format!("{} \u{b7} {}:{}", self.server_name, origin.host(), origin.port()),
             None => self.server_name.clone(),
         };
-        TextView::new(&server, theme::size::CAPTION, theme::TEXT_TERTIARY)
+        TextView::new(&server, theme::size::CAPTION, theme::stock_caption())
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + rect.h * 0.5 + 4.0, tw, rect.h * 0.5));
     }
@@ -1199,7 +1322,7 @@ impl JfLoginScreen {
                     p,
                     crate::ui::icons::Icon::User,
                     Rect::new(r.cx() - mark * 0.5, r.cy() - mark * 0.5, mark, mark),
-                    if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY },
+                    if focused { theme::stock_text() } else { theme::stock_caption() },
                 );
                 msg::jellyfin_login_other_user()
             }
@@ -1207,14 +1330,14 @@ impl JfLoginScreen {
         let cell_w = rect.w + 2.0 * theme::space::LG;
         let tx = rect.cx() - cell_w * 0.5;
         let ty = rect.y + rect.h + (r.h - rect.h) * 0.5 + 16.0;
-        let ink = if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
+        let ink = if focused { theme::stock_text() } else { theme::stock_caption() };
         let mut view = TextView::new(name, theme::size::LABEL, ink).h(HAlign::Center).max_lines(1);
         if focused {
             view = view.bold();
         }
         view.draw(p, Rect::new(tx, ty, cell_w, 36.0));
         if on_tv {
-            TextView::new(msg::jellyfin_login_on_this_tv(), theme::size::MICRO, theme::TEXT_TERTIARY)
+            TextView::new(msg::jellyfin_login_on_this_tv(), theme::size::MICRO, theme::stock_caption())
                 .h(HAlign::Center)
                 .max_lines(1)
                 .draw(p, Rect::new(tx, ty + 34.0, cell_w, 30.0));
@@ -1229,11 +1352,11 @@ impl JfLoginScreen {
             p,
             crate::ui::icons::Icon::Server,
             Rect::new(disc.cx() - mark * 0.5, disc.cy() - mark * 0.5, mark, mark),
-            theme::TEXT_PRIMARY,
+            theme::stock_text(),
         );
         let tx = disc.x + disc.w + theme::space::MD;
         let tw = (change_x - theme::space::MD - tx).max(0.0);
-        TextView::new(&self.server_name, theme::size::BODY, theme::TEXT_PRIMARY)
+        TextView::new(&self.server_name, theme::size::BODY, theme::stock_text())
             .bold()
             .max_lines(1)
             .draw(p, Rect::new(tx, rect.y + 2.0, tw, rect.h * 0.5));
@@ -1251,7 +1374,7 @@ impl JfLoginScreen {
                     .max_lines(1)
                     .draw(p, Rect::new(line.x + mark + theme::space::XS, line.y, line.w - mark - theme::space::XS, line.h));
             } else {
-                TextView::new(&address, theme::size::CAPTION, theme::TEXT_TERTIARY).max_lines(1).draw(p, line);
+                TextView::new(&address, theme::size::CAPTION, theme::stock_caption()).max_lines(1).draw(p, line);
             }
         }
     }
@@ -1265,9 +1388,9 @@ impl JfLoginScreen {
             (crate::ui::icons::Icon::Info, msg::jellyfin_login_consent_settings()),
         ];
         for (&rect, (icon, text)) in rects.iter().zip(lines) {
-            crate::ui::icons::draw(p, icon, Rect::new(rect.x, rect.y + 4.0, BULLET_MARK, BULLET_MARK), theme::TEXT_SECONDARY);
+            crate::ui::icons::draw(p, icon, Rect::new(rect.x, rect.y + 4.0, BULLET_MARK, BULLET_MARK), theme::stock_caption());
             let tx = rect.x + BULLET_MARK + theme::space::MD;
-            TextView::new(text, theme::size::LABEL, theme::TEXT_READING)
+            TextView::new(text, theme::size::LABEL, theme::stock_text())
                 .with_measure(measure)
                 .max_lines(2)
                 .draw(p, Rect::new(tx, rect.y, rect.w - (tx - rect.x), rect.h));
@@ -1288,16 +1411,15 @@ impl JfLoginScreen {
             p,
             crate::ui::icons::Icon::Server,
             Rect::new(x, rect.cy() - mark * 0.5, mark, mark),
-            theme::TEXT_SECONDARY,
+            theme::stock_caption(),
         );
-        TextView::new(&line, theme::size::CAPTION, theme::TEXT_SECONDARY)
+        TextView::new(&line, theme::size::CAPTION, theme::stock_caption())
             .max_lines(1)
             .draw(p, Rect::new(x + mark + gap, rect.y + 2.0, tw + 1.0, rect.h));
     }
 
     /// The *Recent* row: a full-width row that wears the focus fill like a table row.
-    fn draw_recent(&self, p: Painter, rect: Rect, focused: bool, scale: f32) {
-        let Some(recent) = &self.recent else { return };
+    fn draw_server_row(&self, p: Painter, rect: Rect, focused: bool, scale: f32, name: &str, address: &str) {
         let r = Rect::new(
             rect.cx() - rect.w * scale * 0.5,
             rect.cy() - rect.h * scale * 0.5,
@@ -1305,9 +1427,9 @@ impl JfLoginScreen {
             rect.h * scale,
         );
         let (fill, ink, sub) = if focused {
-            (theme::ACCENT, theme::INK_ON_ACCENT, theme::with_a(theme::INK_ON_ACCENT, 0.62))
+            (theme::stock_select_focus(), theme::TINT_WHITE, theme::with_a(theme::TINT_WHITE, 0.85))
         } else {
-            (theme::CONTROL_IDLE_FILL, theme::TEXT_PRIMARY, theme::TEXT_TERTIARY)
+            (theme::stock_button(), theme::stock_text(), theme::stock_caption())
         };
         p.rrect(r, FIELD_R, FIELD_R, fill);
         let disc_fill = if focused { theme::with_a(theme::INK_ON_ACCENT, 0.10) } else { theme::CONTROL_IDLE_FILL_UNKEYED };
@@ -1321,19 +1443,19 @@ impl JfLoginScreen {
         );
         let tx = disc.x + disc.w + theme::space::MD;
         let tw = (r.x + r.w - theme::space::MD - tx).max(0.0);
-        TextView::new(&recent.name, theme::size::BODY, ink)
+        TextView::new(name, theme::size::BODY, ink)
             .bold()
             .max_lines(1)
-            .draw(p, Rect::new(tx, r.y + 16.0, tw, r.h * 0.5));
-        TextView::new(&recent.address, theme::size::CAPTION, sub)
+            .draw(p, Rect::new(tx, r.y + 5.0, tw, r.h * 0.5));
+        TextView::new(address, theme::size::CAPTION, sub)
             .max_lines(1)
-            .draw(p, Rect::new(tx, r.y + r.h * 0.5 + 6.0, tw, r.h * 0.5));
+            .draw(p, Rect::new(tx, r.y + r.h * 0.5, tw, r.h * 0.5));
     }
 
     /// A small upper-case heading in the panel ("RECENT", "YOUR CODE").
     fn draw_caption(p: Painter, text: &str, rect: Rect, centred: bool) {
         let up = cstring(&text.to_uppercase());
-        let label = Label::new(up.as_ptr(), theme::size::MICRO, theme::TEXT_TERTIARY).bold().v(VAlign::Middle);
+        let label = Label::new(up.as_ptr(), theme::size::MICRO, theme::stock_caption()).bold().v(VAlign::Middle);
         if centred { label.h(HAlign::Center).draw(p, rect) } else { label.draw(p, rect) };
     }
 
@@ -1349,7 +1471,7 @@ impl JfLoginScreen {
                 let y = rect.cy();
                 p.rrect(Rect::new(rect.x, y, side, 1.0), 0.0, 0.0, theme::HAIRLINE);
                 p.rrect(Rect::new(rect.x + rect.w - side, y, side, 1.0), 0.0, 0.0, theme::HAIRLINE);
-                Label::new(word.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+                Label::new(word.as_ptr(), theme::size::CAPTION, theme::stock_caption())
                     .h(HAlign::Center)
                     .v(VAlign::Middle)
                     .draw(p, rect);
@@ -1357,158 +1479,31 @@ impl JfLoginScreen {
         }
     }
 
-    /// The narrative column, vertically centred: the step eyebrow, the title, then the copy (on
-    /// Quick Connect, three numbered instructions) and, on the first two steps of a first sign-in,
-    /// the tracker. Adding a user has no tracker: the server is the one already signed in to.
-    fn draw_narrative(&self, p: Painter, measure: &dyn Measure) {
-        let layout = RouteLayout::screen();
-        let x = layout.narrative.x;
-        let w = layout.narrative.w;
-        let eyebrow = match self.stage {
-            Stage::QuickConnect => msg::jellyfin_login_step_quick_connect(),
-            _ if self.adding => msg::jellyfin_login_step_add_user(),
-            Stage::Server | Stage::Consent => msg::jellyfin_login_step_server(),
-            Stage::Credentials | Stage::Pick => msg::jellyfin_login_step_sign_in(),
-        };
+    fn intro_text(&self) -> Option<String> {
+        match self.stage {
+            Stage::Consent if self.consent.as_ref().is_some_and(|c| c.internet) => Some(msg::jellyfin_login_consent_internet(&self.server_name)),
+            Stage::Consent => Some(msg::jellyfin_login_consent_home(&self.server_name)),
+            Stage::QuickConnect => Some(msg::jellyfin_login_quick_connect_intro().to_owned()),
+            _ => None,
+        }
+    }
+
+    fn draw_heading(&mut self, p: Painter, panel: Rect, measure: &dyn Measure) {
+        let logo = Rect::new(panel.cx() - 27.0, panel.y + 2.0, 54.0, 54.0);
+        self.brand.draw(p, logo);
         let title = match (self.stage, &self.picked) {
             (Stage::Consent, _) => msg::settings_plaintext_question().to_owned(),
             (Stage::Pick, _) => msg::jellyfin_login_title_pick_user().to_owned(),
             (Stage::Credentials, Some(person)) => msg::jellyfin_login_title_sign_in_as(&person.name),
+            (Stage::Server, _) if self.manual_server => msg::jellyfin_login_add_server().to_owned(),
             (Stage::Server, _) => msg::jellyfin_login_title_server().to_owned(),
-            (Stage::Credentials, None) if !self.server_name.trim().is_empty() => {
-                msg::jellyfin_login_title_sign_in(&self.server_name)
-            }
-            (Stage::Credentials, None) => msg::jellyfin_login_title().to_owned(),
+            (Stage::Credentials, _) if !self.server_name.is_empty() => msg::jellyfin_login_title_sign_in(&self.server_name),
+            (Stage::Credentials, _) => msg::jellyfin_login_title().to_owned(),
             (Stage::QuickConnect, _) => msg::jellyfin_login_title_quick_connect().to_owned(),
         };
-        let copy = match (self.stage, &self.picked) {
-            (Stage::Consent, _) if self.consent.as_ref().is_some_and(|c| c.internet) => {
-                msg::jellyfin_login_consent_internet(&self.server_name)
-            }
-            (Stage::Consent, _) => msg::jellyfin_login_consent_home(&self.server_name),
-            (Stage::Pick, _) => msg::jellyfin_login_pick_user_intro(&self.server_name),
-            (Stage::Credentials, Some(person)) => msg::jellyfin_login_sign_in_as_intro(&person.name),
-            (Stage::Server, _) => msg::jellyfin_login_server_intro().to_owned(),
-            _ => msg::jellyfin_login_credentials_intro().to_owned(),
-        };
-        let tracked = !self.adding && self.stage != Stage::QuickConnect;
-        let title_view = RouteLayout::narrative_title(&title).with_measure(measure);
-        let title_h = title_view.measure_h(w);
-        let copy_size = theme::size::LABEL;
-        let copy_lead = copy_size as f32 + theme::space::XS;
-        let steps: [&str; 3] = [
-            msg::jellyfin_login_qc_step_open(),
-            msg::jellyfin_login_qc_step_profile(),
-            msg::jellyfin_login_qc_step_code(),
-        ];
-        let step_text_x = STEP_DISC + theme::space::MD;
-        let copy_h = match self.stage {
-            Stage::QuickConnect => steps
-                .iter()
-                .map(|s| {
-                    TextView::new(s, copy_size, theme::TEXT_READING)
-                        .with_measure(measure)
-                        .leading(copy_lead)
-                        .measure_h(w - step_text_x)
-                        .max(STEP_DISC)
-                })
-                .sum::<f32>()
-                + 2.0 * theme::space::MD,
-            _ => TextView::new(&copy, copy_size, theme::TEXT_READING).with_measure(measure).leading(copy_lead).measure_h(w),
-        };
-        let tracker_h = if tracked { theme::space::LG + 2.0 * STEP_ROW_H } else { 0.0 };
-        let total = EYEBROW_H + theme::space::SM + title_h + theme::space::MD + copy_h + tracker_h;
-        let safe = crate::ui::consts::SAFE;
-        let mut y = (safe.y + (safe.h - total) * 0.5).max(layout.narrative.y);
-
-        Self::draw_caption(p, eyebrow, Rect::new(x, y, w, EYEBROW_H), false);
-        y += EYEBROW_H + theme::space::SM;
-        title_view.draw(p, Rect::new(x, y, w, title_h));
-        y += title_h + theme::space::MD;
-        match self.stage {
-            Stage::QuickConnect => {
-                for (i, s) in steps.iter().enumerate() {
-                    let view = TextView::new(s, copy_size, theme::TEXT_READING).with_measure(measure).leading(copy_lead);
-                    let h = view.measure_h(w - step_text_x).max(STEP_DISC);
-                    let disc = Self::disc(p, x + STEP_DISC * 0.5, y + STEP_DISC * 0.5, STEP_DISC, theme::CONTROL_IDLE_FILL_UNKEYED);
-                    let n = cstring(&(i + 1).to_string());
-                    Label::new(n.as_ptr(), theme::size::CAPTION, theme::TEXT_PRIMARY)
-                        .bold()
-                        .h(HAlign::Center)
-                        .v(VAlign::Middle)
-                        .draw(p, disc);
-                    view.draw(p, Rect::new(x + step_text_x, y + 4.0, w - step_text_x, h));
-                    y += h + theme::space::MD;
-                }
-            }
-            _ => {
-                let view = TextView::new(&copy, copy_size, theme::TEXT_READING).with_measure(measure).leading(copy_lead);
-                view.draw(p, Rect::new(x, y, w, copy_h));
-                y += copy_h + theme::space::LG;
-                if tracked {
-                    self.draw_tracker(p, x, y, w);
-                }
-            }
-        }
-    }
-
-    /// *Server → Sign in*: the current step a filled disc with its number, a finished one a tick
-    /// with what it settled (the server's name and address), a step still to come an outline.
-    fn draw_tracker(&self, p: Painter, x: f32, y: f32, w: f32) {
-        let rows: [(&CStr, bool, bool); 2] = [
-            (msg::jellyfin_login_server_row_c(), matches!(self.stage, Stage::Server | Stage::Consent),
-                !matches!(self.stage, Stage::Server | Stage::Consent)),
-            (msg::jellyfin_login_sign_in_c(), self.stage == Stage::Credentials, false),
-        ];
-        for (i, &(label, current, done)) in rows.iter().enumerate() {
-            let row = Rect::new(x, y + i as f32 * STEP_ROW_H, w, STEP_ROW_H);
-            let cx = x + STEP_DISC * 0.5;
-            let tx = x + STEP_DISC + theme::space::MD;
-            let tw = w - (tx - x);
-            if current {
-                let disc = Self::disc(p, cx, row.cy(), STEP_DISC, theme::ACCENT);
-                let n = cstring(&(i + 1).to_string());
-                Label::new(n.as_ptr(), theme::size::CAPTION, theme::INK_ON_ACCENT)
-                    .bold()
-                    .h(HAlign::Center)
-                    .v(VAlign::Middle)
-                    .draw(p, disc);
-                Label::new(label.as_ptr(), theme::size::BODY, theme::TEXT_PRIMARY)
-                    .bold()
-                    .v(VAlign::Middle)
-                    .draw(p, Rect::new(tx, row.y, tw, row.h));
-            } else if done {
-                let disc = Self::disc(p, cx, row.cy(), STEP_DISC, theme::CONTROL_IDLE_FILL_UNKEYED);
-                let mark = STEP_DISC * 0.5;
-                crate::ui::icons::draw(
-                    p,
-                    crate::ui::icons::Icon::Check,
-                    Rect::new(disc.cx() - mark * 0.5, disc.cy() - mark * 0.5, mark, mark),
-                    theme::TEXT_PRIMARY,
-                );
-                Label::new(label.as_ptr(), theme::size::BODY, theme::TEXT_SECONDARY)
-                    .draw(p, Rect::new(tx, row.y + 2.0, tw, row.h * 0.5));
-                let settled = match &self.origin {
-                    Some(origin) => format!("{} \u{b7} {}:{}", self.server_name, origin.host(), origin.port()),
-                    None => self.server_name.clone(),
-                };
-                TextView::new(&settled, theme::size::CAPTION, theme::TEXT_TERTIARY)
-                    .max_lines(1)
-                    .draw(p, Rect::new(tx, row.y + row.h * 0.5 + 2.0, tw, row.h * 0.5));
-            } else {
-                let disc = Rect::new(cx - STEP_DISC * 0.5, row.cy() - STEP_DISC * 0.5, STEP_DISC, STEP_DISC);
-                p.rring(disc, STEP_DISC * 0.5, 2.0, theme::CONTROL_RIM_IDLE_UNKEYED);
-                let n = cstring(&(i + 1).to_string());
-                Label::new(n.as_ptr(), theme::size::CAPTION, theme::TEXT_TERTIARY)
-                    .bold()
-                    .h(HAlign::Center)
-                    .v(VAlign::Middle)
-                    .draw(p, disc);
-                Label::new(label.as_ptr(), theme::size::BODY, theme::TEXT_TERTIARY)
-                    .v(VAlign::Middle)
-                    .draw(p, Rect::new(tx, row.y, tw, row.h));
-            }
-        }
+        let title = measure.fit_line(&title, panel.w - 2.0 * PANEL_PAD, theme::size::TITLE, true);
+        Label::new(title.as_ptr(), theme::size::TITLE, theme::stock_text()).bold().h(HAlign::Center)
+            .draw(p, Rect::new(panel.x + PANEL_PAD, panel.y + 55.0, panel.w - 2.0 * PANEL_PAD, 52.0));
     }
 
     fn stop<H: AppLike>(&self, f: &mut DrawFrame<'_, '_, H>, p: Painter, elem: u32, rect: Rect) {
@@ -1529,6 +1524,10 @@ impl JfLoginScreen {
 fn button_label(button: u32) -> &'static CStr {
     match button {
         CONNECT => msg::jellyfin_login_connect_c(),
+        ADD_SERVER => msg::jellyfin_login_add_server_c(),
+        BACK_SERVERS => msg::jellyfin_login_back_servers_c(),
+        DISCOVER => msg::jellyfin_login_scan_c(),
+        MORE_SERVERS => msg::jellyfin_login_more_servers_c(),
         SIGN_IN => msg::jellyfin_login_sign_in_c(),
         QUICK => msg::jellyfin_login_use_quick_connect_c(),
         USE_PASSWORD => msg::jellyfin_login_use_password_c(),
@@ -1648,10 +1647,12 @@ impl<H: AppLike> Machine<H> for JfLoginScreen {
                 if self.stage == Stage::Pick && self.people.is_none() {
                     self.load_people(fx);
                 }
+                if self.stage == Stage::Server { self.start_discovery(fx); }
             }
             ScreenEvent::Unmount => {
                 self.close(fx);
                 self.rx = None;
+                self.discovery_rx = None;
             }
             ScreenEvent::WillLeave(_) | ScreenEvent::Cover | ScreenEvent::Suspend => self.close(fx),
             ScreenEvent::Tick(t) => self.tick(*t, cx, fx),
@@ -1737,12 +1738,13 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter;
-        self.ground.draw_default(Painter::root());
-        self.draw_narrative(p, f.measure);
-
+        theme::draw_stock_page(Painter::root());
         let form = self.form(f.measure);
+        self.draw_heading(p, form.panel, f.measure);
         let focus = f.focus.current.filter(|k| k.entry == self.entry).map(|k| k.elem);
-        crate::ui::widgets::panel_ground(p, form.panel, PANEL_R, f.underlay);
+        if let (Some(rect), Some(intro)) = (form.intro, self.intro_text()) {
+            TextView::new(&intro, theme::size::CAPTION, theme::stock_caption()).with_measure(f.measure).h(HAlign::Center).draw(p, rect);
+        }
         if let Some(rect) = form.card {
             let change_x = form.buttons.iter().find(|(b, _)| *b == CHANGE).map_or(rect.x + rect.w, |(_, r)| r.x);
             match (self.stage, &self.picked) {
@@ -1753,7 +1755,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
         }
         self.draw_bullets(p, &form.bullets, f.measure);
         for &(field, rect) in &form.labels {
-            Label::new(field_label(field).as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY)
+            Label::new(field_label(field).as_ptr(), theme::size::CAPTION, theme::stock_caption())
                 .v(VAlign::Middle)
                 .draw(p, rect);
         }
@@ -1761,7 +1763,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
             self.draw_field(p, field, rect, focus == Some(field), f.measure);
         }
         if let Some(rect) = form.hint {
-            TextView::new(msg::jellyfin_login_port_hint(), theme::size::CAPTION, theme::TEXT_TERTIARY)
+            TextView::new(msg::jellyfin_login_port_hint(), theme::size::CAPTION, theme::stock_caption())
                 .max_lines(1)
                 .draw(p, Rect::new(rect.x, rect.y + 2.0, rect.w, rect.h));
         }
@@ -1781,6 +1783,13 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
                 _ => Self::draw_caption(p, msg::jellyfin_login_recent(), rect, false),
             }
         }
+        if let Some(rect) = form.discovery_caption {
+            let caption = if self.discovery_rx.is_some() { msg::jellyfin_login_scanning() }
+                else if self.discovery_failed { msg::jellyfin_login_scan_failed() }
+                else if self.discovered.is_empty() { msg::jellyfin_login_none_found() }
+                else { msg::jellyfin_login_discovered() };
+            Label::new(cstring(caption).as_ptr(), theme::size::CAPTION, theme::stock_caption()).draw(p, rect);
+        }
         let buttons = self.buttons();
         for &(button, rect) in &form.buttons {
             let scale = buttons
@@ -1788,7 +1797,11 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
                 .position(|&b| b == button)
                 .map_or(1.0, |i| self.pop.scale_with(i, f.press.scale));
             if button == RECENT {
-                self.draw_recent(p, rect, focus == Some(button), scale);
+                if let Some(recent) = &self.recent { self.draw_server_row(p, rect, focus == Some(button), scale, &recent.name, &recent.address); }
+                continue;
+            }
+            if let Some(server) = button.checked_sub(DISCOVERED).and_then(|i| self.discovery_rows().get(i as usize)) {
+                self.draw_server_row(p, rect, focus == Some(button), 1.0, &server.name, &server.address);
                 continue;
             }
             if button == OTHER || self.person(button).is_some() {
@@ -1800,6 +1813,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
             let label = self.label_of(button);
             let mut b = Button::new(label.as_ptr(), BUTTON_SZ, rect)
                 .focused(focus == Some(button))
+                .style(ControlStyle::Custom { fill: if focus == Some(button) { theme::stock_select_focus() } else { theme::stock_button() }, ink: if focus == Some(button) { theme::TINT_WHITE } else { theme::stock_text() } })
                 .scale(scale);
             if button == QUICK {
                 b = b.icon(crate::ui::icons::Icon::Phone);
@@ -1849,6 +1863,8 @@ impl LogicalState for JfLoginScreen {
         c.option(self.consent.as_ref().map(|c| c.internet), |c, internet| {
             c.bool(internet);
         });
+        c.bool(self.manual_server).u32(self.discovered.len() as u32).u32(self.discovery_page as u32)
+            .bool(self.discovery_rx.is_some()).bool(self.discovery_failed);
     }
     fn probe(&self, out: &mut String) {
         out.push_str(&format!(
@@ -1870,10 +1886,14 @@ mod tests {
     fn each_stage_walks_its_own_elements_and_nothing_else() {
         let mut s = JfLoginScreen::new(EntryId(0), InstanceId(0));
         s.recent = None;
-        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT]);
+        assert_eq!(s.elems().collect::<Vec<_>>(), [ADD_SERVER, DISCOVER]);
+        assert_eq!(s.first(), ADD_SERVER);
+        s.manual_server = true;
+        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT, BACK_SERVERS]);
         assert_eq!(s.first(), SERVER);
+        s.manual_server = false;
         s.recent = Some(Recent { name: "Living Room".into(), address: "192.168.1.20:8096".into() });
-        assert_eq!(s.elems().collect::<Vec<_>>(), [SERVER, CONNECT, RECENT]);
+        assert_eq!(s.elems().collect::<Vec<_>>(), [RECENT, ADD_SERVER, DISCOVER]);
         assert_eq!(s.first(), RECENT, "a saved server is one press from reconnecting");
         s.stage = Stage::Credentials;
         assert_eq!(s.elems().collect::<Vec<_>>(), [CHANGE, USER, PASS, SIGN_IN, QUICK]);
@@ -1881,6 +1901,35 @@ mod tests {
         s.stage = Stage::QuickConnect;
         assert_eq!(s.elems().collect::<Vec<_>>(), [USE_PASSWORD, CHANGE]);
         assert_eq!(s.first(), USE_PASSWORD);
+    }
+
+    #[test]
+    fn populated_server_selection_has_every_control_inside_the_tv_safe_area() {
+        let mut screen = JfLoginScreen::new(EntryId(0), InstanceId(0));
+        screen.recent = Some(Recent { name: "Saved".into(), address: "192.0.2.2:8096".into() });
+        screen.discovered = (0..5).map(|i| crate::jf::discovery::Server {
+            name: format!("Server {i}"), address: format!("http://192.0.2.1:{}", 9000 + i), id: format!("id-{i}"),
+        }).collect();
+        let form = screen.form(&nj_machine::machine::BareMeasure);
+        for (elem, rect) in form.fields.iter().chain(form.buttons.iter()) {
+            assert!(crate::ui::consts::inside_safe(*rect), "control {elem} outside safe area: {rect:?}");
+        }
+        assert_eq!(form.panel.cx(), crate::ui::consts::SCR_W * 0.5);
+    }
+
+    #[test]
+    fn discovered_servers_can_be_selected_on_each_page_without_guessing_their_ports() {
+        let mut screen = JfLoginScreen::new(EntryId(0), InstanceId(0));
+        screen.recent = None;
+        screen.discovered = (0..5).map(|i| crate::jf::discovery::Server {
+            name: format!("Server {i}"), address: format!("http://192.0.2.1:{}", 9000 + i), id: format!("id-{i}"),
+        }).collect();
+        assert_eq!(screen.order(), [DISCOVERED, DISCOVERED + 1, MORE_SERVERS, ADD_SERVER, DISCOVER]);
+        let _ = effects(&mut screen, |s, fx| s.activate(MORE_SERVERS, fx));
+        assert_eq!(screen.discovery_rows()[0].address, "http://192.0.2.1:9002");
+        let _ = effects(&mut screen, |s, fx| s.activate(DISCOVERED, fx));
+        assert_eq!(screen.server.text(), "http://192.0.2.1:9002");
+        assert_eq!(screen.busy, Some(Busy::Connecting));
     }
 
     /// After a sign-out the sign-in screen still offers the server signed in to last as *Recent*,
@@ -2164,6 +2213,8 @@ mod tests {
         assert_eq!(auth, ["allow:abcd"], "the answer is about this server");
         assert_eq!(s.busy, Some(Busy::Connecting));
         deliver(&mut s, JfAuthReply::Allowed(Ok(())));
+        assert_eq!(s.stage, Stage::Pick);
+        deliver(&mut s, JfAuthReply::People(Ok(Vec::new())));
         assert_eq!(s.stage, Stage::Credentials);
         assert_eq!(s.origin, Some(origin.clone()), "on to the sign-in at the same address");
         assert!(s.unencrypted());

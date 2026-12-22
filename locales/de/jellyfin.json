@@ -301,10 +301,10 @@
   "jellyfin.login.step_server": "Schritt 1 von 2",
   "jellyfin.login.step_sign_in": "Schritt 2 von 2",
   "jellyfin.login.step_quick_connect": "Schritt 2 von 2 · Quick Connect",
-  "jellyfin.login.title_server": "Mit deinem Server verbinden",
+  "jellyfin.login.title_server": "Server auswählen",
   "jellyfin.login.title_sign_in": "Bei {server} anmelden",
   "jellyfin.login.title_quick_connect": "Diesen Fernseher bestätigen",
-  "jellyfin.login.port_hint": "Gib auch den Port an. Jellyfin verwendet standardmäßig 8096.",
+  "jellyfin.login.port_hint": "Für IP-Adressen wird standardmäßig Port 8096 verwendet.",
   "jellyfin.login.recent": "Zuletzt verwendet",
   "jellyfin.login.or": "oder",
   "jellyfin.login.qc_step_open": "Öffne Jellyfin auf einem Handy oder Computer, auf dem du bereits angemeldet bist.",
@@ -704,5 +704,14 @@
   "jellyfin.identify.submit": "OK",
   "jellyfin.identify.required": "Bitte gib einen Namen oder eine externe ID an.",
   "jellyfin.identify.collection": "Collection",
-  "jellyfin.artwork.action": "Bilder bearbeiten"
+  "jellyfin.artwork.action": "Bilder bearbeiten",
+  "jellyfin.login.scan": "Server suchen",
+  "jellyfin.login.scanning": "Server werden gesucht …",
+  "jellyfin.login.discovered": "Verfügbare Server",
+  "jellyfin.login.none_found": "Keine Server im lokalen Netzwerk gefunden.",
+  "jellyfin.login.scan_failed": "Serversuche nicht verfügbar.",
+  "jellyfin.login.more_servers": "Weitere Server",
+  "jellyfin.detail.load_failed": "Details konnten nicht geladen werden. Gehe zurück und versuche es erneut.",
+  "jellyfin.login.add_server": "Server hinzufügen",
+  "jellyfin.login.back_servers": "Zurück"
 }

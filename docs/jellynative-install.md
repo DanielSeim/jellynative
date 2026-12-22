@@ -20,6 +20,12 @@ archive, source manifest, FFmpeg source and build script. The release workflow p
 exact physically accepted package; the independently rebuilt native executable may differ
 byte-for-byte as recorded in the technical audit.
 
+## Connecting to a Jellyfin server
+
+At sign-in, JellyNative automatically searches the local network for Jellyfin servers using the native UDP discovery protocol on port 7359. Select an available server or choose Add server to enter its address manually. The Find servers control repeats discovery, and the server list can be paged when more results are available. An empty result does not prevent manual sign-in. Discovery is limited to the local network. See [Jellyfin networking](https://jellyfin.org/docs/general/post-install/networking/).
+
+An IP address without a port uses Jellyfin's standard HTTP port 8096, while an explicitly supplied port replaces that default. An explicit HTTPS IP address without a port uses Jellyfin's HTTPS port 8920. Hostnames and reverse-proxy URLs retain their supported scheme and mount-path handling. Plaintext consent and server identity verification still apply before credentials are sent.
+
 ## Development candidates
 
 1. Open a successful [CI run on main](https://github.com/DanielSeim/jellynative/actions/workflows/ci.yml?query=branch%3Amain)

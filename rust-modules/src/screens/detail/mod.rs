@@ -16,6 +16,19 @@ use crate::screens::registry::media_delete_dialog as delete_media;
 mod stock_series;
 
 fn stock_detail(detail: &Detail) -> bool { stock_leaf::applies(detail) || stock_series::applies(detail) }
+
+fn waiting_for_stock_detail(jellyfin: bool, detail_ready: bool) -> bool {
+    jellyfin && !detail_ready
+}
+
+#[cfg(test)]
+#[test]
+fn a_jellyfin_detail_waits_for_metadata_without_selecting_the_legacy_hero() {
+    assert!(waiting_for_stock_detail(true, false));
+    assert!(!waiting_for_stock_detail(true, true));
+    assert!(!waiting_for_stock_detail(false, false));
+}
+
 mod related;
 mod season;
 mod section;
@@ -2364,6 +2377,15 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let p = f.painter;
         let nav_page_alpha = f.nav_page_alpha;
         let d = self.detail(meta);
+        if waiting_for_stock_detail(crate::catalog::client_for(self.sid).is_some_and(|client| client.jf().is_some()), d.is_some()) {
+            theme::draw_stock_page(p);
+            let label = if meta.detail_request_status(self.sid, &self.rk) == Some(false) {
+                nj_platform::i18n::msg::jellyfin_detail_load_failed()
+            } else { nj_platform::i18n::msg::jellyfin_metadata_loading() };
+            crate::ui::text_view::TextView::new(label, theme::size::BODY, theme::stock_caption())
+                .h(HAlign::Center).draw(p, Rect::new(360.0, 490.0, 1200.0, 80.0));
+            return;
+        }
         if self.movie_more {
             if let Some(dialog) = &self.delete_media {
                 let focus = f.focus.current.filter(|key| key.entry == self.entry).map(|key| key.elem);
@@ -4138,6 +4160,7 @@ impl DetailScreen {
 
     fn activate<H: ContentLike + crate::screens::registry::MetadataLike>(&mut self, elem: u32, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
         let meta = H::metadata(cx);
+        if waiting_for_stock_detail(crate::catalog::client_for(self.sid).is_some_and(|client| client.jf().is_some()), self.detail(meta).is_some()) { return; }
         if self.movie_more && !self.locate(elem, meta).is_some_and(|located| self.valid(located, meta)) { return; }
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
