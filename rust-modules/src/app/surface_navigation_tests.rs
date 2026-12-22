@@ -421,7 +421,7 @@ fn sign_out_retires_the_jellyfin_preferences_before_accepting_more_input() {
     assert!(d.top_arg().is_none(), "the sign-out action must stop owning input immediately");
     for i in 0..20u32 { super::frame(&mut d, &mut rig, tick(1000 + i * 16), vec![]); }
     assert_eq!(d.nav.tabs.stack.depth(), 1);
-    assert_eq!(d.top_arg(), Some(&AppArg::Profiles));
+    assert!(matches!(d.top_arg(), Some(AppArg::Profiles)));
 }
 
 #[test]
