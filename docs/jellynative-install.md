@@ -54,7 +54,7 @@ ares-launch --device my-tv io.github.danielseim.jellynative
 ~~~
 
 Open the **JellyNative** tile and enter your Jellyfin server address. The app supports password
-sign-in and Quick Connect when enabled on the server. Use the full HTTPS address for a server
+sign-in and Quick Connect when enabled on the server. To retain the current sign-in while adding another server, open the account settings, choose Add user and then Change server on the username form. If the server lists users, choose Other user first. The new server has its own encryption decision and sign-in; Back returns to the kept account. Use the full HTTPS address for a server
 reached over the internet. Developer Mode sessions expire. Renew the session with LG's Developer
 Mode app before expiry to keep testing sideloaded apps.
 

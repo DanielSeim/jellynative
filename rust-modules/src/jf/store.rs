@@ -10,7 +10,7 @@
 //! so a test that never calls them sees nobody signed in. The storage half ([`persist`],
 //! [`erase`]) is IO and belongs on the storage worker.
 //!
-//! **More than one user of the same server** can be kept ([`Roster`]): every sign-in this
+//! **More than one user and server** can be kept ([`Roster`]): every sign-in this
 //! television has made, each with its own token and DeviceId basis, and which of them is
 //! active. The record is written so that an OLDER build reading it still finds a sign-in: the
 //! active user's own fields stay at the top level, exactly where a version-1 record kept them,
