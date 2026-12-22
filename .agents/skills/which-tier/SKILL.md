@@ -307,7 +307,7 @@ built the package; a real release goes through the **`cut-release`** skill.
   library holds, so `16 passed` can mean sixteen of the shapes that installation happens to own. A
   skipped case is coverage you did not get.
 - **The `install:` boot line names which of two identically-named binaries wrote the log.** Read it
-  before grading anything: `pidof` cannot tell the installs apart and `pkg/nativejelly` is a path
+  before grading anything: `pidof` cannot tell the installs apart and `pkg/jellynative` is a path
   every flavour and configuration writes.
 - **A `sim=1` heartbeat is not a device measurement.** Say which tier produced each claim. "Looks
   right in the simulator, not yet device-verified" is a useful, honest status; "verified" without a

@@ -11,7 +11,7 @@ description: >
 
 # Crash triage on the TV
 
-> **Alive is a different evidence path.** If `fuser <appdir>/nativejelly` still returns a PID but
+> **Alive is a different evidence path.** If `fuser <appdir>/jellynative` still returns a PID but
 > `loop=` has stopped or the UI is frozen, use the **`profile-tv`** skill and
 > `tools/nativejelly-sample`; a crash report cannot explain a process that never died.
 
@@ -118,13 +118,13 @@ and then dumps stderr, the SAM exit status and the crash-daemon reports.
    before triaging anything.
 2. **Is the deployed binary the one you built?** A standby can truncate an scp mid-deploy.
    The driver md5-compares; on mismatch, symbolized addresses are meaningless. With two
-   installs the check is **necessary but no longer sufficient**: `pkg/nativejelly` is a path
+   installs the check is **necessary but no longer sufficient**: `pkg/jellynative` is a path
    every flavour and both configurations write, so a MATCH proves the bytes and not the
    install, and a MISMATCH is at least as likely to mean you are pointed at the other app as
    at a bad scp. Settle it with the `install:` line, not by deploying — see the table below.
-   `pidof nativejelly` cannot settle it either: both binaries carry that name, so on this
+   `pidof jellynative` cannot settle it either: both binaries carry that name, so on this
    busybox set it returns two pids in an order nothing promises. Liveness is
-   `fuser $(make -s print-appdir FLAVOR=<f>)/nativejelly`, which is inode-scoped.
+   `fuser $(make -s print-appdir FLAVOR=<f>)/jellynative`, which is inode-scoped.
 3. **Did it actually crash?** SAM keeps stale "running" state after a hard kill, so a
    launch can be a silent no-op relaunch. Check the SAM `exit_status` in the driver's
    output: a clean exit shows `exit_status: 0`; `768` is `exit(3)`; a signal death shows
@@ -254,14 +254,14 @@ tools/tv-ssh ssh tv "rm -f $RUN/nativejelly-crashtest"
   backtraces there. Do not confuse LG's absent `crashd` output with the app's shipped
   `sentry-crash` daemon: the latter hands its envelope to the telemetry queue and normally leaves
   no report file behind after a healthy restart. For consent-off/unconfigured builds, use
-  `pkg/nativejelly.debug` and `addr2line` on the local fault event.
+  `pkg/jellynative.debug` and `addr2line` on the local fault event.
 - **Older notes say `/tmp/poc-*`.** The app was renamed; the names are all `nativejelly-*` now,
   and they sit in the install's runtime root rather than always in `/tmp`.
 - **`com.sostk.nativejelly` is a PREFIX of `com.sostk.nativejelly.debug`.** Anything that picks a crash
   block, a maps line or a log by app-directory path must anchor on a delimiter — match `/<id>/`,
   never the bare id — or every stable-id filter silently accepts the debug install's evidence too
   and you symbolize one app's addresses against the other's binary. `src/main.c`'s `bin:` matcher
-  documents the same trap one level down: it tests `/nativejelly\n` and `/nativejelly ` rather than a
+  documents the same trap one level down: it tests `/jellynative\n` and `/jellynative ` rather than a
   bare substring, because the app directory is itself named `…com.sostk.nativejelly/` and a loose test
   also matched libraries deployed beside the binary.
 - **A guard-page allocator exists** for memory-corruption hunts (`src/gpdebug.c`, never in

@@ -44,7 +44,7 @@ no `wakeonlan` binary on a stock Mac) and working SSH auth to the TV.
 
 - **A deploy can die mid-scp** when the TV sleeps under it. After any interrupted
   `make deploy`, md5-compare before trusting the binary:
-  `md5 -q pkg/nativejelly` vs `ssh root@TV "md5sum $(make -s print-appdir FLAVOR=<f>)/nativejelly"`.
+  `md5 -q pkg/jellynative` vs `ssh root@TV "md5sum $(make -s print-appdir FLAVOR=<f>)/jellynative"`.
   Spell the app directory that way rather than eliding it: there are two installs on this
   television — `com.sostk.nativejelly` and `com.sostk.nativejelly.debug`, the latter being what an
   unflavoured `make deploy` targets — and a hand-typed path compares the wrong one without

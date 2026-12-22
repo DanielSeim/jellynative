@@ -414,9 +414,9 @@ preflight_note() {
   dd="$(make -s -C "$REPO" FLAVOR=debug  print-appdir 2>/dev/null)"
   [ -n "$sd" ] && [ -n "$dd" ] || return 0
   # ONE round trip for both installs and the ssh count. `fuser` on each install's own binary,
-  # never `pidof nativejelly`: both binaries carry that name, so a name-scoped test matches BOTH and
+  # never `pidof jellynative`: both binaries carry that name, so a name-scoped test matches BOTH and
   # answers in an order busybox does not promise.
-  out="$(ssh_tv "for d in '$sd' '$dd'; do printf '%s ' \"\$(fuser \$d/nativejelly 2>/dev/null || echo NONE)\"; done; echo; netstat -an 2>/dev/null | grep -c 'ESTABLISHED.*:22 \|:22 .*ESTABLISHED'")"
+  out="$(ssh_tv "for d in '$sd' '$dd'; do printf '%s ' \"\$(fuser \$d/jellynative 2>/dev/null || echo NONE)\"; done; echo; netstat -an 2>/dev/null | grep -c 'ESTABLISHED.*:22 \|:22 .*ESTABLISHED'")"
   local apps ssh_n
   apps="$(printf '%s\n' "$out" | head -1)"
   ssh_n="$(printf '%s\n' "$out" | sed -n '2p')"

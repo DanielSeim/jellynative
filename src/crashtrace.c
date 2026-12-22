@@ -70,7 +70,7 @@
  * is gone. Two frames plus the registers plus the faulting module is a FAULT EVENT, not a
  * backtrace, and the honest name is used in the docs for the same reason it is used here.
  *
- * No load-bias arithmetic either: `pkg/nativejelly` is `ET_EXEC` (`readelf -h`, `Type: EXEC`), so
+ * No load-bias arithmetic either: `pkg/jellynative` is `ET_EXEC` (`readelf -h`, `Type: EXEC`), so
  * the PC already IS the link-time address and `crash-report.sh` subtracts the mapping base only
  * to sanity-check that the address falls inside our own text. `dl_iterate_phdr` would answer a
  * question this binary does not ask.

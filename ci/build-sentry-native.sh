@@ -2,7 +2,7 @@
 # Build the pinned Sentry Native out-of-process crash handler for the webOS ARM target.
 #
 # The SDK's own HTTP transport is deliberately disabled. The crash daemon writes a self-contained
-# event envelope, relaunches nativejelly in its tiny spool-only mode, and the existing consent-aware
+# event envelope, relaunches jellynative in its tiny spool-only mode, and the existing consent-aware
 # Rust sender posts it on the next healthy boot. That keeps one TLS/libcurl implementation and one
 # retry queue in the application.
 set -euo pipefail

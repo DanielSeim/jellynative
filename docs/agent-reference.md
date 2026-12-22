@@ -49,7 +49,7 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
   is capped at 60 Hz in the Linux host build. The launcher also refuses WSLg's `use_gfxredir=0`
   copy fallback, where GL swaps can remain at 60 while the Windows surface updates at only a few
   FPS. See the `ui-sim` skill.
-- `make` — build `pkg/nativejelly` (the ARM binary), and, first, the FFmpeg it ships
+- `make` — build `pkg/jellynative` (the ARM binary), and, first, the FFmpeg it ships
   (`ci/build-ffmpeg.sh`; ~2 minutes on the first checkout to want that configuration, **3 seconds
   in every checkout after** — the source and object tree is machine-wide under `$NJ_BUILD_CACHE`,
   default `~/.cache/nativejelly`, keyed by the configure flags so a dev tree and a RELEASE tree
@@ -161,7 +161,7 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
     flag is a reason to read the logs, not a verdict. A job renamed or split in the window (the host
     jobs were one job until the split) only has the runs since.
   - *Budgets.* `ci/build-budgets.json` holds the deterministic ceilings and `ci/check-build-budgets.py`
-    enforces them: the stripped ARM `nativejelly` that `make ipk` stages (the cross-build job, dev
+    enforces them: the stripped ARM `jellynative` that `make ipk` stages (the cross-build job, dev
     flavour), the number of third-party packages in the app crate's resolved graph for
     `arm-unknown-linux-gnueabi` (normal + build edges, dev-dependencies excluded; asked for both with
     default features and with `--no-default-features`, which is what ships), and the number of crate
@@ -226,12 +226,12 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
   skeletons still equal the Makefile's recipes.
 - `make test` — `deploy` then `run` (the normal iteration command).
 - `make kill` — close the app on the TV.
-- **`make SYMBOLS=1 symbols`** — build with DWARF and split it into **`pkg/nativejelly.debug`**, the
+- **`make SYMBOLS=1 symbols`** — build with DWARF and split it into **`pkg/jellynative.debug`**, the
   file that turns an address in a stranger's crash report into a source line. The binary users get
   is stripped, so the only thing that can pair the two is the **GNU build id** — an allocated note
   that `-Wl,--build-id=sha1` puts on every link (unconditionally; it costs 20 bytes and `strip`
   preserves it). Verified end to end 2026-08-29: the full binary, the `.debug` and the stripped one
-  all carry the same id, and `addr2line -e pkg/nativejelly.debug` resolves an address the stripped
+  all carry the same id, and `addr2line -e pkg/jellynative.debug` resolves an address the stripped
   binary answers `?? ??:0` for. **It is opt-in for one reason and it is not build time** — a
   debuginfo cross build is 30 s cold and the artifact that SHIPS is unchanged (6.93 MB stripped when
   measured 2026-08-29, a hair *smaller* than without; the absolute has since grown — a RELEASE=1
@@ -272,10 +272,10 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
   `make RELEASE=1 SYMBOLS=1 ipk symbols`. `make symbols` without the flag REFUSES rather than
   writing the empty shell `objcopy --only-keep-debug` produces from a binary with no DWARF.
   **`SYMBOLS=1` is sticky the way `RELEASE=1` is: pass it to EVERY invocation in the session.** It
-  is in the stamp, so a bare `make run` after `make SYMBOLS=1 deploy` deletes `pkg/nativejelly` at
+  is in the stamp, so a bare `make run` after `make SYMBOLS=1 deploy` deletes `pkg/jellynative` at
   parse time and leaves you unable to symbolize the crash you just captured — the stamp working as
   designed, but it costs a rebuild to notice. **Device-verified end to end 2026-08-29**: a
-  deliberate SIGSEGV on the set resolved through `pkg/nativejelly.debug` to
+  deliberate SIGSEGV on the set resolved through `pkg/jellynative.debug` to
   `dev::crash_on_purpose at rust-modules/src/dev.rs:218` — file and line, from a binary the
   television runs, matched by build id alone.
   `make SYMBOLS=1 sentry-symbols` additionally runs Sentry CLI's local DIF check and uploads that
@@ -332,7 +332,7 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
   **FLAVOR is NOT a codegen input for stable/debug**, which is what makes flipping between them
   cheap: the app reads its id from the INSTALL DIRECTORY at runtime (`paths::app_id`, via
   `/proc/self/exe`), so no rebuild, no second `--target-dir`, no FFmpeg rebuild, one
-  `pkg/nativejelly`. **Nightly is the one exception**: the Makefile derives `NJ_CHANNEL=nightly` from
+  `pkg/jellynative`. **Nightly is the one exception**: the Makefile derives `NJ_CHANNEL=nightly` from
   `FLAVOR=nightly` and exports it (UNSET for the other two: cargo fingerprints blank differently
   from unset, so a blank export would make every bare `cargo` recompile the crate after a `make`),
   and `rust-modules/build.rs` reads it to
@@ -378,7 +378,7 @@ the pinned Sentry Native cross-build), and `sshpass` (Homebrew; deploy/run use y
   must be on
   EVERY invocation that produces or ships the binary (`make RELEASE=1 deploy`, **not**
   `make RELEASE=1 && make deploy`, which rebuilds as dev and ships that). `deploy`/`ipk` echo
-  which configuration they shipped. Switching configuration DELETES `pkg/nativejelly` at Makefile
+  which configuration they shipped. Switching configuration DELETES `pkg/jellynative` at Makefile
   parse time — deliberately: make 3.81 on macOS compares mtimes at one-second granularity and
   decides staleness from a stat taken before prerequisites run, so no stamp-mtime scheme works.
   Each feature set also gets its own `--target-dir`, because cargo does not hash its output and
@@ -768,7 +768,7 @@ every thin back-edge with `file:line` (the work list for breaking it up); `--dot
   link-preview card `site/media/og-card.jpg` are `make screenshots` outputs (`ui-sim` skill,
   "Documentation screenshots"): the card is `site/og/card.html` (not deployed) rendered around
   the home figure by `tools/render-og-card.sh`; re-render after editing the card.
-- `pkg/` — deployable payload: `appinfo.json` (native app manifest), `nativejelly` binary, icons,
+- `pkg/` — deployable payload: `appinfo.json` (native app manifest), `jellynative` binary, icons,
   `appfont*.ttf`, and the prebuilt `.ipk`.
 - `ipkroot/` — ipk staging (`ctl/control`, `data/`, `debian-binary`); assembled by `make ipk`.
 - `tools/capture-screen.sh` — pull the TV screen (incl. video plane) to a local image.
@@ -994,7 +994,7 @@ every thin back-edge with `file:line` (the work list for breaking it up); `--dot
   Background notifications revoke the borrowed Wayland handles and block presentation, including
   idle keepalives and queued uploads. DID foreground reacquires the handles and invalidates the
   UI before rendering resumes. A failed or non-Wayland query leaves both handles null.
-- **Deploy uses a tmp+mv dance** (`nativejelly.new` → `mv`) so scp succeeds while the old binary is
+- **Deploy uses a tmp+mv dance** (`jellynative.new` → `mv`) so scp succeeds while the old binary is
   still executing (avoids `ETXTBSY`). The TV drops to standby after a few idle minutes, so a deploy
   can die mid-scp — when scripting around `make deploy`, md5-compare local vs on-TV binary after
   (and wake the TV with WoL first).
@@ -1051,7 +1051,7 @@ every thin back-edge with `file:line` (the work list for breaking it up); `--dot
   threads, the 30 s handler budget, and two webOS-only escapes in the signal handler (no in-process
   libunwind, no SDK hooks — both reproduced a recursive SIGSEGV through `getenv`).
   The SDK has **no HTTP transport and writes no minidump**: it launches the
-  same `nativejelly` binary in spool-only mode, which moves the bounded envelope into the install's
+  same `jellynative` binary in spool-only mode, which moves the bounded envelope into the install's
   runtime root. A healthy launch strips path prefixes, rejects request scope and every `user`
   field but `id` — which it keeps ONLY when it has the 32-hex shape of the app's own crash-report
   identifier, the `errors_id` that `sdk::start` puts on the SDK scope as `user.id` right after
@@ -1529,7 +1529,7 @@ path. Never run only this one before a release. `tests/README.md` has the tier t
   `install: id=… flavour=… runtime=… features=dev|release APPID_env=…` (with `appdir:` on the
   next line, from `app_dir()`'s own provenance-carrying log), written before
   anything can fail. It is the only witness that says which of two binaries *both named
-  `nativejelly`* produced a log (`pidof` cannot tell them apart, and `pkg/nativejelly` is a path every
+  `jellynative`* produced a log (`pidof` cannot tell them apart, and `pkg/jellynative` is a path every
   configuration writes, so an md5 proves only "some flavour of some configuration"), so read it
   before grading anything. `APPID_env=` is evidence rather than configuration: nothing off a desk
   says whether SAM exports `APPID` to a native app on this firmware, and this answers it for free
@@ -1669,13 +1669,13 @@ path. Never run only this one before a release. `tests/README.md` has the tier t
   resume point the next run then inherited) and a live per-server token in world-readable `/tmp`.
   The teardown is armed at the moment the harness commits to driving the TV, so `--list` and a
   no-match `--filter` still exit without closing an app you are watching.
-- **`ps | grep nativejelly` finds NOTHING on this TV even while the app is running** — busybox `ps`
-  here shows neither the path nor the argv. Use **`fuser $(make -s print-appdir)/nativejelly`** for
+- **`ps | grep jellynative` finds NOTHING on this TV even while the app is running** — busybox `ps`
+  here shows neither the path nor the argv. Use **`fuser $(make -s print-appdir)/jellynative`** for
   liveness: it is INODE-scoped, so it answers about exactly ONE install — which is the right
   question *here*, where you are asking whether the install you are driving is up, and so the bare
   form (no `FLAVOR`, i.e. the flavour everything else in your session is using) is the correct
   spelling. It is the mutex pre-flight above that has to run this once per flavour, because that
-  one asks the opposite question — is anybody *else* on the set. `pidof nativejelly` is NAME-scoped,
+  one asks the opposite question — is anybody *else* on the set. `pidof jellynative` is NAME-scoped,
   and since the flavour split it matches BOTH installs: two binaries, one name. It returns two pids
   in an order busybox does not promise, so it cannot say which install it found. When you need the
   pid itself, resolve `readlink /proc/<pid>/exe` per pid. A liveness check built on `ps` reads

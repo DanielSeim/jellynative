@@ -14,7 +14,7 @@ the path of the checkout. About 40% of a lane's target bytes (0.9 GB host, 0.44 
 
 What makes this safe, in order of importance:
 
-* **The app crate is never in the seed.** Every entry whose name contains `nativejelly` (the
+* **The app crate is never in the seed.** Every entry whose name contains `nativejelly` or `jellynative` (the
   package, the storage helper, their fingerprints, build-script output, test binaries and their
   `*.rcgu.o` objects) is deleted from the harvested copy, and so is `.lib-artifacts.json`. Cargo
   decides whether a PATH package needs rebuilding by mtime, and its metadata hash is the same in
@@ -64,7 +64,7 @@ import time
 # ConfigSettingsChanged"), so a seed made in one lane recompiles the whole helper tree, std
 # included, in the next. It is also the smallest tree (~0.25 GB, a 13 s compile).
 KINDS = ("target", "target-release")
-APP_MARK = "nativejelly"
+APP_MARKS = ("nativejelly", "jellynative")
 KEY_FILE = ".plx-seed-key"
 USED_FILE = ".last-used"
 CARGO_LOCKS = (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock")
@@ -237,7 +237,7 @@ def local_matcher(names):
 
     Cargo names a package's output `<name>-<hash>` (fingerprint and build dirs), `<crate>-<hash>.*`
     and `lib<crate>-<hash>.*` (deps), with `-` written as `_` in the crate name. The app's own
-    binaries (`nativejelly-sim`) carry no package name, hence the standing APP_MARK test. A third-party
+    binaries (`nativejelly-sim`) carry no package name, hence the standing APP_MARKS test. A third-party
     crate whose name merely starts with a local one is stripped too: that costs a rebuild, never
     a wrong byte.
     """
@@ -247,7 +247,7 @@ def local_matcher(names):
             stems.update((t, "lib" + t))
 
     def match(entry):
-        if APP_MARK in entry:
+        if any(mark in entry for mark in APP_MARKS):
             return True
         return any(entry == t or entry.startswith(t + "-") or entry.startswith(t + ".") for t in stems)
 

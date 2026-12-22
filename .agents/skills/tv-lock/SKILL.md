@@ -130,7 +130,7 @@ Four layers, so there is no "I forgot" path:
 
 - **A human watching television.** The lock knows about jobs, not about the household. `status`
   therefore also runs the old pre-flight — `fuser` on **both** installs' own binaries (inode-scoped;
-  `pidof nativejelly` matches both, since both binaries carry that name) and a count of ssh sessions
+  `pidof jellynative` matches both, since both binaries carry that name) and a count of ssh sessions
   on the set. `N ssh sessions (one is mine)` is the check that actually fires, and it sees machines
   whose processes you cannot: read the warning, do not dismiss it as your own connection.
 - **Work started before the lock existed**, or from a checkout without these tools. Same warning,

@@ -38,7 +38,7 @@ class EnsureBinary(unittest.TestCase):
             root = pathlib.Path(directory)
             (root / "pkg").mkdir()
             (root / "tools").mkdir()
-            (root / "pkg" / "nativejelly").write_bytes(b"placeholder")
+            (root / "pkg" / "jellynative").write_bytes(b"placeholder")
             script_link = root / "tools" / "tv-session.sh"
             script_link.symlink_to(SCRIPT)
 
@@ -112,9 +112,9 @@ class EnsureBinary(unittest.TestCase):
                   [ "$presence" = missing ] && return 1
                   if [ "{remote_status}" -ne 0 ]; then return {remote_status}; fi
                   if [ "$(cat "{state}")" = deployed ]; then
-                    printf '%s  %s\\n' "{remote_after}" "$APPDIR/nativejelly"
+                    printf '%s  %s\\n' "{remote_after}" "$APPDIR/jellynative"
                   else
-                    printf '%s  %s\\n' "{remote_before}" "$APPDIR/nativejelly"
+                    printf '%s  %s\\n' "{remote_before}" "$APPDIR/jellynative"
                   fi
                 }}
                 ensure_binary

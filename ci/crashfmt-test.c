@@ -109,9 +109,9 @@ int main(void) {
      * `pc` sits inside the executable's text mapping, which is the ordinary case. */
     static const char BIN[] =
         "00010000-0097f000 r-xp 00000000 b3:35 12345 "
-        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/nativejelly\n";
-    /* Deployed beside the binary, inside a directory whose own name ends in `.nativejelly`. NOT a
-     * trap, in the end: the needle is `/nativejelly` and this path's slash is followed by `c`, so
+        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/jellynative\n";
+    /* Deployed beside the binary, inside a directory whose own name ends in `.jellynative`. NOT a
+     * trap, in the end: the needle is `/jellynative` and this path's slash is followed by `c`, so
      * even a bare substring test rejects it. Kept because it is the shape main.c's comment named
      * for years, and a case that pins "this is not our binary" is worth having whichever argument
      * makes it true. */
@@ -126,33 +126,33 @@ int main(void) {
     eq_int("our binary, not containing it", kind(BIN, 0xb5100000UL, 0), NJ_MAP_BIN);
     eq_int("a library beside the binary is NOT the binary", kind(JPEG, 0x00020000UL, 0), 0);
     /* THE case the separator actually buys, and the only assertion that went red when the token
-     * test was reverted to a substring one. `nativejelly-sim` is the host simulator and
-     * `nativejelly.new` is what `make deploy` scp's before renaming it over the running binary;
+     * test was reverted to a substring one. `jellynative-storage` is the separate storage helper and
+     * `jellynative.new` is what `make deploy` scp's before renaming it over the running binary;
      * neither is mapped on a television today, which is what makes this a test rather than a
      * hope — nothing else would notice if the guard were dropped. */
-    eq_int("nativejelly.new is a different name",
+    eq_int("jellynative.new is a different name",
            kind("00010000-00020000 r-xp 0 0:0 1 /media/developer/apps/usr/palm/applications/"
-                "io.github.danielseim.jellynative/nativejelly.new\n", 0, 0), 0);
+                "io.github.danielseim.jellynative/jellynative.new\n", 0, 0), 0);
     eq_int("a library beside it, containing the pc", kind(JPEG, 0xb6a10000UL, 0), NJ_MAP_AT);
     eq_int("a TV library containing the pc", kind(LGLIB, 0xb5100000UL, 0), NJ_MAP_AT);
 
     /* The `(deleted)` form, and the other half of what the separator buys. `make deploy` writes
-     * `nativejelly.new` and renames it over the running binary (the ETXTBSY dance), so the kernel
+     * `jellynative.new` and renames it over the running binary (the ETXTBSY dance), so the kernel
      * appends this on every development iteration — the space-terminated spelling is the NORMAL
-     * one while iterating, and a test for `"/nativejelly\n"` alone would fail to find our own binary
+     * one while iterating, and a test for `"/jellynative\n"` alone would fail to find our own binary
      * exactly when it is being worked on. */
     static const char DELETED[] =
         "00010000-0097f000 r-xp 00000000 b3:35 12345 "
-        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/nativejelly (deleted)\n";
+        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/jellynative (deleted)\n";
     eq_int("the (deleted) form is still our binary", kind(DELETED, 0, 0), NJ_MAP_BIN);
 
     /* And the flavoured install, whose directory name has `.debug` after the token — the prefix
      * trap from the other side. Still our binary: both installs' executables are named
-     * `nativejelly`, and it is `crash-report.sh` that decides WHICH install a `bin:` line belongs
+     * `jellynative`, and it is `crash-report.sh` that decides WHICH install a `bin:` line belongs
      * to, by matching the app id in the path. This test pins that division of labour. */
     static const char DEBUG_BIN[] =
         "00010000-0097f000 r-xp 00000000 b3:35 12347 "
-        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.debug/nativejelly\n";
+        "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.debug/jellynative\n";
     eq_int("the debug install's binary is also a bin: line", kind(DEBUG_BIN, 0, 0), NJ_MAP_BIN);
 
     /* The LR is checked as well as the PC: on a jump through a bad function pointer the PC is
@@ -171,7 +171,7 @@ int main(void) {
     eq_int("a truncated range", kind("00010000-\n", 0, 0), 0);
     eq_int("an empty line", kind("\n", 0, 0), 0);
 
-    eq_int("nativejelly-sim is a different name", kind("00010000-00020000 r-xp 0 0:0 1 /x/nativejelly-sim\n", 0, 0), 0);
+    eq_int("jellynative-storage is a different name", kind("00010000-00020000 r-xp 0 0:0 1 /x/jellynative-storage\n", 0, 0), 0);
 
     if (failures) {
         fprintf(stderr, "crashfmt: %d assertion(s) failed\n", failures);

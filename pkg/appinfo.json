@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "vendor": "DanielSeim",
   "type": "native",
-  "main": "nativejelly",
+  "main": "jellynative",
   "title": "JellyNative",
   "appDescription": "Unofficial native Jellyfin client - not affiliated with Jellyfin",
   "icon": "icon.png",

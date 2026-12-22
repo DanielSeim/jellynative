@@ -59,7 +59,7 @@ GATES = {
     "check-cargo-unit-default": [
         r"cargo \+\$\(RUST_NIGHTLY\) test --lib -p nativejelly-modules -p nj_base -p nj_machine -p nj_platform -p nj_gfx -p nj_net\n",
         r"ci/test_storage_service_package\.py",
-        r"test -p nativejelly-storage --bin nativejelly-storage",
+        r"test -p jellynative-storage --bin jellynative-storage",
         r"ci/test_storage_package_isolated\.py",
         r"ci/test_no_host_staticlib\.py",
         r"ci/test_build_not_always_dirty\.py",

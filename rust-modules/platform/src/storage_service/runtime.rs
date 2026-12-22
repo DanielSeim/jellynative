@@ -5,7 +5,7 @@ use super::wire::{Descriptor, DESCRIPTOR_NAME, PROTOCOL, SOCKET_NAME};
 use std::path::Path;
 
 pub fn app_identity(executable: &Path) -> Result<&str, ErrorCode> {
-    if executable.file_name().and_then(|n| n.to_str()) != Some("nativejelly-storage") {
+    if executable.file_name().and_then(|n| n.to_str()) != Some("jellynative-storage") {
         return Err(ErrorCode::Invalid);
     }
     let dir = executable.parent().ok_or(ErrorCode::Invalid)?;
@@ -261,17 +261,17 @@ mod tests {
 
     #[test]
     fn nightly_app_identity() {
-        assert_eq!(app_identity(Path::new("/media/developer/apps/usr/palm/services/io.github.danielseim.jellynative.nightly.storage/nativejelly-storage")), Ok("io.github.danielseim.jellynative.nightly"));
+        assert_eq!(app_identity(Path::new("/media/developer/apps/usr/palm/services/io.github.danielseim.jellynative.nightly.storage/jellynative-storage")), Ok("io.github.danielseim.jellynative.nightly"));
     }
 
     #[test]
     fn rejects_foreign_or_malformed_install_paths() {
         for path in [
-            "/usr/palm/services/io.github.danielseim.jellynative.typo.storage/nativejelly-storage",
-            "/usr/palm/services/io.github.danielseim.jellynative.nightly/nativejelly-storage",
-            "/usr/palm/applications/io.github.danielseim.jellynative.nightly.storage/nativejelly-storage",
+            "/usr/palm/services/io.github.danielseim.jellynative.typo.storage/jellynative-storage",
+            "/usr/palm/services/io.github.danielseim.jellynative.nightly/jellynative-storage",
+            "/usr/palm/applications/io.github.danielseim.jellynative.nightly.storage/jellynative-storage",
             "/usr/palm/services/io.github.danielseim.jellynative.nightly.storage/other",
-            "nativejelly-storage",
+            "jellynative-storage",
         ] {
             assert_eq!(app_identity(Path::new(path)), Err(ErrorCode::Invalid));
         }
