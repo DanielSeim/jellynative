@@ -2855,6 +2855,121 @@ mod tests {
         ));
     }
     #[test]
+    fn strict_login_after_clear_stages_and_verifies_new_tenure() {
+        let mut b = crypto_backend();
+        assert!(matches!(
+            b.dispatch(changing_request(WireMutation::ClearTenure {})),
+            Response::Commit { verified: true, .. }
+        ));
+        let cleared = b.load().unwrap().unwrap().1;
+        assert_eq!(cleared.status, state::Status::Cleared);
+        let public = state::PublicPayload {
+            client_id: Some("new-install".into()),
+            ..Default::default()
+        };
+        let request = followup_request(&mut b, 0x75, protected_auth(public.clone()));
+        let response = b.dispatch(request);
+        assert!(
+            matches!(
+                response,
+                Response::Commit {
+                    status: CommitStatus::Committed,
+                    verified: true,
+                    ..
+                }
+            ),
+            "strict fresh tenure should commit after sign-out: {response:?}"
+        );
+        let active = b.load().unwrap().unwrap().1;
+        assert_eq!(active.status, state::Status::Active);
+        assert_eq!(active.public.client_id, public.client_id);
+        assert_eq!(active.epoch, cleared.epoch);
+        assert!(active.pending_auth.is_none());
+        assert!(matches!(
+            b.dispatch(Request::Load {}),
+            Response::Loaded {
+                auth: AuthLoad::Plaintext { .. },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn strict_login_after_clear_stays_signed_out_until_verified_and_clear_cancels() {
+        let mut b = crypto_backend();
+        assert!(matches!(
+            b.dispatch(changing_request(WireMutation::ClearTenure {})),
+            Response::Commit { verified: true, .. }
+        ));
+        let cleared = b.load().unwrap().unwrap().1;
+        let request = followup_request(
+            &mut b,
+            0x74,
+            protected_auth(state::PublicPayload {
+                client_id: Some("new-install".into()),
+                ..Default::default()
+            }),
+        );
+        let Request::Commit {
+            operation_id,
+            digest,
+            ..
+        } = request.clone()
+        else {
+            panic!()
+        };
+        b.rpc.db.wrote = false;
+        b.rpc.readback_failure = Some(("/begin", ErrorCode::Timeout));
+        let response = b.dispatch(request);
+        assert!(
+            matches!(
+                response,
+                Response::KeymanagerError {
+                    preservation: AuthPreservation::Unchanged,
+                    ..
+                }
+            ),
+            "staging must tolerate Cleared while preserving it: {response:?}"
+        );
+        let mut staged = b.load().unwrap().unwrap().1;
+        let pending = staged
+            .pending_auth
+            .take()
+            .expect("encrypted candidate must survive timeout");
+        assert_eq!(staged, cleared);
+        assert!(matches!(
+            b.dispatch(Request::Load {}),
+            Response::Loaded {
+                auth: AuthLoad::None,
+                ..
+            }
+        ));
+        let key = prepared_key(&pending.operation.mutation).unwrap();
+        b.rpc.readback_failure = None;
+        let clear = followup_request(&mut b, 0x73, WireMutation::ClearTenure {});
+        assert!(matches!(
+            b.dispatch(clear),
+            Response::Commit { verified: true, .. }
+        ));
+        let current = b.load().unwrap().unwrap().1;
+        assert_eq!(current.status, state::Status::Cleared);
+        assert!(current.pending_auth.is_none());
+        assert!(current.auth_envelope.is_none());
+        assert!(b.rpc.removed.contains(&key));
+        assert!(matches!(
+            b.dispatch(Request::Reconcile {
+                operation_id,
+                digest
+            }),
+            Response::Reconcile {
+                status: ReconcileStatus::Unknown,
+                applied: None,
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn strict_refresh_failure_preserves_existing_ciphertext() {
         let mut b = crypto_backend();
         assert!(matches!(
