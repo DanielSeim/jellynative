@@ -130,6 +130,65 @@ Jellyfin account on an unmodified server and media with known encoding propertie
 
 ### Observed B4 results
 
+### Final 1.0.0 acceptance (RC21, 22 December 2026)
+
+The [accepted production package](https://github.com/DanielSeim/jellynative/actions/runs/51049147973/artifacts/17544400473)
+was built from exact source `b2cef8f90372a44e0249ee60ce936ee3754dc0d0`. It was
+installed on the LG OLED B4 (webOS 10.2.2) over the existing root connection on 22 December 2026.
+The local and on-TV IPK checksums matched; both installed executables matched their
+extracted entries and the running executable was independently checked as jailed UID 5489.
+
+| Artifact | SHA-256 |
+|---|---|
+| ARM IPK (25,206,412 bytes) | `76fd1df9876da2db94db8f1dbd0219582a7f410bc95dc8f14c3903b0f4c1988f` |
+| Corresponding source (101,368,801 bytes) | `96afb3df7c14f7e7287c328526de634ead0d417a98ecde2c40d9d1e205d1b164` |
+| Running `nativejelly` | `d73167c1d3a7ae927445daa508a6217afc297d54bd33341b6fc88b61cb5a6250` |
+| `nativejelly-storage` | `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73` |
+
+The isolated offline corresponding-source reconstruction passed. The generated rebuilt
+IPK SHA-256 was `6d12f57e0bff64e202b0fa1be532e86d322091a563d1192a757cb8f8a3561195`;
+the only changed entry was the main native executable. This is reconstruction evidence,
+not a bit-for-bit reproducible build. The release promotes the original accepted IPK.
+
+The B4 navigated the isolated account using remote key codes, with German localization and
+the single-row seven-tab music header. Navigating right reached Genres with the complete
+focused label visible and navigating left returned to Albums. The user-facing profile,
+search and group controls retained their reserved space.
+
+| Device check on exact RC21 | Result |
+|---|---|
+| Original H.264 and paused track switch | DirectPlay, no transcode; English to German stream 2, paused server position 8.083s, presented timestamp 8.000s before and 7.833s after. Native log confirmed paused-frame restoration. |
+| 4K HDR10 HEVC | DirectPlay, no transcode, position 12.666s observed; connected MAIN VDEC 3840×2160, 23.976 fps, `hdrType=HDR10` with PQ/BT.2020 metadata. |
+| 4K Dolby Vision profile 8.1 HEVC | DirectPlay, no transcode, position 14.374s observed; connected MAIN VDEC 3840×2160, 24 fps, `hdrType=DolbyVision`. |
+| Native playback speed at 1.5x | Native seek at 12s, continuous correct advancement through the displayed paused timestamp 79.167s. Typical clock samples 1436–1541 permille; Pause and resume succeeded. |
+| Native 4x and recovery | Native seek at 108s, advancing clock approximately 3937–4000 permille until firmware stalled at 149s. Continuous monitor restored 100%, native Seek(150000) returned 1 and normal advancing video was observed at 152–169s (approximately 1000 permille). DirectPlay remained active. |
+| Original 24-bit / 96 kHz stereo FLAC | Automatic fullscreen music player, paused position 8.832s, DirectPlay, no transcode. Native process input accepted `s32le 2ch 96000Hz`. |
+| Original 16-bit / 44.1 kHz mono FLAC | Remote Next selected the second track, paused position 8.846s, DirectPlay, no transcode. Native process input accepted `s16le 1ch 44100Hz`. |
+| Sign-out | Stopped the fixture queue, confirmed the fixture viewer identity in account settings, signed out and returned to server setup. Separate production app remains installed. |
+
+The B4 audio mixer output `pcm_output` reported `s16le 2ch 48000Hz` for both
+original FLAC inputs. The input evidence verifies original lossless decoding and
+app-to-mixer delivery, while external bit-perfect output remains unverified. Continuous
+high trick-play rate operation is firmware-dependent and can fall back to normal speed,
+as reproduced above. Audio pitch and sound at high rates remain unverified.
+
+The [exact source CI](https://github.com/DanielSeim/jellynative/actions/runs/51049146902)
+passed all host checks, the production ARM size and ABI/package checks, with
+`test result: ok. 5741 passed; 0 failed; 44 ignored` for the default app crate and
+all six layer and workspace suites green. The [official Jellyfin 10.11.11 contract](https://github.com/DanielSeim/jellynative/actions/runs/51049153177),
+[Linux simulator and Windows launcher](https://github.com/DanielSeim/jellynative/actions/runs/51049159369),
+and [isolated reconstruction and promotion rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/51049147973)
+passed. No macOS replay was required. The exact candidate size, release source and
+native acceptance identify the artifact that can be promoted.
+
+The earlier device records below establish native aspect geometry, cold boot/present
+pacing and bounded passive network observations. Rootless installation and rollback
+are explicitly deferred. Physical Magic Remote pointer interaction, input-to-photon
+latency, broader firmware and external audio-output tests remain open. No result from
+a simulator or earlier candidate is attributed to the exact RC21 hardware run.
+
+### Initial B4 installation (15 December 2026)
+
 On 15 December 2026 the Dev Manager installed the
 [1.0.0 candidate](https://github.com/DanielSeim/jellynative/actions/runs/49558607547/artifacts/16890190621)
 from commit `f26996835bd988153ed8f329d7e9836e0d4a2f1a` over the existing root connection on an
