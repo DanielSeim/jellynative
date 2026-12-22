@@ -1840,6 +1840,11 @@ fn start_bufferfeed_inner(
     let mut stream_th = None;
     let source;
 
+    // The demux worker takes the seek mailbox as soon as its open succeeds. Snapshot the arm
+    // before spawning it so the Engine still rebases and primes even if that worker wins the race.
+    let armed_seek = SHARED.seek_to_ns.load(Ordering::Acquire);
+    let armed_seek = (armed_seek >= 0).then_some(armed_seek);
+
     if stream {
         let su = crate::catalog::StreamUrl::parse(&url); // the typed layer's URL splitter
                                                       // **The whole ORIGIN goes down, not a `(host, port)` pair, because the SCHEME chooses the
@@ -1952,7 +1957,7 @@ fn start_bufferfeed_inner(
         None
     };
 
-    let (rebase_pending, anchor_at_rebase) = first_keyframe_rebase();
+    let (rebase_pending, anchor_at_rebase) = first_keyframe_rebase(armed_seek);
     let eng = Engine {
         route_start: route_attempt,
         native_epoch,
@@ -1990,10 +1995,7 @@ fn start_bufferfeed_inner(
         report_th,
         report_stop: Some(report_stop),
         preview_abandon: false,
-        dv_start: dv_start_for(ps, {
-            let armed = SHARED.seek_to_ns.load(Ordering::Relaxed);
-            (armed >= 0).then_some(armed)
-        }),
+        dv_start: dv_start_for(ps, armed_seek),
     };
     // Select this session's direct-play seek mode (`SeekMode`, mod.rs, whose SCOPE note argues why
     // it is per session). `feed_stream` can downgrade it to `Reload` mid-session (the pipeline was
@@ -2073,9 +2075,24 @@ pub(crate) fn arm_offset_rebase(offset_ns: i64) {
 /// for the FIRST open (resume, or reload_at), or a conversion started at an offset
 /// ([`arm_offset_rebase`], taken here once), rebases it to fed-pts 0 so the pipeline sees a 0-based
 /// timeline identical to fresh play. Plain fresh play does not (its first keyframe is already ~0).
-fn first_keyframe_rebase() -> (bool, bool) {
+fn first_keyframe_rebase(armed_seek: Option<i64>) -> (bool, bool) {
     let anchor = SHARED.offset_rebase.swap(false, Ordering::Relaxed);
-    (SHARED.seek_to_ns.load(Ordering::Relaxed) >= 0 || anchor, anchor)
+    (armed_seek.is_some() || anchor, anchor)
+}
+
+#[cfg(test)]
+#[test]
+fn an_initial_seek_still_rebases_after_the_demux_worker_takes_its_mailbox() {
+    let _serial = nj_base::testlock::serial();
+    let before = SHARED.seek_to_ns.swap(8_000_000_000, Ordering::AcqRel);
+    let offset = SHARED.offset_rebase.swap(false, Ordering::Relaxed);
+    let captured = SHARED.seek_to_ns.load(Ordering::Acquire);
+    // The worker has already consumed the mailbox by the time Engine construction completes.
+    SHARED.seek_to_ns.store(-1, Ordering::Release);
+    assert_eq!(first_keyframe_rebase(Some(captured)), (true, false));
+    assert_eq!(first_keyframe_rebase(None), (false, false));
+    SHARED.seek_to_ns.store(before, Ordering::Release);
+    SHARED.offset_rebase.store(offset, Ordering::Relaxed);
 }
 
 /// Resume/seek AT the first Load. A direct-play item seeks the demuxer (av_seek via arm_seek).
@@ -5350,7 +5367,7 @@ mod offset_reload_tests {
         let mut eng = super::prime_livelock_tests::engine_after_reload();
         // As `start_bufferfeed` builds the Engine for this Load, and as the pump's loadCompleted arm
         // then primes it (`pump::prime_before_play`: a rebase primes before Play).
-        (eng.rebase_pending, eng.anchor_at_rebase) = first_keyframe_rebase();
+        (eng.rebase_pending, eng.anchor_at_rebase) = first_keyframe_rebase(None);
         eng.prime_play = eng.rebase_pending;
         assert!(!SHARED.offset_rebase.load(Ordering::Relaxed), "the Engine took the arm");
 
