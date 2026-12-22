@@ -8,6 +8,7 @@
 //! re-exported here, which keeps every `app` caller spelling the names it always did. Moved out of
 //! `app.rs` verbatim in phase 1a (a pure move; `pub(crate)` widening only).
 
+#[cfg(test)]
 use super::*;
 
 pub(crate) use crate::player::lifecycle::{
@@ -25,7 +26,6 @@ pub(crate) struct PlayerForegroundActuator<'a> {
     /// The native session slot — phase 9's replacement for the `&MainThread` this held, and the
     /// same value every other player call in the loop is threaded (`player::adapter`).
     pub(crate) pa: &'a mut crate::player::adapter::PlayerAdapter,
-    pub(crate) repause_at: &'a mut i64,
 }
 
 impl ForegroundActuator for PlayerForegroundActuator<'_> {
@@ -37,9 +37,7 @@ impl ForegroundActuator for PlayerForegroundActuator<'_> {
 
     fn before_load(&mut self, resume_ns: i64, clock: ForegroundClock) {
         if matches!(clock, ForegroundClock::Paused) {
-            *self.repause_at = resume_ns;
-            set_resume_pend(true);
-            crate::player::TX.begin_paused_seek();
+            crate::player::TX.begin_paused_seek(resume_ns);
         }
     }
 
@@ -99,12 +97,8 @@ impl ForegroundActuator for PlayerForegroundActuator<'_> {
         clock: ForegroundClock,
         started: bool,
     ) {
-        if matches!(clock, ForegroundClock::Paused) {
-            if started {
-                set_resume_pend(true);
-            } else {
-                crate::player::TX.finish_seek_preroll();
-            }
+        if matches!(clock, ForegroundClock::Paused) && !started {
+            crate::player::TX.finish_seek_preroll();
         }
         if !started && attempt.is_some() {
             // `sf_load == 0` publishes Error but intentionally leaves the Engine available for

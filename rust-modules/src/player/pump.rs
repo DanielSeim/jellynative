@@ -979,7 +979,13 @@ fn land_prepared_route(
         user_target / 1_000_000_000,
         if pending_seek >= 0 { " + seek" } else { "" },
     ));
-    settle_reload(reload(ps, pa, user_target), &format!("{label} reload"));
+    // A user route change replaces the video plane just like a seek. When the viewer is
+    // paused, the new engine must be allowed to decode a still without changing that intent.
+    // Arm before the reload so its initial clock hold sees the permission.
+    let paused_reload = TX.begin_paused_seek(carried_seek.unwrap_or(user_target));
+    if !settle_reload(reload(ps, pa, user_target), &format!("{label} reload")) && paused_reload {
+        TX.finish_seek_preroll();
+    }
     rearm_carried_seek(carried_seek);
 }
 
@@ -2510,12 +2516,48 @@ mod native_seek_pump_tests {
     }
 
     #[test]
+    fn paused_native_audio_route_reload_opens_the_initial_decode_gate() {
+        let _serial = nj_base::testlock::serial();
+        let mut rig = Rig::new(None);
+        assert!(crate::player::pause(&mut rig.pa));
+        crate::route::reset_player_control_for_test(&rig.ps);
+        crate::route::request_user_route_intent(&rig.ps, crate::route::UserRouteIntent::NativeAudioReload);
+        let action = crate::route::claim_route_action().unwrap();
+        land_prepared_route(&mut rig.ps, &mut rig.pa, &action, -1, TARGET_NS, ("native audio", ""),
+            |_, _, target| {
+                assert_eq!(target, TARGET_NS);
+                assert!(TX.paused.load(Relaxed), "server and viewer pause intent is retained");
+                assert!(TX.feed_allowed(), "the replacement decoder can prime");
+                assert_eq!(TX.paused_seek_target(), Some(TARGET_NS));
+                TX.reset_for_reload();
+                assert_eq!(TX.paused_seek_target(), Some(TARGET_NS), "reload preserves the bounded handoff");
+                super::super::engine::ReloadOutcome::Started
+            });
+        assert!(TX.seek_preroll_active());
+    }
+
+    #[test]
+    fn refused_paused_track_reload_closes_its_decode_permission() {
+        let _serial = nj_base::testlock::serial();
+        let mut rig = Rig::new(None);
+        assert!(crate::player::pause(&mut rig.pa));
+        crate::route::reset_player_control_for_test(&rig.ps);
+        crate::route::request_user_route_intent(&rig.ps, crate::route::UserRouteIntent::NativeAudioReload);
+        let action = crate::route::claim_route_action().unwrap();
+        land_prepared_route(&mut rig.ps, &mut rig.pa, &action, -1, TARGET_NS, ("native audio", ""),
+            |_, _, _| super::super::engine::ReloadOutcome::StartFailed);
+        assert!(TX.paused.load(Relaxed));
+        assert!(!TX.feed_allowed());
+        assert_eq!(TX.paused_seek_target(), None);
+    }
+
+    #[test]
     fn paused_seek_preview_keeps_the_stuck_watchdog_active() {
         let _serial = nj_base::testlock::serial();
         let mut rig = Rig::new(None);
         rig.arm(TARGET_NS);
         assert!(crate::player::pause(&mut rig.pa));
-        assert!(TX.begin_paused_seek());
+        assert!(TX.begin_paused_seek(0));
         rig.now += 1300;
         rig.frame();
         assert_eq!(rig.eng().seek_retries, 1, "preview decoding still needs recovery when no keyframe arrives");

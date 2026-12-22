@@ -921,7 +921,6 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 ForegroundInput::DidForeground,
                 &mut PlayerForegroundActuator {
                     pa: &mut app.adapters.player,
-                    repause_at: &mut app.repause_at,
                 },
             );
             if matches!(activation, ForegroundActivation::Launched) {
@@ -1177,7 +1176,6 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 &mut app.adapters.player,
                 app.last_input,
                 &mut app.player.lifecycle,
-                &mut app.repause_at,
                 &mut app.ptr,
                 &mut app.pages,
                 &mut app.bridge,
@@ -1193,7 +1191,6 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                     &mut app.adapters.player,
                     app.last_input,
                     &mut app.player.lifecycle,
-                    &mut app.repause_at,
                     &mut app.ptr,
                     &mut app.pages,
                     &mut app.bridge,
@@ -1528,7 +1525,6 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 &mut app.player.session,
                 &mut PlayerForegroundActuator {
                     pa: &mut app.adapters.player,
-                    repause_at: &mut app.repause_at,
                 },
             );
         }
@@ -1783,12 +1779,11 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // real "frame presented" callbacks (reset on seek), so >= 1 means the target frame is
         // already composited — re-freezing then shows it with the shortest possible play-blip
         // (a paused scrub must briefly Play to decode the frame; buffer-feed has no preroll).
-        if resume_pend()
-            && matches!(app.route(), AppArg::Player)
-            && crate::player::seek_preroll_active()
+        if matches!(app.route(), AppArg::Player)
             && seek_pending() < 0
             && frames() >= 1
-            && playpos() + 15 * 1_000_000_000 >= app.repause_at
+            && crate::player::TX.paused_seek_target()
+                .is_some_and(|target| playpos() + 15 * 1_000_000_000 >= target)
         {
             crate::player::finish_paused_seek(&mut app.adapters.player);
         }
@@ -1896,7 +1891,6 @@ pub(crate) unsafe fn land_results(app: &mut App, fr: &mut Frame) {
                         &mut app.adapters.player,
                         fr.ctrl,
                         fr.now,
-                        &mut app.repause_at,
                         &mut app.refresh_hubs_at,
                         &mut app.pages,
                         &mut app.bridge,
@@ -3376,7 +3370,6 @@ mod lifecycle_regression_tests {
                     nj_base::task::MainThread::assume()
                 }),
             },
-            repause_at: -1,
             ok_armed: Default::default(),
             last_route_reported: Default::default(),
             ptr: Pointer::IDLE,
@@ -4302,7 +4295,6 @@ mod lifecycle_regression_tests {
                 ForegroundInput::DidForeground,
                 &mut PlayerForegroundActuator {
                     pa: &mut rig.app.adapters.player,
-                    repause_at: &mut rig.app.repause_at,
                 },
             ),
             ForegroundActivation::Launched
@@ -4336,7 +4328,6 @@ mod lifecycle_regression_tests {
             &mut rig.app.bridge,
             &mut rig.app.ok_armed,
             &mut rig.app.input.press,
-            &mut rig.app.repause_at,
         );
         frame(&mut rig.app, 48);
         assert!(super::super::bridge::player(&rig.app.pages).is_none());

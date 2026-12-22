@@ -3079,9 +3079,7 @@ mod tests {
         let _guard = nj_base::testlock::serial();
         TX.reset();
         TX.commit_paused(true);
-        TX.resume_pend
-            .store(true, std::sync::atomic::Ordering::Release);
-        assert!(TX.begin_paused_seek());
+        assert!(TX.begin_paused_seek(0));
         // Test setup only: avoid looking like a second production arm site to the source-level
         // invariant in tests/test_harness.py.
         SHARED
@@ -3092,7 +3090,7 @@ mod tests {
 
         assert!(TX.paused.load(std::sync::atomic::Ordering::Acquire));
         assert!(!TX.seek_preroll_active());
-        assert!(!TX.resume_pend.load(std::sync::atomic::Ordering::Acquire));
+        assert_eq!(TX.paused_seek_target(), None);
         TX.reset();
     }
 
