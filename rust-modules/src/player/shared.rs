@@ -2410,6 +2410,8 @@ pub(crate) struct Transport {
     /// The viewer remains logically paused while a seek or route reload may feed, Play a landed
     /// frame and re-pause. The requested position and feed permission have the same owner.
     seek_preroll_target: AtomicI64,
+    /// The actual first post-seek presentation starts the bounded decode-to-target interval.
+    seek_preroll_landed_at: Mutex<Option<Instant>>,
     pub hud_until: AtomicU32,  // pl_hud_until (SDL ticks)
     pub scrub_ns: AtomicI64,   // pl_scrub_ns (-1 = not scrubbing)
     pub seek_to_ns: AtomicI64, // g_seek_to_ns (UI seek request, -1 = none)
@@ -2479,6 +2481,12 @@ impl UserPauseCursor {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PausedSeekLanding {
+    Reached,
+    BudgetExpired,
+}
+
 impl Transport {
     pub const fn new() -> Self {
         Transport {
@@ -2486,6 +2494,7 @@ impl Transport {
             paused: AtomicBool::new(false),
             pause_clock: Mutex::new(UserPauseClock::new()),
             seek_preroll_target: AtomicI64::new(-1),
+            seek_preroll_landed_at: Mutex::new(None),
             hud_until: AtomicU32::new(0),
             scrub_ns: AtomicI64::new(-1),
             seek_to_ns: AtomicI64::new(-1),
@@ -2548,6 +2557,7 @@ impl Transport {
         if !self.paused.load(Ordering::Acquire) {
             return false;
         }
+        *self.seek_preroll_landed_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.seek_preroll_target.store(target_ns.max(0), Ordering::Release);
         true
     }
@@ -2561,6 +2571,32 @@ impl Transport {
         self.paused_seek_target().is_some()
     }
 
+    /// Called only after the current seek has presented a frame, and the seek mailbox/prime
+    /// are settled. A keyframe far before the requested frame is useful decoder input, but
+    /// it is not the requested position. Let the physical clock advance toward the target.
+    /// Bound that exceptional playback in case of a very long GOP or a stalled clock.
+    pub(crate) fn paused_seek_landing(&self, position_ns: i64, duration_ns: i64, now: Instant)
+        -> Option<PausedSeekLanding>
+    {
+        const FRAME_SLACK_NS: i64 = 125_000_000;
+        const END_GUARD_NS: i64 = 1_000_000_000;
+        const PREROLL_BUDGET: Duration = Duration::from_secs(15);
+        let target = self.paused_seek_target()?;
+        // The player retires the stream inside its one-second EOS tail.
+        let target = if duration_ns > 0 {
+            target.min(duration_ns.saturating_sub(END_GUARD_NS).max(0))
+        } else {
+            target
+        };
+        if position_ns.saturating_add(FRAME_SLACK_NS) >= target {
+            return Some(PausedSeekLanding::Reached);
+        }
+        let mut landed_at = self.seek_preroll_landed_at.lock().unwrap_or_else(|e| e.into_inner());
+        let started = *landed_at.get_or_insert(now);
+        (now.saturating_duration_since(started) >= PREROLL_BUDGET)
+            .then_some(PausedSeekLanding::BudgetExpired)
+    }
+
     /// Feeding is an actuator concern, not the user-visible pause intent. A paused seek is the one
     /// bounded exception: it must decode a landed frame while the transport still says Paused.
     pub(crate) fn feed_allowed(&self) -> bool {
@@ -2569,6 +2605,7 @@ impl Transport {
 
     pub(crate) fn finish_seek_preroll(&self) {
         self.seek_preroll_target.store(-1, Ordering::Release);
+        *self.seek_preroll_landed_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// An engine reload is not a new playback and must not erase viewer Pause or the paused-seek
@@ -2593,7 +2630,7 @@ impl Transport {
         self.started.store(false, Ordering::Relaxed);
         *self.pause_clock.lock().unwrap_or_else(|e| e.into_inner()) = UserPauseClock::new();
         self.paused.store(false, Ordering::Release);
-        self.seek_preroll_target.store(-1, Ordering::Relaxed);
+        self.finish_seek_preroll();
         // …and not `scrub_ns`, for `reset_for_reload`'s reason: a new session is a fresh
         // `PlayerScreen` (or, on an auto-advance chain, `start_playback`'s in-place reset of the
         // live one), and both publish `Scrub::IDLE` themselves.
@@ -3459,5 +3496,41 @@ mod tests {
         assert_eq!(s.dg_abr_action.load(Ordering::Relaxed), 0);
         assert_eq!(s.dg_abr_target_kbps.load(Ordering::Relaxed), 0);
         assert_eq!(s.dg_abr_unsafe_deficit_ms.load(Ordering::Relaxed), 0);
+    }
+}
+
+#[cfg(test)]
+mod paused_seek_landing_tests {
+    use super::{PausedSeekLanding, Transport};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn early_keyframe_does_not_finish_a_paused_seek() {
+        let tx = Transport::new();
+        let now = Instant::now();
+        tx.commit_paused(true);
+        assert!(tx.begin_paused_seek(8_000_000_000));
+        assert_eq!(tx.paused_seek_landing(83_000_000, 42_000_000_000, now), None);
+        assert_eq!(tx.paused_seek_landing(7_500_000_000, 42_000_000_000, now + Duration::from_secs(7)), None);
+        assert_eq!(tx.paused_seek_landing(7_900_000_000, 42_000_000_000, now + Duration::from_secs(8)),
+            Some(PausedSeekLanding::Reached));
+        tx.finish_seek_preroll();
+        assert_eq!(tx.paused_seek_landing(8_000_000_000, 42_000_000_000, now), None);
+    }
+
+    #[test]
+    fn stalled_preroll_is_bounded_and_new_seek_has_its_own_budget() {
+        let tx = Transport::new();
+        let now = Instant::now();
+        tx.commit_paused(true);
+        tx.begin_paused_seek(20_000_000_000);
+        assert_eq!(tx.paused_seek_landing(0, 60_000_000_000, now), None);
+        assert_eq!(tx.paused_seek_landing(0, 60_000_000_000, now + Duration::from_secs(15)),
+            Some(PausedSeekLanding::BudgetExpired));
+        tx.begin_paused_seek(45_000_000_000);
+        assert_eq!(tx.paused_seek_landing(30_000_000_000, 60_000_000_000, now + Duration::from_secs(15)), None);
+        tx.begin_paused_seek(60_000_000_000);
+        assert_eq!(tx.paused_seek_landing(59_000_000_000, 60_000_000_000, now),
+            Some(PausedSeekLanding::Reached));
     }
 }
