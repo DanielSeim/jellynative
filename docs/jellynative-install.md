@@ -132,6 +132,11 @@ Jellyfin account on an unmodified server and media with known encoding propertie
 
 ### Final 1.0.0 acceptance (RC21, 22 December 2026)
 
+[JellyNative 1.0.0](https://github.com/DanielSeim/jellynative/releases/tag/v1.0.0) was published
+on 22 December 2026 as the latest stable release. The [publication workflow](https://github.com/DanielSeim/jellynative/actions/runs/51058954255)
+promoted the exact original RC21 IPK and matching source. Its public-download verification
+reported seven passes and zero failures, and completed the [release audit](release-audits/v1.0.0.md).
+
 The [accepted production package](https://github.com/DanielSeim/jellynative/actions/runs/51049147973/artifacts/17544400473)
 was built from exact source `b2cef8f90372a44e0249ee60ce936ee3754dc0d0`. It was
 installed on the LG OLED B4 (webOS 10.2.2) over the existing root connection on 22 December 2026.
