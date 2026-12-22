@@ -303,6 +303,7 @@ pub enum Icon {
     StockHome,
     StockSave,
     StockMoreVertical,
+    StockRefresh,
 }
 
 /// **Where a mark's INK sits inside its 24-unit viewBox**, as `(left, right)` fractions — and
@@ -371,6 +372,7 @@ fn src(id: Icon) -> &'static str {
         Icon::StockHome => include_str!("../../../assets/icons/stock-home.svg"),
         Icon::StockSave => include_str!("../../../assets/icons/stock-save.svg"),
         Icon::StockMoreVertical => include_str!("../../../assets/icons/stock-more-vertical.svg"),
+        Icon::StockRefresh => include_str!("../../../assets/icons/stock-refresh.svg"),
         Icon::Audio => include_str!("../../../assets/icons/audio.svg"),
         Icon::PlayingBars => include_str!("../../../assets/icons/playing-bars.svg"),
         Icon::Check => include_str!("../../../assets/icons/check.svg"),

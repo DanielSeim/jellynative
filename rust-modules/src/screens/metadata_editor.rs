@@ -1147,9 +1147,9 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                             Icon::StockClosedCaption,
                             msg::jellyfin_subtitles_editor_action(),
                         ),
-                        MORE_IDENTIFY => (Icon::Search, msg::jellyfin_identify_title()),
-                        MORE_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
-                        _ => (Icon::Restart, msg::jellyfin_media_refresh_title()),
+                        MORE_IDENTIFY => (Icon::Edit, msg::jellyfin_identify_title()),
+                        MORE_INFO => (Icon::InfoFilled, msg::jellyfin_detail_media_info()),
+                        _ => (Icon::StockRefresh, msg::jellyfin_media_refresh_title()),
                     };
                     let ink = if focused {
                         theme::TINT_WHITE

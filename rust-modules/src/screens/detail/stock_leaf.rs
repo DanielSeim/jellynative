@@ -59,9 +59,9 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
         if focused { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
         let (icon, label) = match key {
             MENU_DELETE => (Icon::Delete, if detail.kind == "episode" { msg::jellyfin_media_delete_episode() } else { msg::jellyfin_media_delete_media() }),
-            MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
-            MENU_REFRESH => (Icon::Restart, msg::jellyfin_media_refresh_title()),
-            MENU_IDENTIFY => (Icon::Search, msg::jellyfin_identify_title()),
+            MENU_INFO => (Icon::InfoFilled, msg::jellyfin_detail_media_info()),
+            MENU_REFRESH => (Icon::StockRefresh, msg::jellyfin_media_refresh_title()),
+            MENU_IDENTIFY => (Icon::Edit, msg::jellyfin_identify_title()),
             MENU_IMAGE_EDITOR => (Icon::LibraryPhoto, msg::jellyfin_artwork_action()),
             MENU_METADATA_EDITOR => (Icon::Edit, msg::jellyfin_metadata_action()),
             MENU_SUBTITLE_EDITOR => (Icon::StockClosedCaption, msg::jellyfin_subtitles_editor_action()),
