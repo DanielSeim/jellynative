@@ -153,7 +153,7 @@ struct Consent {
 /// How the sign-in page opens when it is not a first sign-in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Opening {
-    /// *Add a user* on the active server, at *Who's signing in?*.
+    /// *Add a user* starts on the active server, at *Who's signing in?*. The username form can change servers.
     AddUser,
     /// One kept user's sign-in was refused: straight to *Sign in as name* on their server, with a
     /// line saying why.
@@ -227,7 +227,7 @@ pub(crate) struct JfLoginScreen {
     pop: CtlPop<3>,
     ground: RouteGround,
     recent: Option<Recent>,
-    /// *Add a user* on the server already signed in to, rather than a first sign-in.
+    /// *Add a user* with a kept sign-in underneath, rather than a first sign-in.
     adding: bool,
     /// *Add a user*: the people the server lists, once they have landed.
     people: Option<Vec<Person>>,
@@ -238,7 +238,7 @@ pub(crate) struct JfLoginScreen {
 }
 
 impl JfLoginScreen {
-    /// **Add a user**: open at *Who's signing in?* on the server the active user is signed in to
+    /// **Add a user**: initially open at *Who's signing in?* on the server the active user is signed in to
     /// (or, with nobody active, the one signed in to last) — or, for a user whose sign-in was
     /// refused, straight at *Sign in as name* with the reason in the status band. With no server
     /// known it is an ordinary sign-in.
@@ -351,12 +351,6 @@ impl JfLoginScreen {
         elem.checked_sub(PERSON).and_then(|i| self.shown().get(i as usize))
     }
 
-    /// *Change server*, or — adding a user — the way back to the server's list: *Not name?* beside
-    /// the person picked. Adding a user never changes server, so without a pick it is not offered.
-    fn offers_change(&self) -> bool {
-        !self.adding || (self.stage == Stage::Credentials && self.picked.is_some())
-    }
-
     /// Every focusable element, in the order focus walks it: down the panel, or along Quick
     /// Connect's row.
     fn order(&self) -> Vec<u32> {
@@ -369,16 +363,12 @@ impl JfLoginScreen {
                 v
             }
             Stage::Credentials => {
-                let mut v = Vec::with_capacity(5);
-                if self.offers_change() {
-                    v.push(CHANGE);
-                }
+                let mut v = vec![CHANGE];
                 v.extend_from_slice(self.fields());
                 v.extend([SIGN_IN, QUICK]);
                 v
             }
-            Stage::QuickConnect if self.offers_change() => vec![USE_PASSWORD, CHANGE],
-            Stage::QuickConnect => vec![USE_PASSWORD],
+            Stage::QuickConnect => vec![USE_PASSWORD, CHANGE],
             Stage::Pick => {
                 let mut v: Vec<u32> = (0..self.shown().len() as u32).map(|i| PERSON + i).collect();
                 v.extend([OTHER, QUICK]);
@@ -518,6 +508,11 @@ impl JfLoginScreen {
         if stage == Stage::Server {
             self.origin = None;
             self.consent = None;
+            self.server_name.clear();
+            self.people = None;
+            self.picked = None;
+            self.user = TextBuffer::new(String::new(), 0);
+            self.pass = TextBuffer::new(String::new(), 0);
         }
         if stage == Stage::Pick {
             self.picked = None;
@@ -699,7 +694,7 @@ impl JfLoginScreen {
             return;
         }
         match elem {
-            CHANGE if self.adding => {
+            CHANGE if self.adding && self.picked.is_some() => {
                 self.go(Stage::Pick, fx);
                 if self.people.is_none() {
                     self.load_people(fx);
@@ -830,14 +825,20 @@ impl JfLoginScreen {
         }
     }
 
-    /// BACK while adding a user walks back to the server's list, then out: to the user signed in
-    /// underneath, else to the who's-watching screen. A server that lists nobody has no list to
-    /// walk back to.
+    /// BACK while adding a user walks back to the server's list or the newly chosen address, then
+    /// returns to the kept active user or the who's-watching screen.
     fn back_adding<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
         let listed = self.people.as_ref().is_some_and(|p| !p.is_empty());
         match self.stage {
+            Stage::Server if self.busy.is_some() => {
+                self.rx = None;
+                self.busy = None;
+                fx.invalidate(Provenance::Input);
+            }
             Stage::QuickConnect if self.picked.is_some() || !listed => self.go(Stage::Credentials, fx),
             Stage::Credentials | Stage::QuickConnect if listed => self.go(Stage::Pick, fx),
+            Stage::Consent => self.go(Stage::Server, fx),
+            Stage::Credentials if !self.server.text().is_empty() => self.go(Stage::Server, fx),
             _ => {
                 let roster = crate::jf::store::roster();
                 let req = match roster.active {
@@ -903,10 +904,8 @@ impl JfLoginScreen {
             Stage::Credentials => {
                 let card = Rect::new(x, y, w, CARD_H);
                 form.card = Some(card);
-                if self.offers_change() {
-                    let cw = Button::pill_w_measured(&self.label_of(CHANGE), BUTTON_SZ, false, false, measure);
-                    form.buttons.push((CHANGE, Rect::new(x + w - cw, card.cy() - CHANGE_H * 0.5, cw, CHANGE_H)));
-                }
+                let cw = Button::pill_w_measured(&self.label_of(CHANGE), BUTTON_SZ, false, false, measure);
+                form.buttons.push((CHANGE, Rect::new(x + w - cw, card.cy() - CHANGE_H * 0.5, cw, CHANGE_H)));
                 y += CARD_H + theme::space::MD;
                 form.or_rule = Some(Rect::new(x, y, w, 1.0));
                 y += 1.0 + theme::space::MD;
@@ -934,7 +933,7 @@ impl JfLoginScreen {
                 y += CODE_CELL_H + theme::space::SM;
                 form.status.y = y;
                 y += STATUS_H;
-                let pair: &[u32] = if self.offers_change() { &[USE_PASSWORD, CHANGE] } else { &[USE_PASSWORD] };
+                let pair: &[u32] = &[USE_PASSWORD, CHANGE];
                 let ws: Vec<f32> = pair
                     .iter()
                     .map(|&b| Button::pill_w_measured(&self.label_of(b), BUTTON_SZ, false, false, measure))
@@ -2055,8 +2054,8 @@ mod tests {
         assert_eq!(s.busy, Some(Busy::SigningIn));
     }
 
-    /// *Other user* types a username on the same server — no *Change server*: adding a user never
-    /// changes server — and BACK from the list leaves for the who's-watching screen.
+    /// *Other user* can still sign into the same server, and BACK from the list leaves for the
+    /// who's-watching screen. Changing servers is available without signing out any kept user.
     #[test]
     fn other_user_types_a_name_and_back_leaves_the_flow() {
         let _g = nj_base::testlock::serial();
@@ -2064,14 +2063,59 @@ mod tests {
         let mut s = adding(vec![person("Sam", true, None)]);
         effects(&mut s, |s, fx| s.activate(OTHER, fx));
         assert_eq!(s.stage, Stage::Credentials);
-        assert_eq!(s.order(), [USER, PASS, SIGN_IN, QUICK]);
+        assert_eq!(s.order(), [CHANGE, USER, PASS, SIGN_IN, QUICK]);
         effects(&mut s, |s, fx| s.start_quick_connect(fx));
-        assert_eq!(s.order(), [USE_PASSWORD], "Quick Connect offers no server change either");
+        assert_eq!(s.order(), [USE_PASSWORD, CHANGE]);
         effects(&mut s, |s, fx| s.back(fx));
         effects(&mut s, |s, fx| s.back(fx));
         assert_eq!(s.stage, Stage::Pick);
         let (loops, _) = effects(&mut s, |s, fx| s.back(fx));
         assert_eq!(loops, [LoopReq::AccountSwitchUser], "nobody signed in underneath");
+    }
+
+    #[test]
+    fn adding_another_server_retires_old_credentials_and_keeps_the_add_flow() {
+        let _g = nj_base::testlock::serial();
+        use crate::jf::store::{self, Stored};
+        store::forget_everything();
+        store::set_live(Some(Stored {
+            server: "http://192.168.1.20:8096".into(),
+            user_id: "fixture-user".into(),
+            token: "fixture-token".into(),
+            ..Default::default()
+        }));
+        let mut s = adding(vec![person("Sam", true, None)]);
+        effects(&mut s, |s, fx| s.activate(OTHER, fx));
+        s.user = TextBuffer::new("old-user".into(), 8);
+        s.pass = TextBuffer::new("old-pass".into(), 8);
+
+        let (loops, auth) = effects(&mut s, |s, fx| s.activate(CHANGE, fx));
+        assert!(loops.is_empty() && auth.is_empty());
+        assert_eq!(s.stage, Stage::Server);
+        assert!(s.adding && s.origin.is_none() && s.picked.is_none() && s.people.is_none());
+        assert!(s.user.text().is_empty() && s.pass.text().is_empty());
+
+        s.server = TextBuffer::new("192.168.1.21:8096".into(), 17);
+        let origin = Origin::parse("http://192.168.1.21:8096").unwrap();
+        let (tx, rx) = mpsc::channel();
+        s.rx = Some(rx);
+        tx.send(JfAuthReply::Probed(Ok((origin.clone(), crate::jf::models::PublicSystemInfo {
+            server_name: "Another server".into(), ..Default::default()
+        })))).unwrap();
+        effects(&mut s, |s, fx| s.drain(fx));
+        assert_eq!(s.stage, Stage::Credentials);
+        assert_eq!(s.origin.as_ref(), Some(&origin));
+        assert_eq!(s.order(), [CHANGE, USER, PASS, SIGN_IN, QUICK]);
+        assert!(s.user.text().is_empty() && s.pass.text().is_empty());
+
+        let (loops, _) = effects(&mut s, |s, fx| s.back(fx));
+        assert!(loops.is_empty());
+        assert_eq!(s.stage, Stage::Server);
+        let (loops, _) = effects(&mut s, |s, fx| s.back(fx));
+        assert_eq!(loops, [LoopReq::PickJellyfinUser(0)]);
+        assert_eq!(store::roster().users.len(), 1);
+        assert!(store::current().is_some_and(|user| user.user_id == "fixture-user" && user.token == "fixture-token"));
+        store::forget_everything();
     }
 
     /// A server whose administrator hides its user list answers with nobody: the flow asks for a
@@ -2087,7 +2131,7 @@ mod tests {
         tx.send(JfAuthReply::People(Ok(Vec::new()))).unwrap();
         effects(&mut s, |s, fx| s.drain(fx));
         assert_eq!(s.stage, Stage::Credentials);
-        assert_eq!(s.order(), [USER, PASS, SIGN_IN, QUICK]);
+        assert_eq!(s.order(), [CHANGE, USER, PASS, SIGN_IN, QUICK]);
         let (loops, _) = effects(&mut s, |s, fx| s.back(fx));
         assert_eq!(loops, [LoopReq::AccountSwitchUser]);
     }
