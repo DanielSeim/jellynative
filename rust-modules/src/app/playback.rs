@@ -56,10 +56,7 @@ pub(crate) fn playpos() -> i64 {
 pub(crate) fn intended_pos(ps: &crate::route::PlaybackSession) -> i64 {
     crate::player::intended_pos_ns(ps)
 }
-#[inline]
-pub(crate) fn frames() -> i32 {
-    crate::player::frames()
-}
+#[cfg(test)]
 #[inline]
 pub(crate) fn seek_pending() -> i64 {
     crate::player::seek_pending()

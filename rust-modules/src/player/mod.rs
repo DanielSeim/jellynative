@@ -466,21 +466,20 @@ pub(crate) fn seek_preroll_active() -> bool {
     TX.seek_preroll_active()
 }
 
-/// Re-establish the viewer's Pause after the seek prime has decoded near the requested position. The
-/// transport intent stayed Paused throughout; only this method closes the temporary feed override.
 /// Only the post-prime presentation can start the bounded accurate-landing wait.
 pub(crate) fn tick_paused_seek(pa: &mut adapter::PlayerAdapter) {
-    if seek_pending() >= 0 || frames() < 1 || SHARED.seeking.load(Relaxed) {
+    if !TX.seek_preroll_active() || seek_pending() >= 0 || frames() < 1 || SHARED.seeking.load(Relaxed) {
         return;
     }
     let Some(landing) = TX.paused_seek_landing(playpos_ns(), duration_ns(), std::time::Instant::now()) else { return };
-    if landing == shared::PausedSeekLanding::BudgetExpired {
+    if finish_paused_seek(pa) && landing == shared::PausedSeekLanding::BudgetExpired {
         log("seek: paused preroll budget exhausted; retaining the nearest presented frame");
     }
-    finish_paused_seek(pa);
 }
 
-pub(crate) fn finish_paused_seek(pa: &mut adapter::PlayerAdapter) -> bool {
+/// Re-establish the viewer's Pause after the seek prime has decoded near the requested position.
+/// The transport intent stayed Paused throughout; only this method closes the feed override.
+fn finish_paused_seek(pa: &mut adapter::PlayerAdapter) -> bool {
     if !TX.seek_preroll_active() {
         return true;
     }
