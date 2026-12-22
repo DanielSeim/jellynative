@@ -181,9 +181,12 @@ def _selftest() -> int:
           f'nightly appinfo id == {STABLE_ID}.nightly (got {nightly["id"]})')
     check(nightly["title"] == f'{tracked_appinfo["title"]} Nightly',
           f'nightly appinfo title is "{tracked_appinfo["title"]} Nightly" (got {nightly["title"]!r})')
-    _tracked_major, _tracked_minor, _ = (int(x) for x in tracked_appinfo["version"].split("."))
-    check(nightly["version"] == f"{_tracked_major}.{_tracked_minor + 1}.0",
-          f'nightly appinfo version is the next minor on trunk (got {nightly["version"]!r})')
+    major, minor, patch = (int(x) for x in tracked_appinfo["version"].split("."))
+    marker = _release_line_content()
+    on_maintenance_line = marker is not None and marker.strip() == f"{major}.{minor}"
+    expected = f"{major}.{minor}.{patch + 1}" if on_maintenance_line else f"{major}.{minor + 1}.0"
+    check(nightly["version"] == expected,
+          f'nightly appinfo version follows the release line (got {nightly["version"]!r}, want {expected!r})')
     nightly_moved = {k for k in tracked_appinfo if nightly.get(k) != tracked_appinfo[k]}
     check(nightly_moved == {"id", "title", "version"},
           "only id, title and version differ between nightly and stable (also saw "
