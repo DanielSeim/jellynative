@@ -2688,58 +2688,183 @@ pub(crate) fn draw_tv_remaining_count(p: Painter, measure: &dyn nj_machine::mach
     Label::new(label.as_ptr(), size, theme::TINT_WHITE).h(HAlign::Center).draw(p, frame);
 }
 
-/// A centered row of text tabs for a Jellyfin TV library.
-pub(crate) struct TvLibraryTabs<'a> {
-    pub frame: Rect,
-    pub viewport: Rect,
-    pub title: &'a str,
-    pub tabs: &'a [(&'a str, Rect)],
-    pub selected: usize,
-    pub focused: Option<usize>,
+/// One horizontal library tab row, with complete labels and explicit overflow affordances.
+pub(crate) struct TvTabLayout {
+    frames: Vec<Rect>,
+    visible: std::ops::Range<usize>,
+    viewport: Rect,
 }
 
-impl TvLibraryTabs<'_> {
-    pub(crate) const VIEWPORT: Rect = Rect::new(432.0, 0.0, 1032.0, 117.0);
+impl TvTabLayout {
+    const ARROW_W: f32 = 40.0;
 
-    #[cfg(test)]
-    pub(crate) fn tab_frames<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
-        measure: &dyn nj_machine::machine::Measure) -> [Rect; N] {
-        Self::tab_frames_in(labels, selected, focused, measure, Self::VIEWPORT)
-    }
-
-    pub(crate) fn tab_frames_in<const N: usize>(labels: [&str; N], selected: usize, focused: Option<usize>,
-        measure: &dyn nj_machine::machine::Measure, viewport: Rect) -> [Rect; N] {
-        let widths = std::array::from_fn::<_, N, _>(|index| {
-            measure.width_str(labels[index], theme::size::LABEL, true) + 82.0
-        });
+    pub(crate) fn new(labels: &[&str], selected: usize, focused: Option<usize>,
+        measure: &dyn nj_machine::machine::Measure, viewport: Rect) -> Self {
+        if labels.is_empty() {
+            return Self { frames: Vec::new(), visible: 0..0, viewport };
+        }
+        let text_widths: Vec<_> = labels.iter().map(|label|
+            measure.width_str(label, theme::size::HEADLINE, true)).collect();
+        let preferred: Vec<_> = labels.iter().zip(&text_widths).map(|(label, &width)|
+            (measure.width_str(label, theme::size::LABEL, true) + 82.0)
+                .max(width + theme::space::SM)).collect();
+        let preferred_total: f32 = preferred.iter().sum();
+        let minimum_total = text_widths.iter().sum::<f32>() + theme::space::SM * labels.len() as f32;
+        let mut widths = preferred;
+        if preferred_total > viewport.w {
+            // Compress only the padding before moving an entry out of the viewport.
+            let fraction = ((viewport.w - minimum_total) / (preferred_total - minimum_total).max(1.0)).clamp(0.0, 1.0);
+            for (width, text) in widths.iter_mut().zip(text_widths) {
+                let min = text + theme::space::SM;
+                *width = min + (*width - min) * fraction;
+            }
+        }
         let total: f32 = widths.iter().sum();
-        let visible = focused.unwrap_or(selected).min(N.saturating_sub(1));
-        let before: f32 = widths.iter().take(visible).sum();
-        let offset = (before + widths.get(visible).copied().unwrap_or(0.0) / 2.0 - viewport.w / 2.0)
-            .clamp(0.0, (total - viewport.w).max(0.0));
-        let mut x = viewport.x - offset;
-        widths.map(|width| {
-            let rect = Rect::new(x, viewport.y, width, viewport.h);
+        let mut visible = 0..labels.len();
+        let mut x = viewport.x;
+        if total > viewport.w + 0.01 {
+            let available = (viewport.w - 2.0 * Self::ARROW_W).max(1.0);
+            let anchor = focused.unwrap_or(selected).min(labels.len() - 1);
+            // Real app labels fit individually. An unusually long future label still owns the
+            // complete available row, so the geometry never lands underneath an action icon.
+            for width in &mut widths { *width = width.min(available); }
+            let mut first = anchor;
+            let mut last = anchor + 1;
+            let mut occupied = widths[anchor];
+            while first > 0 && occupied + widths[first - 1] <= available
+                && occupied + widths[first - 1] <= (available + widths[anchor]) * 0.5 {
+                first -= 1;
+                occupied += widths[first];
+            }
+            while last < widths.len() && occupied + widths[last] <= available {
+                occupied += widths[last];
+                last += 1;
+            }
+            while first > 0 && occupied + widths[first - 1] <= available {
+                first -= 1;
+                occupied += widths[first];
+            }
+            visible = first..last;
+            x = viewport.x + Self::ARROW_W - widths[..first].iter().sum::<f32>();
+        }
+        let frames = widths.into_iter().map(|width| {
+            let frame = Rect::new(x, viewport.y, width, viewport.h);
             x += width;
-            rect
-        })
+            frame
+        }).collect();
+        Self { frames, visible, viewport }
     }
 
-    pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure) {
-        let title_frame = Rect::new(219.0, self.frame.y, self.viewport.x - 219.0, self.frame.h);
-        draw_tv_page_header(p, measure, self.frame, self.title, title_frame, theme::size::HEADLINE);
+    pub(crate) fn frame(&self, index: usize) -> Option<Rect> { self.frames.get(index).copied() }
+
+    fn arrow(&self, left: bool) -> Rect {
+        let x = if left { self.viewport.x } else { self.viewport.x + self.viewport.w - Self::ARROW_W };
+        Rect::new(x, self.viewport.y, Self::ARROW_W, self.viewport.h)
+    }
+
+    /// Pointer hit targets share the drawn geometry. The arrow selects the adjacent hidden
+    /// category on click; hovering it cannot make the strip jump under the pointer.
+    pub(crate) fn hit(&self, index: usize) -> Option<(Rect, crate::ui::screen::Hover)> {
+        use crate::ui::screen::Hover;
+        if self.visible.contains(&index) { return self.frame(index).map(|rect| (rect, Hover::Focus)); }
+        if self.visible.start.checked_sub(1) == Some(index) { return Some((self.arrow(true), Hover::Ignore)); }
+        if index == self.visible.end && index < self.frames.len() { return Some((self.arrow(false), Hover::Ignore)); }
+        None
+    }
+
+    pub(crate) fn draw(&self, p: Painter, measure: &dyn nj_machine::machine::Measure,
+        labels: &[&str], selected: usize, focused: Option<usize>) {
+        use crate::ui::icons::{self, Icon};
         let _scope = crate::ui::screen::ClipScope::open_in(p, self.viewport);
         let p = p.clipped(self.viewport);
-        for (index, &(label, frame)) in self.tabs.iter().enumerate() {
-            let selected = index == self.selected;
-            let focused = self.focused == Some(index);
-            let size = if focused { theme::size::HEADLINE } else { theme::size::LABEL };
-            let ink = if focused { theme::stock_accent() } else if selected { theme::stock_selected_tab() } else { theme::stock_header_caption() };
-            let label = measure.fit_line(label, (frame.w - theme::space::SM).max(0.0), size, true);
+        for index in self.visible.clone() {
+            let frame = self.frames[index];
+            let has_focus = focused == Some(index);
+            let size = if has_focus { theme::size::HEADLINE } else { theme::size::LABEL };
+            let ink = if has_focus { theme::stock_accent() } else if index == selected { theme::stock_selected_tab() } else { theme::stock_header_caption() };
+            let label = measure.fit_line(labels[index], (frame.w - theme::space::XS).max(0.0), size, true);
             Label::new(label.as_ptr(), size, ink).h(HAlign::Center).bold().draw(p, frame);
+        }
+        for (hidden, left, icon) in [(self.visible.start > 0, true, Icon::ChevronLeft),
+            (self.visible.end < self.frames.len(), false, Icon::Chevron)] {
+            if hidden {
+                let rect = self.arrow(left);
+                let size = theme::space::MD;
+                icons::draw(p, icon, Rect::new(rect.cx() - size / 2.0, rect.cy() - size / 2.0, size, size),
+                    theme::stock_header_ink());
+            }
         }
     }
 }
+
+#[cfg(test)]
+mod tv_tab_layout_tests {
+    use super::*;
+    use crate::ui::screen::Hover;
+    use nj_machine::machine::Measure;
+
+    #[test]
+    fn short_tab_row_keeps_its_stock_spacing_and_has_no_overflow_buttons() {
+        let measure = nj_base::fontcov::advances::ShippedMeasure;
+        let labels = ["Movies", "Favorites", "Genres"];
+        let viewport = Rect::new(432.0, 0.0, 1032.0, 117.0);
+        let tabs = TvTabLayout::new(&labels, 0, Some(1), &measure, viewport);
+        assert_eq!(tabs.visible, 0..labels.len());
+        let mut x = viewport.x;
+        for (index, label) in labels.iter().enumerate() {
+            let (rect, hover) = tabs.hit(index).unwrap();
+            assert_eq!(hover, Hover::Focus);
+            assert!((rect.x - x).abs() < 0.01);
+            assert!((rect.w - measure.width_str(label, theme::size::LABEL, true) - 82.0).abs() < 0.01);
+            x += rect.w;
+        }
+    }
+
+    #[test]
+    fn overflow_presents_complete_contiguous_labels_and_clickable_adjacent_arrows() {
+        let measure = nj_base::fontcov::advances::ShippedMeasure;
+        let labels = ["Alben", "Vorschläge", "Albuminterpreten", "Interpreten",
+            "Wiedergabelisten", "Titel", "Genres"];
+        for width in [580.0, 780.0, 960.0, 1143.0] {
+            let viewport = Rect::new(432.0, 0.0, width, 117.0);
+            for anchor in 0..labels.len() {
+                let tabs = TvTabLayout::new(&labels, 0, Some(anchor), &measure, viewport);
+                assert!(tabs.visible.contains(&anchor));
+                let mut right = viewport.x;
+                for (index, label) in labels.iter().enumerate() {
+                    let hit = tabs.hit(index);
+                    if let Some((rect, hover)) = hit {
+                        assert!(rect.x >= right - 0.01);
+                        assert!(rect.x + rect.w <= viewport.x + viewport.w + 0.01);
+                        assert_eq!((rect.y, rect.h), (viewport.y, viewport.h));
+                        right = rect.x + rect.w;
+                        if hover == Hover::Focus {
+                            assert!(tabs.visible.contains(&index));
+                            let size = if anchor == index { theme::size::HEADLINE } else { theme::size::LABEL };
+                            assert!(measure.width_str(label, size, true) + theme::space::XS <= rect.w + 0.01);
+                        } else {
+                            assert_eq!(hover, Hover::Ignore);
+                            assert!(index + 1 == tabs.visible.start || index == tabs.visible.end);
+                        }
+                    } else {
+                        assert!(!tabs.visible.contains(&index));
+                    }
+                }
+                assert_eq!(tabs.hit(anchor).unwrap().1, Hover::Focus);
+                if tabs.visible.start > 0 {
+                    assert_eq!(tabs.hit(tabs.visible.start - 1).unwrap().1, Hover::Ignore);
+                }
+                if tabs.visible.end < labels.len() {
+                    assert_eq!(tabs.hit(tabs.visible.end).unwrap().1, Hover::Ignore);
+                }
+            }
+        }
+        let narrow = TvTabLayout::new(&labels, 0, Some(0), &measure, Rect::new(432.0, 0.0, 580.0, 117.0));
+        assert!(narrow.visible.end < labels.len(), "the test must actually exercise overflow");
+    }
+}
+
+pub(crate) const TV_LIBRARY_TAB_VIEWPORT: Rect = Rect::new(432.0, 0.0, 1032.0, 117.0);
 
 pub(crate) fn draw_tv_page_header(p: Painter, measure: &dyn nj_machine::machine::Measure,
     frame: Rect, title: &str, title_frame: Rect, size: i32) {

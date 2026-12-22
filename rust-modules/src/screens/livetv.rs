@@ -575,16 +575,18 @@ impl LiveTvScreen {
         let auxiliary = u32::from(H::music_player_available(cx))
             + u32::from(H::syncplay(cx).access != crate::jf::syncplay::Access::Denied);
         let end = widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, auxiliary).x;
-        Rect::new(432.0, 0.0, (end - 432.0).max(0.0), HEADER_FRAME.h)
+        Rect::new(432.0, 0.0, (end - theme::space::XS - 432.0).max(0.0), HEADER_FRAME.h)
     }
 
-    fn header_tabs<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> [(&'static str, Rect); 6] {
-        let labels = [msg::jellyfin_livetv_programs(),msg::jellyfin_livetv_guide(),msg::jellyfin_livetv_channels(),msg::jellyfin_livetv_recordings(),msg::jellyfin_livetv_schedule(),msg::jellyfin_livetv_series()];
-        let selected = self.tab_index();
+    fn header_labels() -> [&'static str; 6] {
+        [msg::jellyfin_livetv_programs(), msg::jellyfin_livetv_guide(), msg::jellyfin_livetv_channels(),
+            msg::jellyfin_livetv_recordings(), msg::jellyfin_livetv_schedule(), msg::jellyfin_livetv_series()]
+    }
+
+    fn header_tabs<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> widgets::TvTabLayout {
         let focused = cx.focus.current.filter(|key| key.entry == self.entry)
-            .and_then(|key| TAB_KEYS.iter().position(|elem|*elem==key.elem));
-        let frames = widgets::TvLibraryTabs::tab_frames_in(labels, selected, focused, cx.measure, Self::header_track(cx));
-        std::array::from_fn(|index|(labels[index],frames[index]))
+            .and_then(|key| TAB_KEYS.iter().position(|elem| *elem == key.elem));
+        widgets::TvTabLayout::new(&Self::header_labels(), self.tab_index(), focused, cx.measure, Self::header_track(cx))
     }
 
     fn header_rect<H: SyncPlayLike>(&self, elem: u32, cx: &Cx<'_, H>) -> Option<Rect> {
@@ -592,7 +594,7 @@ impl LiveTvScreen {
             return (elem==BACK).then_some(Rect::new(22.0,28.0,75.0,75.0));
         }
         if let Some(index)=TAB_KEYS.iter().position(|key|*key==elem){
-            return (self.detail.is_none()&&self.programs.listing_label().is_none()&&self.dvr_browser.title().is_none()).then(||self.header_tabs(cx)[index].1);
+            return (self.detail.is_none()&&self.programs.listing_label().is_none()&&self.dvr_browser.title().is_none()).then(||self.header_tabs(cx).frame(index)).flatten();
         }
         Some(match elem {
             BACK => Rect::new(29.0, 22.0, 75.0, 75.0),
@@ -1399,8 +1401,10 @@ impl LiveTvScreen {
             if let Some(title)=if self.view.dvr().is_some(){self.dvr_browser.title()}else{self.programs.listing_label()}{
                 widgets::draw_tv_page_header(p,f.measure,HEADER_FRAME,title,Rect::new(219.0,0.0,800.0,117.0),size::HEADLINE);
             }else{
-            widgets::TvLibraryTabs { frame: HEADER_FRAME, viewport: Self::header_track(f.cx), title: msg::widgets_player_live_tv(), tabs: &tabs,
-                selected:self.tab_index(), focused:focused.and_then(|elem|TAB_KEYS.iter().position(|key|*key==elem)) }.draw(p, f.measure);
+            widgets::draw_tv_page_header(p, f.measure, HEADER_FRAME, msg::widgets_player_live_tv(),
+                Rect::new(219.0, 0.0, Self::header_track(f.cx).x - 219.0, HEADER_FRAME.h), size::HEADLINE);
+            tabs.draw(p, f.measure, &Self::header_labels(), self.tab_index(),
+                focused.and_then(|elem| TAB_KEYS.iter().position(|key| *key == elem)));
             }
         }
         for (elem, icon) in [(BACK, Icon::BackArrow), (HOME, Icon::Home), (GROUP, Icon::SyncPlayGroup)] {
@@ -1414,9 +1418,13 @@ impl LiveTvScreen {
         widgets::TvLibraryChrome::draw_with_ink(H::detail_chrome(f.cx), p, [widgets::TvLibraryChrome::SEARCH_FRAME, widgets::TvLibraryChrome::ACCOUNT_FRAME, widgets::TvLibraryChrome::CLOCK_FRAME], [focused == Some(SEARCH), focused == Some(ACCOUNT)], 38.0, size::LABEL, if self.detail.is_some() { theme::stock_text() } else { theme::stock_header_ink() });
         if f.records_stops() && !self.dvr.confirming() {
             for elem in keys {
-                let rect = self.header_rect(elem, f.cx).expect("available header control");
-                let clip = if TAB_KEYS.contains(&elem) { Self::header_track(f.cx) } else { HEADER_FRAME };
-                f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip, hover: Hover::Focus, activate: Activate::Direct });
+                let (rect, hover, clip) = if let Some(index) = TAB_KEYS.iter().position(|key| *key == elem) {
+                    let Some((rect, hover)) = tabs.hit(index) else { continue; };
+                    (rect, hover, Self::header_track(f.cx))
+                } else {
+                    (self.header_rect(elem, f.cx).expect("available header control"), Hover::Focus, HEADER_FRAME)
+                };
+                f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip, hover, activate: Activate::Direct });
             }
         }
     }

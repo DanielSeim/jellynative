@@ -254,19 +254,20 @@ impl LibraryScreen {
     }
 
     fn tab_track<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> Rect {
-        if H::music_player_available(cx) && self.enabled(cx) {
-            Rect::new(TAB_TRACK.x, TAB_TRACK.y, TAB_TRACK.w - 90.7, TAB_TRACK.h)
-        } else { TAB_TRACK }
+        let slots = u32::from(self.enabled(cx)) + u32::from(H::music_player_available(cx));
+        let end = widgets::TvLibraryChrome::auxiliary_frame(widgets::TvLibraryChrome::SEARCH_FRAME, slots).x - theme::space::XS;
+        Rect::new(TAB_TRACK.x, TAB_TRACK.y, end - TAB_TRACK.x, TAB_TRACK.h)
     }
 
-    fn tab_frames(&self, measure: &dyn nj_machine::machine::Measure, track: Rect) -> Vec<Rect> {
-        let widths: Vec<_> = self.tabs().iter().map(|&tab| measure.width_str(self.tab_label(tab), theme::size::LABEL, true) + 82.0).collect();
-        let total: f32 = widths.iter().sum();
-        let selected = self.tab_index();
-        let before: f32 = widths[..selected].iter().sum();
-        let offset = (before + widths[selected] / 2.0 - track.w / 2.0).clamp(0.0, (total - track.w).max(0.0));
-        let mut x = track.x - offset;
-        widths.into_iter().map(|w| { let rect = Rect::new(x, 0.0, w, HEADER_RECT.h); x += w; rect }).collect()
+    fn tab_labels(&self) -> Vec<&'static str> {
+        self.tabs().iter().map(|&tab| self.tab_label(tab)).collect()
+    }
+
+    fn tab_layout<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> widgets::TvTabLayout {
+        let focused = cx.focus.current.filter(|key| key.entry == self.entry)
+            .and_then(|key| key.elem.checked_sub(TAB)).map(|index| index as usize)
+            .filter(|&index| index < self.tabs().len());
+        widgets::TvTabLayout::new(&self.tab_labels(), self.tab_index(), focused, cx.measure, self.tab_track(cx))
     }
 
     fn enabled<H: SyncPlayLike>(&self, cx: &Cx<'_, H>) -> bool { H::syncplay(cx).access != crate::jf::syncplay::Access::Denied }
@@ -362,7 +363,7 @@ impl LibraryScreen {
             SHUFFLE if self.tool_keys().contains(&SHUFFLE) => Some(Rect::new(878.0+shift, 208.0, 75.0, 75.0)),
             VIEW if self.grid_controls() => Some(Rect::new(968.0+shift, 208.0, 75.0, 75.0)), SORT if self.grid_controls() => Some(Rect::new(1059.0+shift, 208.0, 75.0, 75.0)), FILTER if self.grid_controls() => Some(Rect::new(1150.0+shift, 208.0, 75.0, 75.0)),
             RETRY if self.failed => Some(Rect::new(810.0, 540.0, 300.0, 82.0)),
-            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_frames(cx.measure, self.tab_track(cx)).get((elem-TAB) as usize).copied(),
+            elem if (TAB..TAB + self.tabs().len() as u32).contains(&elem) => self.tab_layout(cx).frame((elem - TAB) as usize),
             elem if self.grid_controls() && (LETTER..LETTER + LETTERS.len() as u32).contains(&elem) => Some(Rect::new(1862.0, 340.0 + (elem-LETTER) as f32 * 27.0, 35.0, 27.0)),
             elem if (HEADING..HEADING+self.shelves.len() as u32).contains(&elem) => self.shelves.get((elem-HEADING) as usize).filter(|shelf| shelf.facet.is_some()).map(|_| self.heading_rect((elem-HEADING) as usize)),
             elem => self.index(elem).map(|index| self.card_hit(index)),
@@ -724,17 +725,10 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             }
             widgets::TvLibraryChrome::draw(H::detail_chrome(f.cx), p, [Rect::new(1583.0,22.0,75.0,75.0),Rect::new(1673.0,22.0,75.0,75.0),Rect::new(1758.0,22.0,119.0,75.0)], [focused == Some(SEARCH),focused == Some(ACCOUNT)],38.0,theme::size::LABEL);
         }
-        {
-            let _clip = f.clip(p, self.tab_track(f.cx));
-            for (index, rect) in self.tab_frames(f.measure, self.tab_track(f.cx)).into_iter().enumerate() {
-                let focus = focused == Some(TAB + index as u32);
-                let selected = index == self.tab_index();
-                let size=if focus {theme::size::HEADLINE} else {theme::size::LABEL};
-                let ink=if focus {theme::stock_accent()} else if selected {theme::stock_selected_tab()} else {theme::stock_header_caption()};
-                let label=f.measure.fit_line(self.tab_label(self.tabs()[index]),rect.w,size,true);
-                Label::new(label.as_ptr(),size,ink).h(HAlign::Center).bold().draw(p,rect);
-            }
-        }
+        let tab_layout = self.tab_layout(f.cx);
+        let focused_tab = focused.and_then(|elem| elem.checked_sub(TAB)).map(|index| index as usize)
+            .filter(|&index| index < self.tabs().len());
+        tab_layout.draw(p, f.measure, &self.tab_labels(), self.tab_index(), focused_tab);
         let (range_start, range_end) = self.page_range();
         let count = msg::music_artist_range(&range_start.to_string(), &range_end.to_string(), &self.total.to_string());
         if self.grid_controls() { text(p, f.measure, Rect::new(if self.page_controls() {589.3} else {680.0},208.0,105.0,75.0), &count, theme::size::LABEL, theme::stock_text(), true); }
@@ -885,8 +879,16 @@ impl<H: MetadataLike + SyncPlayLike> Screen<H> for LibraryScreen {
             }
             if self.menu == Menu::Filter { Vec::new() } else { (OPTION..OPTION+self.menu_len() as u32).collect() }
         };
-        for elem in keys { if let Some(placed)=<Self as Focusable<H>>::place(self,&elem,f.cx,At::Drawn) {
-            f.stop(p,Stop { key:self.key(elem),rect:placed.rect,rest_rect:placed.rest_rect,clip:placed.clip,hover:Hover::Focus,activate:Activate::Direct });
-        } }
+        for elem in keys {
+            if (TAB..TAB + self.tabs().len() as u32).contains(&elem) {
+                if let Some((rect, hover)) = tab_layout.hit((elem - TAB) as usize) {
+                    f.stop(p, Stop { key: self.key(elem), rect, rest_rect: rect, clip: self.tab_track(f.cx),
+                        hover, activate: Activate::Direct });
+                }
+            } else if let Some(placed) = <Self as Focusable<H>>::place(self, &elem, f.cx, At::Drawn) {
+                f.stop(p, Stop { key:self.key(elem), rect:placed.rect, rest_rect:placed.rest_rect,
+                    clip:placed.clip, hover:Hover::Focus, activate:Activate::Direct });
+            }
+        }
     }
 }
