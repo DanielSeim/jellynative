@@ -961,7 +961,7 @@ mod tests {
         fn new() -> Self {
             let serial = (!nj_base::testlock::held()).then(nj_base::testlock::serial);
             let p = std::env::temp_dir().join(format!(
-                "nativejelly-storage-{}-{}",
+                "jellynative-storage-{}-{}",
                 std::process::id(),
                 rand_suffix()
             ));

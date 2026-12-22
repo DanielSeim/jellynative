@@ -21,7 +21,7 @@ a firmware can export `AcbAPI_setMediaVideoData` and still refuse to put a pictu
 plane. Do not read a green matrix as "it works on webOS 5"; read it as "it starts".
 
 USAGE
-    tools/fwcompat.py                          # grade pkg/nativejelly against every release
+    tools/fwcompat.py                          # grade pkg/jellynative against every release
     tools/fwcompat.py --release 5.3.1          # one release, with the full missing list
     tools/fwcompat.py --shipped pkg pkg/libavformat-plx.so.63   # a bundled library, siblings shipped
     tools/fwcompat.py --lib libSDL2-2.0.so.0 --grep webOS      # what does that library export?
@@ -48,7 +48,7 @@ FWSYM_DEB = "webosbrew-toolbox-fw-symbols_0.4.0-1_arm64.deb"
 FWSYM_URL = f"https://github.com/webosbrew/dev-toolbox-cli/releases/download/{FWSYM_TAG}/{FWSYM_DEB}"
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_BINARY = REPO / "pkg" / "nativejelly"
+DEFAULT_BINARY = REPO / "pkg" / "jellynative"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "nativejelly" / "fwsym"
 
 # The NDK's readelf understands the target's ELF; the host's may not exist at all on macOS.

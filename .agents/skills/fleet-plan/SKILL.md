@@ -213,7 +213,7 @@ the Makefile) but do not expect N lanes' `make check` calls to finish in paralle
 `make lint` (three named clippy lints) plus
 `cargo test --lib`, `ci/flavor.py --selftest` and `tests/test_harness.py` — all four invoke their
 tool directly, so none of them enters `ci/build-ffmpeg.sh`. The FFmpeg build is reached down exactly
-one chain — `pkg/nativejelly` → the Rust staticlib → `pkg/.ffabi-ok` → the header rule at
+one chain — `pkg/jellynative` → the Rust staticlib → `pkg/.ffabi-ok` → the header rule at
 `Makefile:416` — which means a bare `make`, `make all`, `make deploy`, `make ipk` and `make test`
 all build it and `make check` cannot. (`make macapp` does **not**: `ci/mkmacapp.py` never mentions
 FFmpeg. It costs a fourth cargo target dir, 125 MB, and nothing else.)

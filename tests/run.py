@@ -4308,8 +4308,8 @@ def check_install(lines, cfg):
     Returns True once the boot line has been seen and matched, False while it has not arrived yet;
     aborts the WHOLE run otherwise — not the case, for the reason below.
 
-    Nothing else can answer this question. Both binaries are named `nativejelly`, so `pidof` matches
-    both on this busybox set, and `pkg/nativejelly` is a path every flavour and every configuration
+    Nothing else can answer this question. Both binaries are named `jellynative`, so `pidof` matches
+    both on this busybox set, and `pkg/jellynative` is a path every flavour and every configuration
     writes, so an md5 against the local build proves only that SOME build matches. This one line is
     the only witness, which is why its absence is also a refusal (see require_install).
 

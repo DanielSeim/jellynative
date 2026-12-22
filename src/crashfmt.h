@@ -24,10 +24,10 @@
  *     the app dir is itself named ...io.github.danielseim.jellynative/, so a bare substring test also matches
  *     libraries deployed beside the binary (libturbojpeg.so.0)
  *
- * It does not. The needle is `/nativejelly`, with the slash, and the directory component is
+ * It does not. The needle is `/jellynative`, with the slash, and the directory component is
  * `/io.github.danielseim.jellynative` — slash, then `c`. Measured rather than reasoned: a bare
- * `strstr(line, "/nativejelly")` answers no on `…/io.github.danielseim.jellynative/libturbojpeg.so.0` and yes on
- * `…/io.github.danielseim.jellynative/nativejelly`, which is the right answer for the wrong reason. What the
+ * `strstr(line, "/jellynative")` answers no on `…/io.github.danielseim.jellynative/libturbojpeg.so.0` and yes on
+ * `…/io.github.danielseim.jellynative/jellynative`, which is the right answer for the wrong reason. What the
  * separator test actually buys is the two cases below, and the test file asserts those and not the
  * one that was written down.
  *
@@ -101,23 +101,23 @@ static inline const char *plx_parse_hex(const char *s, unsigned long *out) {
 
 /* Does `line` name our executable?
  *
- * A TOKEN test: `/nativejelly` has to be followed by end-of-line, a space or the end of the buffer.
+ * A TOKEN test: `/jellynative` has to be followed by end-of-line, a space or the end of the buffer.
  * Two things turn on that separator, and neither is the one main.c used to claim (see the header
  * comment above — the libturbojpeg story is false and was measured false):
  *
- *   * **a sibling whose name merely STARTS with ours.** `nativejelly-sim` is the host simulator and
- *     `nativejelly.new` is the name `make deploy` scp's to before renaming over the running binary,
- *     and a bare `strstr(line, "/nativejelly")` matches both. Neither is mapped into a television's
+ *   * **a sibling whose name merely STARTS with ours.** `jellynative-storage` is the separate storage helper and
+ *     `jellynative.new` is the name `make deploy` scp's to before renaming over the running binary,
+ *     and a bare `strstr(line, "/jellynative")` matches both. Neither is mapped into a television's
  *     address space today, which is precisely why this is worth a test rather than a hope: the
  *     cost of the guard is one comparison and the cost of losing it is silent.
  *   * **`(deleted)`**, which the kernel appends once the file has been replaced under a running
  *     process — which `make deploy`'s tmp+mv dance does on every single iteration. So the
  *     space-terminated spelling is the NORMAL one while developing, not an edge case, and a test
- *     for `"/nativejelly\n"` alone would fail to find our own binary exactly when it is being
+ *     for `"/jellynative\n"` alone would fail to find our own binary exactly when it is being
  *     worked on. The old code got this right with two `strstr` needles; this keeps it.
  */
 static inline int plx_names_our_binary(const char *line, size_t n) {
-    static const char TOK[] = "/nativejelly";
+    static const char TOK[] = "/jellynative";
     const size_t t = sizeof TOK - 1;
     if (n < t) return 0;
     for (size_t i = 0; i + t <= n; i++) {

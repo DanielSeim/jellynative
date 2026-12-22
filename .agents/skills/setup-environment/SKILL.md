@@ -29,7 +29,7 @@ environment" means getting three things in place so `make` works:
 3. **Host CLI tools** — `curl`, `tar`, CMake (the pinned Sentry Native build), and `sshpass`
    (deploy/run over ssh, only when the TV refuses your key).
 
-The end state you're verifying: `make` produces `pkg/nativejelly`, and it runs on the
+The end state you're verifying: `make` produces `pkg/jellynative`, and it runs on the
 TV with no missing-symbol or illegal-instruction errors.
 
 ## Fast path
@@ -53,7 +53,7 @@ brew install sshpass      # deploy/run fallback when the TV refuses your ssh key
 Now build:
 
 ```bash
-make                  # -> pkg/nativejelly
+make                  # -> pkg/jellynative
 ```
 
 ### With a TV but no Plex account or token
@@ -165,13 +165,13 @@ them.
 #   -> arm-webos-linux-gnueabi
 
 # 2. Full build
-make            # -> pkg/nativejelly, no errors
+make            # -> pkg/jellynative, no errors
 
 # 3. Inspect the binary (readelf is in the NDK bin/ dir)
 RE="$HOME/webos-ndk/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-readelf"
-"$RE" -A pkg/nativejelly | grep Tag_CPU_arch       # -> v7  (NOT v6 — v6 SIGILLs)
-"$RE" --version-info pkg/nativejelly | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1   # -> GLIBC_2.12
-"$RE" -d pkg/nativejelly | grep NEEDED             # SONAMEs should match the TV's libs
+"$RE" -A pkg/jellynative | grep Tag_CPU_arch       # -> v7  (NOT v6 — v6 SIGILLs)
+"$RE" --version-info pkg/jellynative | grep -oE 'GLIBC_[0-9.]+' | sort -uV | tail -1   # -> GLIBC_2.12
+"$RE" -d pkg/jellynative | grep NEEDED             # SONAMEs should match the TV's libs
 ```
 
 The decisive check is on the TV itself: `make test` (deploy + run) and read the

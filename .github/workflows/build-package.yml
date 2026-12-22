@@ -69,7 +69,7 @@ on:
       fwcompat:
         description: >
           Run the per-binary firmware-database compatibility check (tools/fwcompat.py) against
-          pkg/nativejelly and pkg/nativejelly-storage, in addition to webosbrew-ipk-verify. Nightly and
+          pkg/jellynative and pkg/jellynative-storage, in addition to webosbrew-ipk-verify. Nightly and
           release both pass this true; a non-publishing caller can still opt out.
         type: boolean
         default: false
@@ -191,14 +191,14 @@ jobs:
           # nobody shipped.
           grep -q '+symbols' pkg/.build-config \
             || { echo "::error::SYMBOLS=1 did not take — pkg/.build-config says [$(cat pkg/.build-config)]"; exit 1; }
-          test -s pkg/nativejelly.debug \
-            || { echo "::error::pkg/nativejelly.debug is missing or empty"; exit 1; }
+          test -s pkg/jellynative.debug \
+            || { echo "::error::pkg/jellynative.debug is missing or empty"; exit 1; }
           # The build id is what pairs the two. Assert it here rather than trusting the upload:
           # `sentry-cli` will happily accept a .debug whose id matches nothing that shipped.
           idof() { readelf -n "$1" | awk '/Build ID/{print $3}'; }
-          [ "$(idof pkg/nativejelly)" = "$(idof pkg/nativejelly.debug)" ] \
+          [ "$(idof pkg/jellynative)" = "$(idof pkg/jellynative.debug)" ] \
             || { echo "::error::build id mismatch between the shipped binary and its .debug"; exit 1; }
-          echo "build-id $(idof pkg/nativejelly)"
+          echo "build-id $(idof pkg/jellynative)"
           empty_telemetry=$(printf '|||' | shasum | cut -c1-12)
           grep -Fq "+tel:$empty_telemetry" pkg/.build-config
           # ...and carry the stamp to the caller's downstream jobs under a NON-HIDDEN name:
@@ -262,8 +262,8 @@ jobs:
         if: inputs.fwcompat
         run: |
           set -euo pipefail
-          ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data --min-release 4.4.2 pkg/nativejelly | tee -a "$GITHUB_STEP_SUMMARY"
-          ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data --min-release 4.4.2 pkg/nativejelly-storage | tee -a "$GITHUB_STEP_SUMMARY"
+          ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data --min-release 4.4.2 pkg/jellynative | tee -a "$GITHUB_STEP_SUMMARY"
+          ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data --min-release 4.4.2 pkg/jellynative-storage | tee -a "$GITHUB_STEP_SUMMARY"
           # The bundled FFmpeg libraries are dlopen'd, so neither line above nor webosbrew-ipk-verify
           # (which grades the app and service executables only) resolves THEIR DT_NEEDED against a
           # firmware; #235's `libz.so.1` on libavformat was graded by nobody. `--shipped pkg` takes

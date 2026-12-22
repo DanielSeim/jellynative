@@ -268,7 +268,7 @@ def generate(args) -> str:
                     and "/resources/" not in p), None)
     appinfo = json.loads(files[f"{app_dir}/appinfo.json"][1])
     app_id = appinfo["id"]
-    binary = files.get(f"{app_dir}/nativejelly", (None, b""))[1]
+    binary = files.get(f"{app_dir}/jellynative", (None, b""))[1]
 
     manifest = None
     mf = dist / f"{app_id}.manifest.json"
@@ -449,7 +449,7 @@ def generate(args) -> str:
     out.append("### Linkage")
     out.append("")
     if elf:
-        out.append(f"`nativejelly` is {elf['class']} / {elf['machine']}, with "
+        out.append(f"`jellynative` is {elf['class']} / {elf['machine']}, with "
                    f"**{len(elf['needed'])} `DT_NEEDED` entries**:")
         out.append("")
         out.append("```")

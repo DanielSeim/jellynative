@@ -47,7 +47,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativejelly-storage"
+name = "jellynative-storage"
 version = "0.0.0"
 
 [[package]]
@@ -272,7 +272,7 @@ class Harvest(SeedCase):
         self.assertIn(os.path.join("debug", "deps", "libserde-1111.rlib"), files)
 
     def test_a_third_party_crate_is_never_taken_for_a_local_one(self):
-        self.assertEqual(seed.local_packages(self.root), {"nativejelly-modules", "nativejelly-storage"})
+        self.assertEqual(seed.local_packages(self.root), {"nativejelly-modules", "jellynative-storage"})
         keep = seed.local_matcher({"nativejelly-modules"})
         self.assertFalse(keep("libserde-1111.rlib"))
         self.assertTrue(keep("libnativejelly_modules-9999.rlib"))

@@ -153,10 +153,10 @@ grep -rn '#\[link\|extern "C"\|__asm__("' rust-modules/src rust-modules/net/src 
 
 ### 1. Decide, out loud, whether you are grading an ELF or grading source
 
-There is a built binary at `pkg/nativejelly` or there is not, and **which one you did changes what
+There is a built binary at `pkg/jellynative` or there is not, and **which one you did changes what
 your verdict is worth**. Say which, in the first line of the output.
 
-`pkg/nativejelly` is **gitignored** (`.gitignore` line 9), so which branch you land on is decided by
+`pkg/jellynative` is **gitignored** (`.gitignore` line 9), so which branch you land on is decided by
 the checkout you were launched in rather than by luck: the maintainer's main tree normally carries
 one from the last `make deploy`, and a fresh clone or a freshly cut worktree — the usual home of a
 parallel lane — has none at all. Do not build one; see the constraints below.
@@ -174,7 +174,7 @@ parallel lane — has none at all. Do not build one; see the constraints below.
 Check the staleness rather than assuming it:
 
 ```sh
-ls -l pkg/nativejelly
+ls -l pkg/jellynative
 git -C <repo> diff --name-only HEAD | xargs -I{} ls -l {} 2>/dev/null
 ```
 
@@ -222,7 +222,7 @@ check exists to catch. That is what `LC_ALL=C` in the check is for.
 ### 4. Run the matrix — only if step 1 said you have a current ELF
 
 ```sh
-tools/fwcompat.py --min-release 4.4.2       # defaults to pkg/nativejelly
+tools/fwcompat.py --min-release 4.4.2       # defaults to pkg/jellynative
 tools/fwcompat.py --release 5.3.1           # ONE release, and then the full missing list prints
 ./ci/check-elf.sh                           # the artifact assertions CI runs
 ```
@@ -284,7 +284,7 @@ webosbrew-ipk-verify --details --format markdown --fw-releases '>=4.0' pkg/*.ipk
 
 # "firmware load matrix" — our own tool, all 14 releases, and THIS one gates
 ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data \
-    --min-release 4.4.2 pkg/nativejelly
+    --min-release 4.4.2 pkg/jellynative
 ```
 
 `>=4.0` and `--min-release 4.4.2` select the same set, because 4.4.2 is the lowest 4.x in the
@@ -371,7 +371,7 @@ infer past.)
 * **Never bare `make` or `make all`.** It cross-compiles FFmpeg and grows `rust-modules/target`
   (14 GB on this checkout, per feature set, per worktree). Worse for your own job: any make
   invocation that is not a **pure query** and whose feature configuration differs from the stamp
-  **deletes `pkg/nativejelly` at parse time** — so `make RELEASE=1 <anything>` would destroy the very
+  **deletes `pkg/jellynative` at parse time** — so `make RELEASE=1 <anything>` would destroy the very
   binary you were about to grade. The only side-effect-free goals are the seven `print-*` queries
   and `release-guard`; `make -s print-appdir` is safe, `make -p` is never (it prints unexpanded
   recursive variables).
@@ -380,7 +380,7 @@ infer past.)
   `make check`. **`make check` is NOT in `SIDE_EFFECT_FREE`** (Makefile line 358 — that list is
   the seven `print-*` goals plus `release-guard`, and nothing else), so on a checkout whose last
   build was `RELEASE=1`, a plain `make check` rewrites `pkg/.build-config` at parse time and takes
-  `pkg/nativejelly` and the staged `.so` files with it: the binary you were about to grade, gone
+  `pkg/jellynative` and the staged `.so` files with it: the binary you were about to grade, gone
   before cargo has started. **Grade the ELF first and run host checks after**, or invoke
   `cargo +nightly check` inside `rust-modules/` directly, which never touches the stamp.
 
@@ -390,7 +390,7 @@ Lead with the two facts a reader needs before any conclusion, then the findings:
 
 ```
 VERDICT: <PASS | REGRESSION | SOURCE-ONLY, ELF UNGRADED>
-GRADED:  <pkg/nativejelly, built <mtime>, newer than the diff> | <source only — no current ELF>
+GRADED:  <pkg/jellynative, built <mtime>, newer than the diff> | <source only — no current ELF>
 ```
 
 Then, in order:

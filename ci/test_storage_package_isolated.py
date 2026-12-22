@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Fail if building the storage helper compiles the app library.
 
-`nativejelly-storage` is the small LS2 service binary that holds the private store; it shares a few
+`jellynative-storage` is the small LS2 service binary that holds the private store; it shares a few
 source files with the platform layer crate (`platform/src/storage_service/*.rs`,
 `platform/src/storage/state.rs`) but never links the
 app crate. While it was a `[[bin]]` of the `nativejelly-modules` package, cargo nevertheless built
 the whole ~423k-line library for it first (a bin of a package depends on that package's lib), so
-`make check` paid two extra host library builds and the `pkg/nativejelly-storage` rule paid a third,
+`make check` paid two extra host library builds and the `pkg/jellynative-storage` rule paid a third,
 ARM one, for a binary that used none of it. The helper is its own workspace package now, and this
 holds that line.
 
 It asks cargo for the resolved UNIT GRAPH of BOTH invocations the repo uses for the helper
 (`cargo ... --unit-graph`, nightly `-Zunstable-options`) instead of compiling them:
   * `cargo test <bin> --no-run`, what `make check` builds before running the helper's unit tests;
-  * `cargo rustc <bin> --no-default-features`, the shape of the `pkg/nativejelly-storage` rule. That
+  * `cargo rustc <bin> --no-default-features`, the shape of the `pkg/jellynative-storage` rule. That
     rule passes `--release --target arm-unknown-linux-gnueabi`; here it is the HOST, dev-profile
     graph of the same package and binary, because the property checked (which crates cargo would
     compile for this binary) is decided by the package graph, not by the profile or the triple.
@@ -37,7 +37,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 APP_CRATE = "nativejelly_modules"
 APP_PACKAGE = "nativejelly-modules"
-BIN = "nativejelly-storage"
+BIN = "jellynative-storage"
 NIGHTLY = os.environ.get("RUST_NIGHTLY", "nightly")
 
 
@@ -106,7 +106,7 @@ class ParserTests(unittest.TestCase):
 
     def test_other_crates_and_the_helper_itself_are_fine(self):
         graph = {"units": [self.unit("serde_json", "registry+https://x#serde_json@1.0.0"),
-                           self.unit(BIN, "path+file:///r/rust-modules/storage#nativejelly-storage@0.0.0",
+                           self.unit(BIN, "path+file:///r/rust-modules/storage#jellynative-storage@0.0.0",
                                      ("bin",))]}
         self.assertEqual(app_package_units(graph), [])
 

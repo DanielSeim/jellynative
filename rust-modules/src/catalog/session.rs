@@ -5464,7 +5464,7 @@ fn has_protected_authority() -> bool {
 }
 
 /// Write `json` to `path` so that whatever reads it sees the WHOLE previous file or the WHOLE new
-/// one — never a truncated one, and never bytes of both. The `nativejelly.new` → `mv` dance the
+/// one — never a truncated one, and never bytes of both. The `jellynative.new` → `mv` dance the
 /// Makefile's deploy does, for the same reason and against a worse loss: the file being replaced
 /// here is the credentials.
 ///

@@ -564,7 +564,7 @@ pub fn bind_window(_win: *mut std::os::raw::c_void) {}
 /// `keymanager::platform::Client` (a registration kept alive across begin → finish, 4 s budget).
 /// Until 2026-09-04 it was two private copies, both registering with
 /// `LSRegisterApplicationService(NULL, app_id)`, and on this set that registration is REFUSED:
-/// `ls-hubd LSHUB_ROLE_FILE: Can not find service "" permissions for executable ".../nativejelly"`
+/// `ls-hubd LSHUB_ROLE_FILE: Can not find service "" permissions for executable ".../jellynative"`
 /// once per root press, the app logging `stage=register after 2ms` having freed the LSError
 /// unread. The role file appinstalld generates for a native app
 /// (`/var/palm/ls2-dev/roles/{prv,pub}/<app id>.json` on a Developer-Mode set, read off the

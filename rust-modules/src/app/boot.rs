@@ -652,7 +652,7 @@ pub(crate) unsafe fn construct(
     #[cfg(feature = "hostsim")]
     let title = c"Native Jelly";
     #[cfg(not(feature = "hostsim"))]
-    let title = c"nativejelly";
+    let title = c"jellynative";
     let win = SDL_CreateWindow(title.as_ptr(), wx, wy, ww_req, wh_req, SDL_WINDOW_FLAGS);
     if win.is_null() {
         log("CreateWindow failed");

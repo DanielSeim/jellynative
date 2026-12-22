@@ -547,11 +547,11 @@ pub(crate) fn preview_event() -> Vec<u8> {
             "stacktrace": {
                 "frames": [
                     {"instruction_addr": "<caller address>", "symbol_addr": "<symbol address>",
-                        "function": "<compiled function>", "package": "/private/app/nativejelly",
+                        "function": "<compiled function>", "package": "/private/app/jellynative",
                         "filename": "/private/source/example.rs", "lineno": "<source line>",
                         "colno": "<source column>", "in_app": true, "trust": "fp",
                         "addr_mode": "abs"},
-                    {"instruction_addr": "<fault address>", "trust": "context", "package": "/private/app/nativejelly"}
+                    {"instruction_addr": "<fault address>", "trust": "context", "package": "/private/app/jellynative"}
                 ],
                 "registers": {"r0": "<address>", "r1": "<address>", "r2": "<address>",
                     "r3": "<address>", "r4": "<address>", "r5": "<address>",
@@ -566,7 +566,7 @@ pub(crate) fn preview_event() -> Vec<u8> {
             "stacktrace": {
                 "frames": [{"instruction_addr": "<thread instruction address>",
                     "symbol_addr": "<symbol address>", "function": "<compiled function>",
-                    "package": "/private/app/nativejelly", "filename": "/private/source/example.rs",
+                    "package": "/private/app/jellynative", "filename": "/private/source/example.rs",
                     "lineno": "<source line>", "colno": "<source column>", "in_app": true,
                     "trust": "context", "addr_mode": "abs"}],
                 "registers": {"r0": "<address>", "r1": "<address>", "r2": "<address>",
@@ -577,8 +577,8 @@ pub(crate) fn preview_event() -> Vec<u8> {
                     "pc": "<address>", "cpsr": "<flags>"}
             }}]},
         "debug_meta": {"images": [{
-            "type": "elf", "code_file": "/private/app/nativejelly",
-            "debug_file": "/private/app/nativejelly.debug", "code_id": "<ELF code id>",
+            "type": "elf", "code_file": "/private/app/jellynative",
+            "debug_file": "/private/app/jellynative.debug", "code_id": "<ELF code id>",
             "debug_id": "<ELF debug id>", "image_addr": "<load address>",
             "image_size": "<bytes>", "image_vmaddr": "<ELF virtual address>", "arch": "arm"
         }]}
@@ -1153,7 +1153,7 @@ mod tests {
                 "exception": {"values": [{
                     "mechanism": {"meta": {"signal": {"number": 11, "name": "SIGSEGV"}}},
                     "stacktrace": {"frames": [
-                    {"instruction_addr": "0x1234", "package": "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/nativejelly", "vars": "must-not-pass"},
+                    {"instruction_addr": "0x1234", "package": "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative/jellynative", "vars": "must-not-pass"},
                     {"instruction_addr": "0xf00", "filename": "/private/source/main.c"}
                 ], "registers": {"pc": "0x1234", "sp": "0xbeef", "future": "must-not-pass"},
                     "future": "must-not-pass"}, "future": "must-not-pass"}]},
@@ -1162,7 +1162,7 @@ mod tests {
                     {"package": "/lib/libc-2.24.so"}
                 ]}}]},
                 "debug_meta": {"future": "must-not-pass", "images": [{
-                    "type": "elf", "code_file": "/media/developer/apps/x/nativejelly",
+                    "type": "elf", "code_file": "/media/developer/apps/x/jellynative",
                     "image_addr": "0x10000", "image_size": 4096,
                     "debug_id": "44332211-6655-8877-9900-aabbccddeeff",
                     "future": "must-not-pass"
@@ -1200,9 +1200,9 @@ mod tests {
         );
         assert_eq!(
             v["exception"]["values"][0]["stacktrace"]["frames"][0]["package"],
-            "nativejelly"
+            "jellynative"
         );
-        assert_eq!(v["debug_meta"]["images"][0]["code_file"], "nativejelly");
+        assert_eq!(v["debug_meta"]["images"][0]["code_file"], "jellynative");
         assert_eq!(v["debug_meta"]["images"][0]["image_size"], 4096);
         assert_eq!(v["contexts"]["webos"]["release"], "4.10.2");
         assert!(v["contexts"]["webos"].get("model").is_none());

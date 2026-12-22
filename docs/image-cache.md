@@ -117,7 +117,7 @@ must be installed for a subsequent close-first `make FLAVOR=debug run` launch un
    startup. Longer legs may be needed if discovery or the host firewall delays requests. Finish
    based on the distinct-image and disk-hit evidence, not the elapsed time alone.
 4. While running, sample the selected binary's PID (use its executable inode, not a bare
-   `pidof nativejelly`) and `/proc/<pid>/status`. Save JSONL memory rows shaped as
+   `pidof jellynative`) and `/proc/<pid>/status`. Save JSONL memory rows shaped as
    `{"at_s":0,"rss_kib":123456,"hwm_kib":123456}`. Capture and inspect the grid near both ends;
    take screenshots outside the pacing interval. Keep the complete cold event log and PID.
 5. Close the process, retaining the disk cache, then run the control command above. Relaunch

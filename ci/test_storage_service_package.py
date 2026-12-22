@@ -17,9 +17,36 @@ class StorageServicePackage(unittest.TestCase):
         appdir.mkdir(parents=True)
         (appdir / "appinfo.json").write_text(json.dumps({**app, "requiredPermissions": mkipk.STORAGE_PERMISSIONS}))
 
+    def test_jellynative_executable_names(self):
+        for flav in mkipk.flavor.FLAVORS:
+            with self.subTest(flavor=flav), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                app = mkipk.flavor.appinfo_for(flav)
+                self.assertEqual(app["main"], "jellynative")
+                (root / "pkg").mkdir()
+                (root / "pkg/jellynative-storage").write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\x28\x00")
+                data = root / "data"
+                self.stage_app(data, app)
+                app_dir = data / "usr/palm/applications" / app["id"]
+                (app_dir / "jellynative").write_bytes(b"\x7fELF")
+                service = mkipk.stage_storage_service(root, data, app)
+                mkipk.write_packageinfo(data, app)
+                archive = root / "data.tar.gz"
+                mkipk.write_targz(archive, data, "")
+                self.assertEqual(mkipk.storage_archive_errors(archive.read_bytes(), app["id"]), [])
+                with tarfile.open(archive, "r:gz") as tf:
+                    prefix = f"usr/palm/services/{app['id']}.storage/"
+                    manifest = json.load(tf.extractfile(prefix + "services.json"))
+                    self.assertEqual(manifest["executable"], "jellynative-storage")
+                    self.assertEqual(tf.getmember(prefix + "jellynative-storage").mode, 0o755)
+                    self.assertEqual(tf.getmember(f"usr/palm/applications/{app['id']}/jellynative").mode, 0o755)
+                    self.assertFalse(any(Path(m.name).name in {"nativejelly", "nativejelly-storage"}
+                                         for m in tf.getmembers()))
+                self.assertEqual({p.name for p in service.iterdir()}, {"services.json", "jellynative-storage"})
+
     def test_built_helper_packages_for_every_flavor_when_available(self):
         repo = Path(__file__).resolve().parent.parent
-        if not (repo / "pkg/nativejelly-storage").is_file():
+        if not (repo / "pkg/jellynative-storage").is_file():
             self.skipTest("cross-built helper not available")
         for flav in mkipk.flavor.FLAVORS:
             with self.subTest(flavor=flav), tempfile.TemporaryDirectory() as tmp:
@@ -39,7 +66,7 @@ class StorageServicePackage(unittest.TestCase):
             with self.subTest(app_id=app_id), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 (root / "pkg").mkdir()
-                (root / "pkg/nativejelly-storage").write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\x28\x00")
+                (root / "pkg/jellynative-storage").write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\x28\x00")
                 app = {"id": app_id, "title": "PlxNative", "vendor": "PlxNative", "version": "0.6.6"}
                 data = root / "data"
                 self.stage_app(data, app)
@@ -61,13 +88,13 @@ class StorageServicePackage(unittest.TestCase):
                     self.assertEqual(application["requiredPermissions"], package["requiredPermissions"])
                     self.assertFalse(any("/state" in m.name for m in tf.getmembers()))
                     helpers = ["/" + m.name for m in tf.getmembers()
-                               if m.name.endswith("/nativejelly-storage")]
+                               if m.name.endswith("/jellynative-storage")]
                     self.assertEqual(len(helpers), 1)
                     # Execute the real Rust path validator, not a Python copy of its allowlist.
                     result = subprocess.run(
                         ["cargo", "+" + (os.environ.get("RUST_NIGHTLY") or "nightly"), "test", "--manifest-path",
                          str(Path(__file__).resolve().parent.parent / "rust-modules/Cargo.toml"),
-                         "-p", "nativejelly-storage", "--bin", "nativejelly-storage", "runtime::tests::packaged_app_identity",
+                         "-p", "jellynative-storage", "--bin", "jellynative-storage", "runtime::tests::packaged_app_identity",
                          "--", "--exact"],
                         env={**os.environ, "CARGO_INCREMENTAL": "0",
                              "PATH": str(Path.home() / ".cargo" / "bin") + os.pathsep + os.environ.get("PATH", ""),

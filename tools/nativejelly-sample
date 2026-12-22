@@ -149,7 +149,7 @@ def build_id(path: Path) -> str:
 def select_local_image(remote: str, app_suffix: str, binary_match: bool,
                        chosen_app: Path, pkg_dir: Path) -> Path | None:
     if remote.endswith(app_suffix):
-        # Do not fall through to pkg/<basename>: that is also pkg/nativejelly and would confidently
+        # Do not fall through to pkg/<basename>: that is also pkg/jellynative and would confidently
         # symbolize a deployed mismatch against the wrong local executable.
         return chosen_app if binary_match else None
     candidate = pkg_dir / Path(remote).name
@@ -158,13 +158,13 @@ def select_local_image(remote: str, app_suffix: str, binary_match: bool,
 
 def symbolizer(appdir: str, binary_match: bool):
     addr2line = toolprefix() + "addr2line"
-    local_app = ROOT / "pkg" / "nativejelly"
-    debug_app = ROOT / "pkg" / "nativejelly.debug"
+    local_app = ROOT / "pkg" / "jellynative"
+    debug_app = ROOT / "pkg" / "jellynative.debug"
     chosen_app = local_app
     if debug_app.exists() and build_id(debug_app) == build_id(local_app):
         chosen_app = debug_app
     app_type = elf_type(local_app) if local_app.exists() else ""
-    app_suffix = f"{appdir}/nativejelly"
+    app_suffix = f"{appdir}/jellynative"
 
     def local_image(remote: str) -> Path | None:
         return select_local_image(remote, app_suffix, binary_match, chosen_app, ROOT / "pkg")
@@ -272,7 +272,7 @@ class Session:
             raise SystemExit("cannot resolve TV/install paths from Makefile")
         self.tv, self.appid, self.appdir, self.rundir = values
         self.flavor = flavor
-        self.executable = f"{self.appdir}/nativejelly"
+        self.executable = f"{self.appdir}/jellynative"
         self.ssh, self.scp = transport(self.tv)
         self.remote_helper = f"/tmp/nativejelly-stackwalk-{os.getpid()}"
         self.staged = False
@@ -321,7 +321,7 @@ class Session:
                 rows.append(json.loads(line))
             except json.JSONDecodeError as error:
                 raise RuntimeError(f"invalid helper JSON on line {line_no}: {error}") from error
-        local_binary = ROOT / "pkg" / "nativejelly"
+        local_binary = ROOT / "pkg" / "jellynative"
         local_hash = local_md5(local_binary) if local_binary.exists() else ""
         remote_hash = remote_md5(self.ssh, self.executable)
         metadata = {
@@ -441,20 +441,20 @@ def watch(args, session: Session) -> None:
 
 def selftest() -> int:
     maps = parse_maps(
-        "00010000-00110000 r-xp 00000000 00:00 1 /app/nativejelly\n"
+        "00010000-00110000 r-xp 00000000 00:00 1 /app/jellynative\n"
         "70000000-70010000 r-xp 00002000 00:00 2 /lib/libfoo.so\n"
     )
-    assert module_for(0x10020, maps) == ("/app/nativejelly", 0x20)
+    assert module_for(0x10020, maps) == ("/app/jellynative", 0x20)
     assert module_for(0x70000010, maps) == ("/lib/libfoo.so", 0x2010)
     assert module_for(0x90000000, maps) == ("[unknown]", 0x90000000)
     with tempfile.TemporaryDirectory() as tmp:
         bundle = Path(tmp)
         pkg_dir = bundle / "pkg"
         pkg_dir.mkdir()
-        local_app = pkg_dir / "nativejelly"
+        local_app = pkg_dir / "jellynative"
         local_app.write_bytes(b"not an ELF; selection is the contract under test")
-        jail_path = "/var/palm/jail/test/media/apps/com.test/nativejelly"
-        suffix = "/media/apps/com.test/nativejelly"
+        jail_path = "/var/palm/jail/test/media/apps/com.test/jellynative"
+        suffix = "/media/apps/com.test/jellynative"
         assert select_local_image(jail_path, suffix, False, local_app, pkg_dir) is None
         assert select_local_image(jail_path, suffix, True, local_app, pkg_dir) == local_app
         metadata = {"mode": "selftest", "appid": "test", "flavor": "debug", "pid": 7,
