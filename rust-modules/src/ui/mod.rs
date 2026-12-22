@@ -2021,25 +2021,21 @@ mod spring_tests {
     //! `Spring`'s own reports to the present gate. They need `testlock`, which the geometry tests
     //! above do not (`nj_machine::idle`'s gate state is process-wide).
     use super::Spring;
-    use nj_machine::idle::{frame_begin, note_present, reset_for_test, should_present};
+    use nj_machine::idle::take_local_damage;
 
     #[test]
     fn landing_presents_the_final_change_once_and_preserves_motion_until_arrival() {
         let _g = nj_base::testlock::serial();
-        reset_for_test();
+        take_local_damage();
         let dt = 1.0 / 60.0;
         let mut s = Spring { pos: 1.00001, vel: 1.0 };
         assert!(!s.land(1.0, dt), "near position alone must not stop a moving card");
         s.vel = 0.00001;
-        note_present(10_000);
-        frame_begin(dt);
         assert!(s.land(1.0, dt));
         assert_eq!((s.pos, s.vel), (1.0, 0.0));
-        assert!(should_present(10_016), "the exact landing changes the final picture");
-        note_present(10_016);
-        frame_begin(dt);
+        assert_eq!(take_local_damage(), 1, "the exact landing changes the final picture");
         assert!(s.land(1.0, dt));
-        assert!(!should_present(10_032), "an already landed spring must let the page idle");
+        assert_eq!(take_local_damage(), 0, "an already landed spring must let the page idle");
     }
 
     /// A jump reports only when it actually moved — `home.rs` jumps to the same value every frame
@@ -2049,15 +2045,13 @@ mod spring_tests {
     #[test]
     fn spring_jump_reports_only_when_it_changes_something() {
         let _g = nj_base::testlock::serial();
-        reset_for_test();
+        take_local_damage();
         let mut s = Spring::at(1.0);
-        note_present(10_000);
-        frame_begin(1.0 / 60.0);
         s.jump(1.0); // already there
-        assert!(!should_present(10_016));
+        // Other tests can raise global damage concurrently; grade this spring's own report.
+        assert_eq!(take_local_damage(), 0);
 
-        frame_begin(1.0 / 60.0);
         s.jump(2.0); // teleported
-        assert!(should_present(10_032));
+        assert_eq!(take_local_damage(), 1);
     }
 }
