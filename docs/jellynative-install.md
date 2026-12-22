@@ -145,6 +145,21 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC14
+
+The B4 installed and started the exact [RC14 package](https://github.com/DanielSeim/jellynative/actions/runs/51023069074) from commit `c50a7b1f967342c47aa52eba2d8b9b68047f78d2`, SHA-256 `5694a30f3beb5dcb80c0a0dc0417642f0b7c08aa0f683d7b33a4a2bdc8522575`. Installed and running executable SHA-256 `dd7f2e79b7be8e1e83ef8215a5bfe995905c9383612d43e278c23e36adb559db` and storage helper SHA-256 `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73` matched; the process ran as jailed UID 5489. [Exact host/ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51023136502), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51023141972), [simulator](https://github.com/DanielSeim/jellynative/actions/runs/51023148179), offline source reconstruction and candidate promotion rehearsal passed.
+
+| Generated source | Actual native output on B4 |
+| --- | --- |
+| 640×480, 4:3 Auto | 720×540 picture on the 960×540 display capture with 120-pixel side bars. |
+| 4:3 Zoom | Native request cropped source (0,60,640,360) to the full 1920×1080 display. The capture showed all horizontal content, removed the upper/lower source borders and retained frame 7.750 s while paused. |
+| 4:3 Stretch | Native request used all 640×480 source pixels and full display with no side bars. The red/blue borders reappeared. Returning to Auto restored the original pillarbox. |
+| Paused seek with Zoom | Thirty-second forward seek preserved Zoom, showed frame 37.542 s and reported native pause at 37.792 s. |
+| 720×300, 2.4:1 Auto | New logical playback returned to Auto, with full-width picture and top/bottom bars. |
+| 2.4:1 Zoom and Stretch | Zoom requested source (93,0,533,300), visibly removed the left/right source borders and filled the display. Stretch used all 720×300 source pixels and restored all four borders with no black bars. The paused frame remained 8.000 s. The server independently reported DirectPlay at 8.166 s, paused, no transcode. |
+
+Every explicit crop call returned native success (1). The optional API leaves the older ACB path and normal exported-window placement available. Physical tests on other firmware and anamorphic display sources remain pending; the latter has a coded-raster regression test.
+
 ### Release candidate RC13
 
 On 2026-12-22 the B4 (webOS 10.2.2) installed the exact [candidate package](https://github.com/DanielSeim/jellynative/actions/runs/51017970965) from source commit `45d792816786b8f1e021ab0b4c7a8f95c013c2ec`. The IPK SHA-256 was `97c56b74a2e058988ab1415b4e0bd97866d843367b3f3c6bf6cce4c9550e07eb`. The installed executable and the running process matched `99598f2af09f96508ed78fb0f8ed355f67204788c460c7588f142c2b5fc3296c`, running as UID 5489, and the isolated storage helper matched `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73`. The existing synthetic sign-in survived. The [exact CI](https://github.com/DanielSeim/jellynative/actions/runs/51017970071), [Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51017975550), [simulator](https://github.com/DanielSeim/jellynative/actions/runs/51017981371) and package/promotion rehearsal passed. The offline source reconstruction passed its build, but the rebuilt native executable differed byte-for-byte.
