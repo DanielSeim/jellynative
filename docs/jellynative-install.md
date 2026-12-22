@@ -145,6 +145,31 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC12
+
+The [RC12 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/51008102749/artifacts/17527230405) was built from exact source `01092e36bb4c79aa4d38f8955d4d14843a4ee2d7`, whose parent tree matches main after [PR 230](https://github.com/DanielSeim/jellynative/pull/230). The IPK is 25,189,704 bytes and corresponding source archive 101,265,930 bytes. Independently verified SHA-256 digests:
+
+- IPK: `4980e6fb5bdb3f40fd19777cdb84f93c6251768d6526d13b70dbba90d265f0b4`
+- Corresponding source: `98b77c141f448e158de5fdad0acbe96d0877e9437bdc0b3ea45a5d277fdb8740`
+- Source snapshot: `7132322d09a559920416c28b6f343b546a46cfbc927420609737f64c65b595f2`
+
+[Host and ARM checks](https://github.com/DanielSeim/jellynative/actions/runs/51008101455), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51008106386), [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/51008111924), release packaging, isolated source reconstruction and promotion rehearsal passed. macOS was skipped. The rebuilt IPK SHA-256 is `db67a12384c8ffa28b98a9932b7afdf7e6d9f993f4d6bac927ab9a70dd9303ac`. The package manifest declares `rootRequired: false`.
+
+On 2026-12-22, the B4 root profile installed the exact IPK; the on-device package hash, installed native executable SHA-256 `0f23eccb64c4e5f9f3b6ddc6530d95091f77ff2e202c1c9df7436e98c80a8c46` and storage helper SHA-256 `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73` matched. The actual running executable also matched and ran as jailed UID 5489.
+
+| Physical check | RC12 observation |
+| --- | --- |
+| Recovery after cleared generic session | The RC10 synthetic sign-in had a valid stored token (independent HTTP 200 on the same TV) while the app library requests returned 401, and its canonical generic session lacked an installation ID. RC12 loaded the same stored user's full Home and catalogue after installation. |
+| Account isolation | A second synthetic ordinary user signed in through Quick Connect and reached its own Home. Signing out once immediately opened the user picker with the first user still available. Closing and relaunching the app retained that inactive user; selecting it opened Home without re-entering credentials. After the subsequent playback tests, signing out the final synthetic user returned to server sign-in with its recent server. |
+| Single-row remote navigation | The recovered music library scrolled its seven German categories horizontally through Genres while all displayed labels remained complete and the utility icons stayed visible. The RC10 record below includes the active-Player variant. |
+| Original H.264 and paused track switch | The dual-audio synthetic film reached visible frame 7.792 s with the English external subtitle on the exported native video plane (`SMP loadCompleted`, 640x360). Switching English AAC mono to German AAC mono while paused restored a visible paused frame at 0.083 s without pressing Play. The server reported DirectPlay, no transcoding and a paused position of 0.291 s. Long-GOP position accuracy remains open. |
+| Original FLAC | The 24-bit / 96 kHz stereo synthetic track automatically opened the fullscreen music player. The server reported DirectPlay, no transcoding and Pause at 5.354 s. The actual native process's PulseAudio input was `s32le 2ch 96000Hz`; the system output sink was `s16le 2ch 48000Hz`. This verifies the original format to the mixer and identifies downstream system conversion. |
+| Sampled network destinations | 281 samples over 35 seconds covering synthetic H.264 playback start and Pause found one unique TCP destination, the configured fixture server. No unexpected destination appeared in that sample. This is a process-socket sample, not a complete traffic or DNS trace. |
+
+The intermediate [RC11 artifact](https://github.com/DanielSeim/jellynative/actions/runs/51004915001/artifacts/17524692716) (source `e8a8c4e4887a9fae3d9dd7230058231a829af2d1`) passed host/ARM, official server, Linux/Windows simulator, package, offline rebuild and promotion checks. Its IPK SHA-256 is `ff1b9354d9b473500e9ef79efa208da8b91d946dc5aaf9f752cbdc72f8e65781` and corresponding archive SHA-256 is `113e2a62862766f3c6d757f227a6d4e33f47ecf1d3546bb2d660f5c41a46a6f4`. RC11 was not physically installed; RC12 includes its sign-out and inactive-roster correction.
+
+Rootless Developer Mode installation and rollback remain unverified, as the available B4 has only a root profile. Native aspect selection, playback speed, precise arbitrary-GOP seek, physical Magic Remote pointer, comprehensive visual/performance and traffic acceptance, native local image/subtitle upload, other administrator media types, and stable publication and subsequent catalog review remain open.
+
 ### Release candidate RC10
 
 The [RC10 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50995947346/artifacts/17520484263) was built from exact source `9f8b1e0b4b2c3201f67c4ec8aecc7071b1d03668`. The IPK is 25,211,502 bytes and corresponding source archive 101,263,924 bytes. Independently verified SHA-256 digests:
@@ -160,7 +185,7 @@ On 2026-12-22, installation using the B4 root profile verified the original IPK 
 | Physical check | RC10 observation |
 | --- | --- |
 | Single-row library navigation | German music header initially showed Alben, Vorschläge, Albuminterpreten and Interpreten with right chevron. Directional input reached Wiedergabelisten, Titel and Genres, with complete labels and a left chevron. Selecting Titel opened the first 60 of 63 synthetic tracks. Six left inputs returned focus to Alben. No wrapping or clipped visible tab labels was observed. After original FLAC playback started in fullscreen and was paused, Back returned to the library with the additional Player shortcut. Six right inputs again reached Genres, with complete labels and all four utility icons visible; reopening Player and pressing Stop removed that shortcut. |
-| Paused audio track change | H.264 synthetic fixture paused at visible frame 7.833 s, German AAC mono selected. Choosing English AAC mono restored a visible paused frame at 0.333 s without pressing Play. The server reported DirectPlay, no transcoding, paused at 0.291 s. This verifies recovery from black buffering; precise long-GOP position restoration remains open. |
+| Paused audio track change | H.264 synthetic fixture paused at visible frame 7.833 s, German AAC mono selected. Choosing English AAC mono restored a visible paused frame at 0.333 s without pressing Play. The server reported DirectPlay, no transcoding, paused at 0.291 s. This verifies recovery from black buffering; precise long-GOP position restoration remains open. A later sign-out of the synthetic account left the old settings page visible; repeating confirmation before restart cleared the local sign-in and the previously retained profile was no longer offered. RC12 corrects and physically rechecks both the sign-out landing and the subsequent sign-in. |
 
 The initial-seek mailbox race correction merged after this candidate and has separate green host, ARM and Linux/Windows simulator evidence in [PR 227](https://github.com/DanielSeim/jellynative/pull/227). It is not part of this installed IPK. Developer Mode installation and rollback without root remain pending. Pointer interaction, native speed and aspect controls, precise arbitrary-GOP seek, complete performance and traffic acceptance and subsequent stable publication remain open.
 
