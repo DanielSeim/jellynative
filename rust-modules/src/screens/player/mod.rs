@@ -1699,9 +1699,9 @@ impl<H: PlayerLike + crate::screens::registry::MetadataLike> Screen<H> for Playe
         if hud_drawn {
             let stock_end_time = if matches!(self.slot, ControlSlot::StockUpNext(_)) {
                 crate::route::up_next(ps).and_then(|next| H::detail_end_time(f.cx, next.dur_ms
-                    .saturating_add(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)))
+                    .saturating_add(crate::player::playback_rate().wall_ms(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000))))
             } else if player_hud::stock_transport(ps) && crate::player::duration_ns() > 0 {
-                H::detail_end_time(f.cx, crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000)
+                H::detail_end_time(f.cx, crate::player::playback_rate().wall_ms(crate::player::duration_ns().saturating_sub(crate::player::playpos_ns()) / 1_000_000))
             } else { None };
             self.draw_hud(ps, now, f.measure, H::metadata(f.cx), H::music_chrome(f.cx).map(|chrome| chrome.clock), stock_end_time.as_deref());
         } else {

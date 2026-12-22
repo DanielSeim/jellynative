@@ -36,6 +36,8 @@ mod sys {
         pub(super) fn sf_is_load_completed() -> c_int;
         pub(super) fn sf_play() -> c_int;
         pub(super) fn sf_pause() -> c_int;
+        pub(super) fn sf_rate_supported() -> c_int;
+        pub(super) fn sf_set_rate(percent: c_uint) -> c_int;
         pub(super) fn sf_flush() -> c_int;
         pub(super) fn sf_push_eos() -> c_int;
         pub(super) fn sf_set_time_to_decode(position_ns: i64) -> c_int;
@@ -109,6 +111,12 @@ impl nj_platform::tv::sink::VideoSink for StarfishSink {
     #[inline]
     unsafe fn pause(&self, _: &MainThread) -> c_int {
         sys::sf_pause()
+    }
+    fn rate_supported(&self) -> bool {
+        unsafe { sys::sf_rate_supported() != 0 }
+    }
+    unsafe fn set_rate(&self, _: &MainThread, percent: c_uint) -> bool {
+        sys::sf_set_rate(percent) != 0
     }
     #[inline]
     unsafe fn flush(&self, _: &MainThread) -> c_int {

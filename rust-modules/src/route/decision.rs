@@ -7378,6 +7378,10 @@ pub(crate) fn project_group_video_queue(ps: &mut PlaybackSession, queue: Option<
     nj_machine::idle::invalidate();
 }
 
+pub(crate) fn has_group_video(ps: &PlaybackSession) -> bool {
+    ps.group_video_queue.is_some()
+}
+
 pub(crate) fn video_neighbours(ps: &PlaybackSession) -> (bool, bool) {
     if let Some(queue) = &ps.group_video_queue { return queue.neighbours; }
     if retained_video_queue(ps) {

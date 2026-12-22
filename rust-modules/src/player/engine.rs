@@ -2550,7 +2550,11 @@ fn teardown(ps: &mut crate::route::PlaybackSession, pa: &mut super::adapter::Pla
     // a new file.
     if for_reload {
         SHARED.reset_session_for_reload();
+        let pending_rate = TX.requested_rate_percent.load(Ordering::Relaxed);
+        let reset_rate = super::playback_rate() != super::PlaybackRate::NORMAL ||
+            (pending_rate != 0 && pending_rate != 100);
         TX.reset_for_reload();
+        if reset_rate { super::notify_rate_reset(); }
     } else {
         SHARED.reset_session();
         TX.reset();
@@ -3322,8 +3326,9 @@ fn feed_stream(mt: &MainThread, eng: &mut Engine) {
                     // `StarfishMediaAPIs::Seek(millis)`. Seek is a flushing `gst_element_seek`
                     // whose new segment starts at EXACTLY the millis passed, so the PTS fed from
                     // here on is on that timeline by construction; the pump skipped its own
-                    // `flush()` for this mode and nothing may flush after this (a `flush()` is
-                    // itself a seek to 0 and re-creates the stale-segment stall). `feed_stream`
+                    // `flush()` for this mode (a `flush()` is itself a seek to 0 and re-creates
+                    // the stale-segment stall). The optional rate adjustment also happens
+                    // here, immediately after Seek and before any AU is fed. `feed_stream`
                     // runs on the main thread and is the only Feed caller, and this keyframe is
                     // not fed yet, so Seek cannot race a Feed. Never a negative millis: Seek
                     // refuses it, and a negative PTS is unparseable by Feed.
@@ -3350,6 +3355,15 @@ fn feed_stream(mt: &MainThread, eng: &mut Engine) {
                         let tgt = SHARED.seek_target_ns.load(Ordering::Relaxed).max(0);
                         TX.seek_reqs.store(1, Ordering::Release);
                         TX.seek_to_ns.store(tgt, Ordering::Release);
+                        eng.pending_video = None;
+                        break;
+                    }
+                    if !super::set_rate_for_native_seek(mt) {
+                        super::log("playback rate: native refusal; reopening at normal speed");
+                        super::notify_rate_reset();
+                        super::set_seek_mode(SeekMode::Reload);
+                        TX.seek_reqs.store(1, Ordering::Release);
+                        TX.seek_to_ns.store(SHARED.seek_target_ns.load(Ordering::Relaxed).max(0), Ordering::Release);
                         eng.pending_video = None;
                         break;
                     }

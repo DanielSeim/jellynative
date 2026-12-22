@@ -571,6 +571,99 @@ pub(crate) fn video_raster() -> (i32, i32) {
 
 pub use video_geometry::AspectMode;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PlaybackRate(u32);
+
+impl PlaybackRate {
+    pub(crate) const NORMAL: Self = Self(100);
+    pub(crate) const OPTIONS: [Self; 11] = [
+        Self(50), Self(75), Self(100), Self(125), Self(150), Self(175), Self(200),
+        Self(250), Self(300), Self(350), Self(400),
+    ];
+
+    pub(crate) fn percent(self) -> u32 { self.0 }
+
+    pub(crate) fn label(self) -> String {
+        match self.0 % 100 {
+            0 => format!("{}x", self.0 / 100),
+            n if n % 10 == 0 => format!("{}.{}x", self.0 / 100, n / 10),
+            n => format!("{}.{:02}x", self.0 / 100, n),
+        }
+    }
+
+    pub(crate) fn wall_ms(self, content_ms: i64) -> i64 {
+        content_ms.max(0).saturating_mul(100) / i64::from(self.0)
+    }
+}
+
+#[cfg(test)]
+mod playback_rate_tests {
+    use super::PlaybackRate;
+
+    #[test]
+    fn rate_choices_have_exact_labels_and_scaled_time_to_finish() {
+        let labels = PlaybackRate::OPTIONS.map(PlaybackRate::label);
+        assert_eq!(labels, ["0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x",
+            "2x", "2.5x", "3x", "3.5x", "4x"].map(str::to_owned));
+        assert_eq!(PlaybackRate(50).wall_ms(30_000), 60_000);
+        assert_eq!(PlaybackRate(150).wall_ms(30_000), 20_000);
+        assert_eq!(PlaybackRate(200).wall_ms(30_000), 15_000);
+        assert_eq!(PlaybackRate::NORMAL.wall_ms(-1), 0);
+    }
+}
+
+pub(crate) fn playback_rate() -> PlaybackRate {
+    PlaybackRate(TX.rate_percent.load(Relaxed))
+}
+
+pub(crate) fn rate_available(ps: &crate::route::PlaybackSession) -> bool {
+    use crate::route;
+    state(ps) == PlaybackState::Playing && !TX.paused.load(Relaxed) &&
+        !route::is_live(ps) && !route::is_preview(ps) && !route::is_transcoding(ps) &&
+        !route::is_remux(ps) && !route::is_segmented_hls(ps) && !route::has_group_video(ps) &&
+        duration_ns() > 0 && SHARED.file_size.load(Relaxed) > 0 &&
+        seek_mode() == SeekMode::NativeSeek && sink().rate_supported()
+}
+
+pub(crate) fn set_playback_rate(ps: &crate::route::PlaybackSession, pa: &mut adapter::PlayerAdapter, rate: PlaybackRate) -> bool {
+    if rate == playback_rate() { return true; }
+    if !rate_available(ps) || !pa.engine().is_some_and(|eng| eng.stage == shared::Stage::Streaming) {
+        return false;
+    }
+    // A native rate transition flushes the decoder. Reposition the demuxer and
+    // change the segment before feeding the landed keyframe.
+    TX.requested_rate_percent.store(rate.percent(), Relaxed);
+    request_seek(playpos_ns());
+    true
+}
+
+pub(crate) fn restore_normal_rate() -> bool {
+    let pending = TX.requested_rate_percent.load(Relaxed);
+    if playback_rate() == PlaybackRate::NORMAL && pending == 0 { return true; }
+    if pending != 100 {
+        TX.requested_rate_percent.store(100, Relaxed);
+        if TX.paused.load(Relaxed) { TX.begin_paused_seek(playpos_ns()); }
+        request_seek(playpos_ns());
+    }
+    false
+}
+
+pub(super) fn set_rate_for_native_seek(mt: &MainThread) -> bool {
+    let requested = TX.requested_rate_percent.swap(0, Relaxed);
+    let rate = if requested == 0 { playback_rate().percent() } else { requested };
+    let accepted = rate == 100 || unsafe { sink().set_rate(mt, rate) };
+    let applied = if accepted { rate } else { 100 };
+    TX.rate_percent.store(applied, Relaxed);
+    TX.arm_rate_probe(applied);
+    accepted
+}
+
+pub(super) fn notify_rate_reset() {
+    nj_base::task::spawn_small("playback speed notice", move || {
+        nj_platform::tv::toast::toast(nj_platform::i18n::msg::jellyfin_player_speed_reset());
+    });
+}
+
 pub(crate) fn aspect_mode() -> AspectMode {
     AspectMode::from_code(TX.aspect_mode.load(Relaxed))
 }

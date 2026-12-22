@@ -97,6 +97,11 @@ pub(crate) fn apply_more_action(ps: &mut crate::route::PlaybackSession, pa: &mut
         crate::appkit::more_menu::Action::SetAspect(mode) => {
             crate::player::set_aspect_mode(pa, mode);
         }
+        crate::appkit::more_menu::Action::SetRate(rate) => {
+            if !bridge.syncplay.member() {
+                crate::player::set_playback_rate(ps, pa, rate);
+            }
+        }
         crate::appkit::more_menu::Action::SetRepeat(mode) => {
             if !bridge.syncplay.repeat_video(mode) { crate::route::set_video_repeat(ps, mode); }
         }
