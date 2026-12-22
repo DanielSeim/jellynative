@@ -664,6 +664,16 @@ reopened at earlier decoder keyframes (10.4 s and 20.8 s). The aligned-GOP run v
 policy dispatch and advancing playback. Arbitrary-GOP landing accuracy and actual LG
 hardware behavior remain acceptance items.
 
+### Library header overflow
+
+The movie, series, music and Live TV header shares one measured horizontal category layout.
+Short rows keep their normal spacing. Longer rows reduce the padding to preserve complete
+localized tab labels first. If the row still exceeds the space available beside Search,
+Account, SyncPlay and Player, it shows a contiguous subset of complete tabs and directional
+chevrons. The existing remote focus order traverses every tab and brings its full label
+into view. A pointer click on a chevron selects the next hidden category. Header tabs stay
+on one line, and the same layout supplies the drawing and pointer hit rectangles.
+
 ### Independent maximum video resolution
 
 The installation retains Auto, Screen Resolution, 360p, 480p, 720p, 1080p, 4K and 8K

@@ -3,7 +3,7 @@
 use super::{category_title, AppLike, Category};
 use crate::ui::screen::{Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable,
     GroupKind, GroupSpec, Hover, Placed, Seat, Step, Stop};
-use crate::ui::{icons::{self, Icon}, theme, widgets::{TvLibraryChrome, TvLibraryTabs}, Painter, Rect};
+use crate::ui::{icons::{self, Icon}, theme, widgets::{self, TvLibraryChrome, TvTabLayout, TV_LIBRARY_TAB_VIEWPORT}, Painter, Rect};
 use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId};
 
 pub(super) const GROUP: GroupId = GroupId(1);
@@ -51,8 +51,10 @@ impl MusicTabs {
     }
 
     fn viewport(&self) -> Rect {
-        let base = TvLibraryTabs::VIEWPORT;
-        if self.group_access && self.player_available { Rect::new(base.x, base.y, 1392.0 - base.x, base.h) } else { base }
+        let base = TV_LIBRARY_TAB_VIEWPORT;
+        let slots = u32::from(self.group_access) + u32::from(self.player_available);
+        let end = TvLibraryChrome::auxiliary_frame(TvLibraryChrome::SEARCH_FRAME, slots).x - theme::space::XS;
+        Rect::new(base.x, base.y, end - base.x, base.h)
     }
 
     fn nav_rect(elem: u32) -> Option<Rect> {
@@ -72,15 +74,17 @@ impl MusicTabs {
         let labels = ORDER.map(category_title);
         let selected = (self.active_key().elem - BASE) as usize;
         let viewport = self.viewport();
-        let frames = TvLibraryTabs::tab_frames_in(labels, selected, focus.and_then(Self::index), f.measure, viewport);
-        let tabs = std::array::from_fn::<_, { ORDER.len() }, _>(|index| (labels[index], frames[index]));
-        TvLibraryTabs { frame: FRAME, viewport, title, tabs: &tabs, selected,
-            focused: focus.and_then(Self::index) }.draw(painter, f.measure);
+        let layout = TvTabLayout::new(&labels, selected, focus.and_then(Self::index), f.measure, viewport);
+        widgets::draw_tv_page_header(painter, f.measure, FRAME, title,
+            Rect::new(219.0, FRAME.y, viewport.x - 219.0, FRAME.h), theme::size::HEADLINE);
+        layout.draw(painter, f.measure, &labels, selected, focus.and_then(Self::index));
         LIBRARY_HEADER.draw(f, painter, self.entry, focus, chrome);
         self.actions().draw(f, painter, self.entry, focus, FRAME, TvLibraryChrome::SEARCH_FRAME);
-        for (index, rect) in frames.into_iter().enumerate() {
-            f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: viewport,
-                hover: Hover::Focus, activate: Activate::Direct });
+        for index in 0..ORDER.len() {
+            if let Some((rect, hover)) = layout.hit(index) {
+                f.stop(painter, Stop { key: self.key(index), rect, rest_rect: rect, clip: viewport,
+                    hover, activate: Activate::Direct });
+            }
         }
     }
 }
@@ -219,7 +223,7 @@ impl<H: AppLike> Focusable<H> for MusicTabs {
             Some(index) => {
                 let selected = (self.active_key().elem - BASE) as usize;
                 let focused = cx.focus.current.filter(|focus| focus.entry == self.entry).and_then(|focus| Self::index(focus.elem));
-                TvLibraryTabs::tab_frames_in(ORDER.map(category_title), selected, focused, cx.measure, self.viewport())[index]
+                TvTabLayout::new(&ORDER.map(category_title), selected, focused, cx.measure, self.viewport()).frame(index)?
             },
             None => self.actions().rect(*elem, TvLibraryChrome::SEARCH_FRAME, TvLibraryChrome::ACCOUNT_FRAME).or_else(|| Self::nav_rect(*elem))?,
         };
@@ -271,14 +275,23 @@ mod tests {
             let labels = ORDER.map(category_title);
             for selected in 0..ORDER.len() {
                 for focused in 0..ORDER.len() {
-                    let frames = TvLibraryTabs::tab_frames(labels, selected, Some(focused), &measure);
-                    let frame = frames[focused];
-                    assert!(frame.x >= TvLibraryTabs::VIEWPORT.x - 0.01 && frame.x + frame.w <= TvLibraryTabs::VIEWPORT.x + TvLibraryTabs::VIEWPORT.w + 0.01,
-                        "{}: focused tab {} is clipped", language.tag(), labels[focused]);
-                    for (index, category) in ORDER.into_iter().enumerate() {
-                        let size = if index == selected { theme::size::HEADLINE } else { theme::size::LABEL };
-                        assert!(measure.width_str(labels[index], size, true) < frames[index].w);
-                        assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
+                    for (group_access, player_available) in [(false, false), (true, false), (false, true), (true, true)] {
+                        let tabs = MusicTabs { entry: EntryId(1), active: ORDER[selected], group_access,
+                            group_member: false, player_available };
+                        let viewport = tabs.viewport();
+                        let layout = TvTabLayout::new(&labels, selected, Some(focused), &measure, viewport);
+                        let (frame, hover) = layout.hit(focused).expect("focused category is reachable");
+                        assert_eq!(hover, Hover::Focus);
+                        assert!(frame.x >= viewport.x - 0.01 && frame.x + frame.w <= viewport.x + viewport.w + 0.01,
+                            "{}: focused tab {} is clipped", language.tag(), labels[focused]);
+                        assert!(measure.width_str(labels[focused], theme::size::HEADLINE, true) < frame.w);
+                        for (index, category) in ORDER.into_iter().enumerate() {
+                            if let Some((frame, Hover::Focus)) = layout.hit(index) {
+                                assert!(frame.x >= viewport.x - 0.01 && frame.x + frame.w <= viewport.x + viewport.w + 0.01);
+                                assert!(measure.width_str(labels[index], theme::size::LABEL, true) < frame.w);
+                            }
+                            assert_eq!(MusicTabs::category(BASE + index as u32), Some(category));
+                        }
                     }
                 }
             }
