@@ -2948,7 +2948,8 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 // The signed detail theme media switches join the Display draft.
 // The signed administrator metadata refresh form and its argument join the screen census.
 // The administrator subtitle editor and its exact item argument join the screen census.
-const SCREEN_SHAPES_PIN: u64 = 0xd3cd6ebea47ef0b2;
+// Server selection now records manual entry, discovery count, page and scan state.
+const SCREEN_SHAPES_PIN: u64 = 0x713fc61f522c7790;
 
 #[cfg(test)]
 mod arg_tests {
