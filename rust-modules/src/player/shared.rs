@@ -2407,10 +2407,9 @@ pub(crate) struct Transport {
     /// interval that begins and ends while the demuxer is blocked, so bounded recovery work uses
     /// this synchronized clock to subtract exactly those intervals from elapsed time.
     pause_clock: Mutex<UserPauseClock>,
-    pub resume_pend: AtomicBool, // resumePausePending
-    /// The viewer remains logically paused while a seek is allowed to feed, Play one landed frame,
-    /// then re-pause. Keeping this separate prevents the UI/user intent from lying during preroll.
-    seek_preroll: AtomicBool,
+    /// The viewer remains logically paused while a seek or route reload may feed, Play a landed
+    /// frame and re-pause. The requested position and feed permission have the same owner.
+    seek_preroll_target: AtomicI64,
     pub hud_until: AtomicU32,  // pl_hud_until (SDL ticks)
     pub scrub_ns: AtomicI64,   // pl_scrub_ns (-1 = not scrubbing)
     pub seek_to_ns: AtomicI64, // g_seek_to_ns (UI seek request, -1 = none)
@@ -2486,8 +2485,7 @@ impl Transport {
             started: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             pause_clock: Mutex::new(UserPauseClock::new()),
-            resume_pend: AtomicBool::new(false),
-            seek_preroll: AtomicBool::new(false),
+            seek_preroll_target: AtomicI64::new(-1),
             hud_until: AtomicU32::new(0),
             scrub_ns: AtomicI64::new(-1),
             seek_to_ns: AtomicI64::new(-1),
@@ -2546,16 +2544,21 @@ impl Transport {
         }
     }
 
-    pub(crate) fn begin_paused_seek(&self) -> bool {
+    pub(crate) fn begin_paused_seek(&self, target_ns: i64) -> bool {
         if !self.paused.load(Ordering::Acquire) {
             return false;
         }
-        self.seek_preroll.store(true, Ordering::Release);
+        self.seek_preroll_target.store(target_ns.max(0), Ordering::Release);
         true
     }
 
+    pub(crate) fn paused_seek_target(&self) -> Option<i64> {
+        let target = self.seek_preroll_target.load(Ordering::Acquire);
+        (target >= 0).then_some(target)
+    }
+
     pub(crate) fn seek_preroll_active(&self) -> bool {
-        self.seek_preroll.load(Ordering::Acquire)
+        self.paused_seek_target().is_some()
     }
 
     /// Feeding is an actuator concern, not the user-visible pause intent. A paused seek is the one
@@ -2565,8 +2568,7 @@ impl Transport {
     }
 
     pub(crate) fn finish_seek_preroll(&self) {
-        self.seek_preroll.store(false, Ordering::Release);
-        self.resume_pend.store(false, Ordering::Release);
+        self.seek_preroll_target.store(-1, Ordering::Release);
     }
 
     /// An engine reload is not a new playback and must not erase viewer Pause or the paused-seek
@@ -2591,8 +2593,7 @@ impl Transport {
         self.started.store(false, Ordering::Relaxed);
         *self.pause_clock.lock().unwrap_or_else(|e| e.into_inner()) = UserPauseClock::new();
         self.paused.store(false, Ordering::Release);
-        self.resume_pend.store(false, Ordering::Relaxed);
-        self.seek_preroll.store(false, Ordering::Relaxed);
+        self.seek_preroll_target.store(-1, Ordering::Relaxed);
         // …and not `scrub_ns`, for `reset_for_reload`'s reason: a new session is a fresh
         // `PlayerScreen` (or, on an auto-advance chain, `start_playback`'s in-place reset of the
         // live one), and both publish `Scrub::IDLE` themselves.

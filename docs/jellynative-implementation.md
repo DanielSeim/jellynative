@@ -662,7 +662,13 @@ The long-GOP proof [50677195294](https://github.com/DanielSeim/jellynative/actio
 requested the correct 17 s and 28 s destinations but the existing native seek fallback
 reopened at earlier decoder keyframes (10.4 s and 20.8 s). The aligned-GOP run verifies
 policy dispatch and advancing playback. Arbitrary-GOP landing accuracy and actual LG
-hardware behavior remain acceptance items.
+hardware behavior remain acceptance items. The RC9 B4 session additionally reproduced an
+audio-track reload held at Buffering while the viewer was paused. A user route reload now
+arms the same transport-owned paused decode permission and target as a paused seek before
+creating its replacement engine. The pause intent survives the reload, synchronous refusal
+closes the permission, and the existing presented-frame re-pause closes it after a successful
+landing. This addresses the stalled still frame. Precise long-GOP landing remains an independent
+device verification item.
 
 ### Library header overflow
 

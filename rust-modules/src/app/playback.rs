@@ -34,14 +34,6 @@ pub(crate) use crate::screens::registry::RepeatGate;
 
 
 #[inline]
-pub(crate) fn resume_pend() -> bool {
-    crate::player::TX.resume_pend.load(Relaxed)
-}
-#[inline]
-pub(crate) fn set_resume_pend(v: bool) {
-    crate::player::TX.resume_pend.store(v, Relaxed)
-}
-#[inline]
 pub(crate) fn dur() -> i64 {
     crate::player::duration_ns()
 }
@@ -78,18 +70,13 @@ pub(crate) fn request_seek(x: i64) {
 }
 /// Commit a scrub to `target` and clear the preview. If we were PAUSED, STAY logically paused: a
 /// dedicated seek-preroll feed override lets the synchronized native clock decode one landed frame
-/// without publishing a false viewer Resume. `resume_pend` asks the per-frame loop to close that
-/// bounded override. `repause_at` is the landed-frame wait target.
-pub(crate) fn commit_seek(target: i64, repause_at: &mut i64) {
+/// without publishing a false viewer Resume. The transport owns its target and the bounded override.
+pub(crate) fn commit_seek(target: i64) {
     crate::diag::event(crate::diag::schema::DiagEvent::FeatureUsed {
         feature: crate::diag::schema::Feature::Seek,
     });
     request_seek(target);
-    if paused() {
-        *repause_at = target;
-        set_resume_pend(true);
-        crate::player::TX.begin_paused_seek();
-    }
+    crate::player::TX.begin_paused_seek(target);
 }
 #[inline]
 pub(crate) fn is_started() -> bool {
@@ -567,7 +554,6 @@ pub(crate) fn player_requests(
     bridge: &mut super::bridge::Bridge,
     ok_armed: &mut bool,
     press: &mut crate::ui::press::Press,
-    repause_at: &mut i64,
 ) {
     use crate::screens::registry::PlayerReq;
     for req in reqs {
@@ -613,8 +599,8 @@ pub(crate) fn player_requests(
                 }
             }
             // …and its twin, which does NOT resume: the scrub bar is how a paused film is moved.
-            // `repause_at` is an `App` field, which is exactly why this is a request.
-            PlayerReq::CommitSeek(ns) => { if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) { commit_seek(ns, repause_at); } },
+            // The transport owns the temporary decode permission and its target.
+            PlayerReq::CommitSeek(ns) => { if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(ns)) { commit_seek(ns); } },
             PlayerReq::More(action) => apply_more_action(ps, pa, bridge, action),
             PlayerReq::CommitTrack(commit) => commit_track(ps, commit, bridge.metadata_view()),
             PlayerReq::UseDownloadedSubtitle { target, stream_id } => {
@@ -1163,7 +1149,6 @@ pub(crate) unsafe fn activate_player_row(
     pa: &mut crate::player::adapter::PlayerAdapter,
     ctrl: crate::appkit::player_hud::ControlSlot,
     now: u32,
-    repause_at: &mut i64,
     refresh_hubs_at: &mut u32,
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
@@ -1210,7 +1195,7 @@ pub(crate) unsafe fn activate_player_row(
         if let Some(target) = target {
             if !bridge.syncplay.transport(crate::jf::syncplay::CommandKind::Seek, Some(target))
                 && !super::bridge::player_mut(pages).is_some_and(|player| player.defer_jump_if_busy(ps, target)) {
-                commit_seek(target, repause_at);
+                commit_seek(target);
             }
         } else if !bridge.syncplay.advance(!forward) {
             if let Some(u) = crate::route::adjacent_video(ps, forward) {
@@ -1268,7 +1253,6 @@ pub(crate) unsafe fn key_play(
     pa: &mut crate::player::adapter::PlayerAdapter,
     now: u32,
     foreground: &mut ForegroundLifecycle,
-    repause_at: &mut i64,
     ptr: &mut Pointer,
     pages: &mut crate::ui::dispatch::Dispatcher<super::bridge::AppHost>,
     bridge: &mut super::bridge::Bridge,
@@ -1281,7 +1265,7 @@ pub(crate) unsafe fn key_play(
         foreground,
         ps,
         ForegroundInput::PlayKey,
-        &mut PlayerForegroundActuator { pa, repause_at },
+        &mut PlayerForegroundActuator { pa },
     );
     if matches!(activation, ForegroundActivation::Launched) {
         // **A suspended session keeps its ORIGIN, and now it keeps its ENTRY too.** The lifecycle
@@ -1348,12 +1332,12 @@ pub(crate) fn land_play_then_observe<S: ?Sized>(
 ///
 /// `PlayerReq::CommitSeek` promises this and `screens::player`'s own
 /// `a_scrub_seek_taken_while_paused_holds_the_pause` grades that the screen ASKS for it; this
-/// grades what the arm then does, which is the half no screen test can reach — `repause_at` is an
-/// `App` field, `resume_pend` and the seek-preroll override are the pipeline's, and none of the
-/// three is nameable from `screens/` (`ci/check-deps.sh`'s `layer` gate).
+/// grades what the arm then does, which is the half no screen test can reach. The repause target
+/// and seek-preroll override are owned by the pipeline and cannot be mutated from `screens/` (`ci/check-deps.sh`'s `layer` gate).
 #[cfg(test)]
 mod paused_seek_tests {
     use super::*;
+    use std::sync::atomic::Ordering::Relaxed;
 
     /// Every state this touches is a crate global, so the body holds `testlock::serial()`.
     #[test]
@@ -1361,13 +1345,10 @@ mod paused_seek_tests {
         let _g = nj_base::testlock::serial();
         let was_paused = crate::player::TX.paused.load(Relaxed);
         crate::player::TX.paused.store(true, Relaxed);
-        let mut repause_at = 0i64;
-
-        commit_seek(42_000_000_000, &mut repause_at);
+        commit_seek(42_000_000_000);
 
         assert_eq!(seek_pending(), 42_000_000_000, "the seek really was requested");
-        assert_eq!(repause_at, 42_000_000_000, "…and the landed-frame wait target is its own");
-        assert!(resume_pend(), "the per-frame loop is asked to close the bounded override");
+        assert_eq!(crate::player::TX.paused_seek_target(), Some(42_000_000_000));
         assert!(
             crate::player::seek_preroll_active(),
             "…which is what lets the pipeline decode the landed frame with the transport still \
@@ -1386,14 +1367,12 @@ mod paused_seek_tests {
         let _g = nj_base::testlock::serial();
         let was_paused = crate::player::TX.paused.load(Relaxed);
         crate::player::TX.paused.store(false, Relaxed);
-        set_resume_pend(false);
-        let mut repause_at = 7i64;
+        crate::player::TX.finish_seek_preroll();
 
-        commit_seek(11_000_000_000, &mut repause_at);
+        commit_seek(11_000_000_000);
 
         assert_eq!(seek_pending(), 11_000_000_000);
-        assert_eq!(repause_at, 7, "untouched: there is no pause to hold");
-        assert!(!resume_pend());
+        assert_eq!(crate::player::TX.paused_seek_target(), None);
         assert!(!crate::player::seek_preroll_active());
         crate::player::TX.paused.store(was_paused, Relaxed);
     }

@@ -571,7 +571,7 @@ pub(super) fn tick(app: &mut super::App) {
                     let drift = crate::player::playpos_ns().abs_diff(position);
                     if kind == CommandKind::Seek || drift > u64::from(app.bridge.syncplay.correction_ms()) * 1_000_000 {
                         app.bridge.syncplay.correcting = kind != CommandKind::Seek;
-                        if pause { playback::commit_seek(position, &mut app.repause_at); }
+                        if pause { playback::commit_seek(position); }
                         else { playback::request_seek(position); }
                     }
                 }
