@@ -230,6 +230,26 @@ The defect was an inconsistency in the canonical-state validator. A strict Keyma
 
 The exact-source [host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51092535314), [Linux simulator and Windows launcher](https://github.com/DanielSeim/jellynative/actions/runs/51092535100), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51092540554), and [corresponding-source reconstruction and candidate promotion rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/51092543091) passed. The [technical audit](https://github.com/DanielSeim/jellynative/blob/release/v1.0/docs/release-audits/v1.0.2.md) records the generated release evidence. No household account, actual credential or playback record was used. The mock was shut down and the panel returned to Screen Off. A full power cycle of the TV, rootless installation, rollback, and additional firmware tests remain unverified.
 
+### JellyNative 1.1.0 sign-in and detail loading (22 December 2026)
+
+The exact [1.1.0 production candidate](https://github.com/DanielSeim/jellynative/actions/runs/51145863213), source commit `a64a36dc66048bba398b9a5c5bbc11902eda5171`, was installed over 1.0.2 on the LG OLED B4 (webOS 10.2.2) using the existing root SSH installation route. Its IPK SHA-256 was `168c085e2bed0e92a77f885581d40fb2b57f67d350a165e1cac12536a29df988`. Both installed executables matched their packaged entries. The running app matched the main executable SHA-256 `8d551292f499fcbaf2c735cf4d8faf13b118b4430b34c07804403a429df5906f` and ran jailed as UID 5489.
+
+| Device check | Physical observation |
+|---|---|
+| Upgrade and start | 1.1.0 launched and restored the existing authenticated account. |
+| Automatic server discovery | An isolated test server recorded the native UDP query and response. Its announcement appeared in the German server-selection screen alongside the recent server. |
+| Explicit port | Selecting the discovery announcement reached the fixture on port 18196 and displayed the normal encryption-consent page. |
+| Default port | Entering the bare loopback IPv4 address through the native webOS keyboard reached the fixture on port 8096, confirmed by its HTTP request log. |
+| Authentication | Quick Connect authenticated the disposable account, and the fixture independently verified its access token on multiple identity requests. |
+| Visual user selection | Adding a user from the fixture fetched the public user list and rendered the profile picker. The longer German captions for the other-user action and existing-profile status were ellipsized. |
+| Movie detail | Opening the generated movie with a deliberately delayed metadata response showed the German loading message, followed by the Jellyfin-style detail view. |
+| Series detail | The generated series showed the same loading message and then the Jellyfin-style series detail view. Captures of both transitions showed no legacy detail page. |
+| Cleanup | The fixture account was signed out, its server stopped and the original account restored. The app closed and the panel returned to Screen Off. |
+
+Device navigation used D-pad key events through the root SSH test route. Movie and series checks used synthetic metadata and the isolated fixture only. Playback was not started during this targeted release acceptance, and the earlier physical playback evidence remains recorded separately. Rootless installation, rollback, physical pointer, power-cycle and broader firmware tests remain outstanding.
+
+The [release preparation PR](https://github.com/DanielSeim/jellynative/pull/250) passed host, ARM package, Jellyfin contract, simulator, replay, lossless audio and remote-navigation gates. The exact candidate passed independent corresponding-source reconstruction and its promotion rehearsal. The [release workflow](https://github.com/DanielSeim/jellynative/actions/runs/51153456270) promoted the physically accepted IPK, and the public asset SHA-256 matches the installed candidate. See the [release audit](https://github.com/DanielSeim/jellynative/blob/main/docs/release-audits/v1.1.0.md).
+
 ### Initial B4 installation (15 December 2026)
 
 On 15 December 2026 the Dev Manager installed the
