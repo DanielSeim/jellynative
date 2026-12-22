@@ -671,7 +671,12 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 // from an already active video. Do not send the group request if the native
                 // clock cannot be restored.
                 if matches!(&action, Action::Create | Action::Join(_) | Action::Resume)
-                    && !crate::player::restore_normal_rate(&mut app.adapters.player) { continue; }
+                    && !crate::player::restore_normal_rate() {
+                    nj_base::task::spawn_small("normal rate for SyncPlay", move || {
+                        nj_platform::tv::toast::toast(nj_platform::i18n::msg::jellyfin_player_speed_syncplay());
+                    });
+                    continue;
+                }
                 let dismiss = !matches!(&action, Action::Refresh | Action::Correction(_));
                 match action {
                     Action::Create => {

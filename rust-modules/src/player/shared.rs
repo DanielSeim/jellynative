@@ -2404,6 +2404,7 @@ pub(crate) struct Transport {
     pub aspect_mode: AtomicU8,
     pub rate_percent: AtomicU32,
     pub requested_rate_percent: AtomicU32,
+    rate_probe: Mutex<Option<RateProbe>>,
     pub started: AtomicBool, // bf_started
     pub paused: AtomicBool,  // pl_paused
     /// Monotone duration of native-accepted user Pause. The bool alone loses a Pause->Resume
@@ -2422,6 +2423,32 @@ pub(crate) struct Transport {
     // newest target, so without this counter a coalesced burst is indistinguishable from a
     // single tap after the fact — the pump reports `coalesced=` from it (see pump.rs).
     pub seek_reqs: AtomicU32,
+}
+
+/// The native rate API can acknowledge a command while the presentation clock
+/// stalls or stays at normal speed. Verify an uninterrupted five-second window.
+#[derive(Clone, Copy)]
+struct RateProbe {
+    percent: u32,
+    baseline: Option<(u32, i64)>,
+}
+
+impl RateProbe {
+    fn sample(&mut self, now: u32, position_ns: i64, eligible: bool) -> Option<bool> {
+        if !eligible {
+            self.baseline = None;
+            return None;
+        }
+        let Some((started, position)) = self.baseline else {
+            self.baseline = Some((now, position_ns));
+            return None;
+        };
+        let elapsed_ms = now.wrapping_sub(started);
+        if elapsed_ms < 5_000 { return None; }
+        let expected = i64::from(elapsed_ms) * i64::from(self.percent) * 10_000;
+        let tolerance = expected * 12 / 100 + 150_000_000;
+        Some(position_ns.saturating_sub(position).abs_diff(expected) <= tolerance as u64)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -2496,6 +2523,7 @@ impl Transport {
             aspect_mode: AtomicU8::new(0),
             rate_percent: AtomicU32::new(100),
             requested_rate_percent: AtomicU32::new(0),
+            rate_probe: Mutex::new(None),
             started: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             pause_clock: Mutex::new(UserPauseClock::new()),
@@ -2506,6 +2534,22 @@ impl Transport {
             seek_to_ns: AtomicI64::new(-1),
             seek_reqs: AtomicU32::new(0),
         }
+    }
+
+    pub(super) fn arm_rate_probe(&self, percent: u32) {
+        let mut probe = self.rate_probe.lock().unwrap_or_else(|e| e.into_inner());
+        *probe = (percent != 100).then_some(RateProbe { percent, baseline: None });
+    }
+
+    /// Return true once when a native-accepted rate did not advance as requested.
+    pub(super) fn rate_probe_failed(&self, now: u32, position_ns: i64, eligible: bool) -> bool {
+        if self.rate_percent.load(Ordering::Relaxed) == 100 { return false; }
+        let mut probe = self.rate_probe.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(verdict) = probe.as_mut().and_then(|p| p.sample(now, position_ns, eligible)) else {
+            return false;
+        };
+        *probe = None;
+        !verdict
     }
 
     /// Publish a native-accepted user transport transition to both the feed gate and the exact
@@ -2628,6 +2672,7 @@ impl Transport {
     pub(crate) fn reset_for_reload(&self) {
         self.rate_percent.store(100, Ordering::Relaxed);
         self.requested_rate_percent.store(0, Ordering::Relaxed);
+        self.arm_rate_probe(100);
         self.started.store(false, Ordering::Relaxed);
         self.seek_to_ns.store(-1, Ordering::Relaxed);
         self.seek_reqs.store(0, Ordering::Relaxed);
@@ -2638,6 +2683,7 @@ impl Transport {
         self.aspect_mode.store(0, Ordering::Relaxed);
         self.rate_percent.store(100, Ordering::Relaxed);
         self.requested_rate_percent.store(0, Ordering::Relaxed);
+        self.arm_rate_probe(100);
         self.started.store(false, Ordering::Relaxed);
         *self.pause_clock.lock().unwrap_or_else(|e| e.into_inner()) = UserPauseClock::new();
         self.paused.store(false, Ordering::Release);
@@ -2666,6 +2712,41 @@ pub(crate) enum Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_reload_and_stop_clear_rate_and_pending_selection() {
+        let tx = Transport::new();
+        tx.rate_percent.store(150, Ordering::Relaxed);
+        tx.requested_rate_percent.store(200, Ordering::Relaxed);
+        tx.arm_rate_probe(150);
+        tx.reset_for_reload();
+        assert_eq!(tx.rate_percent.load(Ordering::Relaxed), 100);
+        assert_eq!(tx.requested_rate_percent.load(Ordering::Relaxed), 0);
+        assert!(tx.rate_probe.lock().unwrap().is_none());
+        tx.rate_percent.store(50, Ordering::Relaxed);
+        tx.reset();
+        assert_eq!(tx.rate_percent.load(Ordering::Relaxed), 100);
+    }
+
+    #[test]
+    fn native_rate_probe_rejects_stall_and_normal_rate_without_counting_pause() {
+        let mut correct = RateProbe { percent: 150, baseline: None };
+        assert_eq!(correct.sample(0, 0, true), None);
+        assert_eq!(correct.sample(4999, 7_000_000_000, true), None);
+        assert_eq!(correct.sample(5000, 7_500_000_000, true), Some(true));
+        let mut stalled = RateProbe { percent: 150, baseline: None };
+        assert_eq!(stalled.sample(0, 0, true), None);
+        assert_eq!(stalled.sample(5000, 0, true), Some(false));
+        let mut normal = RateProbe { percent: 125, baseline: None };
+        assert_eq!(normal.sample(0, 0, true), None);
+        assert_eq!(normal.sample(5000, 5_000_000_000, true), Some(false));
+        let mut paused = RateProbe { percent: 75, baseline: None };
+        assert_eq!(paused.sample(100, 0, true), None);
+        assert_eq!(paused.sample(9000, 0, false), None);
+        assert_eq!(paused.sample(12000, 0, true), None);
+        assert_eq!(paused.sample(17000, 3_750_000_000, true), Some(true));
+    }
+
 
     #[test]
     fn a_worker_consumes_a_complete_hidden_pause_cycle_as_one_event() {

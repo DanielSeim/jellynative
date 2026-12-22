@@ -520,6 +520,8 @@
   "jellyfin.media.delete_failed": "Fehler beim Löschen des Objekts vom Server. Bitte stelle sicher, dass Jellyfin Schreibzugriff auf den Medienordner hat und versuche es erneut.",
   "jellyfin.player.playback_info": "Wiedergabeinformationen",
   "jellyfin.player.subtitle_offset": "Untertitel-Zeitversatz",
+  "jellyfin.player.speed_reset": "Die Wiedergabegeschwindigkeit wurde auf 1x zurückgesetzt.",
+  "jellyfin.player.speed_syncplay": "Die Wiedergabegeschwindigkeit wird auf 1x zurückgesetzt. Wähle die SyncPlay-Gruppe erneut.",
   "jellyfin.player.playback_speed": "Wiedergabegeschwindigkeit",
   "jellyfin.player.aspect_ratio": "Seitenverhältnis",
   "jellyfin.player.aspect_auto": "Auto",

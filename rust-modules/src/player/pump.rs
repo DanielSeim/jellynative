@@ -2022,6 +2022,18 @@ pub(crate) fn pump(ps: &mut crate::route::PlaybackSession, pa: &mut super::adapt
         PlaybackState::Playing
     });
 
+    let remaining_ns = SHARED.duration_ns.load(Relaxed).saturating_sub(SHARED.playpos_ns.load(Relaxed));
+    let rate_probe_eligible = !TX.paused.load(Relaxed) && !SHARED.seeking.load(Relaxed)
+        && !eng.prime_play && !SHARED.hls_rebuffering.load(Relaxed)
+        && !SHARED.ended.load(Relaxed) && TX.seek_to_ns.load(Relaxed) < 0
+        && remaining_ns > i64::from(super::playback_rate().percent()) * 60_000_000;
+    if TX.rate_probe_failed(now, SHARED.playpos_ns.load(Relaxed), rate_probe_eligible) {
+        super::log("playback rate: presentation clock mismatch; restoring 100%");
+        TX.requested_rate_percent.store(100, Relaxed);
+        super::notify_rate_reset();
+        super::request_seek(SHARED.playpos_ns.load(Relaxed).max(0));
+    }
+
     if eng.eos_pushed && !SHARED.ended.load(Relaxed) {
         let dur = SHARED.duration_ns.load(Relaxed);
         let pos = SHARED.playpos_ns.load(Relaxed);

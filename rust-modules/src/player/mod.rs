@@ -621,6 +621,7 @@ pub(crate) fn rate_available(ps: &crate::route::PlaybackSession) -> bool {
     state(ps) == PlaybackState::Playing && !TX.paused.load(Relaxed) &&
         !route::is_live(ps) && !route::is_preview(ps) && !route::is_transcoding(ps) &&
         !route::is_remux(ps) && !route::is_segmented_hls(ps) && !route::has_group_video(ps) &&
+        duration_ns() > 0 && SHARED.file_size.load(Relaxed) > 0 &&
         seek_mode() == SeekMode::NativeSeek && sink().rate_supported()
 }
 
@@ -636,18 +637,31 @@ pub(crate) fn set_playback_rate(ps: &crate::route::PlaybackSession, pa: &mut ada
     true
 }
 
-pub(crate) fn restore_normal_rate(_pa: &mut adapter::PlayerAdapter) -> bool {
-    if playback_rate() == PlaybackRate::NORMAL { return true; }
-    TX.requested_rate_percent.store(100, Relaxed);
-    request_seek(playpos_ns());
+pub(crate) fn restore_normal_rate() -> bool {
+    let pending = TX.requested_rate_percent.load(Relaxed);
+    if playback_rate() == PlaybackRate::NORMAL && pending == 0 { return true; }
+    if pending != 100 {
+        TX.requested_rate_percent.store(100, Relaxed);
+        if TX.paused.load(Relaxed) { TX.begin_paused_seek(playpos_ns()); }
+        request_seek(playpos_ns());
+    }
     false
 }
 
-pub(super) fn set_rate_for_native_seek(mt: &MainThread) {
+pub(super) fn set_rate_for_native_seek(mt: &MainThread) -> bool {
     let requested = TX.requested_rate_percent.swap(0, Relaxed);
     let rate = if requested == 0 { playback_rate().percent() } else { requested };
     let accepted = rate == 100 || unsafe { sink().set_rate(mt, rate) };
-    TX.rate_percent.store(if accepted { rate } else { 100 }, Relaxed);
+    let applied = if accepted { rate } else { 100 };
+    TX.rate_percent.store(applied, Relaxed);
+    TX.arm_rate_probe(applied);
+    accepted
+}
+
+pub(super) fn notify_rate_reset() {
+    nj_base::task::spawn_small("playback speed notice", move || {
+        nj_platform::tv::toast::toast(nj_platform::i18n::msg::jellyfin_player_speed_reset());
+    });
 }
 
 pub(crate) fn aspect_mode() -> AspectMode {

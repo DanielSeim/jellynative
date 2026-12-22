@@ -520,6 +520,8 @@
   "jellyfin.media.delete_failed": "Se ha producido un error eliminando el elemento del servidor. Por favor, comprueba que Jellyfin tiene permisos de escritura y prueba de nuevo.",
   "jellyfin.player.playback_info": "Datos de reproducción",
   "jellyfin.player.subtitle_offset": "Desplazamiento de subtítulos",
+  "jellyfin.player.speed_reset": "La velocidad de reproducción volvió a 1x.",
+  "jellyfin.player.speed_syncplay": "La velocidad vuelve a 1x. Selecciona de nuevo el grupo SyncPlay.",
   "jellyfin.player.playback_speed": "Velocidad de reproducción",
   "jellyfin.player.aspect_ratio": "Relación de aspecto",
   "jellyfin.player.aspect_auto": "Automático",

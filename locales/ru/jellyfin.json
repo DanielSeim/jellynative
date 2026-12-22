@@ -520,6 +520,8 @@
   "jellyfin.media.delete_failed": "Произошла ошибка при удалении элемента с сервера. Убедитесь, что Jellyfin имеет доступ на запись в папку с медиа, и повторите попытку.",
   "jellyfin.player.playback_info": "О воспроизведении",
   "jellyfin.player.subtitle_offset": "Сдвиг субтитров",
+  "jellyfin.player.speed_reset": "Скорость воспроизведения возвращена к 1x.",
+  "jellyfin.player.speed_syncplay": "Скорость возвращается к 1x. Выберите группу SyncPlay снова.",
   "jellyfin.player.playback_speed": "Скорость воспроизведения",
   "jellyfin.player.aspect_ratio": "Соотношение сторон",
   "jellyfin.player.aspect_auto": "Авто",

@@ -980,6 +980,17 @@ mod tests {
     }
 
     #[test]
+    fn stock_rate_choices_keep_reference_order_and_selected_mode() {
+        let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
+        let rate = PlaybackRate::OPTIONS[4];
+        let selected = MoreRow::Act(Action::SetRate(rate));
+        form.set_or_open(rate_form(rate), Some(&selected));
+        let order = (0..form.table.n_rows() as usize).filter_map(|index| form.id_at(index).copied()).collect::<Vec<_>>();
+        assert_eq!(order, PlaybackRate::OPTIONS.map(|rate| MoreRow::Act(Action::SetRate(rate))));
+        assert_eq!(form.selected_id(), Some(&selected));
+    }
+
+    #[test]
     fn stock_repeat_choices_keep_reference_order_and_selected_mode() {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         let selected = MoreRow::Act(Action::SetRepeat(VideoRepeat::One));

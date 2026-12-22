@@ -2158,6 +2158,14 @@
     "value": "Subtitle Offset",
     "description": "Stock Jellyfin television video playback settings action."
   },
+  "jellyfin.player.speed_reset": {
+    "value": "Playback speed returned to 1x.",
+    "description": "Local playback speed feedback."
+  },
+  "jellyfin.player.speed_syncplay": {
+    "value": "Playback speed is returning to 1x. Select the SyncPlay group again.",
+    "description": "Local playback speed feedback."
+  },
   "jellyfin.player.playback_speed": {
     "value": "Playback speed",
     "description": "Video playback speed menu label."
