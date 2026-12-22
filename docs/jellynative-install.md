@@ -145,6 +145,34 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC9
+
+The [RC9 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50984658571/artifacts/17515739408) was built from exact source `23f7b9eebe33311da1fde3f6c6ea9b0bac30efde`. The IPK is 25,223,880 bytes and corresponding source archive 101,260,446 bytes. Independently verified SHA-256 digests:
+
+```
+43c631227e90213d851faf920556a49e72b146eab8a0c7e481a6551ec6134be8  io.github.danielseim.jellynative_1.0.0_arm.ipk
+1446a9bf0b534d1f037dce5cdff749125fd92abea91d2c4af7123a482403c911  nativejelly-source-1.0.0.tar.gz
+```
+
+[Host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/50984657510), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/50984661395), [Linux and Windows simulator](https://github.com/DanielSeim/jellynative/actions/runs/50984664921) and [package, source reconstruction and promotion rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/50984658571) passed, with macOS skipped. The source snapshot is `9132e154ffdbb269956483a2ae40f25b2ac48e04412106f10948fb1672c6a076`. The isolated offline rebuild passed with a different main executable digest, and unchanged package-entry metadata. The manifest declares `rootRequired: false`.
+
+On 2026-12-22 the same original IPK was installed via the OLED B4 root profile on webOS 10.2.2, after verifying the package on the television. The running executable matched `aa99ee500541b39cc51c382eab2c1105258872ddb13ac1bbd51742d8c51e6716`, the storage helper matched `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73`, and the app ran jailed as UID 5489.
+
+An isolated Jellyfin 10.11.11 server and ordinary disposable user were used for all playback. The hardware D-pad opened Add user, Change server, the native webOS keyboard, HTTP consent and Quick Connect. The server independently confirmed the native 1.0.0 session. The existing user remained in the roster. All playback requests below used the generated fixture library.
+
+| Physical check | RC9 observation |
+|---|---|
+| H.264 SDR | Original 640 x 480 AAC film, server DirectPlay, no transcoding. Starfish reported loadCompleted and exported-window placement success. Pause at 22.624 s, rewind to server position 10.666 s, actual burned-in frame timestamp 10.708 s, resume and Back. The 960 x 540 capture had picture bounds x=120 through 839, matching Auto in the official webOS app 1.2.6. |
+| HEVC HDR10 | Original 3840 x 2160 HEVC/E-AC3, DirectPlay, advancing position 8.124 s. Native VDEC connected to MAIN at 3840 x 2160 and 23.976 fps. Device videooutput getStatus reported hdrType HDR10, primaries 9, transfer 16 and mastering metadata. |
+| HEVC Dolby Vision | Original 3840 x 2160 Profile 8.1 HEVC/E-AC3, DirectPlay, advancing position 7.999 s. Starfish declared profile 8 and reported DolbyVision. Device videooutput getStatus separately reported native VDEC to MAIN at 3840 x 2160 and 24 fps with hdrType DolbyVision. These are firmware-reported modes, without an external panel color measurement. |
+| Subtitles and audio | The generated German and English external SRT captions were physically captured on the original H.264 video after remote selection. Switching the paused English AAC track to German selected the new stream and restored moving video after Play, but the timeline restarted near the earlier keyframe (about 1.4 s after resuming from 8.3 s). The paused native reload showed persistent buffering until Play. This is a remaining playback regression. |
+| Original FLAC stereo | The 24-bit / 96 kHz two-channel source played in the automatic fullscreen music player. The server reported DirectPlay, no transcoding, and pause at 5.216 s. PulseAudio reported a nativejelly sink input of s32le, 2ch, 96000 Hz. |
+| Original FLAC mono | Remote Next opened the 16-bit / 44.1 kHz mono source. DirectPlay, no transcoding, pause at 2.345 s, PulseAudio nativejelly input s16le, 1ch, 44100 Hz. The Player header shortcut resumed the track; Back retained playback and natural transition to the third original track. Stop removed the active session and the header shortcut. |
+| Audio output | Native PCM reached the B4 system mixer at the original rate and channel count for both FLAC files. The active pcm_output sink was s16le, 2ch, 48000 Hz for both. The television mixer changes the downstream format; external bit-perfect output is not established. |
+| Present pacing | Eight running SDR heartbeat samples showed loop=60, fps=60 or 61, dropped=0. Paused samples also showed 60 or 61 fps. These are UI present counters, separate from the decoded video's frame rate. Cold launch and input-to-photon timing remain unmeasured. |
+
+Developer Mode installation and rollback without root remain pending. Magic Remote pointer, full single-server pixel comparison, external bit-perfect audio output, arbitrary-GOP seek and paused audio reload recovery, playback speed, aspect ratio selection, device traffic and the additional settings/administrator checks remain open. Stable publication and subsequent catalog review remain pending.
+
 ### Release candidate RC7
 
 The [RC7 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50934409215/artifacts/17495443587) was built from exact source `face9a21954b3107ce0a4a7751bd89d1a8a831fd`. Its ARMv7 IPK is 25,223,728 bytes and the corresponding source archive is 101,258,653 bytes. Independently verified SHA-256 digests are:
