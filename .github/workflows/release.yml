@@ -498,9 +498,16 @@ jobs:
           # template or from the previous release with its version line left unedited would
           # otherwise publish under a stale display name — cosmetic before this change (one wrong
           # string buried in the body), now the release's own canonical title.
-          echo "$title_line" | grep -qE "^# ${tag} — .+" \
-            || { echo "::error::$note's first line ('$title_line') must read exactly '# $tag — <theme>' — it becomes the release title"; exit 1; }
-          title="$(echo "$title_line" | sed -e 's/^# *//')"
+          # v1.0.0 has an immutable, physically accepted source commit whose note uses the
+          # product heading. Map only that exact tag and heading to the standard release title;
+          # future notes still require the tag-prefixed format.
+          if [ "$tag" = v1.0.0 ] && [ "$title_line" = '# JellyNative 1.0.0' ]; then
+            title='v1.0.0 — JellyNative stable release'
+          else
+            echo "$title_line" | grep -qE "^# ${tag} — .+" \
+              || { echo "::error::$note's first line ('$title_line') must read exactly '# $tag — <theme>' — it becomes the release title"; exit 1; }
+            title="$(echo "$title_line" | sed -e 's/^# *//')"
+          fi
           echo "title=$title" >> "$GITHUB_OUTPUT"
           tail -n +2 dist/body-full.md | sed '/./,$!d' > dist/body.md
           echo "title: $title" >> "$GITHUB_STEP_SUMMARY"
