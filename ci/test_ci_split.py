@@ -193,6 +193,33 @@ git() { echo "unexpected git operation: $*"; exit 99; }
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("requires promotion of the accepted IPK", result.stdout)
 
+    def test_published_title_preserves_the_accepted_v1_note_and_checks_version(self):
+        publish = job_blocks(self.workflow("release.yml"))["publish"]
+        step = publish.split("      - name: Render the release body from the committed note", 1)[1]
+        script = textwrap.dedent(
+            step[step.index('          title_line='):step.index('          echo "title=$title"')]
+        )
+        cases = (
+            ("v1.0.0", "# JellyNative 1.0.0", "v1.0.0 — JellyNative stable release"),
+            ("v1.1.0", "# v1.1.0 — New features", "v1.1.0 — New features"),
+            ("v1.1.0", "# JellyNative 1.0.0", None),
+            ("v1.0.0", "# JellyNative 1.1.0", None),
+            ("v1.1.0", "# v1.0.0 — Previous", None),
+        )
+        for tag, heading, expected in cases:
+            with self.subTest(tag=tag, heading=heading), tempfile.TemporaryDirectory() as tmp:
+                dist = Path(tmp) / "dist"
+                dist.mkdir()
+                (dist / "body-full.md").write_text(heading + "\n")
+                result = subprocess.run(
+                    ["bash", "-c", "set -euo pipefail\n" + script + '\nprintf "%s\\n" "$title"'],
+                    cwd=tmp, env=dict(os.environ, tag=tag, note="release note"),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode == 0, expected is not None, result.stdout + result.stderr)
+                if expected is not None:
+                    self.assertEqual(result.stdout.strip(), expected)
+
     def test_release_audits_use_the_checked_out_source_commit(self):
         publish = job_blocks(self.workflow("release.yml"))["publish"]
         self.assertIn('commit=$(git rev-parse HEAD)', publish)
