@@ -176,7 +176,7 @@ fn content_request(request: &crate::screens::registry::ContentReq) -> Result<Val
     Ok(match request {
         ContentReq::GlobalSearchOpen { .. } => return Err("unsupported controlled native global search navigation"),
         ContentReq::LiveChannelMenu { .. } => return Err("unsupported controlled Live TV channel menu"),
-        ContentReq::MediaDeleted { .. } | ContentReq::MediaMetadataEdited { .. } => return Err("unsupported controlled media deletion"),
+        ContentReq::MediaDeleted { .. } | ContentReq::MediaMetadataEdited { .. } | ContentReq::AdminPanelChanged { .. } => return Err("unsupported controlled media deletion"),
         ContentReq::NativeSettings(_) => return Err("unsupported controlled native settings navigation"),
         ContentReq::VideoShuffle | ContentReq::VideoLibraryCancel | ContentReq::VideoLibraryQueue { .. } => return Err("unsupported controlled video shuffle"),
         ContentReq::SyncPlayOpen | ContentReq::SyncPlayAction(_) => return Err("unsupported controlled SyncPlay action"),

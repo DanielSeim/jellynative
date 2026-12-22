@@ -141,7 +141,16 @@ impl RefreshScreen {
             self.picker = false;
             self.focus(MODE, fx);
         } else {
-            fx.push(Fx::App(AppFx::Content(ContentReq::Back)));
+            let request = if self.result == Some(Outcome::Queued) {
+                ContentReq::AdminPanelChanged {
+                    sid: self.sid,
+                    key: self.rk.clone(),
+                    binding: self.binding,
+                }
+            } else {
+                ContentReq::Back
+            };
+            fx.push(Fx::App(AppFx::Content(request)));
         }
     }
 

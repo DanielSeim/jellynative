@@ -696,5 +696,6 @@
   "jellyfin.identify.search": "Buscar",
   "jellyfin.identify.submit": "OK",
   "jellyfin.identify.required": "Introduzca un nombre o un identificador externo.",
-  "jellyfin.identify.collection": "Collection"
+  "jellyfin.identify.collection": "Collection",
+  "jellyfin.artwork.action": "Editar imágenes"
 }

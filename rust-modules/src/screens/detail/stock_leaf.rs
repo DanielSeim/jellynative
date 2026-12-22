@@ -22,8 +22,8 @@ pub(super) const MENU_TRAILER: u32 = 22;
 pub(super) const MENU_ABOUT: u32 = 23;
 pub(super) const MENU_BACK_KEY: u32 = 24;
 pub(super) const MENU_DELETE: u32 = 27;
-pub(super) const MENU_DELETE_CANCEL: u32 = 28;
-pub(super) const MENU_DELETE_CONFIRM: u32 = 29;
+pub(super) const MENU_DELETE_CANCEL: u32 = crate::screens::registry::media_delete_dialog::MENU_DELETE_CANCEL;
+pub(super) const MENU_DELETE_CONFIRM: u32 = crate::screens::registry::media_delete_dialog::MENU_DELETE_CONFIRM;
 pub(super) const MENU_REFRESH: u32 = 30;
 pub(super) const MENU_SUBTITLE_EDITOR: u32 = 31;
 pub(super) const MENU_METADATA_EDITOR: u32 = 32;
@@ -59,10 +59,10 @@ pub(super) fn draw_menu(p: Painter, detail: &Detail, measure: &dyn Measure, play
         if focused { p.rrect(rect, 5.0, 5.0, theme::stock_accent()); }
         let (icon, label) = match key {
             MENU_DELETE => (Icon::Delete, if detail.kind == "episode" { msg::jellyfin_media_delete_episode() } else { msg::jellyfin_media_delete_media() }),
-            MENU_INFO => (Icon::Info, msg::jellyfin_detail_media_info()),
-            MENU_REFRESH => (Icon::Restart, msg::jellyfin_media_refresh_title()),
-            MENU_IDENTIFY => (Icon::Search, msg::jellyfin_identify_title()),
-            MENU_IMAGE_EDITOR => (Icon::LibraryPhoto, msg::jellyfin_artwork_title()),
+            MENU_INFO => (Icon::InfoFilled, msg::jellyfin_detail_media_info()),
+            MENU_REFRESH => (Icon::StockRefresh, msg::jellyfin_media_refresh_title()),
+            MENU_IDENTIFY => (Icon::Edit, msg::jellyfin_identify_title()),
+            MENU_IMAGE_EDITOR => (Icon::LibraryPhoto, msg::jellyfin_artwork_action()),
             MENU_METADATA_EDITOR => (Icon::Edit, msg::jellyfin_metadata_action()),
             MENU_SUBTITLE_EDITOR => (Icon::StockClosedCaption, msg::jellyfin_subtitles_editor_action()),
             MENU_PLAYLIST => (Icon::PlaylistAdd, msg::jellyfin_playlist_add()),

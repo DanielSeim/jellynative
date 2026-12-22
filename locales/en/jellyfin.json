@@ -2868,5 +2868,9 @@
   "jellyfin.identify.collection": {
     "value": "Collection",
     "description": "Stock television Identify dialog"
+  },
+  "jellyfin.artwork.action": {
+    "value": "Edit images",
+    "description": "Stock menu action for editing images"
   }
 }

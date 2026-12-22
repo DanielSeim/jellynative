@@ -9,7 +9,7 @@
 
 use super::*;
 use super::run::Frame;
-use crate::screens::registry::{AppMsg, ContentArg, ContentReq, HomeHubIdentity, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
+use crate::screens::registry::{AppMsg, ContentArg, ContentPanel, ContentReq, HomeHubIdentity, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
 use nj_machine::machine::{Delivery, EntryId, Fx, InputOwner, MachineId, NavOp};
 use crate::ui::screen::{ReturnState, ScreenEvent};
 
@@ -973,9 +973,16 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 app.pages.nav.next_style = crate::ui::containers::modal::Style::Opaque { snapshot: true };
                 app.pages.request_with_return(source, NavOp::Present(AppArg::Content(arg)), ret);
             }
+            ContentReq::AdminPanelChanged { sid, key, binding } => {
+                if !matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: current_sid, rk }) if current_sid == sid && rk == key)
+                    || crate::jf::music::binding(sid) != Some(binding) { continue; }
+                notify_admin_editor(app, entry, sid, &key, binding);
+                app.pages.request_with_return(source, NavOp::Dismiss(entry), ret);
+            }
             ContentReq::MediaMetadataEdited { sid, key, binding } => {
                 if !matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: current_sid, rk }) if current_sid == sid && rk == key)
                     || crate::jf::music::binding(sid) != Some(binding) { continue; }
+                notify_admin_editor(app, entry, sid, &key, binding);
                 app.bridge.metadata_run(crate::stores::metadata::MetadataCmd::RequestDetail { sid, rk: key });
                 app.refresh_hubs_at = clock::now().wrapping_add(1).max(1);
                 app.bridge.refresh_favorites();
@@ -1103,6 +1110,13 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
                 // which is which, and answers `None` for the pairing this page cannot offer.
                 let subject = match app.pages.nav.entry(entry).map(|e| &e.arg) {
                     Some(AppArg::Content(ContentArg::Detail { sid, rk })) => Some((*sid, rk.clone())),
+                    Some(AppArg::MetadataEditor { sid, rk, binding })
+                        if matches!(app.route(), AppArg::Content(ContentArg::Detail { sid: detail_sid, rk: detail_rk })
+                            if detail_sid == *sid && detail_rk == *rk)
+                        && crate::jf::music::binding(*sid) == Some(*binding)
+                        && matches!(panel, ContentPanel::ImageEditor { .. } | ContentPanel::SubtitleEditor { .. }
+                            | ContentPanel::Identify { .. } | ContentPanel::MetadataRefresh { .. } | ContentPanel::Tracks { .. }) =>
+                        Some((*sid,rk.clone())),
                     _ => None,
                 };
                 let subject = subject.as_ref().map(|(sid, rk)| (*sid, rk.as_str()));
@@ -1123,6 +1137,17 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
     }
     pump_video_shuffle(app);
     super::theme_media::tick(app, fr.now);
+}
+
+/// A successful nested administrator action reloads the still-mounted stock metadata form.
+fn notify_admin_editor(app: &mut App, source: EntryId, sid: crate::catalog::ServerId, key: &str, binding: crate::jf::music::Binding) {
+    let editors: Vec<_> = app.pages.nav.modals.surfaces.iter().filter(|surface| surface.entry.id != source)
+        .filter(|surface| matches!(&surface.entry.arg, AppArg::MetadataEditor { sid: owner_sid, rk, binding: owner_binding }
+            if *owner_sid == sid && rk == key && *owner_binding == binding))
+        .filter_map(|surface| surface.entry.inst.as_ref().map(|instance|instance.id)).collect();
+    for editor in editors {
+        app.pages.emit(MachineId::Nav,Fx::Deliver(MachineId::Instance(editor),Delivery::Screen(ScreenEvent::App(AppMsg::AdminMediaUpdated {sid,key:key.to_owned(),binding}))));
+    }
 }
 
 /// Home chooses an action and a stable item; only the application performs navigation,

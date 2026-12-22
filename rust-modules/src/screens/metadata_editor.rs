@@ -4,7 +4,10 @@ use crate::jf::{
     metadata_editor::{self as metadata, Choice, Document, Draft, Error, Field, Kind},
     music::Binding,
 };
-use crate::screens::registry::{AppFx, AppLike, ContentReq};
+use crate::screens::registry::media_delete_dialog::{
+    Dialog as DeleteDialog, MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM,
+};
+use crate::screens::registry::{AppFx, AppLike, AppMsg, ContentPanel, ContentReq};
 use crate::ui::{
     frame::Budget,
     icons::{self, Icon},
@@ -26,10 +29,18 @@ use nj_platform::i18n::msg;
 use serde_json::{json, Value};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-pub(crate) const SHAPE: &str = "MetadataEditor{sid:u32,rk:str,binding:(u32,u32),focus:u32,mode:str,fields:[{field:str,value:str}],draft:[{field:str,value:str}],edit:?(str,str,u32),pending:bool,saving:bool,failed:bool,invalid:bool,scroll:f32}";
+pub(crate) const SHAPE: &str = "MetadataEditor{sid:u32,rk:str,binding:(u32,u32),focus:u32,mode:str,doc:?(movie:bool,can_delete:bool,path:str),fields:[{field:str,value:str}],draft:[{field:str,value:str}],edit:?(str,str,u32),pending:bool,saving:bool,failed:bool,invalid:bool,scroll:f32,delete:?(binding:(u32,u32),pending:bool,failed:bool)}";
 pub(crate) const NAME: &str = "metadata_editor";
 const BACK: u32 = 1;
 const PATH: u32 = 2;
+const MORE: u32 = 3;
+const MORE_DELETE: u32 = 10;
+const MORE_IMAGES: u32 = 11;
+const MORE_SUBTITLES: u32 = 12;
+const MORE_IDENTIFY: u32 = 13;
+const MORE_INFO: u32 = 14;
+const MORE_REFRESH: u32 = 15;
+const MORE_FRAME: Rect = Rect::new(1823.0, 20.3, 75.0, 75.0);
 const FIRST: u32 = 100;
 const GROUP: GroupId = GroupId(0);
 const BACK_FRAME: Rect = Rect::new(21.3, 20.3, 75.0, 75.0);
@@ -40,6 +51,8 @@ const W: f32 = 1431.0;
 #[derive(Clone, Debug)]
 enum Mode {
     Main,
+    More,
+    DeleteConfirm,
     Choices(Field),
     List(Field),
     PersonType(usize),
@@ -227,6 +240,7 @@ pub(crate) struct MetadataEditor {
     scroll: f32,
     rows: Vec<Row>,
     offsets: Vec<f32>,
+    deletion: Option<DeleteDialog>,
 }
 impl MetadataEditor {
     pub(crate) fn new(
@@ -254,6 +268,7 @@ impl MetadataEditor {
             scroll: 0.0,
             rows: Vec::new(),
             offsets: Vec::new(),
+            deletion: None,
         }
     }
     fn key(&self, elem: u32) -> FocusKey<u32> {
@@ -433,6 +448,7 @@ impl MetadataEditor {
                     })
                     .collect()
             }
+            Mode::More | Mode::DeleteConfirm => vec![],
             Mode::Discard => vec![
                 Row::button(Action::Done, msg::jellyfin_metadata_cancel()),
                 Row::button(Action::Discard, msg::jellyfin_metadata_discard_confirm()),
@@ -461,17 +477,62 @@ impl MetadataEditor {
             })
             .collect();
     }
+    fn menu_keys(&self) -> Vec<u32> {
+        let Some(doc) = self.doc.as_ref() else {
+            return vec![];
+        };
+        [
+            doc.can_delete().then_some(MORE_DELETE),
+            Some(MORE_IMAGES),
+            Some(MORE_SUBTITLES),
+            doc.is_movie().then_some(MORE_IDENTIFY),
+            Some(MORE_INFO),
+            Some(MORE_REFRESH),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
     fn keys(&self) -> Vec<u32> {
+        if matches!(self.mode, Mode::DeleteConfirm) {
+            return vec![MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM];
+        }
+        if matches!(self.mode, Mode::More) {
+            let mut keys = vec![BACK];
+            keys.extend(self.menu_keys());
+            return keys;
+        }
         let mut keys = vec![BACK];
         if matches!(self.mode, Mode::Main) && !self.rows.is_empty() {
-            keys.push(PATH);
+            keys.extend([MORE, PATH]);
         }
         keys.extend(FIRST..FIRST + self.rows.len() as u32);
         keys
     }
     fn frame(&self, elem: u32) -> Option<Rect> {
+        if matches!(self.mode, Mode::DeleteConfirm) {
+            return [MENU_DELETE_CANCEL, MENU_DELETE_CONFIRM]
+                .contains(&elem)
+                .then(|| DeleteDialog::rect(elem, false));
+        }
         if elem == BACK {
             return Some(BACK_FRAME);
+        }
+        if matches!(self.mode, Mode::More) {
+            let keys = self.menu_keys();
+            let index = keys.iter().position(|key| *key == elem)?;
+            let gap = if keys.first() == Some(&MORE_DELETE) {
+                15.375
+            } else {
+                0.0
+            };
+            let y = (1080.0 - (keys.len() as f32 * 76.906 + gap)) / 2.0
+                + index as f32 * 76.906
+                + if index > 0 { gap } else { 0.0 };
+            return Some(Rect::new(778.75, y, 362.5, 76.906));
+        }
+        if elem == MORE && matches!(self.mode, Mode::Main) && !self.rows.is_empty() {
+            return Some(MORE_FRAME);
         }
         if elem == PATH && matches!(self.mode, Mode::Main) && !self.rows.is_empty() {
             return Some(Rect::new(X, 239.8 - self.scroll, W, 69.4));
@@ -482,7 +543,10 @@ impl MetadataEditor {
         Some(Rect::new(X, y, W, row.height()))
     }
     fn scroll_to(&mut self, elem: u32) {
-        if elem == BACK {
+        if matches!(self.mode, Mode::More | Mode::DeleteConfirm) {
+            return;
+        }
+        if elem == BACK || elem == MORE {
             self.scroll = 0.0;
             return;
         }
@@ -522,6 +586,14 @@ impl MetadataEditor {
             return;
         }
         match self.mode.clone() {
+            Mode::More => self.change_mode(Mode::Main, MORE, fx),
+            Mode::DeleteConfirm => {
+                if self.deletion.as_ref().is_some_and(DeleteDialog::pending) {
+                    return;
+                }
+                self.deletion = None;
+                self.change_mode(Mode::More, MORE_DELETE, fx);
+            }
             Mode::Choices(field) | Mode::List(field) => {
                 self.change_mode(Mode::Main, self.field_key(&field), fx)
             }
@@ -602,9 +674,75 @@ impl MetadataEditor {
         }
         fx.invalidate(Provenance::Input);
     }
+    fn load<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        self.doc = None;
+        self.draft.clear();
+        self.failed = false;
+        self.invalid = false;
+        self.saving = false;
+        self.mode = Mode::Main;
+        self.scroll = 0.0;
+        self.rebuild_rows();
+        let (reply, receipt) = mpsc::channel();
+        self.receipt = Some(receipt);
+        fx.push(Fx::App(AppFx::MediaMetadataRead {
+            sid: self.sid,
+            binding: self.binding,
+            key: self.rk.clone(),
+            reply,
+        }));
+        self.focus(BACK, fx);
+    }
+    fn menu_activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
+        if !self.menu_keys().contains(&elem) {
+            return;
+        }
+        let panel = match elem {
+            MORE_DELETE => {
+                self.deletion = Some(DeleteDialog::new(self.binding));
+                self.change_mode(Mode::DeleteConfirm, MENU_DELETE_CANCEL, fx);
+                return;
+            }
+            MORE_IMAGES => ContentPanel::ImageEditor {
+                binding: self.binding,
+            },
+            MORE_SUBTITLES => ContentPanel::SubtitleEditor {
+                binding: self.binding,
+            },
+            MORE_IDENTIFY => ContentPanel::Identify {
+                binding: self.binding,
+            },
+            MORE_INFO => ContentPanel::Tracks { page: 1 },
+            MORE_REFRESH => ContentPanel::MetadataRefresh {
+                binding: self.binding,
+            },
+            _ => return,
+        };
+        self.change_mode(Mode::Main, MORE, fx);
+        fx.push(Fx::App(AppFx::Content(ContentReq::Panel(panel))));
+    }
     fn activate<H: AppLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) {
         if self.edit.is_some() {
             self.finish_text(fx, true);
+            return;
+        }
+        if matches!(self.mode, Mode::DeleteConfirm) {
+            if elem == MENU_DELETE_CANCEL {
+                self.back(fx);
+            } else if elem == MENU_DELETE_CONFIRM {
+                if let Some(dialog) = self.deletion.as_mut() {
+                    dialog.submit(self.sid, self.rk.clone(), fx);
+                }
+            }
+            return;
+        }
+        if matches!(self.mode, Mode::More) && elem != BACK {
+            self.menu_activate(elem, fx);
+            return;
+        }
+        if elem == MORE && matches!(self.mode, Mode::Main) && self.keys().contains(&MORE) {
+            let first = self.menu_keys().first().copied().unwrap_or(BACK);
+            self.change_mode(Mode::More, first, fx);
             return;
         }
         if elem == BACK {
@@ -731,6 +869,15 @@ impl MetadataEditor {
         fx.invalidate(Provenance::Input);
     }
     fn tick<H: AppLike>(&mut self, fx: &mut Effects<'_, H>) {
+        if let Some(dialog) = self.deletion.as_mut() {
+            if dialog.poll(fx) == Some(crate::jf::media_delete::Outcome::Removed) {
+                fx.push(Fx::App(AppFx::Content(ContentReq::MediaDeleted {
+                    sid: self.sid,
+                    key: self.rk.clone(),
+                    binding: self.binding,
+                })));
+            }
+        }
         let Some(receipt) = &self.receipt else { return };
         let result = match receipt.try_recv() {
             Ok(result) => result,
@@ -774,16 +921,11 @@ impl<H: AppLike> Machine<H> for MetadataEditor {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, event: &Self::Ev, _: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
         match event {
-            ScreenEvent::Mount => {
-                let (reply, receipt) = mpsc::channel();
-                self.receipt = Some(receipt);
-                fx.push(Fx::App(AppFx::MediaMetadataRead {
-                    sid: self.sid,
-                    binding: self.binding,
-                    key: self.rk.clone(),
-                    reply,
-                }));
-                self.focus(BACK, fx);
+            ScreenEvent::Mount => self.load(fx),
+            ScreenEvent::App(AppMsg::AdminMediaUpdated { sid, key, binding })
+                if *sid == self.sid && key == &self.rk && *binding == self.binding =>
+            {
+                self.load(fx)
             }
             ScreenEvent::WillLeave(_) | ScreenEvent::Unmount | ScreenEvent::Cover => {
                 if self.edit.take().is_some() {
@@ -855,7 +997,11 @@ impl<H: AppLike> Focusable<H> for MetadataEditor {
     fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         out.push(GroupSpec {
             id: GROUP,
-            kind: GroupKind::Column,
+            kind: if matches!(self.mode, Mode::DeleteConfirm) {
+                GroupKind::Row { wrap: false }
+            } else {
+                GroupKind::Column
+            },
             len: self.keys().len(),
             extent: Rect::FULL,
             seat: Seat::Remembered,
@@ -869,10 +1015,24 @@ impl<H: AppLike> Focusable<H> for MetadataEditor {
     }
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, _: &Cx<'_, H>) -> Step<u32> {
         let keys = self.keys();
+        if matches!(self.mode, Mode::Main) {
+            if key.elem == BACK && dir == Dir::Right && keys.contains(&MORE) {
+                return Step::Move(self.key(MORE));
+            }
+            if key.elem == MORE && dir == Dir::Left {
+                return Step::Move(self.key(BACK));
+            }
+        }
         let next = keys
             .iter()
             .position(|&elem| elem == key.elem)
             .and_then(|i| match dir {
+                Dir::Up | Dir::Left if matches!(self.mode, Mode::DeleteConfirm) => {
+                    i.checked_sub(1).map(|p| keys[p])
+                }
+                Dir::Down | Dir::Right if matches!(self.mode, Mode::DeleteConfirm) => {
+                    keys.get(i + 1).copied()
+                }
                 Dir::Up => i.checked_sub(1).map(|p| keys[p]),
                 Dir::Down => keys.get(i + 1).copied(),
                 _ => None,
@@ -884,7 +1044,14 @@ impl<H: AppLike> Focusable<H> for MetadataEditor {
         Some(Placed {
             rect,
             rest_rect: rect,
-            clip: if *elem == BACK { Rect::FULL } else { VIEW },
+            clip: if *elem == BACK
+                || *elem == MORE
+                || matches!(self.mode, Mode::More | Mode::DeleteConfirm)
+            {
+                Rect::FULL
+            } else {
+                VIEW
+            },
             index: self.keys().iter().position(|e| e == elem).map(|i| i as u32),
         })
     }
@@ -927,6 +1094,98 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
             .current
             .filter(|focus| focus.entry == self.entry)
             .map(|key| key.elem);
+        if matches!(self.mode, Mode::DeleteConfirm) {
+            if let Some(dialog) = &self.deletion {
+                dialog.draw(p, f.measure, selected);
+            }
+            for elem in self.keys() {
+                if let Some(rect) = self.frame(elem) {
+                    f.stop(
+                        p,
+                        Stop {
+                            key: self.key(elem),
+                            rect,
+                            rest_rect: rect,
+                            clip: Rect::FULL,
+                            hover: Hover::Focus,
+                            activate: Activate::Direct,
+                        },
+                    );
+                }
+            }
+            return;
+        }
+        if matches!(self.mode, Mode::More) {
+            theme::draw_stock_page(p);
+            icons::draw(
+                p,
+                Icon::BackArrow,
+                BACK_FRAME.inset(18.0),
+                if selected == Some(BACK) {
+                    theme::stock_accent()
+                } else {
+                    theme::stock_text()
+                },
+            );
+            for elem in self.menu_keys() {
+                if let Some(rect) = self.frame(elem) {
+                    let focused = selected == Some(elem);
+                    if focused {
+                        p.rrect(rect, 5.0, 5.0, theme::stock_accent());
+                    }
+                    let (icon, label) = match elem {
+                        MORE_DELETE => (
+                            Icon::Delete,
+                            if self.doc.as_ref().is_some_and(Document::is_movie) {
+                                msg::jellyfin_media_delete_media()
+                            } else {
+                                msg::jellyfin_media_delete_episode()
+                            },
+                        ),
+                        MORE_IMAGES => (Icon::LibraryPhoto, msg::jellyfin_artwork_action()),
+                        MORE_SUBTITLES => (
+                            Icon::StockClosedCaption,
+                            msg::jellyfin_subtitles_editor_action(),
+                        ),
+                        MORE_IDENTIFY => (Icon::Edit, msg::jellyfin_identify_title()),
+                        MORE_INFO => (Icon::InfoFilled, msg::jellyfin_detail_media_info()),
+                        _ => (Icon::StockRefresh, msg::jellyfin_media_refresh_title()),
+                    };
+                    let ink = if focused {
+                        theme::TINT_WHITE
+                    } else {
+                        theme::stock_text()
+                    };
+                    icons::draw(
+                        p,
+                        icon,
+                        Rect::new(rect.x + 33.0, rect.cy() - 15.0, 30.0, 30.0),
+                        ink,
+                    );
+                    let text = f.measure.fit_line(label, rect.w - 118.0, 27, false);
+                    Label::new(text.as_ptr(), 27, ink).draw(
+                        p,
+                        Rect::new(rect.x + 114.0, rect.y + 23.0, rect.w - 118.0, 45.0),
+                    );
+                }
+            }
+            for elem in self.keys() {
+                if let Some(rect) = self.frame(elem) {
+                    f.stop(
+                        p,
+                        Stop {
+                            key: self.key(elem),
+                            rect,
+                            rest_rect: rect,
+                            clip: Rect::FULL,
+                            hover: Hover::Focus,
+                            activate: Activate::Direct,
+                        },
+                    );
+                }
+            }
+            return;
+        }
         theme::draw_stock_page(p);
         theme::draw_stock_header(p, Rect::new(0.0, 0.0, 1920.0, 129.0));
         icons::draw(
@@ -939,6 +1198,18 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                 theme::stock_header_ink()
             },
         );
+        if self.keys().contains(&MORE) {
+            icons::draw(
+                p,
+                Icon::MoreVertical,
+                MORE_FRAME.inset(22.5),
+                if selected == Some(MORE) {
+                    theme::stock_accent()
+                } else {
+                    theme::stock_header_ink()
+                },
+            );
+        }
         let title = self
             .doc
             .as_ref()
@@ -1088,14 +1359,18 @@ impl<H: AppLike> Screen<H> for MetadataEditor {
                         None
                     };
                     let value = editing.as_deref().unwrap_or(&row.value);
-                    TextView::new(value, theme::size::LABEL, theme::stock_text())
-                        .with_measure(f.measure)
-                        .max_lines(if matches!(row.style, Style::Multiline) {
-                            3
-                        } else {
-                            1
-                        })
-                        .draw(body, paint.inset(11.0));
+                    if matches!(row.style, Style::Multiline) {
+                        TextView::new(value, 28, theme::stock_text())
+                            .with_measure(f.measure)
+                            .max_lines(3)
+                            .draw(body, paint.inset(11.0));
+                    } else {
+                        let text = f.measure.fit_line(value, paint.w - 22.0, 28, false);
+                        Label::new(text.as_ptr(), 28, theme::stock_text()).draw(
+                            body,
+                            Rect::new(paint.x + 11.0, paint.y, paint.w - 22.0, paint.h),
+                        );
+                    }
                     if let Some(help) = row.help {
                         TextView::new(help, theme::size::LABEL, theme::stock_caption())
                             .with_measure(f.measure)
@@ -1146,6 +1421,11 @@ impl LogicalState for MetadataEditor {
             .u32(self.binding.1)
             .u32(self.selected)
             .str(&format!("{:?}", self.mode));
+        c.option(self.doc.as_ref(), |c, doc| {
+            c.bool(doc.is_movie())
+                .bool(doc.can_delete())
+                .str(&doc.path());
+        });
         let fields = self.doc.as_ref().map(Document::fields).unwrap_or_default();
         c.seq(fields.len());
         for field in fields {
@@ -1165,7 +1445,8 @@ impl LogicalState for MetadataEditor {
             .bool(self.saving)
             .bool(self.failed)
             .bool(self.invalid)
-            .f32(self.scroll);
+            .f32(self.scroll)
+            .option(self.deletion.as_ref(), |c, dialog| dialog.write(c));
     }
     fn probe(&self, out: &mut String) {
         out.push_str("metadata_editor");

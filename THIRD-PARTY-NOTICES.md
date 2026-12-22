@@ -161,7 +161,7 @@ The following SVG icons are compiled into the binary. All are visually modified 
 `redo` (`assets/icons/stock-next-chapter.svg`), `play_arrow`, `pause`, `fast_rewind`, `fast_forward`,
 `skip_previous`, `skip_next`, `settings`, `groups`, `arrow_back`,
 `replay_10`, `forward_30`, `play_circle_filled`, `pause_circle_filled`, `stop`, `repeat`,
-`repeat_one`, `lyrics`, `home`, `save`, and `more_vert` (`assets/icons/stock-*.svg`) from [the upstream icon set](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src).
+`repeat_one`, `lyrics`, `home`, `save`, `more_vert`, and `refresh` (`assets/icons/stock-*.svg`), and `edit` (`assets/icons/edit.svg`) from [the upstream icon set](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/src).
 Copyright Google LLC. Licence: **Apache License 2.0** (`licenses/Apache-2.0.txt`).
 *Modified*: the transparent bounding-box path was removed and an explicit white fill added.
 The upstream repository contains no `NOTICE` file, so no NOTICE content is propagated.
