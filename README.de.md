@@ -4,7 +4,9 @@ Deutsch | [English](README.md)
 
 <img src="assets/jellynative-mark.png" width="104" alt="JellyNative-Quallenlogo">
 
-JellyNative ist ein eigenständiger, inoffizieller Jellyfin-Client für LG-Fernseher mit webOS. Die in Rust entwickelte Anwendung verwendet eine GPU-beschleunigte Benutzeroberfläche und die native, hardwarebeschleunigte Videowiedergabe des Fernsehers. Ihre Menüführung orientiert sich am Jellyfin-TV-Webclient.
+JellyNative ist ein eigenständiger, inoffizieller Jellyfin-Client für LG-Fernseher mit webOS. Die in Rust entwickelte Anwendung verwendet eine GPU-beschleunigte Benutzeroberfläche und die native, hardwarebeschleunigte Videowiedergabe des Fernsehers.
+
+Das zentrale Entwicklungsziel ist ein möglichst nahtloser Umstieg vom offiziellen Jellyfin-TV-Client zu JellyNative. Die vertraute Optik, die Bildschirmaufteilung, Menüstruktur und Bedienlogik des Originals dienen als Designvorlage, damit sich bestehende Jellyfin-Nutzer sofort zurechtfinden. JellyNative orientiert sich bewusst an der Bedienoberfläche des offiziellen Clients statt an der anderer Custom-Clients.
 
 ## Funktionen
 
