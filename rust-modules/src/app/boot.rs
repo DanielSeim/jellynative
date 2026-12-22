@@ -444,7 +444,13 @@ pub(crate) fn direct_trigger_server() -> Result<crate::catalog::ServerId, String
 /// order of its four cases is argued.
 pub(crate) enum BootTo {
     Home,
+    Profiles,
     Login,
+}
+
+/// A sign-out deliberately leaves the other saved accounts inactive until one is selected.
+fn boot_without_active_user(roster: &crate::jf::store::Roster) -> BootTo {
+    if roster.users.is_empty() { BootTo::Login } else { BootTo::Profiles }
 }
 
 /// Pure capture boundary shared by actual boot and owner bootstrap regression fixtures.
@@ -1008,9 +1014,12 @@ pub(crate) unsafe fn construct(
             BootTo::Home
         } else { BootTo::Login }
     } else {
-        // Nothing kept: Jellyfin sign-in. Legacy plex.tv sessions are not resumed.
-        log("boot: no session — Jellyfin sign-in");
-        BootTo::Login
+        let landing = boot_without_active_user(&crate::jf::store::roster());
+        match landing {
+            BootTo::Profiles => log("boot: saved Jellyfin users without an active sign-in"),
+            _ => log("boot: no session — Jellyfin sign-in"),
+        }
+        landing
     }
     };
     // Controlled Home constructs its App before executing the same bootstrap command path.
@@ -1347,6 +1356,7 @@ pub(crate) unsafe fn construct(
         }
         // Both of these enter the `Route::Login | Route::Profiles` block below, which asks as
         // soon as the account is authorized — earlier than here, and before the picker.
+        BootTo::Profiles => AppArg::Profiles,
         BootTo::Login => AppArg::Login,
     };
     // (dev: /tmp/nativejelly-acct used to open the profile menu HERE, beside a
@@ -1640,4 +1650,28 @@ pub(crate) unsafe fn construct(
         }
     }
     Ok(app)
+}
+
+#[cfg(test)]
+mod inactive_roster_boot_tests {
+    use super::{boot_without_active_user, BootTo};
+    use crate::jf::store::{Roster, Stored};
+
+    #[test]
+    fn boot_offers_remaining_users_after_the_active_account_signs_out() {
+        let mut roster = Roster::default();
+        for user_id in ["first", "second"] {
+            roster.remember(Stored {
+                server: "http://example.test:8096".into(),
+                user_id: user_id.into(),
+                token: user_id.into(),
+                ..Stored::default()
+            });
+        }
+        assert!(roster.forget("http://example.test:8096", "second"));
+        assert!(roster.current().is_none());
+        assert!(matches!(boot_without_active_user(&roster), BootTo::Profiles));
+        assert!(roster.forget("http://example.test:8096", "first"));
+        assert!(matches!(boot_without_active_user(&roster), BootTo::Login));
+    }
 }
