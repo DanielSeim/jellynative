@@ -1,5 +1,7 @@
 # JellyNative
 
+[Deutsch](README.de.md) | English
+
 <img src="assets/jellynative-mark.png" width="104" alt="JellyNative jellyfish logo">
 
 JellyNative is an independent, unofficial Jellyfin client for LG webOS. It builds on Native Jelly’s
@@ -13,7 +15,25 @@ Follow the [installation guide](docs/jellynative-install.md), including verified
 compatibility limits. The release has its own app and service identity; original FLAC uses native
 PCM without a lossy audio substitute.
 
-![JellyNative fullscreen music player on the B4](docs/jellynative-screenshots/music-player.jpg)
+## Screenshots
+
+These screenshots were captured on a physical LG OLED B4 running JellyNative 1.0 release candidates, with an isolated Jellyfin library of generated test media.
+
+### Home
+
+![Home with movie and music libraries and recently added albums](docs/jellynative-screenshots/home.jpg)
+
+### Music library and navigation
+
+![Music library with a horizontally scrolling single-row tab bar and Genres in focus](docs/jellynative-screenshots/music-library.jpg)
+
+### Fullscreen music player
+
+![Fullscreen music player with cover artwork, playback controls and the track queue](docs/jellynative-screenshots/music-player.jpg)
+
+### Video player
+
+![Native video player showing a test film, seek bar and playback controls](docs/jellynative-screenshots/video-zoom.jpg)
 
 ## Development candidates
 
