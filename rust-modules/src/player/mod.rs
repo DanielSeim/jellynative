@@ -569,8 +569,30 @@ pub(crate) fn video_raster() -> (i32, i32) {
     SHARED.video_raster()
 }
 
+pub use video_geometry::AspectMode;
+
+pub(crate) fn aspect_mode() -> AspectMode {
+    AspectMode::from_code(TX.aspect_mode.load(Relaxed))
+}
+
+pub(crate) fn aspect_available() -> bool {
+    is_started() && seen_frame() && preview::window().is_none() && sink().crop_supported()
+}
+
+pub(crate) fn set_aspect_mode(pa: &mut adapter::PlayerAdapter, mode: AspectMode) -> bool {
+    if !aspect_available() { return false; }
+    let (Some(eng), mt) = pa.split() else { return false; };
+    if eng.stage != shared::Stage::Streaming { return false; }
+    if !pump::apply_aspect(mt, eng, mode) { return false; }
+    TX.aspect_mode.store(mode as u8, Relaxed);
+    true
+}
+
 /// The picture inside the full-screen video window, including non-square pixels.
 pub(crate) fn video_viewport(width: i32, height: i32) -> video_geometry::Viewport {
+    if aspect_mode() != AspectMode::Auto {
+        return video_geometry::Viewport { x: 0, y: 0, width, height };
+    }
     let (w, h) = SHARED.video_raster();
     video_geometry::Aspect::unpack(SHARED.video_aspect.load(std::sync::atomic::Ordering::Acquire))
         .or_else(|| video_geometry::Aspect::from_raster(w, h))
