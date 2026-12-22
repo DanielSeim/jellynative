@@ -1734,6 +1734,24 @@ impl Bridge {
                     nj_machine::idle::invalidate();
                 });
             }
+            AppFx::MediaIdentifyRead { target, reply } => {
+                nj_base::task::spawn_small("media-identify-read", move || {
+                    let _ = reply.send(crate::jf::identify::open(target));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaIdentifySearch { form, criteria, reply } => {
+                nj_base::task::spawn_small("media-identify-search", move || {
+                    let _ = reply.send(crate::jf::identify::search(&form, &criteria));
+                    nj_machine::idle::invalidate();
+                });
+            }
+            AppFx::MediaIdentifyApply { candidate, replace_images, reply } => {
+                nj_base::task::spawn_small("media-identify-apply", move || {
+                    let _ = reply.send(crate::jf::identify::apply(candidate, replace_images));
+                    nj_machine::idle::invalidate();
+                });
+            }
             AppFx::MediaArtworkRead { target, reply } => {
                 nj_base::task::spawn_small("media-artwork-read", move || {
                     let _ = reply.send(crate::jf::image_editor::open(target));
@@ -3620,7 +3638,7 @@ pub(crate) fn search_owns_input(d: &Dispatcher<AppHost>) -> bool {
 /// the legacy queue.
 /// Credentials and one-time codes are never part of a diagnostic input recording.
 pub(crate) fn private_text_field(d: &Dispatcher<AppHost>) -> bool {
-    matches!(d.top_surface_name(), Some(crate::screens::metadata_editor::NAME))
+    matches!(d.top_surface_name(), Some(crate::screens::metadata_editor::NAME | crate::screens::identify::NAME))
     || !d.surface_up() && (d.top_screen().and_then(|screen| screen.as_any())
         .is_some_and(|screen| screen.is::<crate::screens::jf_login::JfLoginScreen>())
         || matches!(d.top_arg(), Some(AppArg::Content(ContentArg::UserPreferences(preferences)))

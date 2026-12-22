@@ -685,5 +685,16 @@
   "jellyfin.artwork.previous": "Предыдущее",
   "jellyfin.artwork.next": "Следующее",
   "jellyfin.artwork.download": "Загрузить",
-  "jellyfin.artwork.no_results": "Результаты не найдены."
+  "jellyfin.artwork.no_results": "Результаты не найдены.",
+  "jellyfin.identify.title": "Распознать",
+  "jellyfin.identify.help": "Введите одно или несколько условий поиска. Удалите условие, чтобы расширить результаты поиска.",
+  "jellyfin.identify.name": "Имя",
+  "jellyfin.identify.year": "Год",
+  "jellyfin.identify.provider": "{name} ID",
+  "jellyfin.identify.results": "Результаты поиска",
+  "jellyfin.identify.replace_images": "Замена имеющихся изображений",
+  "jellyfin.identify.search": "Поиск",
+  "jellyfin.identify.submit": "Ок",
+  "jellyfin.identify.required": "Введите название или внешний ID.",
+  "jellyfin.identify.collection": "Collection"
 }
