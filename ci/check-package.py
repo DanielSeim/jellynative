@@ -600,6 +600,7 @@ FW_EXTRA = {
     "4.4.3": "issue #79's LG SK8500, read from its attached event log (docs/release-audits/v0.13.0.md)",
     "6.5.2": "the reviewer's set in issue #22",
     "6.5.3": "the owner's LG C1, read from the set (docs/release-audits/v0.8.0.md)",
+    "10.2.2": "LG OLED B4 read directly from /etc/os-release during the RC7 install and launch (docs/jellynative-install.md#release-candidate-rc7)",
     "10.3.1": "the rented Cloud Lab set (docs/webos10-resource-allocation.md)",
 }
 
