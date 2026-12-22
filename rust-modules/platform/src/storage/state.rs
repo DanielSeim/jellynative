@@ -429,9 +429,10 @@ impl CanonicalState {
             return Err(StateError::Invalid);
         }
         if self.pending_auth.is_some() {
-            if self.status == Status::Cleared {
-                return Err(StateError::Invalid);
-            }
+            // A new strict authentication may be staged after sign-out. The cleared
+            // record remains authoritative until the encrypted candidate is verified
+            // and promoted by an exact-revision CAS. The cleared-field checks below
+            // still forbid publishing any active auth or account data prematurely.
             self.pending_candidate()?;
         }
         for (index, entry) in self.operations.iter().enumerate() {
