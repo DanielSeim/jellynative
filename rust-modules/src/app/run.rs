@@ -2087,7 +2087,7 @@ fn loop_requests(app: &mut App) {
                     SignedOut::OthersRemain => AppArg::Profiles,
                     SignedOut::Nobody => AppArg::Login,
                 };
-                super::bridge::nav_root(&mut app.pages, to);
+                super::bridge::reset_account_landing(&mut app.pages, to);
             }
             // The user who opened the menu stays installed until someone else is picked, so
             // choosing them again (or BACK) costs nothing.

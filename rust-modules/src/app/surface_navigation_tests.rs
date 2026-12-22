@@ -399,6 +399,32 @@ fn player_diagnostics_hide_behind_any_open_player_overlay() {
 }
 
 #[test]
+fn sign_out_retires_the_jellyfin_preferences_before_accepting_more_input() {
+    use crate::jf::user_preferences::{Page, Preferences};
+    let _g = nj_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::with_transition(
+        Box::new(crate::ui::containers::transition::PageDip::new()));
+    let mut rig = Bridge::for_test(|| 0);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    for i in 1..20u32 { super::frame(&mut d, &mut rig, tick(i * 16), vec![]); }
+    let preferences = AppArg::Content(ContentArg::UserPreferences(Preferences {
+        sid: crate::catalog::ServerId::UNSET,
+        binding: (0, 0),
+        name: "Fixture".into(),
+        server: "Fixture".into(),
+        page: Page::Root,
+    }));
+    frame(&mut d, &mut rig, preferences.clone(), tick(320), vec![]);
+    for i in 1..20u32 { super::frame(&mut d, &mut rig, tick(320 + i * 16), vec![]); }
+    assert!(d.top_arg().is_some_and(|arg| arg.same_instance(&preferences)));
+    reset_account_landing(&mut d, AppArg::Profiles);
+    assert!(d.top_arg().is_none(), "the sign-out action must stop owning input immediately");
+    for i in 0..20u32 { super::frame(&mut d, &mut rig, tick(1000 + i * 16), vec![]); }
+    assert_eq!(d.nav.tabs.stack.depth(), 1);
+    assert!(matches!(d.top_arg(), Some(AppArg::Profiles)));
+}
+
+#[test]
 fn display_preferences_own_numeric_input_without_relaxing_private_fields() {
     use crate::jf::user_preferences::{Page, Preferences};
     let _g = nj_base::testlock::serial();
