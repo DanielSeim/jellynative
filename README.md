@@ -1,5 +1,7 @@
 # JellyNative
 
+[Deutsch](README.de.md) | English
+
 <img src="assets/jellynative-mark.png" width="104" alt="JellyNative jellyfish logo">
 
 JellyNative is an independent, unofficial Jellyfin client for LG webOS. It builds on Native Jelly’s
