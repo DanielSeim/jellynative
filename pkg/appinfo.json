@@ -1,6 +1,6 @@
 {
   "id": "io.github.danielseim.jellynative",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "vendor": "DanielSeim",
   "type": "native",
   "main": "jellynative",
