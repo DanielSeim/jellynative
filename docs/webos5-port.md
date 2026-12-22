@@ -243,7 +243,9 @@ could have revealed it except asking.
 > firmware-independent (an HEVC-only transcode target on a server without Plex Pass — fixed the
 > same day). Items 4 and 5 are implicitly settled by the same report — the reviewer browsed,
 > navigated and played with the UI composited over live video. The `UNTESTED PATH` log banners
-> are gone. Note the verification is one firmware (6.5.2): 5.x and 10/11 remain start-verified
+> are gone. The original verification was one firmware (6.5.2). JellyNative subsequently verified
+> native playback and crop composition on the B4 (10.2.2; [RC14 device record](jellynative-install.md#release-candidate-rc14)).
+> Other 5.x and 10/11 versions remain start-verified
 > only. Item 3's private-offset in-place seek stays off on `VP_EXPORTED`: webOS 5+ seeks through LG's
 > public `Seek` instead (see "The public `Seek`" below).
 

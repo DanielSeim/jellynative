@@ -32,11 +32,10 @@ extern FILE *elogf;   /* the event log (owned by the boot shim) */
  * for the same reason in reverse: naming them at link time would make the binary demand symbols
  * that webOS 4.5 does not have.
  *
- * NOTHING BELOW THE RESOLUTION IS DEVICE-VERIFIED ON WEBOS 5. The symbols are proven present and
- * the call shapes come from the two implementations that ship (Kodi and mariotaku's ss4s); that a
- * picture actually lands on the plane is not something a symbol table can tell you, and the author
- * has no webOS 5 television. Treat `VP_EXPORTED` as untested code that is known to compile and
- * known to be calling the right names.
+ * The exported-window path is physically verified on the LG B4 (webOS 10.2.2), including
+ * native video and the optional crop extension (docs/jellynative-install.md, RC14).
+ * The LG header and firmware symbol inventory establish the ABI on other versions;
+ * physical composition on each other release still requires a device test.
  * ------------------------------------------------------------------------- */
 
 /* Same layout as SDL_Rect, which has been four ints since SDL2 existed. Declared here rather than
@@ -100,8 +99,8 @@ int vp_mode(void) {
         acb.setMediaAudioData = dlsym(h, "AcbAPI_setMediaAudioData");
         /* Every pointer assigned above, checked. This list used to name seven of the eight and
          * drop `destroy` silently — which is the argument against hand-enumeration, and why
-         * `destroy` and the two unused SDL crop/property pointers are gone rather than resolved
-         * and forgotten. Add one here only when something calls it. */
+         * `destroy` and the unused SDL property pointer were removed. The optional crop
+         * extension is resolved separately because it has actual callers. */
         if (acb.create && acb.initialize && acb.setSinkType && acb.setMediaId &&
             acb.setMediaVideoData && acb.setState && acb.setDisplayWindow) {
             g_vp_mode = VP_ACB;
