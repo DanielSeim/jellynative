@@ -1775,17 +1775,10 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             hide_cursor();
             app.ptr.cur_hidden = true;
         }
-        // re-pause after a resume the INSTANT the seek's frame is on screen. `frames()` counts
-        // real "frame presented" callbacks (reset on seek), so >= 1 means the target frame is
-        // already composited — re-freezing then shows it with the shortest possible play-blip
-        // (a paused scrub must briefly Play to decode the frame; buffer-feed has no preroll).
-        if matches!(app.route(), AppArg::Player)
-            && seek_pending() < 0
-            && frames() >= 1
-            && crate::player::TX.paused_seek_target()
-                .is_some_and(|target| playpos() + 15 * 1_000_000_000 >= target)
-        {
-            crate::player::finish_paused_seek(&mut app.adapters.player);
+        // The native presentation can land on an earlier decoder keyframe. Re-pause only
+        // when the bounded post-prime decode reaches the requested position.
+        if matches!(app.route(), AppArg::Player) {
+            crate::player::tick_paused_seek(&mut app.adapters.player);
         }
 }
 

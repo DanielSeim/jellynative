@@ -168,7 +168,7 @@ On 2026-12-22, the B4 root profile installed the exact IPK; the on-device packag
 
 The intermediate [RC11 artifact](https://github.com/DanielSeim/jellynative/actions/runs/51004915001/artifacts/17524692716) (source `e8a8c4e4887a9fae3d9dd7230058231a829af2d1`) passed host/ARM, official server, Linux/Windows simulator, package, offline rebuild and promotion checks. Its IPK SHA-256 is `ff1b9354d9b473500e9ef79efa208da8b91d946dc5aaf9f752cbdc72f8e65781` and corresponding archive SHA-256 is `113e2a62862766f3c6d757f227a6d4e33f47ecf1d3546bb2d660f5c41a46a6f4`. RC11 was not physically installed; RC12 includes its sign-out and inactive-roster correction.
 
-Rootless Developer Mode installation and rollback remain unverified, as the available B4 has only a root profile. Native aspect selection, playback speed, precise arbitrary-GOP seek, physical Magic Remote pointer, comprehensive visual/performance and traffic acceptance, native local image/subtitle upload, other administrator media types, and stable publication and subsequent catalog review remain open.
+Rootless Developer Mode installation and rollback are deferred at the maintainer's direction and remain unverified, as the available B4 has only a root profile. Native aspect selection, playback speed, precise arbitrary-GOP seek, physical Magic Remote pointer, comprehensive visual/performance and traffic acceptance, native local image/subtitle upload, other administrator media types, and stable publication and subsequent catalog review remain open.
 
 ### Release candidate RC10
 
