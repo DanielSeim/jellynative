@@ -621,25 +621,33 @@ pub(crate) fn rate_available(ps: &crate::route::PlaybackSession) -> bool {
     state(ps) == PlaybackState::Playing && !TX.paused.load(Relaxed) &&
         !route::is_live(ps) && !route::is_preview(ps) && !route::is_transcoding(ps) &&
         !route::is_remux(ps) && !route::is_segmented_hls(ps) && !route::has_group_video(ps) &&
-        sink().rate_supported()
+        seek_mode() == SeekMode::NativeSeek && sink().rate_supported()
 }
 
 pub(crate) fn set_playback_rate(ps: &crate::route::PlaybackSession, pa: &mut adapter::PlayerAdapter, rate: PlaybackRate) -> bool {
     if rate == playback_rate() { return true; }
-    if !rate_available(ps) { return false; }
-    apply_playback_rate(pa, rate)
-}
-
-pub(crate) fn restore_normal_rate(pa: &mut adapter::PlayerAdapter) -> bool {
-    playback_rate() == PlaybackRate::NORMAL || apply_playback_rate(pa, PlaybackRate::NORMAL)
-}
-
-fn apply_playback_rate(pa: &mut adapter::PlayerAdapter, rate: PlaybackRate) -> bool {
-    let (Some(eng), mt) = pa.split() else { return false; };
-    if eng.stage != shared::Stage::Streaming { return false; }
-    if !unsafe { sink().set_rate(mt, rate.percent()) } { return false; }
-    TX.rate_percent.store(rate.percent(), Relaxed);
+    if !rate_available(ps) || !pa.engine().is_some_and(|eng| eng.stage == shared::Stage::Streaming) {
+        return false;
+    }
+    // A native rate transition flushes the decoder. Reposition the demuxer and
+    // change the segment before feeding the landed keyframe.
+    TX.requested_rate_percent.store(rate.percent(), Relaxed);
+    request_seek(playpos_ns());
     true
+}
+
+pub(crate) fn restore_normal_rate(_pa: &mut adapter::PlayerAdapter) -> bool {
+    if playback_rate() == PlaybackRate::NORMAL { return true; }
+    TX.requested_rate_percent.store(100, Relaxed);
+    request_seek(playpos_ns());
+    false
+}
+
+pub(super) fn set_rate_for_native_seek(mt: &MainThread) {
+    let requested = TX.requested_rate_percent.swap(0, Relaxed);
+    let rate = if requested == 0 { playback_rate().percent() } else { requested };
+    let accepted = rate == 100 || unsafe { sink().set_rate(mt, rate) };
+    TX.rate_percent.store(if accepted { rate } else { 100 }, Relaxed);
 }
 
 pub(crate) fn aspect_mode() -> AspectMode {

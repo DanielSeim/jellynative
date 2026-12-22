@@ -3353,6 +3353,7 @@ fn feed_stream(mt: &MainThread, eng: &mut Engine) {
                         eng.pending_video = None;
                         break;
                     }
+                    super::set_rate_for_native_seek(mt);
                     segment_installed = true;
                     eng.flushed = false;
                 } else if eng.flushed && super::seek_mode() != SeekMode::Segment {
