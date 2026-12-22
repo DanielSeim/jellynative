@@ -46,6 +46,8 @@ pub struct SignedIn {
     pub server_version: String,
     /// The DeviceId basis the token was minted under (see [`seat::Seat::device_user`]).
     pub device_user: String,
+    /// The installation identity used to mint this token.
+    pub install_id: String,
     /// The user's own picture as the server tagged it (`PrimaryImageTag`), `""` when they have none.
     pub image_tag: String,
 }
@@ -83,7 +85,7 @@ pub fn probe(origin: &Origin, client_id: &str) -> Result<PublicSystemInfo, AuthE
     Ok(info)
 }
 
-fn finish(info: &PublicSystemInfo, a: AuthenticationResult, device_user: &str) -> Result<SignedIn, AuthError> {
+fn finish(info: &PublicSystemInfo, a: AuthenticationResult, device_user: &str, install_id: &str) -> Result<SignedIn, AuthError> {
     if a.access_token.is_empty() || a.user.id.is_empty() {
         return Err(AuthError::Malformed);
     }
@@ -95,6 +97,7 @@ fn finish(info: &PublicSystemInfo, a: AuthenticationResult, device_user: &str) -
         server_name: info.server_name.clone(),
         server_version: info.version.clone(),
         device_user: device_user.to_string(),
+        install_id: install_id.to_string(),
         image_tag: a.user.primary_image_tag.unwrap_or_default(),
     })
 }
@@ -123,7 +126,7 @@ pub fn sign_in_with_password(origin: &Origin, client_id: &str, username: &str, p
         return Err(status_error(r.status));
     }
     let a: AuthenticationResult = serde_json::from_slice(&r.body).map_err(|_| AuthError::Malformed)?;
-    finish(&info, a, &device_user)
+    finish(&info, a, &device_user, client_id)
 }
 
 /// A QuickConnect request in flight: show [`Self::code`], poll [`quick_connect_poll`].
@@ -132,6 +135,7 @@ pub struct QuickConnect {
     pub code: String,
     secret: String,
     info: PublicSystemInfo,
+    install_id: String,
 }
 
 /// `GET /QuickConnect/Enabled` then `POST /QuickConnect/Initiate`.
@@ -154,13 +158,13 @@ pub fn quick_connect_start(origin: &Origin, client_id: &str) -> Result<QuickConn
     if q.secret.is_empty() || q.code.is_empty() {
         return Err(AuthError::Malformed);
     }
-    Ok(QuickConnect { code: q.code, secret: q.secret, info })
+    Ok(QuickConnect { code: q.code, secret: q.secret, info, install_id: client_id.to_owned() })
 }
 
 /// One poll: `Ok(None)` while the code is not yet approved, `Ok(Some)` once it is.
-pub fn quick_connect_poll(origin: &Origin, client_id: &str, qc: &QuickConnect) -> Result<Option<SignedIn>, AuthError> {
+pub fn quick_connect_poll(origin: &Origin, qc: &QuickConnect) -> Result<Option<SignedIn>, AuthError> {
     credential_may_go(origin)?;
-    let c = crate::catalog::unregistered_client(origin.clone(), "", client_id);
+    let c = crate::catalog::unregistered_client(origin.clone(), "", &qc.install_id);
     let j = Jf::for_sign_in(&c, "");
     let auth = j.auth_header();
     let path = super::api::Q::new("/QuickConnect/Connect").s("secret", &qc.secret).build();
@@ -181,7 +185,7 @@ pub fn quick_connect_poll(origin: &Origin, client_id: &str, qc: &QuickConnect) -
         return Err(status_error(r.status));
     }
     let a: AuthenticationResult = serde_json::from_slice(&r.body).map_err(|_| AuthError::Malformed)?;
-    finish(&qc.info, a, "").map(Some)
+    finish(&qc.info, a, "", &qc.install_id).map(Some)
 }
 
 /// Someone a server lists on its sign-in screen (`GET /Users/Public`): who they are and whether
@@ -371,10 +375,10 @@ mod tests {
         let a: AuthenticationResult = serde_json::from_slice(
             br#"{"AccessToken":"t","ServerId":"srv","User":{"Id":"u1","Name":"Alex","PrimaryImageTag":"p1"}}"#,
         ).unwrap();
-        assert_eq!(finish(&info, a, "alex").unwrap().image_tag, "p1");
+        assert_eq!(finish(&info, a, "alex", "fixture-install").unwrap().image_tag, "p1");
         let a: AuthenticationResult =
             serde_json::from_slice(br#"{"AccessToken":"t","User":{"Id":"u1","Name":"Alex"}}"#).unwrap();
-        assert_eq!(finish(&info, a, "alex").unwrap().image_tag, "");
+        assert_eq!(finish(&info, a, "alex", "fixture-install").unwrap().image_tag, "");
 
         assert_eq!(image_tag_of_me(br#"{"Id":"u1","Name":"Alex","PrimaryImageTag":"p2"}"#), Some("p2".into()));
         assert_eq!(image_tag_of_me(br#"{"Id":"u1","Name":"Alex"}"#), Some(String::new()));
@@ -392,6 +396,7 @@ mod tests {
             server_name: "Home".into(),
             server_version: "12.0.0".into(),
             device_user: "cursor".into(),
+            install_id: "fixture-install".into(),
             image_tag: String::new(),
         };
         let seat = s.seat();

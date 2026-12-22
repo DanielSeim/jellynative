@@ -508,7 +508,12 @@ pub(super) fn install_pms_owned(
     pin: Option<&crate::catalog::ResolvePin>,
     install: &crate::auth::owner::ReadyInstall,
 ) -> crate::stores::EndpointRefreshSet {
-    if let crate::auth::owner::ReadyInstall::PrimaryAndExtras(extras) = install {
+    if let Some(user) = crate::jf::store::current().filter(|user| user.origin().as_ref() == Some(origin)) {
+        let id = if user.install_id.is_empty() {
+            crate::jf::store::install_id(&crate::catalog::session::peek().client_id)
+        } else { user.install_id };
+        crate::auth::install_captured_registry(origin, address, token, tier, pin, &[], Some(&id));
+    } else if let crate::auth::owner::ReadyInstall::PrimaryAndExtras(extras) = install {
         crate::auth::install_captured_registry(origin, address, token, tier, pin, extras, None);
     }
     activate_server_owned(bridge)
@@ -878,6 +883,9 @@ pub(crate) unsafe fn construct(
         .then(|| crate::jf::store::load(&session)).flatten()
         .and_then(|s| s.origin().map(|origin| (origin, s)));
     if let Some((origin, stored)) = &jf_stored {
+        if !stored.install_id.is_empty() {
+            session.client_id = stored.install_id.clone();
+        }
         crate::jf::seat::register_with(origin, stored.seat());
         log(&format!("boot: stored Jellyfin sign-in at {}", origin.log_form()));
         // A server reached without encryption gets its token only after it has answered, here and

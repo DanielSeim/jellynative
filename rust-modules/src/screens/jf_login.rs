@@ -1899,6 +1899,7 @@ mod tests {
             server_name: "Living Room".into(),
             server_version: "10.11.0".into(),
             device_user: "sam".into(),
+            install_id: "fixture-install".into(),
             image_tag: String::new(),
         };
         store::set_live(Some(Stored::new(&origin, &signed_in)));

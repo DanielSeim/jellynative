@@ -18,7 +18,7 @@ fn answer(what: &str, reply: Sender<JfAuthReply>, work: impl FnOnce() -> JfAuthR
 }
 
 pub(super) fn execute(bridge: &mut super::bridge::Bridge, command: JfAuthCmd) {
-    let client_id = crate::catalog::session::peek().client_id.clone();
+    let client_id = crate::jf::store::install_id(&crate::catalog::session::peek().client_id);
     match command {
         // A server that answers only over plain http, in a build that will not send a credential
         // there on its own, is admitted at once when the person already allowed it (the probe has
@@ -54,7 +54,7 @@ pub(super) fn execute(bridge: &mut super::bridge::Bridge, command: JfAuthCmd) {
             JfAuthReply::QuickConnect(crate::jf::auth::quick_connect_start(&origin, &client_id))
         }),
         JfAuthCmd::QuickConnectPoll { origin, qc, reply } => answer("jf quick connect", reply, move || {
-            JfAuthReply::Polled(crate::jf::auth::quick_connect_poll(&origin, &client_id, &qc))
+            JfAuthReply::Polled(crate::jf::auth::quick_connect_poll(&origin, &qc))
         }),
         JfAuthCmd::Adopt { origin, signed_in } => adopt(bridge, origin, signed_in),
         JfAuthCmd::PublicUsers { origin, reply } => answer("jf public users", reply, move || {
@@ -70,7 +70,8 @@ pub(super) fn execute(bridge: &mut super::bridge::Bridge, command: JfAuthCmd) {
                 return;
             };
             answer("jf check user", reply, move || {
-                let verdict = crate::jf::auth::check_token(&origin, &client_id, &user.token, &user.device_user);
+                let id = if user.install_id.is_empty() { &client_id } else { &user.install_id };
+                let verdict = crate::jf::auth::check_token(&origin, id, &user.token, &user.device_user);
                 // The picture as the server has it now, recorded before the switch it precedes: a
                 // user kept without one (or who changed it) wears it from their first frame.
                 if let Ok(Some(tag)) = &verdict {
@@ -236,7 +237,9 @@ pub(super) fn sign_out_and_forget_server() {
 fn revoke(stored: Stored, last_allowed: bool) {
     let Some(origin) = stored.origin() else { return };
     crate::jf::seat::forget(&origin);
-    let client_id = crate::catalog::session::peek().client_id.clone();
+    let client_id = if stored.install_id.is_empty() {
+        crate::jf::store::install_id(&crate::catalog::session::peek().client_id)
+    } else { stored.install_id.clone() };
     nj_base::task::spawn_small("jf sign-out", move || {
         let server_id = crate::jf::ids::normalize(&stored.server_id);
         if last_allowed {
@@ -314,9 +317,16 @@ pub(super) fn step_plaintext(now: u32) {
         let outcome = crate::jf::plaintext::admit(&origin, &server_id);
         let admitted = outcome.is_ok();
         if admitted {
-            // The registry blanked this server's token when its grant ended: put it back.
-            crate::catalog::install(&origin, &user.token, None, crate::catalog::ConnectionFacts::default());
-            log(&format!("jf: unencrypted connection to {} proved again — reconnected", origin.log_form()));
+            // A cleared generic session can have no cached client id. The Jellyfin token
+            // already carries its own installation identity, so re-admit with that identity.
+            let client_id = if user.install_id.is_empty() {
+                crate::jf::store::install_id(&crate::catalog::session::peek().client_id)
+            } else { user.install_id.clone() };
+            let sid = crate::catalog::register_captured_origin_with_connection(
+                "", &origin, &user.token, None, &client_id, crate::catalog::ConnectionFacts::default());
+            if crate::catalog::set_current(sid) {
+                log(&format!("jf: unencrypted connection to {} proved again — reconnected", origin.log_form()));
+            }
         }
         let mut r = READMIT.lock().unwrap_or_else(|e| e.into_inner());
         r.in_flight = false;

@@ -160,6 +160,9 @@ pub struct Stored {
     /// a different basis would present the token from a device the server never issued it to.
     #[serde(default)]
     pub device_user: String,
+    /// Install identity used when this access token was issued. Older accounts inherit the boot identity.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub install_id: String,
     /// The user's picture as the server tagged it (`PrimaryImageTag`); `""` when they have none
     /// or a build that did not record it kept them. Not written while empty, so a record with no
     /// picture is byte-for-byte what an earlier build wrote.
@@ -231,6 +234,7 @@ impl Stored {
             server_name: s.server_name.clone(),
             server_version: s.server_version.clone(),
             device_user: s.device_user.clone(),
+            install_id: s.install_id.clone(),
             image_tag: s.image_tag.clone(),
             deck_hidden: Vec::new(),
             music_browse: Vec::new(),
@@ -1150,6 +1154,18 @@ pub fn roster() -> Roster {
     with_roster(|r| r.clone())
 }
 
+/// Prefer the identity already attached to a saved Jellyfin token. A cleared or inaccessible
+/// generic session cache cannot supply one, so keep a process-local fallback until sign-in stores it.
+pub(crate) fn install_id(fallback: &str) -> String {
+    let roster = roster();
+    let saved = roster.current().filter(|user| !user.install_id.is_empty())
+        .or_else(|| roster.users.iter().find(|user| !user.install_id.is_empty()));
+    if let Some(user) = saved { return user.install_id.clone(); }
+    if !fallback.is_empty() { return fallback.to_owned(); }
+    static FALLBACK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FALLBACK.get_or_init(crate::catalog::session::new_client_id).clone()
+}
+
 /// The sign-in this process is running on, if it is a Jellyfin one.
 pub fn current() -> Option<Stored> {
     with_roster(|r| r.current().cloned())
@@ -1167,7 +1183,21 @@ fn candidates() -> Vec<PathBuf> {
 /// Read the kept roster — the one `session` (the record boot just loaded) carries, else the first
 /// file candidate holding a usable one — and make it the live one. Answers the active user.
 pub fn load(session: &Session) -> Option<Stored> {
-    let roster = from_session(session).or_else(|| load_from(&candidates())).unwrap_or_default();
+    let mut roster = from_session(session).or_else(|| load_from(&candidates())).unwrap_or_default();
+    // Legacy records contain only the per-user DeviceId suffix. Bind them once to the
+    // installation identity available at boot, so subsequent cache clears cannot change it.
+    if roster.users.iter().any(|user| user.install_id.is_empty()) {
+        let id = roster.users.iter().find(|user| !user.install_id.is_empty())
+            .map(|user| user.install_id.clone())
+            .unwrap_or_else(|| if session.client_id.is_empty() {
+                crate::catalog::session::new_client_id()
+            } else { session.client_id.clone() });
+        for user in &mut roster.users {
+            if user.install_id.is_empty() { user.install_id = id.clone(); }
+        }
+        let updated = roster.clone();
+        let _ = nj_base::storage_worker::submit_retained(move || persist(&updated));
+    }
     let active = roster.current().cloned();
     with_roster(|r| *r = roster);
     nj_platform::i18n::set_date_locale(active.as_ref().map_or_else(Default::default, |user| user.date_locale));
@@ -1245,6 +1275,7 @@ mod tests {
             server_name: "Home".into(),
             server_version: "12.0.0".into(),
             device_user: "cursor".into(),
+            install_id: "fixture-install".into(),
             image_tag: String::new(),
         }
     }
@@ -1266,6 +1297,24 @@ mod tests {
         let back: Stored = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert_eq!(back.origin(), Some(origin.clone()));
         assert_eq!(RecentServer::of(&back).origin(), Some(origin));
+    }
+
+    #[test]
+    fn saved_jellyfin_identity_survives_an_empty_generic_session_cache() {
+        let _g = nj_base::testlock::serial();
+        forget_everything();
+        let fallback = install_id("");
+        assert!(!fallback.is_empty());
+        assert_eq!(install_id(""), fallback);
+        let origin = Origin::parse("https://fixture.example:443").unwrap();
+        let user = Stored::new(&origin, &signed_in());
+        remember(user.clone());
+        assert_eq!(install_id(""), "fixture-install");
+        assert_eq!(install_id("different-generic-id"), "fixture-install");
+        let record = roster().to_value().unwrap();
+        let restored = Roster::from_value(&record).unwrap();
+        assert_eq!(restored.current().unwrap().install_id, user.install_id);
+        forget_everything();
     }
 
     #[test]
