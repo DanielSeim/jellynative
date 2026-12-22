@@ -30,6 +30,8 @@ description: |
   * Your Jellyfin Home, favorites, movies, series, music libraries, playlists, search and Live TV.
   * Remote navigation and horizontally scrolling single-row library tabs, in German and English.
   * Native video playback, audio and subtitle selection, seek, resume, queue, and quality controls.
+  * Native aspect selection on supported exported-window firmware and playback speed on
+    supported seekable direct video. The device record describes the measured rates and limits.
   * Fullscreen original music playback, albums, artists, songs, shuffle, repeat and background playback.
   * Original FLAC is decoded to PCM without a lossy substitute. The system audio sink can
     resample that PCM according to the television's own output configuration.
