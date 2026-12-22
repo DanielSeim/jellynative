@@ -25,9 +25,11 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 - Benchmark on real hardware. Targets (not measured claims): 60 FPS where feasible, input response below 50 ms, cold start below 5 s.
 - Preserve the existing patched web client as a separate fallback during development.
 
-## Current release acceptance
+## Current release — 1.0.0
 
-The 1.0.0 production candidate RC21 has passed the exact-source software gates,
+[JellyNative 1.0.0](https://github.com/DanielSeim/jellynative/releases/tag/v1.0.0)
+was published as a stable release on 22 December 2026. The accepted production candidate
+RC21 passed the exact-source software gates,
 isolated corresponding-source reconstruction, promotion rehearsal and final LG OLED B4
 hardware acceptance on 22 December 2026. The accepted original IPK is identified by
 SHA-256 `76fd1df9876da2db94db8f1dbd0219582a7f410bc95dc8f14c3903b0f4c1988f`.
@@ -45,7 +47,7 @@ and [release audit](docs/release-audits/v1.0.0.md) record the exact artifact and
 | 0.7 Music playback | Implemented, original FLAC, fullscreen and remote queue transitions verified on B4. |
 | 0.8 Settings and localization | Implemented, persisted account preferences and German/English native software evidence, with German B4 UI. |
 | 0.9 Beta audit | Passed hosted gates, bounded B4 performance/privacy observations, and isolated corresponding-source reconstruction. |
-| 1.0 Stable | Exact RC21 physically accepted; GitHub publication promotes this original IPK and verifies public assets. |
+| 1.0 Stable | Released. Exact RC21 physically accepted and promoted; all seven public download checks passed. |
 
 Standard Developer Mode installation without root and rollback are deferred by the
 maintainer. Further device work includes the physical Magic Remote pointer,
