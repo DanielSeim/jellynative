@@ -145,6 +145,25 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### Release candidate RC10
+
+The [RC10 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50995947346/artifacts/17520484263) was built from exact source `9f8b1e0b4b2c3201f67c4ec8aecc7071b1d03668`. The IPK is 25,211,502 bytes and corresponding source archive 101,263,924 bytes. Independently verified SHA-256 digests:
+
+- IPK: `2ac90d0e9b61ace0fb2ba5e253b977f8ae5e2240fda3e67427ad658ec81c03db`
+- Corresponding source: `8d65e3a82057c9a4f6129916bf00bcfb3baef956a580030d712a249e56b4835f`
+- Source snapshot: `f0407fba7edfdd8d9f5c67030447f45b260fbee31b10589da25418b85045e17b`
+
+[Host and ARM checks](https://github.com/DanielSeim/jellynative/actions/runs/50995947364), [official server contract](https://github.com/DanielSeim/jellynative/actions/runs/50995952716), [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/50995957437), stable packaging, isolated offline reconstruction and promotion rehearsal passed. macOS was skipped. The reconstructed package differed only in its main executable (SHA-256 of reconstructed IPK `d7634fe49f316db05790c54c2b5a4242ffe7441de02dd682eeda1963568952a2`).
+
+On 2026-12-22, installation using the B4 root profile verified the original IPK digest on the television. The running native executable matched SHA-256 `6e6e1aa5a3781bcf33433731031ecd5dea22a0cbed495e2b47a9764c6f3b3a3d`, the storage helper matched `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73`, and the app ran jailed as UID 5489. The original account remained in the chooser; device tests used a separate synthetic account and unmodified Jellyfin 10.11.11.
+
+| Physical check | RC10 observation |
+| --- | --- |
+| Single-row library navigation | German music header initially showed Alben, Vorschläge, Albuminterpreten and Interpreten with right chevron. Directional input reached Wiedergabelisten, Titel and Genres, with complete labels and a left chevron. Selecting Titel opened the first 60 of 63 synthetic tracks. Six left inputs returned focus to Alben. No wrapping or clipped visible tab labels was observed. After original FLAC playback started in fullscreen and was paused, Back returned to the library with the additional Player shortcut. Six right inputs again reached Genres, with complete labels and all four utility icons visible; reopening Player and pressing Stop removed that shortcut. |
+| Paused audio track change | H.264 synthetic fixture paused at visible frame 7.833 s, German AAC mono selected. Choosing English AAC mono restored a visible paused frame at 0.333 s without pressing Play. The server reported DirectPlay, no transcoding, paused at 0.291 s. This verifies recovery from black buffering; precise long-GOP position restoration remains open. |
+
+The initial-seek mailbox race correction merged after this candidate and has separate green host, ARM and Linux/Windows simulator evidence in [PR 227](https://github.com/DanielSeim/jellynative/pull/227). It is not part of this installed IPK. Developer Mode installation and rollback without root remain pending. Pointer interaction, native speed and aspect controls, precise arbitrary-GOP seek, complete performance and traffic acceptance and subsequent stable publication remain open.
+
 ### Release candidate RC9
 
 The [RC9 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/50984658571/artifacts/17515739408) was built from exact source `23f7b9eebe33311da1fde3f6c6ea9b0bac30efde`. The IPK is 25,223,880 bytes and corresponding source archive 101,260,446 bytes. Independently verified SHA-256 digests:
