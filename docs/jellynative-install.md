@@ -192,6 +192,19 @@ are explicitly deferred. Physical Magic Remote pointer interaction, input-to-pho
 latency, broader firmware and external audio-output tests remain open. No result from
 a simulator or earlier candidate is attributed to the exact RC21 hardware run.
 
+### JellyNative 1.0.1 executable upgrade (22 December 2026)
+
+The exact [maintenance release candidate](https://github.com/DanielSeim/jellynative/actions/runs/51083460771) from commit `287f83d8eba1bfcd4860bf96036af8d16ede8f58` was installed over the stable 1.0.0 app on the LG OLED B4 (webOS 10.2.2) through the existing root connection. The IPK SHA-256 was `03a4085963c28770bf5b42f9802fc8ed76db96e4a363288abb8bfc64c6cec732`. The installer replaced both executable filenames and the app and service descriptors, and neither former filename remained installed. The app ID and LS2 service ID remained `io.github.danielseim.jellynative` and `io.github.danielseim.jellynative.storage`.
+
+| Installed executable and cold-started process | SHA-256 |
+|---|---|
+| `jellynative` | `b369e01a1a6caa81622c2ad7bbf4e92e37924c9d08afb5ceb36d6282fc7f2c62` |
+| `jellynative-storage` | `86d5ce7a780dccee73db584cbd045df2b47aeeb07e9651fc3fceae86c8355ff8` |
+
+Both running processes matched their package entries byte-for-byte, with UID 5489 inside the app jail. The cold launch reached Jellyfin sign-in, and the private storage service activated and responded. The previously signed-out test installation logged a rejected canonical session write (`InvalidSchema`) during boot. The diagnostic confirms communication with the helper, but successful authenticated state persistence was not re-tested in this upgrade. No household account or playback record was used. Full physical playback acceptance for 1.0.0 is documented above, and rootless installation and rollback remain deferred.
+
+The exact source [host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51083446824) and [Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51083457887) passed. The corresponding source rebuilt independently, the promotion rehearsal passed, and the firmware database check reported `All OK` for both renamed executables against all nine tested inventories. The executable-name firmware check grades startup imports, not playback. See the [1.0.1 technical audit](https://github.com/DanielSeim/jellynative/blob/release/v1.0/docs/release-audits/v1.0.1.md).
+
 ### Initial B4 installation (15 December 2026)
 
 On 15 December 2026 the Dev Manager installed the
