@@ -301,10 +301,10 @@
   "jellyfin.login.step_server": "Крок 1 з 2",
   "jellyfin.login.step_sign_in": "Крок 2 з 2",
   "jellyfin.login.step_quick_connect": "Крок 2 з 2 · Quick Connect",
-  "jellyfin.login.title_server": "Падключыцеся да сервера",
+  "jellyfin.login.title_server": "Выбраць сервер",
   "jellyfin.login.title_sign_in": "Увайсці ў {server}",
   "jellyfin.login.title_quick_connect": "Пацвердзіце гэты тэлевізар",
-  "jellyfin.login.port_hint": "Укажыце порт. Jellyfin выкарыстоўвае 8096, калі яго не змянялі.",
+  "jellyfin.login.port_hint": "Для IP-адраса выкарыстоўваецца порт 8096, калі не пазначаны іншы.",
   "jellyfin.login.recent": "Нядаўні",
   "jellyfin.login.or": "або",
   "jellyfin.login.qc_step_open": "Адкрыйце Jellyfin на тэлефоне або камп’ютары, дзе вы ўжо ўвайшлі.",
@@ -704,5 +704,14 @@
   "jellyfin.identify.submit": "ОК",
   "jellyfin.identify.required": "Увядзіце імя або знешні ідэнтыфікатар.",
   "jellyfin.identify.collection": "Collection",
-  "jellyfin.artwork.action": "Рэдагаваць выявы"
+  "jellyfin.artwork.action": "Рэдагаваць выявы",
+  "jellyfin.login.scan": "Знайсці серверы",
+  "jellyfin.login.scanning": "Пошук сервераў…",
+  "jellyfin.login.discovered": "Даступныя серверы",
+  "jellyfin.login.none_found": "У лакальнай сетцы серверы не знойдзены.",
+  "jellyfin.login.scan_failed": "Пошук сервераў недаступны.",
+  "jellyfin.login.more_servers": "Іншыя серверы",
+  "jellyfin.detail.load_failed": "Не ўдалося загрузіць звесткі. Вярніцеся назад і паспрабуйце зноў.",
+  "jellyfin.login.add_server": "Дадаць сервер",
+  "jellyfin.login.back_servers": "Назад"
 }

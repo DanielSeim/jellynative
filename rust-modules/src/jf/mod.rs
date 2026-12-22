@@ -17,6 +17,7 @@
 #![allow(dead_code)]
 
 pub mod address;
+pub(crate) mod discovery;
 mod api;
 pub mod auth;
 pub mod blurhash;

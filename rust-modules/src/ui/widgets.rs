@@ -2426,14 +2426,12 @@ fn draw_tv_profile(p: Painter, frame: Rect, profile: Option<ProfileChipRead<'_>>
     crate::ui::icons::draw(p, crate::ui::icons::Icon::User, frame, ink);
 }
 
-/// One small bundled mark, uploaded on the render thread when this header first appears.
+/// Bundled JellyNative branding with render-thread texture ownership.
 #[derive(Default)]
-pub(crate) struct TvHomeHeader { logo: u32, prepared: bool }
+pub(crate) struct BrandMark { logo: u32, prepared: bool }
 
-impl TvHomeHeader {
-    pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
-        favorites: bool, focus: Option<TvHomeControl>, syncplay: bool, group_active: bool, player_available: bool) {
-        use crate::ui::icons::Icon;
+impl BrandMark {
+    pub(crate) fn draw(&mut self, p: Painter, frame: Rect) {
         if !self.prepared {
             self.prepared = true;
             let png = include_bytes!("../../../assets/jellynative-header-logo.png");
@@ -2441,10 +2439,25 @@ impl TvHomeHeader {
                 self.logo = nj_gfx::img::img_upload_rgba(rgba.as_ptr(), w as i32, h as i32);
             }
         }
-        theme::draw_stock_header(p, Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT));
         if self.logo != 0 {
-            p.tex(self.logo, Rect::new(27.0, 22.0, 74.0, 74.0), 0.0, theme::TINT_WHITE);
+            p.tex(self.logo, frame, 0.0, theme::TINT_WHITE);
         }
+    }
+}
+
+impl Drop for BrandMark {
+    fn drop(&mut self) { nj_gfx::gfx::delete_tex(self.logo); }
+}
+
+#[derive(Default)]
+pub(crate) struct TvHomeHeader { brand: BrandMark }
+
+impl TvHomeHeader {
+    pub(crate) fn draw(&mut self, p: Painter, chrome: ChromeRead<'_>, clock: &CStr,
+        favorites: bool, focus: Option<TvHomeControl>, syncplay: bool, group_active: bool, player_available: bool) {
+        use crate::ui::icons::Icon;
+        theme::draw_stock_header(p, Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, TvHomeControl::HEIGHT));
+        self.brand.draw(p, Rect::new(27.0, 22.0, 74.0, 74.0));
         for (index, control) in [TvHomeControl::Home, TvHomeControl::Favorites].into_iter().enumerate() {
             let Some(label) = chrome.labels.labels.get(index).and_then(|label| CString::new(label.as_str()).ok()) else { continue };
             let selected = (control == TvHomeControl::Favorites) == favorites;
@@ -2465,10 +2478,6 @@ impl TvHomeHeader {
         Label::new(clock.as_ptr(), 27, theme::stock_header_ink())
             .h(HAlign::Right).draw(p, Rect::new(1758.0, 22.0, 119.0, 75.0));
     }
-}
-
-impl Drop for TvHomeHeader {
-    fn drop(&mut self) { nj_gfx::gfx::delete_tex(self.logo); }
 }
 
 /// Read-only account image and formatted clock for a library header.

@@ -1232,7 +1232,7 @@
     "description": "Jellyfin sign-in: small step label above the title while a Quick Connect code is shown (Quick Connect is Jellyfin's feature name)"
   },
   "jellyfin.login.title_server": {
-    "value": "Connect to your server",
+    "value": "Select server",
     "description": "Jellyfin sign-in: title while the server address is asked for"
   },
   "jellyfin.login.title_sign_in": {
@@ -1247,7 +1247,7 @@
     "description": "Jellyfin sign-in: title while a Quick Connect code waits to be approved from another device"
   },
   "jellyfin.login.port_hint": {
-    "value": "Include the port. Jellyfin uses 8096 unless it was changed.",
+    "value": "Port 8096 is used for an IP address unless you specify another.",
     "description": "Jellyfin sign-in: hint under the server address field"
   },
   "jellyfin.login.recent": {
@@ -2900,5 +2900,41 @@
   "jellyfin.artwork.action": {
     "value": "Edit images",
     "description": "Stock menu action for editing images"
+  },
+  "jellyfin.login.scan": {
+    "value": "Find servers",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.scanning": {
+    "value": "Searching for servers…",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.discovered": {
+    "value": "Available servers",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.none_found": {
+    "value": "No servers found on the local network.",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.scan_failed": {
+    "value": "Server search unavailable.",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.more_servers": {
+    "value": "More servers",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.detail.load_failed": {
+    "value": "Unable to load details. Go back and try again.",
+    "description": "Jellyfin server selection or detail loading"
+  },
+  "jellyfin.login.add_server": {
+    "value": "Add server",
+    "description": "Jellyfin server selection action"
+  },
+  "jellyfin.login.back_servers": {
+    "value": "Back",
+    "description": "Jellyfin server selection action"
   }
 }

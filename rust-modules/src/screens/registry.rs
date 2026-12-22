@@ -340,6 +340,7 @@ pub(crate) enum AppFx {
 /// main-thread handoff that makes a sign-in the running account. Carries a password, so the
 /// controlled recorder refuses it like [`PreferenceCmd`].
 pub(crate) enum JfAuthCmd {
+    Discover { reply: std::sync::mpsc::Sender<JfAuthReply> },
     Probe { candidates: Vec<crate::catalog::Origin>, reply: std::sync::mpsc::Sender<JfAuthReply> },
     Password {
         origin: crate::catalog::Origin,
@@ -370,6 +371,7 @@ pub(crate) enum JfAuthCmd {
 }
 
 pub(crate) enum JfAuthReply {
+    Discovered(Result<Vec<crate::jf::discovery::Server>, ()>),
     Probed(Result<(crate::catalog::Origin, crate::jf::models::PublicSystemInfo), crate::jf::auth::AuthError>),
     SignedIn(Result<crate::jf::auth::SignedIn, crate::jf::auth::AuthError>),
     QuickConnect(Result<crate::jf::auth::QuickConnect, crate::jf::auth::AuthError>),
