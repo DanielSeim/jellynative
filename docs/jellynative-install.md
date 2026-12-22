@@ -205,6 +205,25 @@ Both running processes matched their package entries byte-for-byte, with UID 548
 
 The exact source [host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51083446824) and [Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51083457887) passed. The corresponding source rebuilt independently, the promotion rehearsal passed, and the firmware database check reported `All OK` for both renamed executables against all nine tested inventories. The executable-name firmware check grades startup imports, not playback. See the [1.0.1 technical audit](https://github.com/DanielSeim/jellynative/blob/release/v1.0/docs/release-audits/v1.0.1.md).
 
+### JellyNative 1.0.2 account persistence (22 December 2026)
+
+On the LG OLED B4 (webOS 10.2.2), the signed-out 1.0.1 package reproduced `session: storage helper rejected commit code=Invalid` and `InvalidSchema` on a cold launch. Quick Connect to an isolated local Jellyfin protocol fixture succeeded, but the client logged that the canonical session record did not take the sign-in and wrote a 1,561-byte Jellyfin fallback file. A cold app restart restored that mock account from the fallback. The mock verified the fixture access token on `/Users/Me`. The fixture user was then signed out through the real native profile settings.
+
+The corrected [1.0.2 production candidate](https://github.com/DanielSeim/jellynative/actions/runs/51092543091), source commit `d4dacd04a1efe5c350f0a56c249346fdfef3f236`, was installed over the signed-out 1.0.1 package using the root SSH installation path. The exact candidate SHA-256 was `b859a88153f59fab34499cbef5661359fd0621038915b0ab34b4bd7fab149848`.
+
+| Physical verification | Result |
+|---|---|
+| Installed and running native application hash | `64986e704a1d8ce22404cf071ed81c97e394ade5ac3f56a274478e7e4e941150` — matched, UID 5489 |
+| Installed and executing private storage helper hash | `bd8e2a156984623ff2c41616e255eca1526097c83d8ee595776d956a2b8f6b5c` — matched, UID 5489 |
+| First cold boot after upgrade from signed-out 1.0.1 | Reached native sign-in without the previously reproduced Invalid or InvalidSchema diagnostics. |
+| Quick Connect to the isolated fixture | The mock account authenticated, Home loaded and all known Jellyfin fallback paths were absent after the save. |
+| Cold app restart | The stored sign-in opened Home automatically. Successful token-validated `/Users/Me` requests increased from six to ten, rejected requests stayed at zero, and successful authentication exchanges stayed at one. No fallback file was recreated and no manual authentication occurred. The account name in the native profile matched the fixture. |
+| Sign-out and subsequent cold app restart | The current fixture account was signed out through the native Settings menu. The restarted app reached sign-in with no fresh authenticated request, no fallback account file and no InvalidSchema diagnostic. |
+
+The defect was an inconsistency in the canonical-state validator. A strict Keymanager replacement required persisting an encrypted pending candidate first, but the validator rejected every pending candidate while the previous account status was Cleared. The fix allows only the already validated candidate transition and retains the existing authenticated readback, exact-revision compare-and-swap and cancellation logic. The first-stage record still exposes no active account data. Two dedicated tests reproduced the error before the correction and passed afterward. The isolated native storage suite passed all 111 tests.
+
+The exact-source [host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51092535314), [Linux simulator and Windows launcher](https://github.com/DanielSeim/jellynative/actions/runs/51092535100), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51092540554), and [corresponding-source reconstruction and candidate promotion rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/51092543091) passed. The [technical audit](https://github.com/DanielSeim/jellynative/blob/release/v1.0/docs/release-audits/v1.0.2.md) records the generated release evidence. No household account, actual credential or playback record was used. The mock was shut down and the panel returned to Screen Off. A full power cycle of the TV, rootless installation, rollback, and additional firmware tests remain unverified.
+
 ### Initial B4 installation (15 December 2026)
 
 On 15 December 2026 the Dev Manager installed the
