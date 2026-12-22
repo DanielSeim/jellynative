@@ -375,10 +375,10 @@ mod tests {
         let a: AuthenticationResult = serde_json::from_slice(
             br#"{"AccessToken":"t","ServerId":"srv","User":{"Id":"u1","Name":"Alex","PrimaryImageTag":"p1"}}"#,
         ).unwrap();
-        assert_eq!(finish(&info, a, "alex").unwrap().image_tag, "p1");
+        assert_eq!(finish(&info, a, "alex", "fixture-install").unwrap().image_tag, "p1");
         let a: AuthenticationResult =
             serde_json::from_slice(br#"{"AccessToken":"t","User":{"Id":"u1","Name":"Alex"}}"#).unwrap();
-        assert_eq!(finish(&info, a, "alex").unwrap().image_tag, "");
+        assert_eq!(finish(&info, a, "alex", "fixture-install").unwrap().image_tag, "");
 
         assert_eq!(image_tag_of_me(br#"{"Id":"u1","Name":"Alex","PrimaryImageTag":"p2"}"#), Some("p2".into()));
         assert_eq!(image_tag_of_me(br#"{"Id":"u1","Name":"Alex"}"#), Some(String::new()));
