@@ -178,11 +178,24 @@ pub(super) enum SignedOut {
     Nobody,
 }
 
+/// A repeated sign-out after the active Jellyfin user has been removed must preserve the roster.
+fn inactive_sign_out(roster: &crate::jf::store::Roster) -> SignedOut {
+    if !roster.users.is_empty() {
+        SignedOut::OthersRemain
+    } else if roster.recent.is_some() {
+        SignedOut::Nobody
+    } else {
+        SignedOut::NotJellyfin
+    }
+}
+
 /// **Sign the active Jellyfin user out**: forget their sign-in here at once, tell the server on a
 /// worker, and drop every registered client. Everyone else kept on this television stays, and so
 /// do the server's address and name, for the sign-in screen's *Recent* row.
 pub(super) fn sign_out() -> SignedOut {
-    let Some(live) = crate::jf::store::current() else { return SignedOut::NotJellyfin };
+    let Some(live) = crate::jf::store::current() else {
+        return inactive_sign_out(&crate::jf::store::roster());
+    };
     crate::jf::store::forget_user(&live.server, &live.user_id);
     let roster = crate::jf::store::roster();
     let left = if roster.users.is_empty() { SignedOut::Nobody } else { SignedOut::OthersRemain };
@@ -355,5 +368,31 @@ mod readmit_log_tests {
                 .is_some_and(|l| l.contains("NotJellyfin")),
             "a changed reason is logged whenever it happens"
         );
+    }
+}
+
+#[cfg(test)]
+mod sign_out_tests {
+    use super::{inactive_sign_out, SignedOut};
+    use crate::jf::store::{Roster, Stored};
+
+    #[test]
+    fn repeated_sign_out_keeps_the_other_jellyfin_user() {
+        let mut roster = Roster::default();
+        for user_id in ["first", "second"] {
+            roster.remember(Stored {
+                server: "http://example.test:8096".into(),
+                user_id: user_id.into(),
+                token: user_id.into(),
+                ..Stored::default()
+            });
+        }
+        assert!(roster.forget("http://example.test:8096", "second"));
+        assert!(roster.current().is_none());
+        assert_eq!(inactive_sign_out(&roster), SignedOut::OthersRemain);
+        assert_eq!(roster.users[0].user_id, "first");
+        assert!(roster.forget("http://example.test:8096", "first"));
+        assert_eq!(inactive_sign_out(&roster), SignedOut::Nobody);
+        assert_eq!(inactive_sign_out(&Roster::default()), SignedOut::NotJellyfin);
     }
 }

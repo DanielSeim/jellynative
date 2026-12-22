@@ -3392,8 +3392,13 @@ pub(crate) fn open_login_as(d: &mut Dispatcher<AppHost>, bridge: &mut Bridge, op
 }
 
 pub(crate) fn switch_profile(d: &mut Dispatcher<AppHost>) {
+    reset_account_landing(d, AppArg::Profiles);
+}
+
+/// Drop the outgoing account's pages, pending navigation and input before mounting its landing.
+pub(super) fn reset_account_landing(d: &mut Dispatcher<AppHost>, arg: AppArg) {
     d.reset_for_profile();
-    d.request(MachineId::Nav, NavOp::Root(AppArg::Profiles));
+    d.request(MachineId::Nav, NavOp::Root(arg));
 }
 
 /// **The OS took the screen** (SDL `0x103`/`0x104`): the tree is PARKED (§9, §12.1).
