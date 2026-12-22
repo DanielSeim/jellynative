@@ -79,7 +79,7 @@ const LEGACY_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/io.git
 /// this repository can settle; `docs/two-installs.md` §6 keeps it on the device list rather than
 /// asserting it here.) Deriving the id here means:
 ///
-///   * `pkg/nativejelly` stays ONE artifact. Nothing about the flavour reaches codegen, so there is
+///   * `pkg/jellynative` stays ONE artifact. Nothing about the flavour reaches codegen, so there is
 ///     no second `--target-dir`, no second stamp, and no way for `make deploy` to ship a binary
 ///     compiled for the other install — the identity comes from where it LANDS. That matters here
 ///     specifically: this project's classic failure is the stale artifact that make thinks is
@@ -754,10 +754,10 @@ mod tests {
     #[test]
     fn the_app_id_is_the_install_directory_and_only_a_real_one() {
         use std::path::Path;
-        let dev = "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.debug/nativejelly";
-        let hbc = "/media/cryptofs/apps/usr/palm/applications/io.github.danielseim.jellynative/nativejelly";
+        let dev = "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.debug/jellynative";
+        let hbc = "/media/cryptofs/apps/usr/palm/applications/io.github.danielseim.jellynative/jellynative";
         let nightly =
-            "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.nightly/nativejelly";
+            "/media/developer/apps/usr/palm/applications/io.github.danielseim.jellynative.nightly/jellynative";
         assert_eq!(
             super::installed_app_id(Path::new(dev)).as_deref(),
             Some("io.github.danielseim.jellynative.debug")
@@ -897,10 +897,10 @@ mod tests {
     fn only_a_real_contents_macos_layout_reads_as_a_bundle() {
         use std::path::Path;
         // No `Contents` above it → not a bundle, whatever it is called.
-        assert!(super::macos_bundle_resources(Path::new("/x/MacOS/nativejelly")).is_none());
+        assert!(super::macos_bundle_resources(Path::new("/x/MacOS/jellynative")).is_none());
         // Right shape, but `Resources/` does not exist on this filesystem → still None, because
         // the point of the probe is finding the payload, not recognising a layout.
-        assert!(super::macos_bundle_resources(Path::new("/x/Contents/MacOS/nativejelly")).is_none());
+        assert!(super::macos_bundle_resources(Path::new("/x/Contents/MacOS/jellynative")).is_none());
         // The dev-loop binary must keep resolving to its own directory.
         assert!(
             super::macos_bundle_resources(Path::new("/repo/target-sim/debug/nativejelly-sim"))

@@ -71,7 +71,7 @@ def main() -> int:
         raise SystemExit("--seconds must be positive")
     lock_reexec(sys.argv[1:])
     tv, appid, appdir, rundir = make_query(args.flavor)
-    executable = f"{appdir}/nativejelly"
+    executable = f"{appdir}/jellynative"
     pid_out = ssh(tv, f"fuser {shlex.quote(executable)} 2>/dev/null", check=False).stdout
     pids = [word for word in pid_out.split() if word.isdigit()]
     if not pids:

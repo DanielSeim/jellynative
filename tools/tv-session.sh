@@ -220,13 +220,13 @@ stop_viewers() {
 tv()  { NJ_TV_ADDR="$HOST" "$REPO/tools/tv-ssh" ssh tv "$@"; }
 tvq() { NJ_TV_ADDR="$HOST" "$REPO/tools/tv-ssh" ssh tv "$@" 2>/dev/null; }
 
-# `pidof nativejelly` matched BOTH installs the moment a second flavour landed: the binaries are
-# both named `nativejelly`, and it hands back two pids in an order busybox does not promise. `fuser`
+# `pidof jellynative` matched BOTH installs the moment a second flavour landed: the binaries are
+# both named `jellynative`, and it hands back two pids in an order busybox does not promise. `fuser`
 # on the resolved install's own binary is INODE-scoped, so it answers for exactly the app this
 # invocation is driving. Keep only the digits — busybox prints bare pids, other fusers prefix the
 # path (which has none), so this normalises both to a plain space-separated list.
 app_pids() {
-  tvq "fuser $APPDIR/nativejelly" | tr -cs '0-9' ' ' | sed 's/^ *//; s/ *$//'
+  tvq "fuser $APPDIR/jellynative" | tr -cs '0-9' ' ' | sed 's/^ *//; s/ *$//'
 }
 
 # ------------------------------------------------------------ the TV lock ----
@@ -299,10 +299,10 @@ is_md5_hash() {
 
 local_binary_hash() {
   local raw hash
-  if raw=$(md5 -q "$REPO/pkg/nativejelly" 2>/dev/null); then
+  if raw=$(md5 -q "$REPO/pkg/jellynative" 2>/dev/null); then
     :
   else
-    raw=$(md5sum "$REPO/pkg/nativejelly" 2>/dev/null) || return 1
+    raw=$(md5sum "$REPO/pkg/jellynative" 2>/dev/null) || return 1
   fi
   hash=${raw%%[[:space:]]*}
   [ -z "$hash" ] && { printf '\n'; return 0; }
@@ -312,7 +312,7 @@ local_binary_hash() {
 
 remote_binary_hash() {
   local raw hash
-  raw=$(tvq "md5sum $APPDIR/nativejelly") || return 1
+  raw=$(tvq "md5sum $APPDIR/jellynative") || return 1
   hash=${raw%%[[:space:]]*}
   [ -z "$hash" ] && { printf '\n'; return 0; }
   is_md5_hash "$hash" || return 1
@@ -320,7 +320,7 @@ remote_binary_hash() {
 }
 
 ensure_binary() {
-  [ -f "$REPO/pkg/nativejelly" ] || { bad "no pkg/nativejelly — run make"; return 1; }
+  [ -f "$REPO/pkg/jellynative" ] || { bad "no pkg/jellynative — run make"; return 1; }
   local l t presence
   if ! l=$(local_binary_hash); then
     bad "could not read local binary hash"
@@ -331,7 +331,7 @@ ensure_binary() {
   # from a searchable/readable app directory establishes absence; transport failures and
   # dangling symlinks must not authorize a repair deploy.
   if ! presence=$(tvq "cd '$APPDIR' && [ -r . ] && [ -x . ] || exit 1
-if [ -e nativejelly ] || [ -L nativejelly ]; then printf 'present\\n'; else printf 'missing\\n'; fi"); then
+if [ -e jellynative ] || [ -L jellynative ]; then printf 'present\\n'; else printf 'missing\\n'; fi"); then
     bad "could not determine deployed binary presence"
     return 1
   fi
@@ -346,7 +346,7 @@ if [ -e nativejelly ] || [ -L nativejelly ]; then printf 'present\\n'; else prin
     missing) t=""; info "deployed binary is missing — repair required" ;;
     *) bad "invalid deployed binary presence response"; return 1 ;;
   esac
-  # This compares BYTES, and `pkg/nativejelly` is a path that every flavour and both configurations
+  # This compares BYTES, and `pkg/jellynative` is a path that every flavour and both configurations
   # write — so a match says "these are the bytes on my disk right now", never "this is the install
   # I asked for". That second question is settled by assert_install, on the app's own boot line.
   if [ "$l" = "$t" ]; then ok "deployed binary matches local build"; return 0; fi
@@ -502,7 +502,7 @@ assert_running() {
 }
 
 # The event log's own first line names the install that wrote it. Check it, because nothing else
-# can: both binaries are called `nativejelly`, and `pkg/nativejelly` is a path every flavour and every
+# can: both binaries are called `jellynative`, and `pkg/jellynative` is a path every flavour and every
 # configuration writes, so the md5 above proves only "some flavour of some configuration". Without
 # this, driving the wrong install produces a full page of green ticks against the other app's log.
 assert_install() {
@@ -626,7 +626,7 @@ await_direct_screen() {
       if grep -F '$marker' $EVENTLOG >/dev/null 2>&1; then echo marker=1; fi
       if grep -F 'nativejelly-$direct_kind: refused:' $EVENTLOG >/dev/null 2>&1; then echo refused=1; fi
       grep -oE 'route=[a-z]+' $EVENTLOG 2>/dev/null | tail -1
-      if fuser $APPDIR/nativejelly >/dev/null 2>&1; then echo alive=1; fi
+      if fuser $APPDIR/jellynative >/dev/null 2>&1; then echo alive=1; fi
     ")
     marker_seen=0; route_seen=0; refused_seen=0; alive=0
     printf '%s\n' "$snapshot" | grep -qx 'marker=1' && marker_seen=1

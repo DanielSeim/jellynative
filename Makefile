@@ -1,4 +1,4 @@
-# nativejelly — native webOS build (cross-compiled from macOS with the webOS NDK)
+# jellynative — native webOS build (cross-compiled from macOS with the webOS NDK)
 #
 # Toolchain: the webosbrew "native-toolchain" buildroot SDK (GCC 12, glibc 2.12,
 # armv7-a soft-float). Install it once with `make setup-env` (or see the
@@ -18,7 +18,7 @@
 # video-plane comment at the top of src/starfish.c. `tools/fwcompat.py` grades the
 # result against 14 real firmware inventories without leaving the desk.
 #
-# make          — build pkg/nativejelly
+# make          — build pkg/jellynative
 # make setup-env— download+extract+relocate the NDK into $(WEBOS_SDK)
 # make deploy   — scp binary + appinfo to the TV (rooted, root@TV)
 # make run      — launch on TV, keep alive $(RUN_SECS)s, fetch event log
@@ -273,7 +273,7 @@ CFLAGS       = --sysroot=$(SYSROOT) -O2 -fno-omit-frame-pointer -funwind-tables 
 # WORKING DIRECTORY (`DW_AT_comp_dir`) and every `-I`/sysroot path into DWARF, which
 # --remap-path-prefix cannot touch — that flag is rustc's, and GCC never sees it. Found on the
 # first release build that ever combined SYMBOLS=1 with ci/check-elf.sh's build-host-identity
-# scan (both existed before; this exact pairing had not): pkg/nativejelly, built with SYMBOLS=1 on
+# scan (both existed before; this exact pairing had not): pkg/jellynative, built with SYMBOLS=1 on
 # CI, carried five `/home/runner/work/plx-native/plx-native/.webos-ndk/…/sysroot/usr/include…`
 # strings and the bare checkout root, both from GCC's DWARF, not rustc's. Same broad-then-
 # specific order as RUST_REMAP and the same reasoning: WEBOS_SDK defaults under $(HOME) but is
@@ -312,7 +312,7 @@ RUST_DEBUGINFO = -C debuginfo=2
 endif
 
 # SYMBOLS=1 — the same DWARF, WITHOUT DEBUG=1's behaviour change, for producing a separated
-# `pkg/nativejelly.debug` that a symbol server can match to a stripped shipped binary by build id.
+# `pkg/jellynative.debug` that a symbol server can match to a stripped shipped binary by build id.
 # `make symbols` below is the whole recipe.
 #
 # **NOT the default, and the numbers are why** (measured 2026-08-29 on the dev Mac, cold):
@@ -321,7 +321,7 @@ endif
 #   its target dir                      356 MB   vs a normal one's share of a tree already at 26 GB
 #   the Rust staticlib                  148 MB   vs 19.6 MB
 #   the linked binary                    86.7 MB vs 10.0 MB
-#   -> pkg/nativejelly.debug               79.8 MB
+#   -> pkg/jellynative.debug               79.8 MB
 #   -> stripped, i.e. what ships          6.93 MB vs 6.99 MB from a non-debuginfo build
 #
 # (Those are the 2026-08-29 absolutes; the binary has grown since. On 2026-10-01 a RELEASE=1
@@ -367,7 +367,7 @@ RUST_STD_SOURCES = $(if $(NJ_RUST_SYSROOT),$(NJ_RUST_SYSROOT)/lib/rustlib/src/ru
 RUST_REMAP   = --remap-path-prefix=$(HOME)=/build \
                --remap-path-prefix=$(CARGO_HOME)=/cargo \
                --remap-path-prefix=$(RUSTUP_HOME)=/rustup \
-               --remap-path-prefix=$(CURDIR)=/nativejelly \
+               --remap-path-prefix=$(CURDIR)=/jellynative \
                $(foreach dir,$(RUST_REGISTRY_SOURCES),--remap-path-prefix=$(dir)=/cargo/registry/src) \
                --remap-path-prefix=$(CURDIR)/rust-modules/cargo-vendor=/cargo/registry/src \
                $(foreach dir,$(RUST_STD_SOURCES),--remap-path-prefix=$(dir)=/rust-src)
@@ -482,7 +482,7 @@ endif
 # checkout is not a lane and keeps what it has); `true` swallows the call elsewhere, and
 # NJ_CARGO_SEED=off turns it off here. It is never fatal: the script exits 0 and a build never
 # waits on it. See the script's docstring for the safety argument. Not hooked into
-# `pkg/nativejelly-storage`, on purpose: that rule sets the linker to an absolute path in the lane,
+# `pkg/jellynative-storage`, on purpose: that rule sets the linker to an absolute path in the lane,
 # cargo hashes it into every unit, so a seeded helper tree recompiled in full (measured).
 CARGO_SEED = $(if $(filter yes,$(NJ_LINKED_WORKTREE)),python3 tools/cargo-seed.py,true)
 
@@ -490,7 +490,7 @@ RUST_FEATFLAGS = $(if $(RELEASE),--no-default-features,)$(if $(LAB), --features 
 RUST_TDIR      = target$(if $(RELEASE),-release,)$(if $(LAB),-lab,)$(if $(SYMBOLS),-sym,)
 # OVERRIDING RUST_FEATFLAGS BY HAND? PASS RUST_TDIR TOO. This dir is keyed on RELEASE, not on the
 # flag set, so `make RUST_FEATFLAGS=...` alone lands in the SAME target/ as an ordinary build:
-# cargo's staticlib looks up to date, the stamp below deletes pkg/nativejelly, and make relinks the
+# cargo's staticlib looks up to date, the stamp below deletes pkg/jellynative, and make relinks the
 # PREVIOUS feature set without a word. Exactly the stale-artifact trap the stamp exists to prevent,
 # one step removed — and it burned two builds while shooting the README screenshots (which want
 # devtriggers ON and devtools OFF, a combination neither RELEASE nor the default gives). Correct:
@@ -568,9 +568,9 @@ ifeq ($(FLAVOR),nightly)
 NJ_NIGHTLY_DATE ?= $(shell date -u +%Y%m%d)
 export NJ_NIGHTLY_DATE
 endif
-# ...and the LINK needs its own witness, because pkg/nativejelly is a path BOTH configurations
+# ...and the LINK needs its own witness, because pkg/jellynative is a path BOTH configurations
 # write. Per-dir targets keep cargo honest, but after a RELEASE=1 build the dev .a is older
-# than the release binary sitting at pkg/nativejelly, so make would call the link up to date and
+# than the release binary sitting at pkg/jellynative, so make would call the link up to date and
 # leave the release binary in place under a plain `make`. The stamp's CONTENT is the flag set,
 # so switching configuration is a real prerequisite change.
 RUST_STAMP     = pkg/.build-config
@@ -647,7 +647,7 @@ TELEMETRY_CFG  = $(shell printf '%s|%s|%s|%s' '$(NJ_SENTRY_DSN)' '$(NJ_POSTHOG_K
 # packaged binary was built with to grade it — and the ONLY other place that date exists is this
 # environment variable, gone the moment the shell that ran `make` exits. Embedding the real value
 # (not just "nightly: yes/no") is also what makes a DATE CHANGE relink: two nightly builds cut on
-# the same tracked version a day apart must not silently share pkg/nativejelly just because nothing
+# the same tracked version a day apart must not silently share pkg/jellynative just because nothing
 # else about the configuration moved. `$(filter nightly,$(FLAVOR))` guards it exactly the way
 # NJ_CHANNEL and NJ_NIGHTLY_DATE above are themselves guarded, so a non-nightly stamp is
 # byte-for-byte what it always was.
@@ -660,7 +660,7 @@ RUST_CFG       = features:$(RUST_FEATFLAGS)$(if $(SYMBOLS),+symbols,)$(if $(filt
 #   * A newer stamp is not enough either. make 3.81 compares mtimes at ONE-SECOND granularity, so
 #     a stamp written 0.5s after the binary compares EQUAL and the link is still skipped —
 #     measured: stamp 1785559259.894 vs binary 1785559259.408, no relink.
-# Removing pkg/nativejelly cannot be defeated by either, because "the target does not exist" is not
+# Removing pkg/jellynative cannot be defeated by either, because "the target does not exist" is not
 # a timestamp comparison. The failure this prevents is silent: you get the OTHER configuration's
 # binary, with the dev counter burned into a release build or vice versa.
 # (Consequence: a `make -n` that CHANGES the configuration really does delete the binary. The next
@@ -668,7 +668,7 @@ RUST_CFG       = features:$(RUST_FEATFLAGS)$(if $(SYMBOLS),+symbols,)$(if $(filt
 #
 # ...and it is skipped for a PURE QUERY. `make -s print-appdir` and friends exist so tools stop
 # restating this file's values, but the block above runs at PARSE time, on every invocation,
-# whatever the goal — so asking a question would delete `pkg/nativejelly`, the FFmpeg header sentinel
+# whatever the goal — so asking a question would delete `pkg/jellynative`, the FFmpeg header sentinel
 # and the staged libraries whenever the asking invocation's configuration differed from the stamp.
 # That is not hypothetical: `tools/crash-report.sh` shells out to make for the TV address, and it
 # is the tool you run immediately after a crash, i.e. right after the RELEASE=1 build you were
@@ -681,13 +681,13 @@ RUST_CFG       = features:$(RUST_FEATFLAGS)$(if $(SYMBOLS),+symbols,)$(if $(filt
 # `release-guard` is in the list beside the queries for the same reason it is not one of them: it
 # is a check-only phony that produces no artifact, and it is exactly the target somebody runs to
 # SEE the refusal message the cut-release skill quotes. Without it, asking that question on a
-# different configuration deleted `pkg/nativejelly`, the FFmpeg header sentinel and the staged
+# different configuration deleted `pkg/jellynative`, the FFmpeg header sentinel and the staged
 # libraries — measured, by a reviewer, mid-review.
 SIDE_EFFECT_FREE = $(QUERY_GOALS) release-guard lab-guard disk build-bench build-bench-quick
 PURE_QUERY := $(if $(MAKECMDGOALS),$(if $(filter-out $(SIDE_EFFECT_FREE),$(MAKECMDGOALS)),,yes),)
 ifneq ($(PURE_QUERY),yes)
 ifneq ($(RUST_CFG),$(shell cat $(RUST_STAMP) 2>/dev/null))
-  $(shell mkdir -p pkg && printf '%s' '$(RUST_CFG)' > $(RUST_STAMP) && rm -f pkg/nativejelly pkg/nativejelly-storage \
+  $(shell mkdir -p pkg && printf '%s' '$(RUST_CFG)' > $(RUST_STAMP) && rm -f pkg/jellynative pkg/jellynative-storage \
           vendor/ffmpeg-prefix/include/libavformat/avformat.h pkg/lib*-plx.so.* pkg/.ffabi-ok)
 endif
 endif
@@ -716,7 +716,7 @@ RUST_LIB    = rust-modules/$(RUST_TDIR)/$(RUST_TARGET)/release/libnativejelly_mo
 SRCS = $(filter-out src/gpdebug.c src/ass.c,$(wildcard src/*.c)) src/compat/getauxval.c
 OBJS = $(SRCS:.c=.o)
 
-all: pkg/nativejelly pkg/nativejelly-storage
+all: pkg/jellynative pkg/jellynative-storage
 
 # per-file compile; each object depends on ALL headers so a header edit rebuilds all, plus the
 # config.local.h presence/hash stamp so its appearance, change or disappearance also rebuilds
@@ -841,35 +841,35 @@ $(RUST_LIB): LICENSE $(RUST_INPUTS) rust-modules/Cargo.toml rust-modules/Cargo.l
 # The helper is an independent executable: it has its own auxv implementation and must never
 # link app getauxval.o. The project linker wrapper attests its map, trace and ELF bytes too.
 #
-# ITS OWN TARGET DIR, deliberately not $(RUST_TDIR): this `cargo rustc -p nativejelly-storage` and
+# ITS OWN TARGET DIR, deliberately not $(RUST_TDIR): this `cargo rustc -p jellynative-storage` and
 # $(RUST_LIB)'s `cargo rustc --lib` are two cargo invocations in ONE workspace (two packages, two
 # feature configurations), and `make -j` runs them concurrently — exactly the hazard
 # rust-modules/.cargo/config.toml's own comment already documents ("a hand-typed cross build with a DIFFERENT ENVIRONMENT still writes the archive
 # make links... give a hand-run one its own --target-dir"). Sharing one target dir let the two
 # invocations race on the shared build-std sysroot units (std/core/alloc are never cached by
 # CI's rust-cache and so are rebuilt fresh by BOTH processes every run), which could leave
-# `cargo rustc`'s own fingerprint believing the just-linked nativejelly-storage binary was still
+# `cargo rustc`'s own fingerprint believing the just-linked jellynative-storage binary was still
 # fresh from the OTHER invocation's pass and skip re-invoking arm-cc.py — so no `.link.map`/
 # `.link.trace`/`.link.json` sidecar existed anywhere `stage-link-evidence.py` could find one,
 # even by its content-hash fallback (`04801c22`). A dedicated target dir makes the two cargo
 # invocations share nothing, so neither can observe the other's fingerprint state.
 STORAGE_TDIR = $(RUST_TDIR)-storage
 # The helper is its own cargo package (rust-modules/storage) that does NOT depend on the app crate,
-# so the `cargo rustc -p nativejelly-storage` below compiles only it, not the application library. What
+# so the `cargo rustc -p jellynative-storage` below compiles only it, not the application library. What
 # it does read of the platform layer crate is the handful of files it shares by `#[path]`
 # (platform/src/storage_service/ and platform/src/storage/state.rs) and the install-identity
 # generator in build_support/; that is all it names here, so an edit to the UI no longer relinks it. `ci/test_storage_package_isolated.py` holds the
 # "no app library" line.
 STORAGE_INPUTS := $(shell find rust-modules/storage rust-modules/build_support rust-modules/platform/src/storage_service -type f 2>/dev/null) rust-modules/platform/src/storage/state.rs rust-modules/.cargo/config.toml
-STORAGE_BIN = rust-modules/$(STORAGE_TDIR)/$(RUST_TARGET)/release/nativejelly-storage
+STORAGE_BIN = rust-modules/$(STORAGE_TDIR)/$(RUST_TARGET)/release/jellynative-storage
 # An x86_64-Linux nightly hands its own rust-lld to the NDK gcc (`-fuse-ld=lld`). The link must
 # stay the NDK's GNU ld: check-link-evidence.py reads a GNU map, and the app is linked by it too.
 STORAGE_LINKER_FLAGS = -Z unstable-options -C linker-features=-lld
-pkg/nativejelly-storage: LICENSE $(STORAGE_INPUTS) rust-modules/Cargo.toml rust-modules/Cargo.lock ci/install-identities.json Makefile ci/arm-cc.py ci/check-link-evidence.py
+pkg/jellynative-storage: LICENSE $(STORAGE_INPUTS) rust-modules/Cargo.toml rust-modules/Cargo.lock ci/install-identities.json Makefile ci/arm-cc.py ci/check-link-evidence.py
 	cd rust-modules && PATH="$$HOME/.cargo/bin:$$PATH" $(RUST_ENV) \
 	  CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABI_LINKER='$(CC)' \
 	  cargo +$(RUST_NIGHTLY) rustc --release --target $(RUST_TARGET) \
-	    -p nativejelly-storage --bin nativejelly-storage --target-dir $(STORAGE_TDIR) --no-default-features -- \
+	    -p jellynative-storage --bin jellynative-storage --target-dir $(STORAGE_TDIR) --no-default-features -- \
 	    $(STORAGE_LINKER_FLAGS) -C link-arg=--sysroot=$(SYSROOT) -L native=$(SYSROOT)/usr/lib \
 	    -C link-arg=-Wl,-rpath-link,$(SYSROOT)/usr/lib -C link-arg=-Wl,--build-id=sha1
 	cp $(STORAGE_BIN) $@
@@ -879,7 +879,7 @@ pkg/nativejelly-storage: LICENSE $(STORAGE_INPUTS) rust-modules/Cargo.toml rust-
 # Populate the crates.io directory before expanding the release Rust flags on a cold build.
 # Restored source archives already supply their dependencies in cargo-vendor.
 ifneq ($(RELEASE),)
-$(RUST_LIB) pkg/nativejelly-storage: | rust-release-registry
+$(RUST_LIB) pkg/jellynative-storage: | rust-release-registry
 .PHONY: rust-release-registry
 rust-release-registry:
 	@set -- "$(CARGO_HOME)"/registry/src/*/; \
@@ -918,7 +918,7 @@ SMP_INTERPOSER_LDFLAG += -Wl,--export-dynamic-symbol=ioctl
 # ci/test_access_interpose.py links its host copy with this same variable.
 ACCESS_INTERPOSER_LDFLAG = -Wl,--export-dynamic-symbol=access
 # --gc-sections: this link is gcc's, not rustc's. rustc passes --gc-sections itself when IT links an
-# executable (which is why pkg/nativejelly-storage above never needed the flag), but here the Rust
+# executable (which is why pkg/jellynative-storage above never needed the flag), but here the Rust
 # code arrives as a finished staticlib, so without the flag every section of every archive member
 # that got pulled in stays — measured on the dev binary (unmodified main, 2026-10-01): 22.95 MB
 # allocated, of which 8.27 MB .rodata (mostly icu_datetime compiled_data for markers the app never
@@ -935,7 +935,7 @@ ACCESS_INTERPOSER_LDFLAG = -Wl,--export-dynamic-symbol=access
 # explicitly. `ci/check-elf.sh` only asserts that the Starfish interposer is exported (and that
 # Load-with-context is not a loader dependency); it does not assert that nothing else is defined.
 GC_SECTIONS_LDFLAG = -Wl,--gc-sections
-pkg/nativejelly: $(OBJS) $(RUST_LIB) $(FFMPEG_STAGED) $(LIBASS_STAGED) $(SENTRY_NATIVE_STAMP) Makefile ci/arm-cc.py ci/check-link-evidence.py
+pkg/jellynative: $(OBJS) $(RUST_LIB) $(FFMPEG_STAGED) $(LIBASS_STAGED) $(SENTRY_NATIVE_STAMP) Makefile ci/arm-cc.py ci/check-link-evidence.py
 	$(CC) $(CFLAGS) -Wl,--build-id=sha1 $(GC_SECTIONS_LDFLAG) $(SMP_INTERPOSER_LDFLAG) $(ACCESS_INTERPOSER_LDFLAG) \
 	  $(OBJS) $(RUST_LIB) $(SENTRY_NATIVE_LIB) \
 	  $(SENTRY_UNWIND_LIB) $(LIBS_REAL) -ldl -lrt -lpthread -lm -o $@
@@ -1046,7 +1046,7 @@ ICONS     = $(if $(filter stable,$(FLAVOR)),pkg/icon.png pkg/largeIcon.png,$(ICO
 # a Cloud Test Lab set has no ssh and the package is the only channel into it. GITIGNORED, 0600,
 # and in `.claude/hooks/outbound-guard.py`'s PRIVATE_FILES — it carries a live credential.
 LAB_FILES = $(if $(LAB),pkg/lab.json,)
-APP_FILES = pkg/nativejelly $(SENTRY_HANDLER) $(APPINFO) $(ICONS) pkg/splash.png \
+APP_FILES = pkg/jellynative $(SENTRY_HANDLER) $(APPINFO) $(ICONS) pkg/splash.png \
             pkg/appfont.ttf pkg/appfont-bold.ttf pkg/appfont-cjk.ttf pkg/stock-ui.ttf pkg/stock-ui-bold.ttf pkg/OFL.txt \
             THIRD-PARTY-NOTICES.md LICENSING.md \
             $(LAB_FILES) \
@@ -1064,7 +1064,7 @@ APP_FILES = pkg/nativejelly $(SENTRY_HANDLER) $(APPINFO) $(ICONS) pkg/splash.png
 # `THIRD-PARTY-NOTICES.md` were in every `.ipk` and in NO deployed app directory, silently, for as
 # long as nobody compared the two by hand. `ci/test_deploy_manifest.py` pins the relationship
 # itself (via `print-app-files`/`print-deploy-files`), not just today's four names.
-DEPLOY_FILES = $(filter-out pkg/nativejelly $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LAB_FILES),$(APP_FILES))
+DEPLOY_FILES = $(filter-out pkg/jellynative $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LAB_FILES),$(APP_FILES))
 
 # The subtitle faces (tools/cut-noto-subs.py): Noto Sans <script> Bold, one file per script, plus the
 # manifest that names them in add order. They are NOT in `APP_FILES`, because that list is staged
@@ -1110,7 +1110,7 @@ pkg/.flavor/$(FLAVOR)/appinfo.json: pkg/appinfo.json ci/flavor.py ci/install-ide
 # prerequisites run left to right, and a cold `make deploy` spends ~2 minutes building FFmpeg
 # before it touches the television. Taking the lock first would hold the set through a build that
 # needs no television — and, on the short implicit lease, could even let it expire before the scp.
-deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE_STAMP) $(APPINFO) release-guard tv-lock-require
+deploy: pkg/jellynative pkg/jellynative-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE_STAMP) $(APPINFO) release-guard tv-lock-require
 	@echo "deploying $(if $(RELEASE),RELEASE,dev) build ($(RUST_CFG)) to $(APPID) [$(FLAVOR)]"
 	@$(SSH) 'test -d $(APPDIR)' || { \
 	  echo "$(APPDIR) does not exist on the TV — the $(FLAVOR) flavour is not installed."; \
@@ -1122,6 +1122,10 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 	@$(SSH) 'test -d $(SERVICEDIR)' || { \
 	  echo "$(SERVICEDIR) does not exist on the TV — the storage helper was never installed for the $(FLAVOR) flavour."; \
 	  echo "install it once:  make FLAVOR=$(FLAVOR)$(if $(RELEASE), RELEASE=1,) install"; exit 1; }
+	# An older registered service still points at the previous binary name. Reinstall the IPK
+	# once before deploying so both app and LS2 descriptors are refreshed by the installer.
+	@$(SSH) 'grep -Eq "\"main\"[[:space:]]*:[[:space:]]*\"jellynative\"" "$(APPDIR)/appinfo.json" && grep -Eq "\"executable\"[[:space:]]*:[[:space:]]*\"jellynative-storage\"" "$(SERVICEDIR)/services.json"' || { \
+	  echo "Executable names changed; install the IPK once before deploying."; exit 1; }
 	# The descriptor and the directory it lands in must name the same app: `paths::app_id` reads
 	# the DIRECTORY, so a mismatch means the running binary and its own appinfo disagree about
 	# which install this is — and every id-keyed thing (SAM's launch, closeByAppId, the session
@@ -1149,8 +1153,8 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 	# reinstall. Same `.new` + `mv` dance as the crash handler and for the same reason: LS2 may
 	# already have this service's OLD binary running (`appinstalld` execs `services.json`'s
 	# `executable` under its own uid), so `scp` straight onto that inode risks `ETXTBSY`.
-	$(SCP) pkg/nativejelly-storage tv:$(SERVICEDIR)/nativejelly-storage.new
-	$(SSH) 'chmod 755 $(SERVICEDIR)/nativejelly-storage.new && mv $(SERVICEDIR)/nativejelly-storage.new $(SERVICEDIR)/nativejelly-storage'
+	$(SCP) pkg/jellynative-storage tv:$(SERVICEDIR)/jellynative-storage.new
+	$(SSH) 'chmod 755 $(SERVICEDIR)/jellynative-storage.new && mv $(SERVICEDIR)/jellynative-storage.new $(SERVICEDIR)/jellynative-storage'
 	# ...then retire any FFmpeg from a PREVIOUS version. `scp` only adds, so bumping the bundled
 	# release left the old majors sitting in the app directory forever — observed on the dev TV,
 	# which was carrying libavcodec-plx.so.60 and .so.58 from an earlier experiment alongside the
@@ -1159,7 +1163,7 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 	# a moment with no FFmpeg on the device.
 	$(SSH) 'cd $(APPDIR) && for f in libav*-plx.so.* libswresample-plx.so.* libswscale-plx.so.*; do case " $(FFMPEG_SONAMES) " in *" $$f "*) ;; *) rm -f "$$f";; esac; done'
 
-	$(SCP) pkg/nativejelly tv:$(APPDIR)/nativejelly.new
+	$(SCP) pkg/jellynative tv:$(APPDIR)/jellynative.new
 	@# The lab session file, under LAB=1 only. Shipped by deploy as well as by the .ipk so the
 	@# whole path — trigger, snapshot, pinned upload — can be rehearsed on the dev television
 	@# before an hour of Cloud Test Lab is spent on it. A non-LAB deploy REMOVES any file a
@@ -1198,7 +1202,7 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 	@# root-owned 0700 binary: SAM could launch it before entering the app jail, but Sentry's
 	@# same-uid external reporter could not `execv` it to spool a crash envelope. The .ipk builder
 	@# already normalises this member to 0755; make the fast deploy path identical.
-	$(SSH) 'mv $(APPDIR)/nativejelly.new $(APPDIR)/nativejelly && chmod 755 $(APPDIR)/nativejelly'
+	$(SSH) 'mv $(APPDIR)/jellynative.new $(APPDIR)/jellynative && chmod 755 $(APPDIR)/jellynative'
 	@$(MAKE) --no-print-directory verify-deploy FLAVOR=$(FLAVOR) RELEASE=$(RELEASE) LAB=$(LAB)
 
 # --- proving the payload actually landed ---------------------------------------------------------
@@ -1213,7 +1217,7 @@ deploy: pkg/nativejelly pkg/nativejelly-storage $(FFMPEG_STAGED) $(SENTRY_NATIVE
 # report to find weeks later. `VERIFY_FILES` is deliberately not `DEPLOY_FILES` alone: the binary,
 # the crash handler and the FFmpeg libraries take their own path to the device above and are just
 # as capable of silently drifting, so they are verified too.
-VERIFY_FILES = pkg/nativejelly $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(DEPLOY_FILES) pkg/nativejelly-storage \
+VERIFY_FILES = pkg/jellynative $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(DEPLOY_FILES) pkg/jellynative-storage \
                $(SUBS_FONT_FILES) $(if $(LAB),pkg/lab.json,)
 verify-deploy: tv-lock-require
 	@echo "verify-deploy: comparing $(words $(VERIFY_FILES)) files against $(APPID) [$(FLAVOR)]"
@@ -1221,9 +1225,9 @@ verify-deploy: tv-lock-require
 	@# `ci/verify-deploy.py` keys purely by basename (see its module doc), so a second `cd && md5sum`
 	@# appended to the same ssh round trip merges into one stream it already knows how to read,
 	@# rather than needing a transport of its own.
-	@$(SSH) 'cd $(APPDIR) && md5sum $(notdir $(filter-out pkg/nativejelly-storage $(SUBS_FONT_FILES),$(VERIFY_FILES))) 2>&1; \
+	@$(SSH) 'cd $(APPDIR) && md5sum $(notdir $(filter-out pkg/jellynative-storage $(SUBS_FONT_FILES),$(VERIFY_FILES))) 2>&1; \
 	         cd $(APPDIR)/$(SUBS_FONT_DIR) && md5sum $(notdir $(SUBS_FONT_FILES)) 2>&1; \
-	         cd $(SERVICEDIR) && md5sum nativejelly-storage 2>&1' | \
+	         cd $(SERVICEDIR) && md5sum jellynative-storage 2>&1' | \
 	  python3 ci/verify-deploy.py $(VERIFY_FILES)
 
 # NB (this webOS build): luna-send must stay subscribed (-i) for the launch to
@@ -1246,8 +1250,8 @@ verify-deploy: tv-lock-require
 # log stays 0 bytes and every assertion reads as a total regression. `tail -F` retries
 # until the app creates the file itself, which is exactly what -F is for.
 #
-# `fuser -k $(APPDIR)/nativejelly` is INODE-scoped where `closeByAppId` is ID-scoped, and with two
-# installs that difference is the point: both binaries are named `nativejelly`, so a name-based kill
+# `fuser -k $(APPDIR)/jellynative` is INODE-scoped where `closeByAppId` is ID-scoped, and with two
+# installs that difference is the point: both binaries are named `jellynative`, so a name-based kill
 # (`pidof`, `killall`) would take down the OTHER install too. Keep it addressed by path.
 #
 # `mkdir -p` + `chmod 1777` on the runtime root before anything writes into it: two uids write here
@@ -1257,7 +1261,7 @@ verify-deploy: tv-lock-require
 # reports as "no line found", i.e. exactly like a total regression. A no-op for the stable flavour,
 # whose root is `/tmp` itself (already 1777).
 CLOSE_SH = (luna-send -i "luna://com.webos.applicationManager/closeByAppId" "{\"id\":\"$(APPID)\"}" >/dev/null 2>&1 & P=$$!; sleep 2; kill $$P 2>/dev/null); \
-	  fuser -k $(APPDIR)/nativejelly 2>/dev/null;
+	  fuser -k $(APPDIR)/jellynative 2>/dev/null;
 BOOT_SH = $(CLOSE_SH) \
 	  mkdir -p $(RUNDIR) && chmod 1777 $(RUNDIR); \
 	  rm -f $(EVENTLOG) $(RUNDIR)/nativejelly-gputime.jsonl $(RUNDIR)/nativejelly-hwcnt.jsonl; \
@@ -1297,7 +1301,7 @@ kill: tv-lock-require
 	$(SSH) '$(CLOSE_SH) echo closed $(APPID)'
 
 clean:
-	rm -f src/*.o pkg/nativejelly pkg/nativejelly-storage
+	rm -f src/*.o pkg/jellynative pkg/jellynative-storage pkg/nativejelly pkg/nativejelly-storage
 
 test: deploy run
 
@@ -1431,7 +1435,7 @@ check-cargo-unit-default:
 	  $(TELEMETRY_ENV) \
 	  cargo +$(RUST_NIGHTLY) test --lib -p nativejelly-modules -p nj_base -p nj_machine -p nj_platform -p nj_gfx -p nj_net
 	RUST_NIGHTLY=$(RUST_NIGHTLY) python3 ci/test_storage_service_package.py
-	cd rust-modules && PATH="$$HOME/.cargo/bin:$$PATH" cargo +$(RUST_NIGHTLY) test -p nativejelly-storage --bin nativejelly-storage
+	cd rust-modules && PATH="$$HOME/.cargo/bin:$$PATH" cargo +$(RUST_NIGHTLY) test -p jellynative-storage --bin jellynative-storage
 	@# The helper is its own package, so building it compiles no copy of the app library; this reads
 	@# cargo's resolved unit graph (`--unit-graph`, nothing is compiled) for both invocations the repo
 	@# uses for it and fails if either contains a unit of the app package.
@@ -1713,37 +1717,37 @@ STAGE       := ipkroot/data/usr/palm/applications/$(APPID)
 #   - ci/mkipk.py normalises uid/gid/uname/gname/mtime/mode/order and the gzip header. `tar czf`
 #     was embedding `gleblinnik/staff` in every shipped archive.
 #   - `ar` gets D (deterministic): binutils' default embeds the builder's uid and a real mtime.
-# `make SYMBOLS=1 symbols` — separate the debug info into `pkg/nativejelly.debug`.
+# `make SYMBOLS=1 symbols` — separate the debug info into `pkg/jellynative.debug`.
 #
 # What this is FOR: a crash reported from a stranger's television carries an address, and the
 # binary they are running is stripped. Matching the two needs a debug file identified by the same
 # BUILD ID, which `-Wl,--build-id=sha1` on the link puts in an allocated note that survives
 # `strip`. Verified end to end 2026-08-29 — full, `.debug` and stripped all carry
-# `cc4a5c7b3923da5e872ee3c8f5054a3b23f07568`, and `addr2line -e pkg/nativejelly.debug` resolves an
+# `cc4a5c7b3923da5e872ee3c8f5054a3b23f07568`, and `addr2line -e pkg/jellynative.debug` resolves an
 # address the stripped binary answers `?? ??:0` for.
 #
 # **It refuses without SYMBOLS=1 rather than producing an empty shell.** `objcopy --only-keep-debug`
 # on a binary with no `.debug_*` sections succeeds and writes a file; that file matches nothing and
 # fails only much later, at the symbol server, on somebody else's crash. Fail here instead.
-symbols: pkg/nativejelly
+symbols: pkg/jellynative
 ifneq ($(SYMBOLS),1)
 	@echo "make symbols needs SYMBOLS=1 — without it this binary carries no DWARF and" >&2
 	@echo "objcopy would write an empty .debug that silently matches nothing." >&2
 	@echo "  correct: make RELEASE=1 SYMBOLS=1 ipk symbols" >&2
 	@false
 else
-	$(TOOLPREFIX)objcopy --only-keep-debug pkg/nativejelly pkg/nativejelly.debug
+	$(TOOLPREFIX)objcopy --only-keep-debug pkg/jellynative pkg/jellynative.debug
 	@# The build ids MUST agree, and asserting it here is the point: everything downstream —
 	@# the DIF upload, the symbol server's lookup, `addr2line` against the right file — keys on
 	@# this one value, and a mismatch is invisible until a real crash fails to symbolize.
-	@bin=$$($(TOOLPREFIX)readelf -n pkg/nativejelly | sed -n 's/.*Build ID: //p'); \
-	 dbg=$$($(TOOLPREFIX)readelf -n pkg/nativejelly.debug 2>/dev/null | sed -n 's/.*Build ID: //p'); \
-	 if [ -z "$$bin" ]; then echo "pkg/nativejelly has NO build id — is -Wl,--build-id still on the link?" >&2; exit 1; fi; \
+	@bin=$$($(TOOLPREFIX)readelf -n pkg/jellynative | sed -n 's/.*Build ID: //p'); \
+	 dbg=$$($(TOOLPREFIX)readelf -n pkg/jellynative.debug 2>/dev/null | sed -n 's/.*Build ID: //p'); \
+	 if [ -z "$$bin" ]; then echo "pkg/jellynative has NO build id — is -Wl,--build-id still on the link?" >&2; exit 1; fi; \
 	 if [ "$$bin" != "$$dbg" ]; then echo "build id mismatch: binary $$bin, debug $$dbg" >&2; exit 1; fi; \
-	 echo "symbols: pkg/nativejelly.debug  build-id $$bin  ($$(du -h pkg/nativejelly.debug | cut -f1))"
+	 echo "symbols: pkg/jellynative.debug  build-id $$bin  ($$(du -h pkg/jellynative.debug | cut -f1))"
 endif
 
-# Validate and upload the exact debug file that matches `pkg/nativejelly`. This is a separate target
+# Validate and upload the exact debug file that matches `pkg/jellynative`. This is a separate target
 # so a development build used for an on-device crash test gets the same fail-closed pairing as CI.
 # `SENTRY_AUTH_TOKEN` is read only from the process environment and is never echoed or written.
 SENTRY_ORG     ?= gleb-linnik
@@ -1756,12 +1760,12 @@ sentry-symbols: symbols
 	@test -n "$${SENTRY_AUTH_TOKEN:-}" || { \
 	  echo "sentry-symbols: SENTRY_AUTH_TOKEN is required" >&2; exit 1; }
 	@SENTRY_ORG='$(SENTRY_ORG)' SENTRY_PROJECT='$(SENTRY_PROJECT)' \
-	  $(SENTRY_CLI) debug-files check pkg/nativejelly.debug
+	  $(SENTRY_CLI) debug-files check pkg/jellynative.debug
 	@SENTRY_ORG='$(SENTRY_ORG)' SENTRY_PROJECT='$(SENTRY_PROJECT)' \
-	  $(SENTRY_CLI) debug-files upload --include-sources pkg/nativejelly.debug pkg/nativejelly
+	  $(SENTRY_CLI) debug-files upload --include-sources pkg/jellynative.debug pkg/jellynative
 
-ipk: pkg/nativejelly pkg/nativejelly-storage $(APPINFO) release-guard
-	python3 ci/check-link-evidence.py pkg/nativejelly pkg/nativejelly-storage $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LIBASS_STAGED)
+ipk: pkg/jellynative pkg/jellynative-storage $(APPINFO) release-guard
+	python3 ci/check-link-evidence.py pkg/jellynative pkg/jellynative-storage $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LIBASS_STAGED)
 	@echo "packaging $(if $(RELEASE),RELEASE,dev) build ($(RUST_CFG)) as $(APPID) [$(FLAVOR)]"
 	rm -rf ipkroot/data/usr && mkdir -p $(STAGE)/licenses
 	cp $(APP_FILES) $(STAGE)/
@@ -1769,21 +1773,21 @@ ipk: pkg/nativejelly pkg/nativejelly-storage $(APPINFO) release-guard
 	cp $(LICENSE_FILES) $(STAGE)/licenses/
 	@# Strip the STAGED copy only, never pkg/nativejelly. ~2.4 MB of .symtab+.strtab (30% of the
 	@# download, on a device whose app partition is 615 MB total and shared with every other app).
-	@# It must not be pkg/nativejelly because tools/crash-report.sh symbolizes a crash PC against
+	@# It must not be pkg/jellynative because tools/crash-report.sh symbolizes a crash PC against
 	@# that local binary AND md5-compares it to the on-TV copy to prove they are the same build —
 	@# stripping in place would break the identity check and lose function names from every
 	@# release crash report. Deploy ships the unstripped one by design; only the ipk is stripped.
-	$(TOOLPREFIX)strip --strip-unneeded $(STAGE)/nativejelly
+	$(TOOLPREFIX)strip --strip-unneeded $(STAGE)/jellynative
 	rm -rf pkg/link-evidence/$(FLAVOR)
-	@for source in pkg/nativejelly $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LIBASS_STAGED); do \
+	@for source in pkg/jellynative $(SENTRY_HANDLER) $(FFMPEG_STAGED) $(LIBASS_STAGED); do \
 	  python3 ci/stage-link-evidence.py "$$source" "$(STAGE)/$$(basename "$$source")" --stripped \
 	    --evidence-base "pkg/link-evidence/$(FLAVOR)/$$(basename "$$source")" || exit $$?; \
 	done
 	@# Only THIS flavour's artifact — packaging one must never delete the other's.
 	rm -f pkg/$(APPID)_*_arm.ipk
 	FLAVOR=$(FLAVOR) python3 ci/mkipk.py
-	python3 ci/stage-link-evidence.py pkg/nativejelly-storage ipkroot/data/usr/palm/services/$(APPID).storage/nativejelly-storage \
-	  --evidence-base pkg/link-evidence/$(FLAVOR)/nativejelly-storage
+	python3 ci/stage-link-evidence.py pkg/jellynative-storage ipkroot/data/usr/palm/services/$(APPID).storage/jellynative-storage \
+	  --evidence-base pkg/link-evidence/$(FLAVOR)/jellynative-storage
 	@# Emitted from INSIDE pkg/ so the line carries the bare filename. With the `pkg/` prefix
 	@# in it, `shasum -a 256 -c ipk.sha256` fails for everyone who downloads the two release
 	@# assets side by side — which is every user, and is what shipped through v0.2.1.

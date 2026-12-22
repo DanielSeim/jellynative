@@ -73,7 +73,7 @@
 # buttons; each POSTs to /key, which a held SSH connection writes into the app's
 # on-device FIFO — `nativejelly-remote`, inside that install's runtime root (see
 # --runtime-dir) — and the app (crate::remote) drains it each frame and injects the
-# key. Requires the nativejelly app to be running (it creates the FIFO at boot).
+# key. Requires the jellynative app to be running (it creates the FIFO at boot).
 # External input injection can't reach the app: the wayland compositor only reads a
 # fixed evdev device set, and LG's keymanager luna API injects into the web-app layer,
 # not our SDL/wayland path — hence the in-app FIFO.
@@ -828,7 +828,7 @@ def make_handler(hub: FrameHub, sink, tshub: TsHub = None, jsmpeg_js: bytes = b"
                  install: dict = None):
     # `install` is what resolve_install() worked out: which of the two builds sharing
     # this television this session is actually on the wire to. Nothing else served here
-    # says so — both binaries are called `nativejelly` and both pages look identical — so
+    # says so — both binaries are called `jellynative` and both pages look identical — so
     # /version and the page footer carry it.
     install = install or {"appid": "?", "root": "?", "fifo": ""}
     class H(BaseHTTPRequestHandler):

@@ -26,7 +26,7 @@ Windows and needs no webOS NDK; run `tools/sim.ps1 setup` there.
 make setup-env
 rustup toolchain install nightly --component rust-src --component clippy
 brew install cmake sshpass        # or your distribution's equivalent
-make                              # builds pkg/nativejelly — a developer build
+make                              # builds pkg/jellynative — a developer build
 make ipk                          # pkg/com.sostk.nativejelly.debug_<version>_arm.ipk
 ```
 

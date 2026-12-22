@@ -200,13 +200,13 @@ like a total regression.
 
 ### md5 proves the BYTES, not which install they are in
 
-`up` still md5-compares your `pkg/nativejelly` against the copy in the app directory, and that check
+`up` still md5-compares your `pkg/jellynative` against the copy in the app directory, and that check
 is worth having — but with two installs it answers a narrower question than it looks like it does.
-`pkg/nativejelly` is a path that **every** flavour and **both** configurations write, so a match
+`pkg/jellynative` is a path that **every** flavour and **both** configurations write, so a match
 proves only "these are the bytes on my disk right now". It says nothing about which app produced
-the log you are about to read. `pidof nativejelly` cannot close the gap either: both binaries are
-named `nativejelly`, so on this busybox set it returns two pids in an order nothing promises. For
-liveness use `fuser $(make -s print-appdir FLAVOR=…)/nativejelly`, which is inode-scoped and can only
+the log you are about to read. `pidof jellynative` cannot close the gap either: both binaries are
+named `jellynative`, so on this busybox set it returns two pids in an order nothing promises. For
+liveness use `fuser $(make -s print-appdir FLAVOR=…)/jellynative`, which is inode-scoped and can only
 match one install. And anchor any path match on a delimiter — `com.sostk.nativejelly` is a **prefix**
 of `com.sostk.nativejelly.debug`, so match `/<id>/`, never the bare id.
 

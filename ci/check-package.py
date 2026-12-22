@@ -951,6 +951,7 @@ print(f"  -- grading the {FLAVOR or '?'} package: {PACKAGED_ID}")
 
 print("== version / id consistency ==")
 appinfo = json.loads((PAYLOAD / "appinfo.json").read_text())
+check(appinfo.get("main") == "jellynative", "app descriptor names the JellyNative executable")
 # The tracked control file names the STABLE package; the flavoured one is assembled in memory by
 # `mkipk.py` at package time (as `Installed-Size` already was). Grade through the same transform,
 # rather than widening the equality into something that cannot fail.
@@ -1001,7 +1002,7 @@ else:
 # This exists because it happened: v0.2.1 went out with the maintainer's working directory baked
 # into all three bundled FFmpeg libraries — FFmpeg records its whole configure invocation in
 # libavutil — and with it the reproducibility claim in the release notes, on the one number a user
-# has to check an unsigned download. `ci/check-elf.sh` only ever scanned `pkg/nativejelly`, so
+# has to check an unsigned download. `ci/check-elf.sh` only ever scanned `pkg/jellynative`, so
 # nothing looked at the libraries beside it.
 #
 # The pattern is ANCHORED on a non-path character so ordinary URL fragments do not trip it: the
@@ -1132,7 +1133,7 @@ if shipped:
 # ungated function for the same reason. `dev_trigger_catalog()` (above) generalises the single
 # witness to the whole vocabulary `CONTROLLED`/`DIAG` name, so a THIRD leak like those two fails
 # here instead of shipping.
-binary = PAYLOAD / "nativejelly"
+binary = PAYLOAD / "jellynative"
 check(binary.exists(), f"the staged payload carries the binary ({binary.name})")
 
 # THE ID IS THE RULE, and it is graded whatever the stamp says — note the `if IS_STABLE`
@@ -1153,7 +1154,7 @@ check(binary.exists(), f"the staged payload carries the binary ({binary.name})")
 # THE GNU BUILD ID, which nothing else in this repo would notice the loss of.
 #
 # It is the only identifier that survives `strip` into the binary a user runs, and therefore the
-# only thing that can match a separated `pkg/nativejelly.debug` back to a crash reported from a
+# only thing that can match a separated `pkg/jellynative.debug` back to a crash reported from a
 # television. Dropping `-Wl,--build-id=sha1` from the link would break every future symbolication
 # silently: the package builds, installs, runs and crashes exactly as before, and the failure
 # surfaces months later as a debug file that matches nothing — by which time the build that
@@ -1530,7 +1531,7 @@ for loc in staged_locales:
 
 print("== ipk payload ==")
 expected = {
-    "nativejelly", "sentry-crash", "libass-plx.so.0", "appinfo.json", "icon.png", "largeIcon.png", "splash.png",
+    "jellynative", "sentry-crash", "libass-plx.so.0", "appinfo.json", "icon.png", "largeIcon.png", "splash.png",
     # appfont-cjk.ttf is the fallback face. Its absence is not a cosmetic loss: every Korean,
     # Japanese and Chinese title in the library becomes tofu, which is LG checklist #6 and #48.
     "appfont.ttf", "appfont-bold.ttf", "appfont-cjk.ttf", "stock-ui.ttf", "stock-ui-bold.ttf", "OFL.txt",
@@ -1559,6 +1560,8 @@ if data_blob is not None:
         _shipped_subs = {Path(m.name).name: t.extractfile(m).read() for m in members
                          if Path(m.name).parent.as_posix().endswith("/fonts/subs")}
     check(expected <= names, f"payload carries all {len(expected)} app files")
+    check(not ({"nativejelly", "nativejelly-storage"} & names),
+          "archive omits the former executable names")
     # The subtitle faces sit in fonts/subs/ of the app directory, and every one the manifest names
     # must be there byte for byte: libass finds a script's face by family name, so a missing one is
     # tofu on the television and nothing else notices.
@@ -1568,7 +1571,7 @@ if data_blob is not None:
     check(all(_hashlib.sha256(_shipped_subs[f["file"]]).hexdigest() == f["sha256"] for f in _all_subs_faces
               if f["file"] in _shipped_subs),
           "the ipk's subtitle faces are byte-identical to pkg/fonts/subs (same SHA-256)")
-    check(modes.get("nativejelly") == 0o755,
+    check(modes.get("jellynative") == 0o755,
           "native app is executable by its jailed runtime uid")
     check(modes.get("sentry-crash") == 0o755,
           "native crash handler is executable in the archive")

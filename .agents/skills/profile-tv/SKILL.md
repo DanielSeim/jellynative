@@ -15,7 +15,7 @@ explicitly armed, and the stack/IRQ helpers are temporary root processes that ne
 ## First split: dead or alive
 
 Resolve the selected install through `make -s print-appdir print-rundir print-eventlog FLAVOR=<f>`
-and find its process with `fuser <appdir>/nativejelly`, never `pidof nativejelly` (stable and debug have
+and find its process with `fuser <appdir>/jellynative`, never `pidof jellynative` (stable and debug have
 the same executable name).
 
 - No matching PID: use **`crash-triage`**.

@@ -170,7 +170,7 @@ appdir: /media/developer/apps/usr/palm/applications/com.sostk.nativejelly.debug 
 
 `run.py` grades it as the log arrives and **aborts the whole run**, once and by name, if `id=` is
 not the app id it drove or `features=` is not `dev` (`check_install`). Nothing else can answer that
-question: both binaries are named `nativejelly`, and `pkg/nativejelly` is a path every flavour *and*
+question: both binaries are named `jellynative`, and `pkg/jellynative` is a path every flavour *and*
 every configuration writes, so an md5 against the local build proves only that *some* build
 matches. An absent boot line is refused too — it means a deployed binary that predates the line,
 and an unattributable log.
@@ -187,13 +187,13 @@ dev build on the stable id without `ALLOW_DEV_ON_STABLE=1`, so that install *is*
 
 | | scope | matches |
 |---|---|---|
-| `fuser <appdir>/nativejelly` | **inode** | exactly the install at that path |
+| `fuser <appdir>/jellynative` | **inode** | exactly the install at that path |
 | `luna-send … closeByAppId {"id":…}` | **app id** | exactly that install |
-| `pidof nativejelly` | **name** | **both installs** — both binaries are called `nativejelly` |
+| `pidof jellynative` | **name** | **both installs** — both binaries are called `jellynative` |
 
 `make kill` uses the first two and carries `FLAVOR=`, which is what leaves the *other* install
-alone — including its running app. **`pidof nativejelly` is no longer a liveness test**: it returns
-two pids, in an order busybox does not promise. Use `fuser <appdir>/nativejelly`, or resolve
+alone — including its running app. **`pidof jellynative` is no longer a liveness test**: it returns
+two pids, in an order busybox does not promise. Use `fuser <appdir>/jellynative`, or resolve
 `readlink /proc/<pid>/exe` per pid. And any match on the app id must be **anchored on a delimiter**:
 `com.sostk.nativejelly` is a prefix of `com.sostk.nativejelly.debug`.
 

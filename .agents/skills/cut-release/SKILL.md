@@ -67,9 +67,9 @@ binary you are about to publish. Mixing a query with a real goal is not a query 
 Whenever you assert something about "the release build", prove the bytes first:
 
 ```sh
-md5 -q pkg/nativejelly
+md5 -q pkg/jellynative
 tools/tv-ssh ssh tv \
-  "md5sum /media/developer/apps/usr/palm/applications/com.sostk.nativejelly/nativejelly"
+  "md5sum /media/developer/apps/usr/palm/applications/com.sostk.nativejelly/jellynative"
 ```
 
 **That id is spelled out on purpose, and it is the STABLE one.** This is the most-copied "prove the
@@ -79,7 +79,7 @@ Pasted into a debug context this command silently compares against the wrong app
 mismatch (or, worse, a match) about a binary nobody is releasing. **A release is always the stable
 id**, so leave the literal alone here; anywhere else, get the path from
 `make -s print-appdir FLAVOR=<f>`. And note the hash is now weaker evidence than it reads as:
-`pkg/nativejelly` is a path every flavour and both configurations write, so a match proves the bytes
+`pkg/jellynative` is a path every flavour and both configurations write, so a match proves the bytes
 and not the install. The **first line of the event log** is the witness that names both —
 `install: id=com.sostk.nativejelly flavour=- … features=release` — where `features=release` is the
 direct answer to "is this the shipped configuration?". (The stable install prints `flavour=-`, not
@@ -344,7 +344,7 @@ and the whole point of this step is that the **package** is what runs.
 
 Wake the TV first (`wake-tv` skill). Then launch it and read the event log: its first line is
 `install: id=com.sostk.nativejelly flavour=- … features=release` — check the id and `features=` there
-rather than inferring them, since both builds' binaries are named `nativejelly` — the next line names
+rather than inferring them, since both builds' binaries are named `jellynative` — the next line names
 the firmware, and a release build must leave **only** the three `*.log` files in the stable runtime
 root, `/tmp`. No FIFO, no `:8910` listener. That is the release build's whole premise and it is
 worth re-checking every time, by hash.

@@ -6,7 +6,7 @@
 # stub .so files are generated from stub/*.c by the Makefile
 stub/*.so
 # cross-compiled binary + packaging output
-pkg/nativejelly
+pkg/jellynative
 # The names builds wrote before the rename (a07eaeb committed two by accident).
 pkg/plxnative
 pkg/plxnative-storage
@@ -56,7 +56,7 @@ rust-modules/target-lab/
 rust-modules/target-sim-lab/
 # `make screenshots-sim` — the documentation-screenshot simulator (hostsim + devtriggers).
 rust-modules/target-sim-shots/
-# pkg/nativejelly-storage's own target dir, deliberately separate from $(RUST_TDIR) — see the
+# pkg/jellynative-storage's own target dir, deliberately separate from $(RUST_TDIR) — see the
 # Makefile's STORAGE_TDIR comment. One glob for every RELEASE/LAB/SYMBOLS combination.
 rust-modules/target*-storage/
 
@@ -121,7 +121,7 @@ vendor/libass-prefix-host
 # branch bound for a PUBLIC repository. Caught in the pre-push scan; ignored here so the
 # next person seeding a fleet cannot repeat it.
 vendor/vendor/
-# ...and the copies staged into pkg/ for the package. Equally derived: pkg/nativejelly depends on
+# ...and the copies staged into pkg/ for the package. Equally derived: pkg/jellynative depends on
 # them, so a fresh clone rebuilds FFmpeg either way, and tracking them costs 2.1 MB per version
 # bump forever in a repo whose reproducibility rests on the pinned tarball.
 pkg/lib*-plx.so.*
@@ -144,7 +144,7 @@ pkg/jellyfin.json
 pkg/lab.json
 
 # `make macapp` output: the macOS application bundle, its zip, and the recipient's README copy.
-# Build products, like pkg/nativejelly and the .ipk above — and the bundle carries ~10 copied
+# Build products, like pkg/jellynative and the .ipk above — and the bundle carries ~10 copied
 # Homebrew dylibs, which are neither ours to commit nor meaningful outside the machine that
 # assembled them. ci/mkmacapp.py rebuilds all three in about a minute.
 pkg/PlxNative.app/
@@ -187,7 +187,7 @@ pkg/*.dylib
 pkg/.ffabi-host-ok
 rust-modules/target-sym/
 rust-modules/target-release-sym/
-pkg/nativejelly.debug
+pkg/jellynative.debug
 pkg/telemetry.local.json
 tests/fixtures/softfloat/arm.tbl
 
@@ -200,4 +200,9 @@ tests/fixtures/softfloat/arm.tbl
 /pkg/link-evidence/
 
 # Independent native DB8 storage helper (built by Makefile).
+/pkg/jellynative-storage
+
+# Legacy generated binaries from pre-1.0.1 checkouts.
+/pkg/nativejelly
+/pkg/nativejelly.debug
 /pkg/nativejelly-storage

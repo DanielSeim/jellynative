@@ -16,7 +16,7 @@ damage a wrong assumption does, and the first item is the one the whole change e
 safe: **the ACB video bind under a second app id.**
 
 The mechanism is deliberately small. There is one axis — `FLAVOR` — one derived id, one derived
-runtime root, and no codegen input anywhere. `pkg/nativejelly` is still one artifact.
+runtime root, and no codegen input anywhere. `pkg/jellynative` is still one artifact.
 
 ---
 
@@ -114,7 +114,7 @@ made it right.
 
 Two consequences, and they are the reason for the design rather than side effects of it:
 
-- **`pkg/nativejelly` stays ONE artifact.** Nothing about the flavour reaches codegen. No second
+- **`pkg/jellynative` stays ONE artifact.** Nothing about the flavour reaches codegen. No second
   `--target-dir`, no second `pkg/.build-config` stamp, no `cfg!`, no rebuild when you flip
   `FLAVOR`, and — the expensive one — no second FFmpeg build. This project's classic failure is the
   stale artifact make believes is fresh (the Makefile's `pkg/.build-config` comment is the
@@ -272,7 +272,7 @@ inside a bullet already claiming to be separate. It is written out in full below
   and §6.10 records that the ~74 MB was never a measurement at all. 60 was worse than declaring
   nothing, since webOS substitutes 120 for an app that declares none.
 - **The host build tree, deliberately — the one entry here that is not on the television.**
-  `FLAVOR` never reaches codegen (§2), so `pkg/nativejelly`,
+  `FLAVOR` never reaches codegen (§2), so `pkg/jellynative`,
   the `pkg/.build-config` stamp and the cargo `--target-dir` are one set for both installs — that
   is the point, not an oversight. The consequence to know is at the ipk stage: `make ipk` does
   `rm -rf ipkroot/data/usr` and re-stages, so **exactly one flavour is staged at a time** (which is
@@ -312,7 +312,7 @@ Any match on the app id must be **anchored on a delimiter**. A bare `grep com.so
 — or kills it.
 
 This is the same shape `src/main.c:57-61` already documents from the other side: the crash tracer
-matches `/proc/self/maps` lines on `/nativejelly\n` and `/nativejelly ` rather than on the app-directory
+matches `/proc/self/maps` lines on `/jellynative\n` and `/jellynative ` rather than on the app-directory
 name, precisely because the directory is *itself* called `…com.sostk.nativejelly/` and a bare substring
 test would also match every library deployed beside the binary.
 
@@ -321,12 +321,12 @@ other install:
 
 | test | scope | matches |
 | --- | --- | --- |
-| `pidof nativejelly` | **name** | BOTH installs — both binaries are named `nativejelly` |
-| `fuser <appdir>/nativejelly` | **inode** | exactly one install |
+| `pidof jellynative` | **name** | BOTH installs — both binaries are named `jellynative` |
+| `fuser <appdir>/jellynative` | **inode** | exactly one install |
 | `closeByAppId {"id":…}` | **id** | exactly one install |
 
-`pidof nativejelly` returns two pids in an order busybox does not promise, so every liveness check
-built on it had to move to `fuser $(make -s print-appdir)/nativejelly` — or to a loop resolving
+`pidof jellynative` returns two pids in an order busybox does not promise, so every liveness check
+built on it had to move to `fuser $(make -s print-appdir)/jellynative` — or to a loop resolving
 `readlink /proc/<pid>/exe` per pid, when the pid itself is what you need. The Makefile's `CLOSE_SH`
 kills by path for the same reason: a name-based kill (`pidof`, `killall`) takes down the other
 install too.
@@ -417,8 +417,8 @@ install: id=com.sostk.nativejelly.debug flavour=debug runtime=/tmp/com.sostk.nat
 appdir: /media/developer/apps/usr/palm/applications/com.sostk.nativejelly.debug (from current_exe)
 ```
 
-It exists because none of the obvious witnesses work. Both binaries are named `nativejelly`, so
-`pidof` cannot tell them apart on this busybox set; `pkg/nativejelly` is a path every configuration
+It exists because none of the obvious witnesses work. Both binaries are named `jellynative`, so
+`pidof` cannot tell them apart on this busybox set; `pkg/jellynative` is a path every configuration
 writes, so an md5 against the local build proves only that *some* flavour of *some* configuration
 matches. `features=` is `dev` or `release`. `APPID_env=` is evidence rather than configuration —
 see §6.2.

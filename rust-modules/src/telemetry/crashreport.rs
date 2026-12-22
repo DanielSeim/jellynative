@@ -1079,7 +1079,7 @@ fn write_mark(mark: &Mark) -> bool {
 /// is one of two prefixes (`/media/developer/…` or `/media/cryptofs/…`) and reporting which would
 /// say how the person installed the app — a small fact about them rather than about the crash.
 /// Sentry only uses this string to label the image in the UI; the pairing is done by `debug_id`.
-const CODE_FILE: &str = "nativejelly";
+const CODE_FILE: &str = "jellynative";
 
 #[cfg(test)]
 mod tests {
@@ -1090,7 +1090,7 @@ mod tests {
                        *** SIGNAL 11 (SIGSEGV) addr=0x0 pc=0x88ef8 lr=0x4bccd0\n\
                        reg: sp=0xbe8f1a90 fp=0x0 ip=0x1 cpsr=0x60000010 r0=0x0 r1=0x2a\n\
                        at: b6f00000-b6f21000 r-xp 00000000 fe:01 1234 /lib/libc.so.6\n\
-                       bin: 00010000-00600000 r-xp 00000000 fe:01 99 /media/developer/x/nativejelly\n";
+                       bin: 00010000-00600000 r-xp 00000000 fe:01 99 /media/developer/x/jellynative\n";
 
     /// The one fault a log holds, for the tests that are about a fault rather than about ordering.
     fn only_fault(log: &str) -> Fault {

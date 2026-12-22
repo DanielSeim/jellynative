@@ -341,11 +341,11 @@ jobs:
 
       - name: Binary size budget
         # The STRIPPED binary `make ipk` just staged (the one inside the .ipk), not the unstripped
-        # pkg/nativejelly that deploys. `ls` of a glob rather than a literal appid so the flavour
+        # pkg/jellynative that deploys. `ls` of a glob rather than a literal appid so the flavour
         # can change without this step quietly measuring nothing: it fails on zero or several matches.
         run: |
           set -euo pipefail
-          staged=$(ls ipkroot/data/usr/palm/applications/*/nativejelly)
+          staged=$(ls ipkroot/data/usr/palm/applications/*/jellynative)
           [ "$(printf '%s\n' "$staged" | wc -l)" -eq 1 ]
           python3 ci/check-build-budgets.py --binary "$staged"
 
@@ -416,7 +416,7 @@ jobs:
         # It grades whether the app STARTS. It says nothing about playback, which above 4.10.0 has
         # never been observed on hardware — see docs/webos5-port.md §4.
         #
-        # pkg/nativejelly-storage ships alongside the main binary as of 0.7.0 (the LS2 storage
+        # pkg/jellynative-storage ships alongside the main binary as of 0.7.0 (the LS2 storage
         # helper) and gets graded the same way — a helper that fails to exec is as invisible to
         # every other check as the main binary would be.
         run: |
@@ -426,9 +426,9 @@ jobs:
             echo '_Does the process start and do all symbols resolve? Says nothing about playback._'
             echo '```'
             ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data \
-              --min-release 4.4.2 pkg/nativejelly
+              --min-release 4.4.2 pkg/jellynative
             ./tools/fwcompat.py --db /usr/share/webosbrew/compat-checker/data \
-              --min-release 4.4.2 pkg/nativejelly-storage
+              --min-release 4.4.2 pkg/jellynative-storage
             # The dlopen'd bundled FFmpeg: nothing above resolves its own DT_NEEDED (#235's
             # libz.so.1). Its sibling libraries ship in pkg/, so --shipped takes them off the list.
             for lib in pkg/lib*-plx.so.*; do

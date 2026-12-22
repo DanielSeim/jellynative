@@ -1025,7 +1025,7 @@ Listed because each could change a decision above.
 15. ~~Add `Installed-Size`~~ (done, §9) / ~~add `Homepage` / `License`~~ **DONE 2026-08-02, and
     asserted** / ~~strip the binary~~ **DONE**: measured 7,835,376 → 5,495,476 (−2.34 MB, 30%),
     `Installed-Size` 10117 → 7781 KiB, ipk 4.85 MB. Only the **staged** copy is stripped, never
-    `pkg/nativejelly` — `tools/crash-report.sh` symbolizes against that local binary *and* md5-compares
+    `pkg/jellynative` — `tools/crash-report.sh` symbolizes against that local binary *and* md5-compares
     it to the on-TV copy, so stripping in place would break the identity check and lose function
     names from every release crash report. ~~make the ipk reproducible~~ (done — byte-identical
     rebuilds, re-verified after the strip landed).
@@ -1264,7 +1264,7 @@ Three traps this cost, all found by measurement rather than reasoning, all silen
    target's up-to-dateness from a stat taken *before* its prerequisites' recipes run, and (b)
    compares mtimes at **one-second granularity** — a stamp written 0.5 s after the binary compares
    *equal*. Both were observed directly. So the config check runs at **parse** time and **deletes
-   `pkg/nativejelly`** when the configuration changes; "the target does not exist" is not a timestamp
+   `pkg/jellynative`** when the configuration changes; "the target does not exist" is not a timestamp
    comparison and cannot be defeated by either.
 3. **`make RELEASE=1 && make deploy` deploys a DEV binary** — the second invocation has no
    `RELEASE`, so it rebuilds and ships that. The flag must be on *every* invocation that produces

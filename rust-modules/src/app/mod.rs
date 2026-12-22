@@ -416,8 +416,8 @@ fn pre_boot_diagnostics() -> crate::telemetry::native::Guard {
     //
     // Two builds can sit on one television — the app users get, and a developer one beside it
     // (`paths::app_id`) — and until this line nothing in the system said which of them produced a
-    // given log. The obvious witnesses do not work: both binaries are named `nativejelly`, so
-    // `pidof` cannot tell them apart on this busybox set; `pkg/nativejelly` is a path EVERY
+    // given log. The obvious witnesses do not work: both binaries are named `jellynative`, so
+    // `pidof` cannot tell them apart on this busybox set; `pkg/jellynative` is a path EVERY
     // configuration writes, so an md5 against the local build proves only that some flavour of
     // some configuration matches. That ambiguity is the "plausible wrong data" failure this
     // project's testing section is built around: a harness that graded the other install's log
