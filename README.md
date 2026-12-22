@@ -40,6 +40,14 @@ These screenshots were captured on a physical LG OLED B4 running JellyNative 1.0
 
 ![Native video player showing a test film, seek bar and playback controls](docs/jellynative-screenshots/video-zoom.jpg)
 
+### Jellyfin sign-in
+
+JellyNative 1.1.0's server entry and sign-in on the physical B4, with a disposable local Jellyfin fixture and German localization.
+
+![Manual server entry with the standard-port hint](docs/jellynative-screenshots/login-server.jpg)
+
+![Centered Jellyfin-style sign-in for the isolated fixture](docs/jellynative-screenshots/login-fixture.jpg)
+
 ## Development candidates
 
 Open the [CI workflow for `main`](https://github.com/DanielSeim/jellynative/actions/workflows/ci.yml?query=branch%3Amain)

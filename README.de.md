@@ -37,6 +37,14 @@ Die folgenden Aufnahmen stammen von einem echten LG OLED B4 mit JellyNative-1.0-
 
 ![Nativer Videoplayer bei einem Testfilm mit Zeitleiste und Wiedergabesteuerung](docs/jellynative-screenshots/video-zoom.jpg)
 
+### Jellyfin-Anmeldung
+
+Die neue Servereingabe und Anmeldung aus JellyNative 1.1.0, aufgenommen auf dem echten B4 mit einem isolierten Jellyfin-Testserver.
+
+![Manuelle Servereingabe mit Hinweis zum Standardport](docs/jellynative-screenshots/login-server.jpg)
+
+![Zentrierte Anmeldung im Jellyfin-Stil für den Testserver](docs/jellynative-screenshots/login-fixture.jpg)
+
 ## Installation
 
 1. Lade das ARM-IPK und die zugehörige Datei `ipk.sha256` aus dem [aktuellen stabilen Release](https://github.com/DanielSeim/jellynative/releases/latest) herunter.
