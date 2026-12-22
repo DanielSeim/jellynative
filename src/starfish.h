@@ -58,6 +58,9 @@ const char *vp_create_window(void);
 /* The exported windowId we hold, or "" when none was created. Diagnostics only; never NULL. */
 const char *vp_window_id(void);
 int  vp_place(int src_w, int src_h, int dst_x, int dst_y, int dst_w, int dst_h);
+/* Optional SDL exported-window crop, with org/src/dst arrays {x,y,w,h}. */
+int  vp_crop_supported(void);
+int  vp_crop(const int *org_rect, const int *src_rect, const int *dst_rect);
 void vp_destroy_window(void);
 
 /* ACB (App Common Binding) — VP_ACB only; every verb is a no-op in the other modes, so callers

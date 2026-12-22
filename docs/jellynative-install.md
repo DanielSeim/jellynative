@@ -1,11 +1,26 @@
-# Install and verify a JellyNative candidate
+# Install and verify JellyNative
 
-JellyNative development candidates are available through GitHub Actions. The
-[foundation audit](jellynative-foundation.md#observed-b4-startup) records the LG OLED B4
-startup observed through an existing root connection. Standard Developer Mode installation,
-physical remote operation and hardware playback remain part of the 1.0 acceptance work.
+Use the [JellyNative release page](https://github.com/DanielSeim/jellynative/releases/latest)
+for the current public version. The [device records below](#observed-b4-results) document
+physical B4 operation, firmware compatibility, original audio and native video.
+Standard Developer Mode installation without root and rollback remain deferred and unverified.
 
-## Download and verify
+## Public release
+
+Download the ARM IPK and `ipk.sha256` from the same GitHub release. Compare the package
+digest before installing.
+
+~~~sh
+sha256sum -c ipk.sha256
+~~~
+
+On Windows, use `Get-FileHash -Algorithm SHA256 <package.ipk>` and compare the reported
+digest with the release checksum. The release includes the matching corresponding source
+archive, source manifest, FFmpeg source and build script. The release workflow promotes the
+exact physically accepted package; the independently rebuilt native executable may differ
+byte-for-byte as recorded in the technical audit.
+
+## Development candidates
 
 1. Open a successful [CI run on main](https://github.com/DanielSeim/jellynative/actions/workflows/ci.yml?query=branch%3Amain)
    and confirm the **ARMv7 candidate, package and corresponding source** job succeeded.
@@ -80,7 +95,12 @@ accessible IPK manifest and a submission approved by the
 Submit the stable app ID, JellyNative icon, description and release manifest URL
 following those instructions after device acceptance. Then confirm the catalog
 endpoint returns HTTP 200 and opens the correct JellyNative details page from
-the Installed list in Dev Manager. The external catalog review is still pending.
+the Installed list in Dev Manager. The [prepared listing](webosbrew-package.yml) uses
+JellyNative's own app ID, icons and release manifest. The external catalog review is still
+pending. The [current repository submission rules](https://github.com/webosbrew/apps-repo#submit-your-application)
+require honest disclosure of AI-assisted development and meaningful human development, testing
+and review before submission. The project maintainer must review the prepared submission and
+disclose the AI-assisted work; the independent catalog maintainers decide whether to accept it.
 
 ## Verify or return to an earlier build
 
@@ -145,13 +165,41 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
+### RC15 native playback-rate experiment
+
+The exact [RC15 experiment](https://github.com/DanielSeim/jellynative/actions/runs/51027453162) from commit `b2abed638eae690d0a9908e57dfa6ed49d89dfbe` had IPK SHA-256 `ec510081dc8dbc21feb544e204c42860303b1a000f250800a1e8995c472271cc`. The installed package, running app SHA-256 `51184cddbf2eb6207d0883e503204d64cc319e4f5de99626065fb3e557fac078`, and isolated storage helper matched. The process ran as UID 5489. The [exact CI](https://github.com/DanielSeim/jellynative/actions/runs/51027453418), [official server contract](https://github.com/DanielSeim/jellynative/actions/runs/51027459204) and [Linux and Windows simulator checks](https://github.com/DanielSeim/jellynative/actions/runs/51027464021) passed.
+
+**Rate experiment:** The actual B4 Starfish `SetPlayRate` returned success for 150%, but the H.264 presentation clock stalled at 32.792 seconds and the displayed frame remained at 32.708 seconds. Native heartbeat samples reported zero video ticks and playback progress for over 38 seconds. A paused native seek recovered the picture at 62.458 seconds, but after resume the presentation clock advanced at about 1x (`play=983–1025pm` per heartbeat), independently of the 1.5x selection. The initial approach is unsuitable for release.
+
+**Original audio regression:** The same installed candidate automatically opened the fullscreen player for the generated 24-bit / 96 kHz stereo FLAC. The server reported DirectPlay, no transcode, paused at 8.618 seconds, and the process's actual PulseAudio input was `s32le 2ch 96000Hz`. The native Next control opened the 16-bit / 44.1 kHz mono FLAC; the server again reported DirectPlay, no transcode, paused at 8.777 seconds, and the process's input was `s16le 1ch 44100Hz`. The active system sink used `s16le 2ch 48000Hz`. These measurements separate original media and native decoded PCM from downstream television output conversion.
+
+### Release candidate RC14
+
+The B4 installed and started the exact [RC14 package](https://github.com/DanielSeim/jellynative/actions/runs/51023069074) from commit `c50a7b1f967342c47aa52eba2d8b9b68047f78d2`, SHA-256 `5694a30f3beb5dcb80c0a0dc0417642f0b7c08aa0f683d7b33a4a2bdc8522575`. Installed and running executable SHA-256 `dd7f2e79b7be8e1e83ef8215a5bfe995905c9383612d43e278c23e36adb559db` and storage helper SHA-256 `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73` matched; the process ran as jailed UID 5489. [Exact host/ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51023136502), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51023141972), [simulator](https://github.com/DanielSeim/jellynative/actions/runs/51023148179), offline source reconstruction and candidate promotion rehearsal passed.
+
+| Generated source | Actual native output on B4 |
+| --- | --- |
+| 640×480, 4:3 Auto | 720×540 picture on the 960×540 display capture with 120-pixel side bars. |
+| 4:3 Zoom | Native request cropped source (0,60,640,360) to the full 1920×1080 display. The capture showed all horizontal content, removed the upper/lower source borders and retained frame 7.750 s while paused. |
+| 4:3 Stretch | Native request used all 640×480 source pixels and full display with no side bars. The red/blue borders reappeared. Returning to Auto restored the original pillarbox. |
+| Paused seek with Zoom | Thirty-second forward seek preserved Zoom, showed frame 37.542 s and reported native pause at 37.792 s. |
+| 720×300, 2.4:1 Auto | New logical playback returned to Auto, with full-width picture and top/bottom bars. |
+| 2.4:1 Zoom and Stretch | Zoom requested source (93,0,533,300), visibly removed the left/right source borders and filled the display. Stretch used all 720×300 source pixels and restored all four borders with no black bars. The paused frame remained 8.000 s. The server independently reported DirectPlay at 8.166 s, paused, no transcode. |
+
+Every explicit crop call returned native success (1). The optional API leaves the older ACB path and normal exported-window placement available. Physical tests on other firmware and anamorphic display sources remain pending; the latter has a coded-raster regression test.
+
+Three fresh RC14 processes reached their first Home presentation heartbeat 3.050, 2.470 and 2.480 seconds after the launch request (on-device monotonic uptime, including SAM and log polling, with existing signed-in fixture and warm OS caches). During the paused playback, ten production heartbeat samples showed 60 or 61 UI presents per second and zero reported dropped presents. These are native presentation counters, separate from the decoded video frame rate. Input-to-photon timing remains unmeasured.
+
+During the RC14 Home/library/detail, 25-second direct video playback, return Home and synthetic sign-out flow, 420 passive process-socket snapshots over 193.83 seconds collected 111 established TCP endpoint records. All matched the configured LAN Jellyfin server; no other destination was observed. A subsequent 300 snapshots over 136.81 seconds during successful native Quick Connect sign-in recorded no persistent process-owned transport socket. The sign-in was independently authorized by the isolated official server and Home loaded afterward. These periodic observations cannot exclude connections shorter than the sampling interval, and are not a packet capture.
+
+
 ### Release candidate RC13
 
 On 2026-12-22 the B4 (webOS 10.2.2) installed the exact [candidate package](https://github.com/DanielSeim/jellynative/actions/runs/51017970965) from source commit `45d792816786b8f1e021ab0b4c7a8f95c013c2ec`. The IPK SHA-256 was `97c56b74a2e058988ab1415b4e0bd97866d843367b3f3c6bf6cce4c9550e07eb`. The installed executable and the running process matched `99598f2af09f96508ed78fb0f8ed355f67204788c460c7588f142c2b5fc3296c`, running as UID 5489, and the isolated storage helper matched `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73`. The existing synthetic sign-in survived. The [exact CI](https://github.com/DanielSeim/jellynative/actions/runs/51017970071), [Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51017975550), [simulator](https://github.com/DanielSeim/jellynative/actions/runs/51017981371) and package/promotion rehearsal passed. The offline source reconstruction passed its build, but the rebuilt native executable differed byte-for-byte.
 
 The synthetic dual-audio 640×360 H.264 film had keyframes 10.416667 seconds apart. RC12 reproduced the defect with the displayed frame switching from about 7.917 seconds to 0.167 seconds. RC13 switched from German AAC to English AAC while paused, with the player logging `seek: paused frame restored ns=7791666666` and the official Jellyfin server reporting a paused DirectPlay session at 7.791 seconds. The visible frame changed from 7.792 to 7.583 seconds, within about 0.21 seconds of the original displayed frame. The first-keyframe regression is corrected on this fixture. Frame-exact recovery across arbitrary sources and longer GOPs remains unverified.
 
-## Release candidate RC12
+### Release candidate RC12
 
 The [RC12 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/51008102749/artifacts/17527230405) was built from exact source `01092e36bb4c79aa4d38f8955d4d14843a4ee2d7`, whose parent tree matches main after [PR 230](https://github.com/DanielSeim/jellynative/pull/230). The IPK is 25,189,704 bytes and corresponding source archive 101,265,930 bytes. Independently verified SHA-256 digests:
 

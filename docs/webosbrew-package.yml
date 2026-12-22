@@ -1,86 +1,53 @@
-# The webosbrew Homebrew Channel submission for this app.
-#
-# THIS FILE DOES NOT BELONG TO THIS REPOSITORY AT RUNTIME. It is kept here so the submission is
-# version-controlled and reviewable alongside the thing it describes. To submit, fork
-# https://github.com/webosbrew/apps-repo and copy this file to `packages/com.sostk.nativejelly.yml`.
-#
-# Schema: content/schemas/packages/PackageInfo.json in that repo.
-# Required: title, iconUri, manifestUrl, category, pool, description. Verified 2026-10-18.
-#
-# Every claim in `description` must be one the current release note makes
-# (docs/release-notes/), and no stronger. This file was carried over from PlxNative's listing and
-# rewritten for v0.8.0 on 2026-10-18: PlxNative's device evidence, issue numbers and features
-# (a 2019 set before every release, usage reports from every firmware line, Dolby Vision on one
-# panel, Skip Intro, Up Next) belong to a different app talking to a different server, and none of
-# it carries over.
-
-title: Native Jelly
-
-# Both icon URLs are raw links to THIS repository's default branch; `repogen.lintpkg` rejects a
-# submission whose iconUri does not return 200. 160 for the listing card, 320 for the detail page;
-# tools/mkicons.py cuts both from the master.
-iconUri: https://raw.githubusercontent.com/sostk/native-jelly/main/pkg/icon160.png
-detailIconUri: https://raw.githubusercontent.com/sostk/native-jelly/main/pkg/icon320.png
-
-# `releases/latest/download/...` always resolves to the newest release, which is how the channel
-# picks up an update without this file changing. The release workflow sets neither `draft` nor
-# `prerelease` precisely because either would exclude the release from `latest` and break this URL.
-manifestUrl: https://github.com/sostk/native-jelly/releases/latest/download/com.sostk.nativejelly.manifest.json
-
+# Prepared Homebrew listing for JellyNative. After maintainer review and publication,
+# copy to packages/io.github.danielseim.jellynative.yml in a fork of webosbrew/apps-repo.
+# Submission requires disclosure of AI-assisted development and meaningful human review.
+title: JellyNative
+iconUri: https://raw.githubusercontent.com/DanielSeim/jellynative/main/pkg/icon160.png
+detailIconUri: https://raw.githubusercontent.com/DanielSeim/jellynative/main/pkg/icon320.png
+manifestUrl: https://github.com/DanielSeim/jellynative/releases/latest/download/io.github.danielseim.jellynative.manifest.json
 category: homemedia
 group: jellyfin
 pool: main
-
-# Max 80 characters (schema-enforced).
-shortDescription: A native Jellyfin client for LG webOS TVs, played by the TV's own decoder
-
-# Rendered by `make screenshots` from tests/demo_library: openly licensed films only, credited in
-# docs/screenshots/CREDITS.md and in the description below. Pinned to the release tag rather than
-# `main`, so the listing shows the release it describes; move the tag with each release.
+shortDescription: Native Jellyfin client with hardware video and original FLAC playback
 screenshots:
-  - url: https://raw.githubusercontent.com/sostk/native-jelly/v0.8.0/docs/screenshots/home.jpg
-    caption: Home
-  - url: https://raw.githubusercontent.com/sostk/native-jelly/v0.8.0/docs/screenshots/ux-detail.jpg
-    caption: A film's page
-  - url: https://raw.githubusercontent.com/sostk/native-jelly/v0.8.0/docs/screenshots/player.jpg
-    caption: Playback
-
+  - url: https://raw.githubusercontent.com/DanielSeim/jellynative/v1.0.0/docs/jellynative-screenshots/home.jpg
+    caption: Native Home with generated movie and music libraries
+  - url: https://raw.githubusercontent.com/DanielSeim/jellynative/v1.0.0/docs/jellynative-screenshots/music-player.jpg
+    caption: Fullscreen original music playback
+  - url: https://raw.githubusercontent.com/DanielSeim/jellynative/v1.0.0/docs/jellynative-screenshots/video-zoom.jpg
+    caption: Native video plane with Zoom on an isolated test film
 requirements:
-  # Passed VERBATIM to `webosbrew-ipk-verify --fw-releases`, the same tool and flag the release CI
-  # runs against the built binary. It is a STARTUP bound: the release run fails if any firmware
-  # image webosbrew has from 4.4.2 up would refuse the binary. 4.0 to 4.4.1 have no image and are
-  # inferred from webosbrew's own bucketing (all `goldilocks`). Playback is a separate, narrower
-  # claim and lives in the description.
+  # Firmware symbol compatibility is checked from 4.4.2 (the oldest available image).
+  # Physical runtime verification for this project is the B4 running 10.2.2.
   webosRelease: '>=4.0'
-
 description: |
-  An unofficial, native Jellyfin client for LG webOS televisions.
+  JellyNative is an independent, unofficial Jellyfin client for LG webOS televisions.
+  It builds on the open-source Native Jelly and PlxNative projects and uses a GPU-rendered
+  native interface and the television's hardware video decoder.
 
-  Native Jelly draws its interface directly on the GPU and hands video to the television's own hardware decoder, the same one the built-in apps use. It is built from [PlxNative](https://github.com/GLinnik21/plx-native)'s native player and interface, rebuilt to sign in to and play from your own Jellyfin server.
+  ### Features
 
-  **What it does**
+  * Your Jellyfin Home, favorites, movies, series, music libraries, playlists, search and Live TV.
+  * Remote navigation and horizontally scrolling single-row library tabs, in German and English.
+  * Native video playback, audio and subtitle selection, seek, resume, queue, and quality controls.
+  * Fullscreen original music playback, albums, artists, songs, shuffle, repeat and background playback.
+  * Original FLAC is decoded to PCM without a lossy substitute. The system audio sink can
+    resample that PCM according to the television's own output configuration.
+  * Password sign-in or Quick Connect to the viewer's own unmodified Jellyfin server.
+  * The release disables external analytics and crash uploading.
 
-  * Sign in with your Jellyfin server's address (a path after it, such as `/jellyfin`, is fine), then a user name and password or a Quick Connect code approved from another device
-  * Up to twelve Jellyfin users on one television, with **Who's watching?** at start
-  * Your libraries, Home, Search and Continue Watching
-  * Plays a file directly when the television can decode it; anything else is remuxed or transcoded by your server, which also records where you stopped and what you finished
-  * Choose audio and subtitle tracks, including image subtitles, and adjust subtitle timing, size and position; audio and subtitle preferences are saved to your Jellyfin account
-  * Audio the television cannot decode, such as TrueHD or FLAC, is converted to Dolby Digital on the television, so your server sends the file unchanged
-  * With an AV receiver or soundbar, DTS and Dolby TrueHD soundtracks can be sent to it unchanged (**Settings → Video & playback → DTS to receiver** and **Dolby TrueHD to receiver**)
-  * English, Spanish, Belarusian and Russian, following the television's language
+  ### Compatibility
 
-  **Scope — please read before installing**
+  Real-device acceptance has been performed on an LG OLED B4 running webOS 10.2.2.
+  Static firmware checks cover additional 32-bit ARM webOS versions; other actual devices
+  and standard unrooted Developer Mode installation and rollback have yet to be verified.
+  See the [installation and device record](https://github.com/DanielSeim/jellynative/blob/main/docs/jellynative-install.md)
+  for tested media formats, measurements and known limitations.
 
-  * **Tested on webOS 4 to 26.** Video playback is verified on a real LG C1 (2021, webOS 6.5.3). The app was also run on LG's own firmware for every webOS version from 4 to 26 in the Beanjar emulator: it opens, signs in and browses on all of them, and plays video on webOS 5, 6 and 22 to 26. Playback on webOS 4 and 4.5 could not be checked there. If you try it on a real set, please [report what happened](https://github.com/sostk/native-jelly/issues), whether it worked or not.
-  * **Movies and TV shows only.** No music, photos or live TV.
-  * **A server reached over plain http receives your password unencrypted.** Native Jelly asks before it connects to one, with a stronger warning for an internet address, and **Settings → Unencrypted connections** lists and revokes what you allowed. Use your server's https address when it has one.
-  * **Optional, rooted webOS 6 TVs only:** Dolby TrueHD and Atmos, DTS:X and full-rate DTS-HD MA need a kernel module that Native Jelly does not include. If you choose **Download and install** under **Settings → Video & playback → Atmos, TrueHD and DTS:X (root)** and confirm, the app downloads it from its GitHub repository, checks it, and installs it as root through the Homebrew Channel, loaded at every start. It runs in the television's kernel and was tested on one LG C1; **Remove** undoes it. Nothing is installed unless you choose it.
-  * **Known issues:** Dolby TrueHD reaches a receiver unconverted only on webOS 6; playback can fail from a server reached over https through a reverse proxy; a re-encode is always H.264; Auto quality away from home has not been tried on a television.
+  JellyNative uses its own app, service and storage IDs. Use the server's HTTPS address where
+  available, particularly on the internet. Install through the standard supported mechanism
+  for your television.
 
-  Crash reports and usage analytics are both off until you choose to share them; the [privacy policy](https://github.com/sostk/native-jelly/blob/main/PRIVACY.md) lists exactly what each contains.
-
-  Screenshots show openly licensed films from the Blender Foundation and others, credited in [CREDITS.md](https://github.com/sostk/native-jelly/blob/main/docs/screenshots/CREDITS.md).
-
-  Not affiliated with, endorsed by, or sponsored by the Jellyfin project or LG Electronics.
-
-  Source, release notes and issues: https://github.com/sostk/native-jelly
+  The project is distributed under GPL-3.0-or-later with the corresponding source.
+  It is independent of the Jellyfin project and LG Electronics.
+  [Source, releases and issue reports](https://github.com/DanielSeim/jellynative).

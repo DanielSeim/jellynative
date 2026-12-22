@@ -6,6 +6,15 @@ JellyNative is an independent, unofficial Jellyfin client for LG webOS. It build
 Rust application, GPU-rendered interface and native hardware video pipeline. The [roadmap](ROADMAP.md)
 tracks the Jellyfin-style navigation, music library, lossless playback and English and German localization.
 
+## Install JellyNative
+
+Download the IPK and its SHA-256 checksum from the [latest public release](https://github.com/DanielSeim/jellynative/releases/latest).
+Follow the [installation guide](docs/jellynative-install.md), including verified B4 results and
+compatibility limits. The release has its own app and service identity; original FLAC uses native
+PCM without a lossy audio substitute.
+
+![JellyNative fullscreen music player on the B4](docs/jellynative-screenshots/music-player.jpg)
+
 ## Development candidates
 
 Open the [CI workflow for `main`](https://github.com/DanielSeim/jellynative/actions/workflows/ci.yml?query=branch%3Amain)
@@ -20,8 +29,9 @@ sha256sum -c SHA256SUMS
 
 The candidate uses its own app ID, `io.github.danielseim.jellynative`. The project has observed
 startup on an LG OLED B4 alongside Native Jelly and Jellyfin through an existing root connection.
-The [foundation audit](docs/jellynative-foundation.md#observed-b4-startup) records the firmware and
-the remaining checks, including standard Developer Mode installation without root and playback.
+The [installation guide](docs/jellynative-install.md#observed-b4-results) records actual B4
+startup, native video and original FLAC playback. Standard Developer Mode installation without root
+and rollback remain unverified.
 See the [installation and verification guide](docs/jellynative-install.md) for the candidate workflow.
 The [implementation plan](docs/jellynative-implementation.md) tracks acceptance work for version 1.0.
 
