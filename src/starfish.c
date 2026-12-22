@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -585,6 +586,30 @@ int sf_pause(void) {
     void *object = sf_ready_object();
     return object ? SMP_Pause(object) : 0;
 }
+/* Exact B4 libplayerAPIs exports bool SetPlayRate(const char *json). Resolve
+ * optionally: no added relocation on older firmware (docs/jellynative-implementation.md).
+ * A decimal JSON number is formatted with integer components, independent of locale. */
+typedef bool (*SMP_RateFn)(void *, const char *);
+static SMP_RateFn g_set_rate;
+static pthread_once_t g_rate_once = PTHREAD_ONCE_INIT;
+static void resolve_rate(void) {
+    g_set_rate = (SMP_RateFn)dlsym(RTLD_DEFAULT, "_ZN17StarfishMediaAPIs11SetPlayRateEPKc");
+}
+int sf_rate_supported(void) {
+    pthread_once(&g_rate_once, resolve_rate);
+    return g_set_rate != NULL;
+}
+int sf_set_rate(unsigned int percent) {
+    if (percent < 50 || percent > 400 || !sf_rate_supported()) return 0;
+    void *object = sf_ready_object();
+    if (!object) return 0;
+    char json[64];
+    snprintf(json, sizeof json, "{\"audioOutput\":true,\"playRate\":%u.%02u}", percent / 100, percent % 100);
+    int rv = g_set_rate(object, json);
+    if (elogf) { fprintf(elogf, "playback rate: %u%% native accepted=%d\n", percent, rv); fflush(elogf); }
+    return rv;
+}
+
 int sf_flush(void) {
     void *object = sf_ready_object();
     return object ? SMP_flush(object) : 0;

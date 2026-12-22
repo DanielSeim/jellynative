@@ -571,6 +571,77 @@ pub(crate) fn video_raster() -> (i32, i32) {
 
 pub use video_geometry::AspectMode;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct PlaybackRate(u32);
+
+impl PlaybackRate {
+    pub(crate) const NORMAL: Self = Self(100);
+    pub(crate) const OPTIONS: [Self; 11] = [
+        Self(50), Self(75), Self(100), Self(125), Self(150), Self(175), Self(200),
+        Self(250), Self(300), Self(350), Self(400),
+    ];
+
+    pub(crate) fn percent(self) -> u32 { self.0 }
+
+    pub(crate) fn label(self) -> String {
+        match self.0 % 100 {
+            0 => format!("{}x", self.0 / 100),
+            n if n % 10 == 0 => format!("{}.{}x", self.0 / 100, n / 10),
+            n => format!("{}.{:02}x", self.0 / 100, n),
+        }
+    }
+
+    pub(crate) fn wall_ms(self, content_ms: i64) -> i64 {
+        content_ms.max(0).saturating_mul(100) / i64::from(self.0)
+    }
+}
+
+#[cfg(test)]
+mod playback_rate_tests {
+    use super::PlaybackRate;
+
+    #[test]
+    fn rate_choices_have_exact_labels_and_scaled_time_to_finish() {
+        let labels = PlaybackRate::OPTIONS.map(PlaybackRate::label);
+        assert_eq!(labels, ["0.5x", "0.75x", "1x", "1.25x", "1.5x", "1.75x",
+            "2x", "2.5x", "3x", "3.5x", "4x"].map(str::to_owned));
+        assert_eq!(PlaybackRate(50).wall_ms(30_000), 60_000);
+        assert_eq!(PlaybackRate(150).wall_ms(30_000), 20_000);
+        assert_eq!(PlaybackRate(200).wall_ms(30_000), 15_000);
+        assert_eq!(PlaybackRate::NORMAL.wall_ms(-1), 0);
+    }
+}
+
+pub(crate) fn playback_rate() -> PlaybackRate {
+    PlaybackRate(TX.rate_percent.load(Relaxed))
+}
+
+pub(crate) fn rate_available(ps: &crate::route::PlaybackSession) -> bool {
+    use crate::route;
+    state(ps) == PlaybackState::Playing && !TX.paused.load(Relaxed) &&
+        !route::is_live(ps) && !route::is_preview(ps) && !route::is_transcoding(ps) &&
+        !route::is_remux(ps) && !route::is_segmented_hls(ps) && !route::has_group_video(ps) &&
+        sink().rate_supported()
+}
+
+pub(crate) fn set_playback_rate(ps: &crate::route::PlaybackSession, pa: &mut adapter::PlayerAdapter, rate: PlaybackRate) -> bool {
+    if rate == playback_rate() { return true; }
+    if !rate_available(ps) { return false; }
+    apply_playback_rate(pa, rate)
+}
+
+pub(crate) fn restore_normal_rate(pa: &mut adapter::PlayerAdapter) -> bool {
+    playback_rate() == PlaybackRate::NORMAL || apply_playback_rate(pa, PlaybackRate::NORMAL)
+}
+
+fn apply_playback_rate(pa: &mut adapter::PlayerAdapter, rate: PlaybackRate) -> bool {
+    let (Some(eng), mt) = pa.split() else { return false; };
+    if eng.stage != shared::Stage::Streaming { return false; }
+    if !unsafe { sink().set_rate(mt, rate.percent()) } { return false; }
+    TX.rate_percent.store(rate.percent(), Relaxed);
+    true
+}
+
 pub(crate) fn aspect_mode() -> AspectMode {
     AspectMode::from_code(TX.aspect_mode.load(Relaxed))
 }

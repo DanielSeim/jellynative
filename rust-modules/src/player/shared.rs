@@ -2402,6 +2402,7 @@ impl Shared {
 /// it with plain .load()/.store(). Replaces the #[no_mangle] transport globals.
 pub(crate) struct Transport {
     pub aspect_mode: AtomicU8,
+    pub rate_percent: AtomicU32,
     pub started: AtomicBool, // bf_started
     pub paused: AtomicBool,  // pl_paused
     /// Monotone duration of native-accepted user Pause. The bool alone loses a Pause->Resume
@@ -2492,6 +2493,7 @@ impl Transport {
     pub const fn new() -> Self {
         Transport {
             aspect_mode: AtomicU8::new(0),
+            rate_percent: AtomicU32::new(100),
             started: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             pause_clock: Mutex::new(UserPauseClock::new()),
@@ -2622,6 +2624,7 @@ impl Transport {
     /// OS taking the screen) delivers `PlayerScreen::transport_reset(true)` from the loop's
     /// background arm.
     pub(crate) fn reset_for_reload(&self) {
+        self.rate_percent.store(100, Ordering::Relaxed);
         self.started.store(false, Ordering::Relaxed);
         self.seek_to_ns.store(-1, Ordering::Relaxed);
         self.seek_reqs.store(0, Ordering::Relaxed);
@@ -2630,6 +2633,7 @@ impl Transport {
     /// reset on stop (mirrors the transport tail of stop_bufferfeed).
     pub fn reset(&self) {
         self.aspect_mode.store(0, Ordering::Relaxed);
+        self.rate_percent.store(100, Ordering::Relaxed);
         self.started.store(false, Ordering::Relaxed);
         *self.pause_clock.lock().unwrap_or_else(|e| e.into_inner()) = UserPauseClock::new();
         self.paused.store(false, Ordering::Release);

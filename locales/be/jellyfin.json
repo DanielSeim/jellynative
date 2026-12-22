@@ -520,6 +520,7 @@
   "jellyfin.media.delete_failed": "Адбылася памылка пры выдаленні элемента з сервера. Калі ласка, праверце, ці мае Jellyfin правы на запіс у тэчку з медыяфайламі, і паспрабуйце яшчэ раз.",
   "jellyfin.player.playback_info": "Інфармацыя аб прайграванні",
   "jellyfin.player.subtitle_offset": "Зрух субтытраў",
+  "jellyfin.player.playback_speed": "Хуткасць прайгравання",
   "jellyfin.player.aspect_ratio": "Суадносіны бакоў",
   "jellyfin.player.aspect_auto": "Аўта",
   "jellyfin.player.aspect_zoom": "Маштаб",

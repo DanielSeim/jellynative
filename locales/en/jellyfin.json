@@ -2158,6 +2158,10 @@
     "value": "Subtitle Offset",
     "description": "Stock Jellyfin television video playback settings action."
   },
+  "jellyfin.player.playback_speed": {
+    "value": "Playback speed",
+    "description": "Video playback speed menu label."
+  },
   "jellyfin.player.aspect_ratio": {
     "value": "Aspect ratio",
     "description": "Video display geometry choice or menu label."

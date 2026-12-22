@@ -59,6 +59,8 @@ pub trait VideoSink: Sync {
     unsafe fn is_load_completed(&self, mt: &MainThread) -> c_int;
     unsafe fn play(&self, mt: &MainThread) -> c_int;
     unsafe fn pause(&self, mt: &MainThread) -> c_int;
+    fn rate_supported(&self) -> bool { false }
+    unsafe fn set_rate(&self, _mt: &MainThread, _percent: c_uint) -> bool { false }
     unsafe fn flush(&self, mt: &MainThread) -> c_int;
     unsafe fn push_eos(&self, mt: &MainThread) -> c_int;
     unsafe fn set_time_to_decode(&self, mt: &MainThread, position_ns: i64) -> c_int;

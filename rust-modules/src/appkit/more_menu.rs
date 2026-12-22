@@ -62,7 +62,7 @@
 //! adaptive one — nothing measures a link or moves a rung on its own.
 #![allow(non_upper_case_globals)]
 use crate::catalog::VideoRepeat;
-use crate::player::AspectMode;
+use crate::player::{AspectMode, PlaybackRate};
 use crate::ui::frame::Budget;
 use crate::ui::geom::IndexElem;
 use nj_machine::machine::{Cx, EntryId, FocusKey, GroupId, Host, Measure};
@@ -87,6 +87,7 @@ pub enum Action {
     SetQuality(crate::route::Quality),
     SetRepeat(VideoRepeat),
     SetAspect(AspectMode),
+    SetRate(PlaybackRate),
     /// **Lab builds only** — snapshot and upload the diagnostic ring (`crate::lab`). Here as well
     /// as in `account_menu` because the account menu is unreachable during playback, and playback
     /// is what a Cloud Test Lab session is usually reproducing.
@@ -102,6 +103,7 @@ pub(crate) enum MorePage {
     Quality,
     Repeat,
     Aspect,
+    Rate,
 }
 
 impl MorePage {
@@ -111,6 +113,7 @@ impl MorePage {
             Self::Quality => nj_platform::i18n::msg::widgets_menu_quality().to_string(),
             Self::Repeat => nj_platform::i18n::msg::jellyfin_player_repeat_mode().into(),
             Self::Aspect => nj_platform::i18n::msg::jellyfin_player_aspect_ratio().into(),
+            Self::Rate => nj_platform::i18n::msg::jellyfin_player_playback_speed().into(),
         }
     }
 
@@ -120,6 +123,7 @@ impl MorePage {
             Self::Quality => 1,
             Self::Repeat => 2,
             Self::Aspect => 3,
+            Self::Rate => 4,
         }
     }
 }
@@ -132,6 +136,7 @@ pub(crate) enum MoreRow {
     OpenQuality,
     OpenRepeat,
     OpenAspect,
+    OpenRate,
     OpenSubtitleOffset,
     Act(Action),
 }
@@ -173,6 +178,7 @@ pub(crate) struct MoreMenuState {
     timing: bool,
     repeat: Option<VideoRepeat>,
     aspect: Option<AspectMode>,
+    rate: Option<PlaybackRate>,
     auto_rate: Option<i64>,
     source_kbps: i64,
     /// The rung the root's Quality row reads out and the Quality page checks, as of the last build.
@@ -211,6 +217,7 @@ impl FormId for Action {
             Action::SetAspect(AspectMode::Auto) => 23,
             Action::SetAspect(AspectMode::Zoom) => 24,
             Action::SetAspect(AspectMode::Stretch) => 25,
+            Action::SetRate(rate) => 1000 + rate.percent(),
         })
     }
 }
@@ -223,6 +230,7 @@ impl FormId for MoreRow {
             MoreRow::OpenSubtitleOffset => RowKey(4),
             MoreRow::OpenRepeat => RowKey(5),
             MoreRow::OpenAspect => RowKey(7),
+            MoreRow::OpenRate => RowKey(8),
             MoreRow::Act(a) => a.key(),
         }
     }
@@ -253,6 +261,9 @@ fn root_form(
         ).item_if(
             crate::player::aspect_available(), MoreRow::OpenAspect, RowKind::Nav(MorePage::Aspect),
             Action::None, Row::new(msg::jellyfin_player_aspect_ratio()).value(crate::player::aspect_mode().label()),
+        ).item_if(
+            crate::player::rate_available(ps), MoreRow::OpenRate, RowKind::Nav(MorePage::Rate),
+            Action::None, Row::new(msg::jellyfin_player_playback_speed()).value(crate::player::playback_rate().label()),
         ).item_if(
             crate::route::video_repeat_available(ps), MoreRow::OpenRepeat, RowKind::Nav(MorePage::Repeat),
             Action::None, Row::new(msg::jellyfin_player_repeat_mode()).value(repeat_label(crate::route::video_repeat(ps))),
@@ -339,12 +350,24 @@ fn aspect_form(current: AspectMode) -> MoreForm {
     Form::new().section(section)
 }
 
+fn rate_form(current: PlaybackRate) -> MoreForm {
+    let mut section = FormSection::new("");
+    for rate in PlaybackRate::OPTIONS {
+        let action = Action::SetRate(rate);
+        section = section.choice(MoreRow::Act(action), action, Row::new(rate.label()), |id| {
+            *id == MoreRow::Act(Action::SetRate(current))
+        });
+    }
+    Form::new().section(section)
+}
+
 impl MoreMenuState {
     fn open_focused(ps: &crate::route::PlaybackSession, quality: Option<crate::route::Quality>, source_kbps: i64) -> Self {
         let forced = crate::route::forced_direct_play(ps);
         let stock = crate::catalog::client_for(crate::route::cur_sid(ps)).is_some_and(|client| client.jf().is_some());
         let timing = stock && subtitle_offset_offered(ps);
         let aspect = (stock && crate::player::aspect_available()).then(crate::player::aspect_mode);
+        let rate = (stock && crate::player::rate_available(ps)).then(crate::player::playback_rate);
         let repeat = (stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
         let current = crate::route::quality();
         let auto_rate = if stock { stock_auto_rate(ps, current) } else { None };
@@ -354,7 +377,7 @@ impl MoreMenuState {
         form.table.min_panel_w = theme::layout::PLAYER_MENU_MIN_W;
         if stock { form.table.set_plain_row_height(77.0); }
         form.set_or_open(root_form(ps, &rows, forced, current, stock), None);
-        let mut st = MoreMenuState { form, rows, forced, stock, timing, repeat, aspect, auto_rate, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
+        let mut st = MoreMenuState { form, rows, forced, stock, timing, repeat, aspect, rate, auto_rate, source_kbps, current, pages: PageStack::new(), motion: PanelMotion::new() };
         // A quality entry (the failure screen's OK) opens straight on the Quality page with the
         // active rung focused, no slide: the viewer is fixing a bad decision, not browsing. Under
         // Force Direct Play there is no ladder, so it is the ordinary root.
@@ -383,6 +406,7 @@ impl MoreMenuState {
             MorePage::Quality => quality_form(ps, &self.rows, self.current, self.stock),
             MorePage::Repeat => repeat_form(self.repeat.unwrap_or_default()),
             MorePage::Aspect => aspect_form(self.aspect.unwrap_or_default()),
+            MorePage::Rate => rate_form(self.rate.unwrap_or(PlaybackRate::NORMAL)),
         }
     }
 
@@ -393,6 +417,7 @@ impl MoreMenuState {
             MorePage::Quality => Some(MoreRow::Act(Action::SetQuality(if self.stock { stock_checked(&self.rows, self.current) } else { self.current }))),
             MorePage::Repeat => Some(MoreRow::Act(Action::SetRepeat(self.repeat.unwrap_or_default()))),
             MorePage::Aspect => Some(MoreRow::Act(Action::SetAspect(self.aspect.unwrap_or_default()))),
+            MorePage::Rate => Some(MoreRow::Act(Action::SetRate(self.rate.unwrap_or(PlaybackRate::NORMAL)))),
         }
     }
 
@@ -471,9 +496,10 @@ impl MoreMenuState {
     ) -> bool {
         let timing = self.stock && subtitle_offset_offered(ps);
         let aspect = (self.stock && crate::player::aspect_available()).then(crate::player::aspect_mode);
+        let rate = (self.stock && crate::player::rate_available(ps)).then(crate::player::playback_rate);
         let repeat = (self.stock && crate::route::video_repeat_available(ps)).then(|| crate::route::video_repeat(ps));
         let auto_rate = if self.stock { stock_auto_rate(ps, current) } else { None };
-        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing && repeat == self.repeat && aspect == self.aspect && auto_rate == self.auto_rate {
+        if forced == self.forced && rows == self.rows && current == self.current && timing == self.timing && repeat == self.repeat && aspect == self.aspect && rate == self.rate && auto_rate == self.auto_rate {
             return false;
         }
         self.rows = rows;
@@ -481,6 +507,7 @@ impl MoreMenuState {
         self.timing = timing;
         self.repeat = repeat;
         self.aspect = aspect;
+        self.rate = rate;
         self.auto_rate = auto_rate;
         self.current = current;
         if let Some(first) = self.pages.first().copied() {
@@ -489,6 +516,7 @@ impl MoreMenuState {
                 MorePage::Quality => quality_offered(&self.rows, self.forced),
                 MorePage::Repeat => self.repeat.is_some(),
                 MorePage::Aspect => self.aspect.is_some(),
+                MorePage::Rate => self.rate.is_some(),
             };
             if available {
                 let fallback = self.page_initial(page);
@@ -846,6 +874,7 @@ fn label(a: Action) -> std::borrow::Cow<'static, str> {
         Action::SetQuality(q) => q.label().into(),
         Action::SetRepeat(mode) => repeat_label(mode).into(),
         Action::SetAspect(mode) => mode.label().into(),
+        Action::SetRate(rate) => rate.label().into(),
         Action::SendDiagnostics => nj_platform::i18n::msg::widgets_menu_diagnostics().into(),
         Action::None => "".into(),
     }
@@ -878,7 +907,7 @@ fn is_on(a: Action) -> bool {
     match a {
         Action::ToggleStats => stats_on(),
         // a rung is not a switch — see `row_for`, which gives it the leading mark instead
-        Action::SetQuality(_) | Action::SetRepeat(_) | Action::SetAspect(_) | Action::TogglePlaybackInfo | Action::SendDiagnostics | Action::None => false,
+        Action::SetQuality(_) | Action::SetRepeat(_) | Action::SetAspect(_) | Action::SetRate(_) | Action::TogglePlaybackInfo | Action::SendDiagnostics | Action::None => false,
     }
 }
 
@@ -1044,7 +1073,7 @@ mod tests {
         let mut form = FormTable::new(crate::ui::table_screen::BAND_BASE);
         form.table.compact = true;
         form.set_or_open(root_form(&ps, &rows, forced, current, false), None);
-        MoreMenuState { form, rows, forced, stock: false, timing: false, repeat: None, aspect: None, auto_rate: None, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
+        MoreMenuState { form, rows, forced, stock: false, timing: false, repeat: None, aspect: None, rate: None, auto_rate: None, source_kbps: 0, current, pages: PageStack::new(), motion: PanelMotion::new() }
     }
 
     /// The same menu with the Quality page pushed (and its slide skipped).
@@ -1218,6 +1247,7 @@ mod tests {
             timing: false,
             repeat: None,
             aspect: None,
+            rate: None,
             auto_rate: None,
             source_kbps: 0,
             current: Quality::Auto,
@@ -1511,6 +1541,7 @@ mod focus_tests {
             timing: false,
             repeat: None,
             aspect: None,
+            rate: None,
             auto_rate: None,
             source_kbps: 0,
             current: crate::route::Quality::Auto,
