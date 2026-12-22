@@ -72,6 +72,7 @@ static struct {
     const char *(*createExportedWindow)(int type);
     int  (*setExportedWindow)(const char *windowId, VpRect *src, VpRect *dst);
     void (*destroyExportedWindow)(const char *windowId);
+    int (*setCropRegion)(const char *windowId, VpRect *org, VpRect *src, VpRect *dst);
 } sdlvp;
 
 static int g_vp_mode = -1;                  /* -1 = not yet resolved; else a VP_* value */
@@ -117,6 +118,8 @@ int vp_mode(void) {
     sdlvp.createExportedWindow  = dlsym(RTLD_DEFAULT, "SDL_webOSCreateExportedWindow");
     sdlvp.setExportedWindow     = dlsym(RTLD_DEFAULT, "SDL_webOSSetExportedWindow");
     sdlvp.destroyExportedWindow = dlsym(RTLD_DEFAULT, "SDL_webOSDestroyExportedWindow");
+    /* Optional SDL_bool extension, LG's SDL_webOS.h (docs/webos5-port.md). */
+    sdlvp.setCropRegion = dlsym(RTLD_DEFAULT, "SDL_webOSExportedSetCropRegion");
     if (sdlvp.createExportedWindow && sdlvp.setExportedWindow) {
         g_vp_mode = VP_EXPORTED;
         if (elogf) { fprintf(elogf, "vplane: SDL exported window (webOS 5+)\n"); fflush(elogf); }
@@ -162,6 +165,27 @@ int vp_place(int src_w, int src_h, int dst_x, int dst_y, int dst_w, int dst_h) {
     if (elogf) {
         fprintf(elogf, "vplane: place %dx%d -> %d,%d %dx%d rv=%d\n",
                 src_w, src_h, dst_x, dst_y, dst_w, dst_h, rv);
+        fflush(elogf);
+    }
+    return rv;
+}
+
+int vp_crop_supported(void) {
+    return vp_mode() == VP_EXPORTED && sdlvp.setCropRegion != NULL;
+}
+
+int vp_crop(const int *org_rect, const int *src_rect, const int *dst_rect) {
+    if (!vp_crop_supported() || !g_window_id[0]) return 0;
+    VpRect org = { org_rect[0], org_rect[1], org_rect[2], org_rect[3] };
+    VpRect src = { src_rect[0], src_rect[1], src_rect[2], src_rect[3] };
+    VpRect dst = { dst_rect[0], dst_rect[1], dst_rect[2], dst_rect[3] };
+    if (org.w <= 0 || org.h <= 0 || src.w <= 0 || src.h <= 0 ||
+        src.x < 0 || src.y < 0 || src.x > org.w - src.w ||
+        src.y > org.h - src.h || dst.w <= 0 || dst.h <= 0) return 0;
+    int rv = sdlvp.setCropRegion(g_window_id, &org, &src, &dst);
+    if (elogf) {
+        fprintf(elogf, "vplane: crop %dx%d source %d,%d %dx%d -> %d,%d %dx%d rv=%d\n",
+                org.w, org.h, src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h, rv);
         fflush(elogf);
     }
     return rv;

@@ -61,6 +61,8 @@ mod sys {
             dst_w: c_int,
             dst_h: c_int,
         ) -> c_int;
+        pub(super) fn vp_crop_supported() -> c_int;
+        pub(super) fn vp_crop(org: *const c_int, src: *const c_int, dst: *const c_int) -> c_int;
         pub(super) fn vp_destroy_window();
 
         pub(super) fn acb_create(app_id: *const c_char, player_type: c_int) -> c_long;
@@ -207,6 +209,13 @@ impl nj_platform::tv::sink::VideoSink for StarfishSink {
     ) -> c_int {
         sys::vp_place(src_w, src_h, dst_x, dst_y, dst_w, dst_h)
     }
+    fn crop_supported(&self) -> bool {
+        unsafe { sys::vp_crop_supported() != 0 }
+    }
+    unsafe fn crop_window(&self, _: &MainThread, org: [c_int; 4], src: [c_int; 4], dst: [c_int; 4]) -> bool {
+        sys::vp_crop(org.as_ptr(), src.as_ptr(), dst.as_ptr()) != 0
+    }
+
     #[inline]
     unsafe fn destroy_window(&self, _: &MainThread) {
         sys::vp_destroy_window()

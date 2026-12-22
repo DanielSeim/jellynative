@@ -2401,6 +2401,7 @@ impl Shared {
 /// player_hud all run on M), but exposed as atomics so app.rs / player_hud.rs read
 /// it with plain .load()/.store(). Replaces the #[no_mangle] transport globals.
 pub(crate) struct Transport {
+    pub aspect_mode: AtomicU8,
     pub started: AtomicBool, // bf_started
     pub paused: AtomicBool,  // pl_paused
     /// Monotone duration of native-accepted user Pause. The bool alone loses a Pause->Resume
@@ -2490,6 +2491,7 @@ pub(crate) enum PausedSeekLanding {
 impl Transport {
     pub const fn new() -> Self {
         Transport {
+            aspect_mode: AtomicU8::new(0),
             started: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             pause_clock: Mutex::new(UserPauseClock::new()),
@@ -2627,6 +2629,7 @@ impl Transport {
 
     /// reset on stop (mirrors the transport tail of stop_bufferfeed).
     pub fn reset(&self) {
+        self.aspect_mode.store(0, Ordering::Relaxed);
         self.started.store(false, Ordering::Relaxed);
         *self.pause_clock.lock().unwrap_or_else(|e| e.into_inner()) = UserPauseClock::new();
         self.paused.store(false, Ordering::Release);

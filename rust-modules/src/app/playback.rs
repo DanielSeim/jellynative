@@ -94,6 +94,9 @@ pub(crate) fn apply_more_action(ps: &mut crate::route::PlaybackSession, pa: &mut
     match a {
         crate::appkit::more_menu::Action::ToggleStats => crate::app::diagnostics::toggle(),
         crate::appkit::more_menu::Action::TogglePlaybackInfo => bridge.playback_information.toggle(),
+        crate::appkit::more_menu::Action::SetAspect(mode) => {
+            crate::player::set_aspect_mode(pa, mode);
+        }
         crate::appkit::more_menu::Action::SetRepeat(mode) => {
             if !bridge.syncplay.repeat_video(mode) { crate::route::set_video_repeat(ps, mode); }
         }

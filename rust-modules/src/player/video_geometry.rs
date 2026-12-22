@@ -2,6 +2,36 @@
 //! The ACB sourceInfo supplies the decoded raster and pixel aspect ratio; the dev
 //! TV's 1440x1080 capture proves that its full-panel window pillarboxes that picture.
 
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AspectMode {
+    #[default]
+    Auto,
+    Zoom,
+    Stretch,
+}
+
+impl AspectMode {
+    pub(crate) const OPTIONS: [Self; 3] = [Self::Auto, Self::Zoom, Self::Stretch];
+
+    pub(crate) fn from_code(code: u8) -> Self {
+        match code {
+            1 => Self::Zoom,
+            2 => Self::Stretch,
+            _ => Self::Auto,
+        }
+    }
+
+    pub(crate) fn label(self) -> &'static str {
+        use nj_platform::i18n::msg;
+        match self {
+            Self::Auto => msg::jellyfin_player_aspect_auto(),
+            Self::Zoom => msg::jellyfin_player_aspect_zoom(),
+            Self::Stretch => msg::jellyfin_player_aspect_stretch(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Viewport {
     pub x: i32,
@@ -25,6 +55,25 @@ impl Aspect {
     pub(crate) fn unpack(value: u64) -> Option<Self> {
         let aspect = Self((value >> 32) as u32, value as u32);
         (aspect.0 != 0 && aspect.1 != 0).then_some(aspect)
+    }
+
+    /// Center crop expressed in coded pixels, taking non-square pixels into account.
+    pub(crate) fn fill_crop(self, width: i32, height: i32, target_w: i32, target_h: i32) -> Viewport {
+        let w = i128::from(width.max(1));
+        let h = i128::from(height.max(1));
+        let wide = i128::from(self.0) * i128::from(target_h.max(1));
+        let tall = i128::from(self.1) * i128::from(target_w.max(1));
+        let (crop_w, crop_h) = if wide > tall {
+            (((w * tall + wide / 2) / wide).clamp(1, w), h)
+        } else {
+            (w, ((h * wide + tall / 2) / tall).clamp(1, h))
+        };
+        Viewport {
+            x: (width - crop_w as i32) / 2,
+            y: (height - crop_h as i32) / 2,
+            width: crop_w as i32,
+            height: crop_h as i32,
+        }
     }
 
     pub(crate) fn fit(self, width: i32, height: i32) -> Viewport {
@@ -71,6 +120,14 @@ pub(super) fn source_aspect(bytes: &[u8]) -> Option<Aspect> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filling_the_panel_crops_the_coded_raster_with_pixel_aspect() {
+        let crop = |aspect, w, h| Aspect::unpack(aspect).unwrap().fill_crop(w, h, 1920, 1080);
+        assert_eq!(crop(Aspect(4, 3).pack(), 640, 480), Viewport { x: 0, y: 60, width: 640, height: 360 });
+        assert_eq!(crop(Aspect(12, 5).pack(), 1920, 800), Viewport { x: 249, y: 0, width: 1422, height: 800 });
+        assert_eq!(crop(Aspect(16, 9).pack(), 720, 576), Viewport { x: 0, y: 0, width: 720, height: 576 });
+    }
 
     #[test]
     fn picture_fit_covers_pillarbox_letterbox_and_anamorphic_sources() {

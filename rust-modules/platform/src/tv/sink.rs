@@ -95,6 +95,11 @@ pub trait VideoSink: Sync {
     #[allow(clippy::too_many_arguments)]
     unsafe fn place_window(&self, mt: &MainThread, src_w: c_int, src_h: c_int, dst_x: c_int,
         dst_y: c_int, dst_w: c_int, dst_h: c_int) -> c_int;
+    /// Optional LG exported-window crop extension; false for other native sinks.
+    fn crop_supported(&self) -> bool { false }
+    /// Source and destination rectangles use x, y, width, height; true on native acceptance.
+    unsafe fn crop_window(&self, _mt: &MainThread, _org: [c_int; 4], _src: [c_int; 4],
+                          _dst: [c_int; 4]) -> bool { false }
     unsafe fn destroy_window(&self, mt: &MainThread);
     unsafe fn plane_create(&self, mt: &MainThread, app_id: *const c_char, player_type: c_int) -> c_long;
     unsafe fn plane_bind(&self, mt: &MainThread, media_id: *const c_char);

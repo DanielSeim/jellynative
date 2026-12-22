@@ -145,7 +145,13 @@ JellyNative executable as changed. Use the original IPK from the artifact.
 The B4 results above apply to the earlier candidate IPK. Use the branded candidate's checksum
 for its separate device acceptance and release promotion.
 
-### Release candidate RC12
+### Release candidate RC13
+
+On 2026-12-22 the B4 (webOS 10.2.2) installed the exact [candidate package](https://github.com/DanielSeim/jellynative/actions/runs/51017970965) from source commit `45d792816786b8f1e021ab0b4c7a8f95c013c2ec`. The IPK SHA-256 was `97c56b74a2e058988ab1415b4e0bd97866d843367b3f3c6bf6cce4c9550e07eb`. The installed executable and the running process matched `99598f2af09f96508ed78fb0f8ed355f67204788c460c7588f142c2b5fc3296c`, running as UID 5489, and the isolated storage helper matched `00b77de6c1225db0664e2b2f52ddd15005e7db078e8913101ab64286b1126e73`. The existing synthetic sign-in survived. The [exact CI](https://github.com/DanielSeim/jellynative/actions/runs/51017970071), [Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51017975550), [simulator](https://github.com/DanielSeim/jellynative/actions/runs/51017981371) and package/promotion rehearsal passed. The offline source reconstruction passed its build, but the rebuilt native executable differed byte-for-byte.
+
+The synthetic dual-audio 640×360 H.264 film had keyframes 10.416667 seconds apart. RC12 reproduced the defect with the displayed frame switching from about 7.917 seconds to 0.167 seconds. RC13 switched from German AAC to English AAC while paused, with the player logging `seek: paused frame restored ns=7791666666` and the official Jellyfin server reporting a paused DirectPlay session at 7.791 seconds. The visible frame changed from 7.792 to 7.583 seconds, within about 0.21 seconds of the original displayed frame. The first-keyframe regression is corrected on this fixture. Frame-exact recovery across arbitrary sources and longer GOPs remains unverified.
+
+## Release candidate RC12
 
 The [RC12 stable-flavor artifact](https://github.com/DanielSeim/jellynative/actions/runs/51008102749/artifacts/17527230405) was built from exact source `01092e36bb4c79aa4d38f8955d4d14843a4ee2d7`, whose parent tree matches main after [PR 230](https://github.com/DanielSeim/jellynative/pull/230). The IPK is 25,189,704 bytes and corresponding source archive 101,265,930 bytes. Independently verified SHA-256 digests:
 

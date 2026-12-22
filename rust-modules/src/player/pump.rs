@@ -397,15 +397,60 @@ fn plane_rect() -> (i32, i32, i32, i32, bool) {
     }
 }
 
+/// Apply the selected geometry to the existing native plane. The accepted state is
+/// retained across route reloads, and native refusal leaves the prior mode selected.
+pub(super) fn apply_aspect(mt: &MainThread, eng: &mut super::engine::Engine, mode: super::AspectMode) -> bool {
+    use super::{video_geometry::Aspect, AspectMode};
+    let (width, height) = SHARED.video_raster();
+    let (x, y, target_w, target_h, full) = plane_rect();
+    if !full || width <= 0 || height <= 0 || !super::sink().crop_supported() { return false; }
+    let aspect = Aspect::unpack(SHARED.video_aspect.load(std::sync::atomic::Ordering::Acquire))
+        .or_else(|| Aspect::from_raster(width, height)).unwrap();
+    let org = [0, 0, width, height];
+    let (src, dst) = match mode {
+        AspectMode::Auto => {
+            let fit = aspect.fit(target_w, target_h);
+            (org, [x + fit.x, y + fit.y, fit.width, fit.height])
+        }
+        AspectMode::Zoom => {
+            let crop = aspect.fill_crop(width, height, target_w, target_h);
+            ([crop.x, crop.y, crop.width, crop.height], [x, y, target_w, target_h])
+        }
+        AspectMode::Stretch => (org, [x, y, target_w, target_h]),
+    };
+    let accepted = unsafe { super::sink().crop_window(mt, org, src, dst) };
+    if accepted {
+        eng.cropped_window = true;
+        eng.placed_src = (width, height);
+        eng.placed_aspect = SHARED.video_aspect.load(Relaxed);
+    }
+    accepted
+}
+
 fn place_exported(mt: &MainThread, eng: &mut super::engine::Engine) {
     if super::sink().window_mode() != super::VP_EXPORTED {
         return;
     }
     let (w, h) = SHARED.video_raster();
     let src = if w > 0 && h > 0 { (w, h) } else { (1920, 1080) };
-    let (x, y, w, h, _) = plane_rect();
+    let (x, y, w, h, full) = plane_rect();
+    let mode = super::aspect_mode();
+    if full && (mode != super::AspectMode::Auto || eng.cropped_window) {
+        if apply_aspect(mt, eng, mode) {
+            SHARED.dg_place_rv.store(1, Relaxed);
+            SHARED.dg_placed_w.store(src.0, Relaxed);
+            SHARED.dg_placed_h.store(src.1, Relaxed);
+            return;
+        }
+        // Unknown raster can legitimately arrive after Load; try again at the real raster.
+        if SHARED.video_raster().0 > 0 && SHARED.video_raster().1 > 0 {
+            TX.aspect_mode.store(super::AspectMode::Auto as u8, Relaxed);
+        }
+    }
     let rv = unsafe { super::sink().place_window(mt, src.0, src.1, x, y, w, h) };
     eng.placed_src = src;
+    eng.placed_aspect = SHARED.video_aspect.load(Relaxed);
+    eng.cropped_window = false;
     // RECORD it, do not merely log it. These three fields had no writer anywhere in the tree, so
     // `dg_place_rv` sat at its `i32::MIN` "never called" sentinel for the life of the process and
     // the diagnostics read-out rendered `Placed: not placed` in DANGER bold on every webOS 5+ set
@@ -1935,7 +1980,10 @@ pub(crate) fn pump(ps: &mut crate::route::PlaybackSession, pa: &mut super::adapt
     // ----------
     if eng.stage >= Stage::Playing && eng.placed_src != (0, 0) {
         let now = SHARED.video_raster();
-        if now.0 > 0 && now.1 > 0 && now != eng.placed_src {
+        let aspect = SHARED.video_aspect.load(Relaxed);
+        if now.0 > 0 && now.1 > 0 && (now != eng.placed_src ||
+            (eng.cropped_window && aspect != eng.placed_aspect) ||
+            (!eng.cropped_window && super::aspect_mode() != super::AspectMode::Auto)) {
             place_exported(mt, eng);
         }
     }
