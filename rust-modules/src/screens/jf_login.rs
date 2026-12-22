@@ -397,8 +397,7 @@ impl JfLoginScreen {
         }
     }
 
-    /// Focus across the server's list: LEFT/RIGHT along a row, UP/DOWN a column, DOWN from the last
-    /// row to Quick Connect and UP from it back to the row's end.
+    /// The discovered servers on the current page.
     fn discovery_rows(&self) -> &[crate::jf::discovery::Server] {
         let start = (self.discovery_page * DISCOVERY_PAGE).min(self.discovered.len());
         &self.discovered[start..(start + DISCOVERY_PAGE).min(self.discovered.len())]
@@ -432,6 +431,7 @@ impl JfLoginScreen {
         fx.invalidate(Provenance::Input);
     }
 
+    /// Walk the public user grid and the actions beneath it.
     fn grid_step(&self, elem: u32, dir: Dir) -> Option<u32> {
         let grid = self.grid();
         if elem == CHANGE && !self.adding { return (dir == Dir::Up).then_some(QUICK); }
@@ -940,7 +940,9 @@ impl JfLoginScreen {
     /// The panel's rects for this step. Built top-down from 0, then the whole panel is centred
     /// vertically on the screen and every rect moved with it.
     fn form(&self, measure: &dyn Measure) -> Form {
-        let pw = if self.stage == Stage::Pick { 1400.0 } else { 920.0 };
+        let pw = if self.stage == Stage::Pick {
+            (self.grid().len().min(PEOPLE_COLS) as f32 * 220.0 + 2.0 * PANEL_PAD).max(920.0)
+        } else { 920.0 };
         let px = (crate::ui::consts::SCR_W - pw) * 0.5;
         let x = px + PANEL_PAD;
         let w = pw - 2.0 * PANEL_PAD;
@@ -1076,11 +1078,14 @@ impl JfLoginScreen {
                 form.card = Some(Rect::new(x, y, w, LABEL_H));
                 y += LABEL_H + theme::space::LG;
                 let grid = self.grid();
-                let cell_w = w / PEOPLE_COLS as f32;
+                let columns = grid.len().min(PEOPLE_COLS);
+                let cell_w = w / columns as f32;
                 for (i, &elem) in grid.iter().enumerate() {
                     let (row, col) = (i / PEOPLE_COLS, i % PEOPLE_COLS);
                     let cy = y + row as f32 * (PERSON_H + theme::space::MD);
-                    let cx = x + col as f32 * cell_w + (cell_w - PERSON_DISC) * 0.5;
+                    let row_count = (grid.len() - row * PEOPLE_COLS).min(PEOPLE_COLS);
+                    let row_x = x + (w - row_count as f32 * cell_w) * 0.5;
+                    let cx = row_x + col as f32 * cell_w + (cell_w - PERSON_DISC) * 0.5;
                     form.buttons.push((elem, Rect::new(cx, cy, PERSON_DISC, PERSON_DISC)));
                 }
                 let rows = grid.len().div_ceil(PEOPLE_COLS);
