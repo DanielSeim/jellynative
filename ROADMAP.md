@@ -25,7 +25,42 @@ An unofficial native LG webOS client based on Native Jelly and PlxNative, with t
 - Benchmark on real hardware. Targets (not measured claims): 60 FPS where feasible, input response below 50 ms, cold start below 5 s.
 - Preserve the existing patched web client as a separate fallback during development.
 
-## Status
+## Current release acceptance
+
+The 1.0.0 production candidate RC21 has passed the exact-source software gates,
+isolated corresponding-source reconstruction, promotion rehearsal and final LG OLED B4
+hardware acceptance on 22 December 2026. The accepted original IPK is identified by
+SHA-256 `76fd1df9876da2db94db8f1dbd0219582a7f410bc95dc8f14c3903b0f4c1988f`.
+The [device record](docs/jellynative-install.md#final-100-acceptance-rc21-22-december-2026)
+and [release audit](docs/release-audits/v1.0.0.md) record the exact artifact and remaining limits.
+
+| Milestone | 1.0 status |
+|---|---|
+| 0.1 Independent foundation | Implemented, ARM IPK and separate installed app verified. |
+| 0.2 Navigation and design | Implemented, signed native simulator and B4 D-pad evidence including the horizontal single-row music tabs. |
+| 0.3 Home | Implemented, signed server/simulator and B4 navigation evidence. |
+| 0.4 Video catalog | Implemented, stock-server contracts and native simulator flows verified. |
+| 0.5 Native video | Implemented, H.264, HDR10, Dolby Vision, paused audio switching, aspect modes and playback-rate recovery verified on B4. |
+| 0.6 Music catalog | Implemented, complete paged signed queues and library routes exercised against stock Jellyfin. |
+| 0.7 Music playback | Implemented, original FLAC, fullscreen and remote queue transitions verified on B4. |
+| 0.8 Settings and localization | Implemented, persisted account preferences and German/English native software evidence, with German B4 UI. |
+| 0.9 Beta audit | Passed hosted gates, bounded B4 performance/privacy observations, and isolated corresponding-source reconstruction. |
+| 1.0 Stable | Exact RC21 physically accepted; GitHub publication promotes this original IPK and verifies public assets. |
+
+Standard Developer Mode installation without root and rollback are deferred by the
+maintainer. Further device work includes the physical Magic Remote pointer,
+input-to-photon timing, other firmware and external audio output. High-rate trick play
+can fall back to normal speed when the native clock stalls, verified on RC21. Broader
+visual and administrative parity, local image/subtitle upload and live external-provider
+matches remain follow-up work. The Homebrew catalog entry is prepared for independent
+review and submission after publication, with the catalog's human-review and AI-disclosure
+requirements documented in the [installation guide](docs/jellynative-install.md#app-details-in-webos-dev-manager).
+
+## Historical implementation record
+
+The following dated development entries preserve prior observations, including
+candidate-specific pending checks that were completed in later records. The current
+release status above and the final device record supersede earlier pending status.
 
 The [foundation](https://github.com/DanielSeim/jellynative/pull/2) and the [publishing controls](https://github.com/DanielSeim/jellynative/pull/3) passed hosted CI and landed on `main`. The verified ARM candidate installed alongside Native Jelly and Jellyfin on an LG OLED B4 and opened on that device through the existing root connection. Installation via Developer Mode without root remains an acceptance test.
 
