@@ -2429,6 +2429,8 @@ pub(crate) struct Transport {
 /// stalls or stays at normal speed. A post-seek synthetic position and delayed
 /// first callback can contaminate the initial window. Confirm a mismatch during
 /// a second uninterrupted five-second window before restoring normal speed.
+/// Continue measuring while the non-default rate is active: firmware can also
+/// stop producing presentation callbacks after an initially correct interval.
 #[derive(Clone, Copy)]
 struct RateProbe {
     percent: u32,
@@ -2452,8 +2454,13 @@ impl RateProbe {
         let expected = i64::from(elapsed_ms) * i64::from(self.percent) * 10_000;
         let tolerance = expected * 12 / 100 + 150_000_000;
         let matches = position_ns.saturating_sub(position).abs_diff(expected) <= tolerance as u64;
-        if matches || self.mismatch {
-            return Some(matches);
+        if matches {
+            self.baseline = Some((now, position_ns));
+            self.mismatch = false;
+            return Some(true);
+        }
+        if self.mismatch {
+            return Some(false);
         }
         self.mismatch = true;
         self.baseline = Some((now, position_ns));
@@ -2558,8 +2565,11 @@ impl Transport {
         let Some(verdict) = probe.as_mut().and_then(|p| p.sample(now, position_ns, eligible)) else {
             return false;
         };
+        if verdict {
+            return false;
+        }
         *probe = None;
-        !verdict
+        true
     }
 
     /// Publish a native-accepted user transport transition to both the feed gate and the exact
@@ -2777,6 +2787,21 @@ mod tests {
         assert_eq!(interrupted.sample(9000, 36_000_000_000, true), None);
         assert_eq!(interrupted.sample(14000, 36_000_000_000, true), None);
         assert_eq!(interrupted.sample(19000, 36_000_000_000, true), Some(false));
+    }
+
+    #[test]
+    fn native_rate_probe_recovers_if_a_previously_valid_clock_stalls() {
+        // RC19 on the B4: 4x initially advanced from 90s to 113s at the
+        // requested speed, then the native video clock stalled near 116s.
+        // Successful startup validation must not disarm later recovery.
+        let tx = Transport::new();
+        tx.rate_percent.store(400, Ordering::Relaxed);
+        tx.arm_rate_probe(400);
+        assert!(!tx.rate_probe_failed(0, 90_000_000_000, true));
+        assert!(!tx.rate_probe_failed(5000, 110_000_000_000, true));
+        assert!(!tx.rate_probe_failed(10000, 116_000_000_000, true));
+        assert!(tx.rate_probe_failed(15000, 116_000_000_000, true));
+        assert!(!tx.rate_probe_failed(20000, 116_000_000_000, true));
     }
 
     #[test]
