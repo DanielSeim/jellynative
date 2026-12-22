@@ -2426,17 +2426,21 @@ pub(crate) struct Transport {
 }
 
 /// The native rate API can acknowledge a command while the presentation clock
-/// stalls or stays at normal speed. Verify an uninterrupted five-second window.
+/// stalls or stays at normal speed. A post-seek synthetic position and delayed
+/// first callback can contaminate the initial window. Confirm a mismatch during
+/// a second uninterrupted five-second window before restoring normal speed.
 #[derive(Clone, Copy)]
 struct RateProbe {
     percent: u32,
     baseline: Option<(u32, i64)>,
+    mismatch: bool,
 }
 
 impl RateProbe {
     fn sample(&mut self, now: u32, position_ns: i64, eligible: bool) -> Option<bool> {
         if !eligible {
             self.baseline = None;
+            self.mismatch = false;
             return None;
         }
         let Some((started, position)) = self.baseline else {
@@ -2447,7 +2451,13 @@ impl RateProbe {
         if elapsed_ms < 5_000 { return None; }
         let expected = i64::from(elapsed_ms) * i64::from(self.percent) * 10_000;
         let tolerance = expected * 12 / 100 + 150_000_000;
-        Some(position_ns.saturating_sub(position).abs_diff(expected) <= tolerance as u64)
+        let matches = position_ns.saturating_sub(position).abs_diff(expected) <= tolerance as u64;
+        if matches || self.mismatch {
+            return Some(matches);
+        }
+        self.mismatch = true;
+        self.baseline = Some((now, position_ns));
+        None
     }
 }
 
@@ -2538,7 +2548,7 @@ impl Transport {
 
     pub(super) fn arm_rate_probe(&self, percent: u32) {
         let mut probe = self.rate_probe.lock().unwrap_or_else(|e| e.into_inner());
-        *probe = (percent != 100).then_some(RateProbe { percent, baseline: None });
+        *probe = (percent != 100).then_some(RateProbe { percent, baseline: None, mismatch: false });
     }
 
     /// Return true once when a native-accepted rate did not advance as requested.
@@ -2730,23 +2740,44 @@ mod tests {
 
     #[test]
     fn native_rate_probe_rejects_stall_and_normal_rate_without_counting_pause() {
-        let mut correct = RateProbe { percent: 150, baseline: None };
+        let mut correct = RateProbe { percent: 150, baseline: None, mismatch: false };
         assert_eq!(correct.sample(0, 0, true), None);
         assert_eq!(correct.sample(4999, 7_000_000_000, true), None);
         assert_eq!(correct.sample(5000, 7_500_000_000, true), Some(true));
-        let mut stalled = RateProbe { percent: 150, baseline: None };
+        let mut stalled = RateProbe { percent: 150, baseline: None, mismatch: false };
         assert_eq!(stalled.sample(0, 0, true), None);
-        assert_eq!(stalled.sample(5000, 0, true), Some(false));
-        let mut normal = RateProbe { percent: 125, baseline: None };
+        assert_eq!(stalled.sample(5000, 0, true), None);
+        assert_eq!(stalled.sample(10000, 0, true), Some(false));
+        let mut normal = RateProbe { percent: 125, baseline: None, mismatch: false };
         assert_eq!(normal.sample(0, 0, true), None);
-        assert_eq!(normal.sample(5000, 5_000_000_000, true), Some(false));
-        let mut paused = RateProbe { percent: 75, baseline: None };
+        assert_eq!(normal.sample(5000, 5_000_000_000, true), None);
+        assert_eq!(normal.sample(10000, 10_000_000_000, true), Some(false));
+        let mut paused = RateProbe { percent: 75, baseline: None, mismatch: false };
         assert_eq!(paused.sample(100, 0, true), None);
         assert_eq!(paused.sample(9000, 0, false), None);
         assert_eq!(paused.sample(12000, 0, true), None);
         assert_eq!(paused.sample(17000, 3_750_000_000, true), Some(true));
     }
 
+
+    #[test]
+    fn native_rate_probe_ignores_initial_post_seek_clock_discontinuity() {
+        // RC18 on the B4: seek to 30s, first one-second samples at 31, 33,
+        // 34 and 36s show 1456–1541 permille. The seek-to-callback
+        // discontinuity would nevertheless trigger the first-window fallback.
+        let mut probe = RateProbe { percent: 150, baseline: None, mismatch: false };
+        assert_eq!(probe.sample(0, 30_000_000_000, true), None);
+        assert_eq!(probe.sample(5000, 36_000_000_000, true), None);
+        assert_eq!(probe.sample(10000, 43_500_000_000, true), Some(true));
+
+        let mut interrupted = RateProbe { percent: 150, baseline: None, mismatch: false };
+        assert_eq!(interrupted.sample(0, 30_000_000_000, true), None);
+        assert_eq!(interrupted.sample(5000, 36_000_000_000, true), None);
+        assert_eq!(interrupted.sample(7000, 36_000_000_000, false), None);
+        assert_eq!(interrupted.sample(9000, 36_000_000_000, true), None);
+        assert_eq!(interrupted.sample(14000, 36_000_000_000, true), None);
+        assert_eq!(interrupted.sample(19000, 36_000_000_000, true), Some(false));
+    }
 
     #[test]
     fn a_worker_consumes_a_complete_hidden_pause_cycle_as_one_event() {
