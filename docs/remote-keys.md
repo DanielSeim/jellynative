@@ -105,7 +105,7 @@ before `SDL_Init` (§5).
 | `452` | either | `Left { alt: true }` | rewind, likewise | evdev 168 `KEY_REWIND` |
 | `120` | `wcode` only | `Stop` | player only: stop and leave | evdev 128 `KEY_STOP` |
 | `260` | `wcode` only | `Stop` | player only: stop and leave | evdev 166 `KEY_STOPCD` |
-| `505` | either | `Exit` | **terminates the app** (checklist #38); no confirmation, unlike root BACK | evdev 174 `KEY_EXIT` |
+| `505` | either | `Exit` | **terminates the app** (checklist #38); no confirmation | evdev 174 `KEY_EXIT` |
 | `19` | either | `Play` | legacy alternate — **this is `SDL_SCANCODE_P`, see §4.2** | evdev 25 `KEY_P` |
 | `402` | either | `Play` | legacy alternate | evdev 472, unnamed in `linux/input.h` |
 | `415` | either | `Pause` | legacy alternate | evdev 541, unnamed |
@@ -358,23 +358,12 @@ actually runs on: at an app's entry page, `webOS.platformBack()` "displays a pop
 exit the app on webOS TV 6.0 or higher, or **the Home launcher is launched on webOS TV 5.0 or
 lower**" (<https://webostv.developer.lge.com/develop/guides/back-button>). The dev set is 4.10.2.
 
-**What the app does today:** BACK at a ROOT — Home's root, the who's-watching picker's root, the QR
-sign-in, and the first-run consent question's first stage — hands the screen back to the television
-and keeps running (`app::input::back_at_root` → `webos::go_home`, which asks SAM to launch
-`com.webos.app.home` and falls back to minimizing the surface). At the consent stage the request is
-raised by the screen itself (`screens/consent.rs` pushes `LoopReq::BackAtRoot`) and performed by
-`app/run.rs`'s request drain; the question is left up rather than answered or dismissed, and
-selecting the tile again lands straight back on it. It does not ask, and by default it does not
-quit: Settings → *Back on Home* (`screens/root_back.rs`, issue #29) lets a viewer with their own
-launcher choose *Exit the app* or *Open another app* instead, and a refused launch falls back to
-Home. The remote's own EXIT key still terminates (checklist #38), and a script that wants the app closed uses
-SAM's `closeByAppId` exactly as
-`make kill`, `tests/run.py` and `tools/tv-session.sh` already do — which is why the
-`/tmp/nativejelly-noexitconfirm` bypass went away with the "Exit PlxNative?" alert rather than being
-kept: it existed only to let a caller quit by pressing BACK, and a default BACK is no longer a
-quit.
+**What JellyNative does today:** Back at the app's root exits the app by default, leaving
+webOS to choose the foreground launcher. Settings → *Back on Home* also offers *Show LG Home*,
+which requests `com.webos.app.home` and keeps the app running, and *Open another app*, which
+requests the saved app ID. The remote's EXIT key and SAM's `closeByAppId` still close the app.
 
-**What replaced the confirmation is the platform's own behaviour, not its absence.** The alert was
+**Earlier exit-confirmation behavior.** The alert was
 added deliberately on 2026-08-21 and the warning that stood here — do not delete it on the strength
 of the submission quotation alone — was right: what closed this is the `develop/*` statement of what
 the platform DOES at an entry page on webOS ≤5, which makes "show the Home screen" a behaviour to

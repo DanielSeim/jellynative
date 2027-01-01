@@ -19,7 +19,7 @@ impl Saved {
     }
 }
 impl Drop for Saved {
-    fn drop(&mut self) { crate::route::restore_root_back(RootBack::PlatformHome); }
+    fn drop(&mut self) { crate::route::restore_root_back(RootBack::default()); }
 }
 
 fn page() -> RootBackPage { RootBackPage::new(EntryId(0)) }

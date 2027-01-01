@@ -125,51 +125,11 @@ impl ForegroundActuator for PlayerForegroundActuator<'_> {
 // `ForegroundLifecycle` type itself does not cover them.
 #[cfg(test)]
 mod root_back_tests {
-    //! **BACK at a ROOT hands the screen back to the television, and the app keeps running**, unless
-    //! the viewer chose otherwise in Settings (`a_root_press_follows_the_saved_choice`).
-    //!
-    //! [`back_at_root`] is driven for real — it is the app's whole answer to "there is nowhere
-    //! further back to go", and the regression to catch is a future edit putting `running = false`,
-    //! or a modal question, back where the platform call now goes. [`after_cancel`] is pure,
-    //! because its callers reach `auth`/`tv`, neither of which a unit test wants to drive.
-    //!
-    //! **Phase 6 retired the other half this module doc used to describe** — `onboarding_back`,
-    //! `OnboardBack` and their five tests, which pinned issues #16-#18's rule as it was reached from
-    //! the legacy `key_onboarding` key ladder. The RULE did not change (the Session adapter
-    //! performs the `after_cancel` policy those tests exercised); what moved is WHO decides "is this press the screen's own
-    //! modal or the app's root" — since phase 6 that is `screens::login`/`screens::profiles`'s own
-    //! job, reading their own focus-engine state (a PIN pad's open flag, on the owned
-    //! `ProfilesScreen`) that this module cannot see and must not reach into (`app/` never names a
-    //! sibling `screens/` module's internals). A host test of that half now belongs beside the
-    //! screens that make the decision, not here.
-    //!
-    //! What NO host test can say is that the television actually shows its launcher and that the
-    //! process survives it. That is the port's device half of `tv::home::go_home` — `gohome: SAM accepted`, a
-    //! capture of the launcher (on webOS 4 a RIBBON over the still-running app, so no lifecycle
-    //! event at all) and `fuser` reporting one pid throughout — and it is why this file's
-    //! `home_requests` counter grades the DECISION and never the outcome.
+    //! Root Back requests exit by default and honors explicit launcher choices.
+    //! These tests exercise the app's decision. The foreground launcher is observable on a TV.
     use super::*;
 
-    /// **The one that matters (issue #16).** The root press asks the platform for its Home screen.
-    ///
-    /// Observed RED against the shipped `back_at_root`, which raised the "Exit PlxNative?" alert
-    /// and asked webOS for nothing: `left: 0, right: 1`.
-    #[test]
-    fn back_at_home_root_shows_the_platform_home() {
-        let _g = nj_base::testlock::serial();
-        nj_platform::tv::home::release_root_press();
-        let before = nj_platform::tv::home::home_requests();
-        back_at_root();
-        assert_eq!(
-            nj_platform::tv::home::home_requests(),
-            before + 1,
-            "BACK at Home's root must ask webOS for its Home screen"
-        );
-        nj_platform::tv::home::release_root_press();
-    }
-
-    /// **The press does what the viewer chose (issue #29).** Exit and another app ask nothing of
-    /// the television's Home; the default still does.
+    /// Back follows the stored action, with exit as the default.
     #[test]
     fn a_root_press_follows_the_saved_choice() {
         use crate::route::RootBack;
@@ -188,9 +148,9 @@ mod root_back_tests {
             )
         };
         assert_eq!(press(RootBack::PlatformHome), (1, false, vec![]));
-        assert_eq!(press(RootBack::Exit), (0, true, vec![]));
+        assert_eq!(press(RootBack::default()), (0, true, vec![]));
         assert_eq!(press(RootBack::LaunchApp("tld.my.launcher".into())), (0, false, vec!["tld.my.launcher".to_string()]));
-        crate::route::restore_root_back(RootBack::PlatformHome);
+        crate::route::restore_root_back(RootBack::default());
         nj_platform::tv::home::release_root_press();
     }
 
@@ -231,8 +191,10 @@ mod root_back_tests {
     /// performer is `back_at_root`. EntryId/InstanceId prove the root was neither replaced nor
     /// torn down, and the container's root fallback is not accidentally entered a second time.
     #[test]
-    fn owned_home_root_back_reaches_platform_home_without_moving_the_root() {
+    fn owned_home_root_back_requests_exit_without_moving_the_root() {
         let _guard = nj_base::testlock::serial();
+        crate::route::restore_root_back(crate::route::RootBack::default());
+        nj_platform::tv::home::take_exit();
         nj_platform::tv::home::release_root_press();
         let before = nj_platform::tv::home::home_requests();
         let mut d = crate::ui::dispatch::Dispatcher::<crate::app::bridge::AppHost>::new();
@@ -253,7 +215,8 @@ mod root_back_tests {
         for request in requests {
             assert!(crate::app::run::reduce_navigation_request(request, &mut d).is_ok());
         }
-        assert_eq!(nj_platform::tv::home::home_requests(), before + 1);
+        assert_eq!(nj_platform::tv::home::home_requests(), before);
+        assert!(nj_platform::tv::home::take_exit());
         assert_eq!(d.nav.top_page().map(|page| page.id), Some(entry));
         assert_eq!(d.nav.instance_of(entry), Some(instance));
         nj_platform::tv::home::release_root_press();
