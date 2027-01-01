@@ -230,6 +230,12 @@ The defect was an inconsistency in the canonical-state validator. A strict Keyma
 
 The exact-source [host and ARM CI](https://github.com/DanielSeim/jellynative/actions/runs/51092535314), [Linux simulator and Windows launcher](https://github.com/DanielSeim/jellynative/actions/runs/51092535100), [official Jellyfin contract](https://github.com/DanielSeim/jellynative/actions/runs/51092540554), and [corresponding-source reconstruction and candidate promotion rehearsal](https://github.com/DanielSeim/jellynative/actions/runs/51092543091) passed. The [technical audit](https://github.com/DanielSeim/jellynative/blob/release/v1.0/docs/release-audits/v1.0.2.md) records the generated release evidence. No household account, actual credential or playback record was used. The mock was shut down and the panel returned to Screen Off. A full power cycle of the TV, rootless installation, rollback, and additional firmware tests remain unverified.
 
+### JellyNative 1.1.1 launcher handoff (1 January 2027)
+
+On the LG OLED B4 (webOS 10.2.2), the exact [1.1.1 production candidate](https://github.com/DanielSeim/jellynative/actions/runs/53125105640) was installed over 1.1.0 through the root SSH installation route. The IPK SHA-256 was `b8a4103a92760ed31c66817a92a979173b2e0d1dac5987ad0904e4100440537b`. The installed and executing app matched the package binary and ran jailed as UID 5489.
+
+Luma was in the foreground before JellyNative launched. From the signed-in root, a Back event sent through the root test connection logged the normal exit, the JellyNative process ended, and webOS reported Luma (`com.ecklf.luma`) in the foreground again. The test did not change the stored Back setting or launcher configuration. See the [1.1.1 release audit](https://github.com/DanielSeim/jellynative/blob/release/v1.1/docs/release-audits/v1.1.1.md).
+
 ### JellyNative 1.1.0 sign-in and detail loading (22 December 2026)
 
 The exact [1.1.0 production candidate](https://github.com/DanielSeim/jellynative/actions/runs/51145863213), source commit `a64a36dc66048bba398b9a5c5bbc11902eda5171`, was installed over 1.0.2 on the LG OLED B4 (webOS 10.2.2) using the existing root SSH installation route. Its IPK SHA-256 was `168c085e2bed0e92a77f885581d40fb2b57f67d350a165e1cac12536a29df988`. Both installed executables matched their packaged entries. The running app matched the main executable SHA-256 `8d551292f499fcbaf2c735cf4d8faf13b118b4430b34c07804403a429df5906f` and ran jailed as UID 5489.
