@@ -2010,29 +2010,8 @@ path. Never run only this one before a release. `tests/README.md` has the tier t
   card → **OK** opens the detail page → Play starts playback; OK toggles play/pause, LEFT/RIGHT
   scrub-seek, **BACK/Stop** returns. The strip's **last pill is Search** (a mark, not a word) — a
   peer of Home and the Library, not a page stacked over them, so BACK from it returns to Home. BACK
-  at **Home's own root** is the end of that chain and hands the screen back to the TELEVISION
-  (`app::input::back_at_root` → `tv::home::go_home`), with the app still running, unless the viewer
-  chose *Exit the app* or *Open another app* under Settings → *Back on Home* (issue #29) — which is what the
-  platform itself does at an app's entry page on this firmware, and what LG's submission rules
-  require. **The same rule covers three roots** — Home, the who's-watching picker and the QR
-  sign-in — which is what issues #16–#18 were: the latter two used to DROP a root BACK, because
-  both handed it to `auth::cancel` and ignored its `false`. **The first-run consent question was a
-  fourth root and was NOT covered until phase 5b (2026-09-07), and the fix confirms what this
-  section used to say about the shape of the gap: it needed a screen change, not a BACK-arm one.**
-  While the question was a `Popover` (`ui/consent.rs`), `on_back` was a bare `bool` that could not
-  distinguish "stepped back a stage" from "the platform took the screen" — so the loop's BACK arm
-  had nothing to key the root press on. The owned replacement (`screens::consent.rs`) answers with
-  a request instead of a bool: BACK at the first stage asks the loop for `LoopReq::BackAtRoot`
-  (`app::input::back_at_root` → `tv::home::go_home`, the same call the other three roots use) rather
-  than stepping or dismissing, and doing so does NOT answer or dismiss the question — selecting the
-  app's tile again lands straight back on it, exactly as Home, the picker and QR sign-in do at
-  theirs (`app/bridge.rs`'s `back_at_the_first_consent_stage_is_the_root_press_and_leaves_the_question_up`
-  pins both halves). A default BACK is no longer a quit anywhere — the remote's EXIT key
-  still is, and `closeByAppId` is still how `make kill`, `tests/run.py` and `tools/tv-session.sh`
-  close the app — so the `/tmp/nativejelly-noexitconfirm` bypass went with the "Exit PlxNative?"
-  alert it existed for (both retired 2026-09-03). Text
-  entry is the **television's own keyboard**, raised by plain `SDL_StartTextInput` — the backend is
-  in LG's Wayland driver, not the webOS extension API, which is why `SDL_webOS.h` looks like it has
-  no keyboard. The field, shelves, test seams and every trap in that path are documented in
-  **`docs/search.md`**. Search is **server-only** by decision — Plex
-  Discover / Watchlist catalog results are out of scope.
+  at **Home's own root** exits the app by default and leaves launcher selection to webOS.
+  Settings → *Back on Home* also offers *Show LG Home* and *Open another app*. The same action
+  applies on other screens that emit `LoopReq::BackAtRoot`, including the profile picker,
+  sign-in and the first stage of the consent screen. The remote's EXIT key and SAM's
+  `closeByAppId` continue to close the app.

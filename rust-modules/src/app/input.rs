@@ -1655,29 +1655,16 @@ pub(crate) fn key_back(
     // already took the key before it could reach this function at all.
 }
 
-/// **BACK at a ROOT — the press that leaves the app's own navigation**, lifted out of [`key_back`]'s
-/// last `else` so a host test can press it.
-///
-/// It is one call and it is worth its own function for exactly one reason: this is where the app
-/// answers "there is nowhere further back to go", and the regression to guard is a future edit
-/// putting `running = false` — or a modal question — back where the platform call now goes.
-/// `key_back` itself is unreachable from a unit test (its Player arm calls `exit_player`, which
-/// pulls the Starfish/ACB seam into the link), so without this split the one branch that matters
-/// most could only be graded by reading it.
-///
-/// **By default it does not end the process**; only a viewer who chose *Exit the app* for this press
-/// in Settings gets that, through [`hand_screen_back`]. The remote's own EXIT key still terminates (LG checklist item 38), and a script that wants the app closed uses
-/// SAM's `closeByAppId` exactly as `make kill`, `tests/run.py` and `tools/tv-session.sh` already do.
-/// That is why the old `/tmp/nativejelly-noexitconfirm` bypass went with the alert: it existed to let
-/// a headless caller quit by pressing BACK, and a default BACK is no quit for it to rely on.
+/// Handle a Back press that reached the end of the app's navigation. Claim it once even if
+/// multiple event paths deliver it. By default the run loop exits, leaving the foreground app
+/// to webOS. An explicit Home or custom-app preference can request a particular destination.
 pub(crate) fn back_at_root() {
     if nj_platform::tv::home::take_root_press() {
         hand_screen_back();
     }
 }
 
-/// A claimed root press: what the viewer chose in Settings (issue #29), the television's Home unless
-/// they chose otherwise.
+/// Apply the saved action for a claimed root Back press.
 pub(crate) fn hand_screen_back() {
     match crate::route::root_back() {
         crate::route::RootBack::PlatformHome => nj_platform::tv::home::go_home(),
