@@ -114,16 +114,13 @@ QA:
 
 - **Search is a peer, not a page.** BACK from Search returns to Home. What Search *opens* stacks;
   Search itself does not.
-- **BACK at Home's own root is the end of the chain.** By default it does not quit and it does not
-  ask. It hands the screen back to the television's own Home, with the app still running (§5.9).
-  Settings → *Back on Home* can make it exit the app or open another app instead (issue #29).
+- **BACK at Home's own root ends the navigation chain.** The app exits by default.
+  Settings → *Back on Home* can show LG Home or open another app instead (§5.9).
 
 ### 2.3 EXIT
 
-The remote's **EXIT** key terminates the app outright, and since 2026-09-03 it is the only key
-that does unless the viewer chose *Exit the app* for BACK in Settings: otherwise BACK cannot quit
-from anywhere, by accident or otherwise, and a key labelled EXIT carries no such ambiguity (`app.rs`, the `Key::Exit` arm). Device-verified 2026-08-22: press →
-`EXIT key: terminating` in the event log → the process is gone.
+The remote's **EXIT** key terminates the app regardless of the Back setting.
+Device-verified 2026-08-22: `EXIT key: terminating` appears in the event log and the process is gone.
 
 ---
 
@@ -208,7 +205,7 @@ Play only then — never blindly, because a failed fetch would otherwise play wh
 before. On any other shelf, a show or season card simply opens its page.
 
 **BACK** from the shelves returns focus to the hero row; BACK at the hero row is the ROOT press and
-shows the television's own Home screen, with the app still running (§5.9).
+uses the action selected in *Back on Home* (§5.9).
 
 **Overscan.** The UI is authored at a fixed logical 1920×1080 with a 90 px horizontal margin
 (4.7%), inside LG's 5% overscan frame; nothing load-bearing is drawn outside it.
@@ -378,30 +375,12 @@ For a series, the page carries its seasons and episodes rather than a single act
 
 ### 5.9 The root press
 
-**BACK at a root shows the television's own Home screen, and the app keeps running.** Four roots,
-as of 2026-09-07: Home's own root, the who's-watching picker, the QR sign-in, and the first-run
-consent question's first stage.
+**BACK at a root exits the app by default.** Home, the profile picker, sign-in, and the first
+stage of first-run consent use the same root-Back action. Later consent stages step back within
+the flow. The root action leaves the consent choice unanswered.
 
-**The fourth was the hard one, and it stayed open for a while for a reason worth keeping**: going
-to the LG Home neither answers nor dismisses the consent question, so nothing is stranded by it —
-but the old key arm could not tell the first stage's BACK apart from a later stage's ordinary
-step-back, because both reported the same value out of the legacy screen's `on_back`. Closing it
-took a screen change rather than a key-arm change: `ConsentPage` (`screens/consent.rs`) now answers
-`Handled::No` at an ordinary step-back and pushes `LoopReq::BackAtRoot` only at the first stage, and
-`app::input::back_at_root` performs the platform press. The question is left up — the LG Home
-neither answers nor dismisses it, and selecting the tile again lands straight back on it.
-
-There is no figure, because the screen it produces is LG's launcher and not ours.
-
-This is the platform's behaviour rather than a choice: LG's back-button guide says that at an app's
-entry page the platform "launches the Home launcher on webOS TV 5.0 or lower", and LG's submission
-rules require entry-page BACK to show the Home screen. It took three shapes to get there. Until
-2026-08-21 BACK at Home quit on the press, which discarded a lot of state on one keystroke with no
-undo. Until 2026-09-03 it raised a Cancel/Exit alert instead — which fixed the accident and kept the
-wrong destination, and which the picker and the sign-in screen never had at all. On those two, BACK
-appeared to do nothing; on the sign-in screen it was worse than nothing, because it silently killed
-the pin poller behind the QR code it left on screen. The remote's EXIT key still terminates the
-app; BACK no longer does, anywhere.
+Settings → *Back on Home* also offers LG Home and a specific installed app. There is no figure
+because webOS controls the screen shown after the transition.
 
 ### 5.10 Failure read-out
 

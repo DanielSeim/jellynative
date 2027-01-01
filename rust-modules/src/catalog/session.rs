@@ -837,7 +837,7 @@ impl Default for CanonicalSessionPreferences {
             subtitle_text: SubtitleTextAppearance::DEFAULT,
             next_episode_mode: NextEpisodeMode::Countdown,
             skip_interval: SkipInterval::Seconds10,
-            root_back: RootBack::PlatformHome,
+            root_back: RootBack::default(),
             instant_dpad_seeking: InstantDpadSeeking::Off,
             dts_passthrough: DtsPassthrough::Off,
             truehd_passthrough: None,
@@ -1890,15 +1890,12 @@ pub(crate) enum SkipInterval {
     Seconds60,
 }
 
-/// What BACK does at a root (issue #29). Absence is [`RootBack::PlatformHome`], what every build
-/// before this preference did. SAM keeps the process alive across a launch of LG's Home, but on
-/// webOS 22 its `lite` memory policy closes it for any other launcher, so a viewer with their own
-/// launcher may prefer to leave outright and let SAM show its idle app.
+/// What BACK does at a root. Leaving the app lets webOS choose the foreground launcher.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RootBack {
-    #[default]
     #[serde(rename = "home")]
     PlatformHome,
+    #[default]
     #[serde(rename = "exit")]
     Exit,
     #[serde(rename = "app")]
@@ -2956,7 +2953,7 @@ fn is_default_skip_interval(interval: &SkipInterval) -> bool {
 }
 
 /// A root-press spelling this build does not know, or an id that could not name an app, degrades to
-/// the platform's Home.
+/// exiting the app.
 fn de_soft_root_back<'de, D>(d: D) -> Result<RootBack, D::Error>
 where
     D: Deserializer<'de>,
@@ -6473,8 +6470,9 @@ mod root_back_tests {
     use super::*;
 
     #[test]
-    fn a_value_this_build_cannot_use_reads_as_the_platform_home() {
+    fn an_absent_or_invalid_root_back_exits_the_app() {
         for value in [
+            serde_json::json!({}),
             serde_json::json!({"root_back": null}),
             serde_json::json!({"root_back": "future"}),
             serde_json::json!({"root_back": 30}),
@@ -6483,20 +6481,21 @@ mod root_back_tests {
             serde_json::json!({"root_back": {"app": "a\"b"}}),
         ] {
             let session: Session = serde_json::from_value(value.clone()).unwrap();
-            assert_eq!(session.root_back(), RootBack::PlatformHome, "{value}");
+            assert_eq!(session.root_back(), RootBack::Exit, "{value}");
         }
     }
 
     #[test]
     fn the_default_is_not_written_and_every_choice_round_trips() {
         let session = Session::default();
-        assert_eq!(session.root_back(), RootBack::PlatformHome);
+        assert_eq!(session.root_back(), RootBack::Exit);
         assert!(!serde_json::to_string(&session).unwrap().contains("root_back"));
         let (public, _) = split_canonical(&session).unwrap();
         assert!(public.preferences.get("root_back").is_none());
-        for choice in [RootBack::Exit, RootBack::LaunchApp("tld.my.launcher".into())] {
+        for choice in [RootBack::PlatformHome, RootBack::LaunchApp("tld.my.launcher".into())] {
             let session = Session::default().with_root_back(choice.clone());
             let json = serde_json::to_string(&session).unwrap();
+            assert!(json.contains("root_back"), "{json}");
             let round: Session = serde_json::from_str(&json).unwrap();
             assert_eq!(round.root_back(), choice);
             let (public, protected) = split_canonical(&session).unwrap();

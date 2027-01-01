@@ -5795,7 +5795,7 @@ pub(crate) fn set_skip_interval(interval: SkipInterval) -> bool {
 
 /// What BACK does at a root — install-wide. Held here rather than read from the session at the press
 /// because a press must not be what schedules a session load.
-static ROOT_BACK: std::sync::Mutex<RootBack> = std::sync::Mutex::new(RootBack::PlatformHome);
+static ROOT_BACK: std::sync::Mutex<RootBack> = std::sync::Mutex::new(RootBack::Exit);
 
 pub(crate) fn root_back() -> RootBack {
     ROOT_BACK.lock().unwrap_or_else(|e| e.into_inner()).clone()
