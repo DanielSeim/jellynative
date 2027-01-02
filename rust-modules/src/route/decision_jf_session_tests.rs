@@ -364,6 +364,25 @@ fn no_conversion_info() -> String {
         .replace(r#""SupportsTranscoding":true"#, r#""SupportsTranscoding":false"#)
 }
 
+#[test]
+fn direct_play_distinguishes_silent_files_from_unknown_audio_codecs() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let video = r#"{"Type":"Video","Codec":"hevc","Index":0}"#;
+    let lb = loopback(playback_info(true, "mkv", video, None));
+    let n = negotiate_direct(&lb);
+    lb.finish();
+    assert!(n.video_only);
+    assert!(n.audio_index.is_none());
+
+    let lb = loopback(no_conversion_info());
+    let n = negotiate_direct(&lb);
+    lb.finish();
+    assert!(!n.video_only);
+    assert_eq!(n.audio_index, Some(1));
+    assert!(n.audio.source.is_empty());
+}
+
 /// When the route declined direct play ONLY for want of facts (`direct_unproven`), a server with
 /// nothing else to give plays the file rather than ending `NoDeliveryMethod` — the refusal that
 /// kept every AIOStreams title, and every Continue Watching card, from playing.

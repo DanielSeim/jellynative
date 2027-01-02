@@ -167,6 +167,8 @@ pub struct Negotiated {
     /// A Live TV channel (`IsInfiniteStream`): no length, no runtime, no seeking, and an open live
     /// stream that the playback's stop closes.
     pub live: bool,
+    /// Direct play of a probed local video source whose stream list has no audio.
+    pub video_only: bool,
 }
 
 /// Why the server answered and still offered nothing to play.
@@ -1176,6 +1178,9 @@ impl Jf<'_> {
             play_session_id,
             runtime_ns: ticks::to_ns(src.run_time_ticks.unwrap_or(0)),
             live: src.is_infinite_stream,
+            video_only: direct && src.protocol.eq_ignore_ascii_case("File")
+                && !src.is_remote && !src.is_infinite_stream && v.is_some()
+                && audio_index.is_none(),
         })
     }
 

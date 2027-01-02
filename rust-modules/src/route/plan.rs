@@ -982,6 +982,7 @@ pub(crate) struct Plan {
     pub machine_id: String, // "" = leave the cached one alone
     pub vcodec: String,
     pub acodec: String,
+    pub video_only: bool,
     /// The SOURCE file's codecs, kept beside the ones above because on a transcode those are the
     /// server's OUTPUT. "hevc → h264" is the whole server-side transform, and it is invisible if
     /// only one half is recorded. Equal to `vcodec`/`acodec` for a direct play and for a remux.
@@ -1492,7 +1493,9 @@ pub(super) fn build_stream(rk: &str, part: &str, vcodec: &str, acodec: &str, env
         // source being played; the row's codec stands in only where that answer named none.
         let vcodec = if n.video.source.is_empty() { vcodec } else { n.video.source.as_str() };
         let acodec = if n.audio.source.is_empty() { acodec } else { n.audio.source.as_str() };
-        fill_direct_plan(&mut plan, n.url, vcodec, acodec, audio_sel.as_ref(), dovi, dv_decision, sub_pick);
+        plan.video_only = n.video_only;
+        let (acodec, audio_sel) = if n.video_only { ("", None) } else { (acodec, audio_sel.as_ref()) };
+        fill_direct_plan(&mut plan, n.url, vcodec, acodec, audio_sel, dovi, dv_decision, sub_pick);
         return plan;
     }
     // A conversion: describe what the server will SEND, and keep the shape a seek or a track

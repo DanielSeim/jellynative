@@ -365,6 +365,7 @@ pub(crate) struct PlaybackSession {
     /// the H265 Load payload for a native HEVC direct-play and the matching audio codec.
     stream_vcodec: String,
     stream_acodec: String,
+    original_video_only: bool,
     /// Source video frame rate of a stream that carries the source video (a direct play, and a
     /// conversion that copies it); 0 = unknown or a re-encode → omit from the Load esInfo.
     stream_fps: f64,
@@ -545,6 +546,7 @@ impl PlaybackSession {
         src_acodec: String::new(),
         stream_vcodec: String::new(),
         stream_acodec: String::new(),
+        original_video_only: false,
         stream_fps: 0.0,
         stream_dovi: crate::metadata::Dovi::NONE,
         stream_dv_decision: crate::metadata::DvDecision::NONE,
@@ -631,6 +633,7 @@ impl PlaybackSession {
             src_acodec,
             stream_vcodec,
             stream_acodec,
+            original_video_only,
             stream_fps,
             stream_dovi,
             stream_dv_decision,
@@ -698,6 +701,7 @@ impl PlaybackSession {
             src_acodec: src_acodec.clone(),
             stream_vcodec: stream_vcodec.clone(),
             stream_acodec: stream_acodec.clone(),
+            original_video_only: *original_video_only,
             stream_fps: *stream_fps,
             stream_dovi: *stream_dovi,
             stream_dv_decision: *stream_dv_decision,
@@ -4697,6 +4701,10 @@ pub(crate) fn stream_vcodec(ps: &PlaybackSession) -> String {
 pub(crate) fn stream_acodec(ps: &PlaybackSession) -> String {
     ps.stream_acodec.clone()
 }
+
+pub(crate) fn stream_video_only(ps: &PlaybackSession) -> bool {
+    ps.original_video_only && ps.stream_acodec.is_empty() && !is_transcoding(ps)
+}
 /// Channel count of the exact track the route carries, only when its codec
 /// agrees with the Load declaration. A named/default track or converted audio
 /// cannot borrow the source track's width. Native audio switches replace this
@@ -7777,6 +7785,7 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             src_acodec,
             stream_vcodec,
             stream_acodec,
+            original_video_only: plan.video_only,
             stream_fps: plan.fps,
             stream_dovi: plan.dovi,
             stream_dv_decision: plan.dv_decision,
