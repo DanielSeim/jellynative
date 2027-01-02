@@ -178,8 +178,12 @@ jobs:
             echo "::error::expected JellyNative app id '$expected', got '$appid'"
             exit 1
           fi
-          make -j"$(nproc)"
-          make ipk symbols
+          probe_flags=()
+          if [ "$FLAVOR" = debug ]; then
+            probe_flags=('RUST_FEATFLAGS=--no-default-features --features devtriggers' RUST_TDIR=target-fel-probe)
+          fi
+          make -j"$(nproc)" "${probe_flags[@]}"
+          make ipk symbols "${probe_flags[@]}"
           # Prove the flags actually took, rather than trusting that they did: the Makefile records
           # the configuration it built, and a stale/ignored RELEASE= is exactly the silent failure
           # the parse-time stamp exists to prevent.
