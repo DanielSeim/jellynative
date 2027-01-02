@@ -1136,7 +1136,18 @@ fn build_av_payload(ps: &crate::route::PlaybackSession, video: &str, audio: &str
             crate::route::stream_fps(ps)
         ));
     }
-    let p = with_dolby_hdr_info(&p, video, crate::route::stream_dv_presentation(ps));
+    let dv = crate::route::stream_dovi(ps);
+    let p = if cfg!(feature = "devtriggers") && dv.profile == 7
+        && nj_base::devtrig::flag("felraw")
+    {
+        log("dv: hardware probe declaring unmodified P7 on the single interleaved video track");
+        p.replace(
+            r#""provider":"nativejelly""#,
+            r#""provider":"nativejelly","DolbyHdrInfo":{"trackType":"single","encryptionType":"clear","profileId":7}"#,
+        )
+    } else {
+        with_dolby_hdr_info(&p, video, crate::route::stream_dv_presentation(ps))
+    };
     with_iec_pcm_info(&with_immersive(&p, audio, crate::route::stream_immersive(ps)), audio)
 }
 
@@ -1659,7 +1670,8 @@ fn start_bufferfeed_inner(
     // dev A/B: /tmp/nativejelly-noaudio feeds video only (needAudio:false + skip es=2) to isolate
     // whether the audio ES (E-AC3/Atmos) is what stalls the sink on 4K HEVC.
     let force_no_audio = nj_base::devtrig::flag("noaudio");
-    let video_only = stream && crate::route::stream_video_only(ps);
+    let video_only = stream && (crate::route::stream_video_only(ps)
+        || (cfg!(feature = "devtriggers") && nj_base::devtrig::flag("felsilent")));
     crate::ff::set_feed_audio(!force_no_audio && !video_only);
     let stream_payload;
     // Every arm below assigns this — the static payloads through `static_envelope`, the streamed

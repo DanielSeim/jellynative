@@ -9818,12 +9818,16 @@ pub(crate) fn demux(
                     free_avio(avio);
                     break;
                 }
-                if dv_p7 {
+                let raw_dv_p7 = dv_p7 && cfg!(feature = "devtriggers")
+                    && nj_base::devtrig::flag("felraw");
+                if raw_dv_p7 {
+                    crate::player::log("ff: hardware probe retaining the original P7 enhancement layer");
+                } else if dv_p7 {
                     crate::player::log(
                         "ff: Dolby Vision P7 -> P8.1 conversion armed (EL dropped, RPUs rewritten)",
                     );
                 }
-                let mut dv_conversion = DvP7Conversion::new(dv_p7);
+                let mut dv_conversion = DvP7Conversion::new(dv_p7 && !raw_dv_p7);
                 let is_av1 = framing == VideoFraming::Av1;
                 let is_vp9 = framing == VideoFraming::Vp9;
                 let (param_blob, nal_framing) = if is_av1 || is_vp9 {

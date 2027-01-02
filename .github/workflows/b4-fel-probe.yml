@@ -1,0 +1,18 @@
+name: B4 Dolby Vision probe
+
+on:
+  push:
+    branches: [codex/b4-fel-hardware-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build-package.yml
+    with:
+      ref: ${{ github.sha }}
+      flavor: debug
+      artifact: b4-fel-probe
+      source-asset: true
+      caches: true
