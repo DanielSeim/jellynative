@@ -1095,13 +1095,18 @@ fn with_opus_info(p: &str, channels: i64) -> Option<String> {
 fn build_av_payload(ps: &crate::route::PlaybackSession, video: &str, audio: &str, env: SinkEnvelope) -> String {
     let mut p = PAYLOAD_AV
         .replace(r#""video":"H264""#, &format!(r#""video":"{video}""#))
-        .replace(r#""audio":"AC3""#, &format!(r#""audio":"{audio}""#))
         .replace(r#""maxWidth":1920"#, &format!(r#""maxWidth":{}"#, env.w))
         .replace(r#""maxHeight":1080"#, &format!(r#""maxHeight":{}"#, env.h))
         .replace(
             r#""maxFrameRate":30"#,
             &format!(r#""maxFrameRate":{}"#, env.fps),
         );
+    if audio.is_empty() {
+        p = p.replace(r#","audio":"AC3""#, "")
+            .replace(r#""needAudio":true"#, r#""needAudio":false"#);
+    } else {
+        p = p.replace(r#""audio":"AC3""#, &format!(r#""audio":"{audio}""#));
+    }
     // Real source frame rate (a direct play, or a conversion that copies the video; 0 on a
     // re-encode → skip): give the pipeline the true fps for A/V timing instead of the sink-envelope default, + adaptiveResolution so it adapts if
     // the coded dims change. libpf parses videoFpsValue/videoFpsScale/adaptiveResolution (verified).
@@ -1653,8 +1658,9 @@ fn start_bufferfeed_inner(
     // fixed payloads.)
     // dev A/B: /tmp/nativejelly-noaudio feeds video only (needAudio:false + skip es=2) to isolate
     // whether the audio ES (E-AC3/Atmos) is what stalls the sink on 4K HEVC.
-    let no_audio = nj_base::devtrig::flag("noaudio");
-    crate::ff::set_feed_audio(!no_audio);
+    let force_no_audio = nj_base::devtrig::flag("noaudio");
+    let video_only = stream && crate::route::stream_video_only(ps);
+    crate::ff::set_feed_audio(!force_no_audio && !video_only);
     let stream_payload;
     // Every arm below assigns this — the static payloads through `static_envelope`, the streamed
     // one through `sink_envelope_now` — so a new arm that forgets it fails to compile.
@@ -1688,7 +1694,7 @@ fn start_bufferfeed_inner(
         // Record what the payload ACTUALLY says, for the diagnostics read-out — including the
         // video-only case, where `dg_load_a == 0` is the whole explanation for silence.
         SHARED.dg_load_v.store(lv.diag_code(), Ordering::Relaxed);
-        if no_audio {
+        if force_no_audio {
             SHARED.dg_load_a.store(0, Ordering::Relaxed);
             // A static payload declares its own envelope; say so on the `load:` line.
             sink_env = static_envelope(lv);
@@ -1700,6 +1706,11 @@ fn start_bufferfeed_inner(
                     stream_payload.as_str()
                 }
             }
+        } else if video_only {
+            SHARED.dg_load_a.store(0, Ordering::Relaxed);
+            sink_env = sink_envelope_now(ps, lv);
+            stream_payload = build_av_payload(ps, lv.payload_name(), "", sink_env);
+            &stream_payload
         } else {
             // LG's pipeline names E-AC3 "AC3 PLUS" (Dolby Digital Plus), NOT "EAC3" — the
             // wrong string leaves the audio ES unconfigured, and with audioSync the video
@@ -4253,6 +4264,22 @@ mod payload_tests {
         const NODE: &str = r#","DolbyHdrInfo":{"trackType":"single","encryptionType":"clear","profileId":8}"#;
         assert!(out.contains(NODE), "{out}");
         assert_eq!(out.replace(NODE, ""), PAYLOAD_AV);
+    }
+
+    #[test]
+    fn silent_profile7_load_declares_video_and_dolby_vision_without_audio() {
+        let p7 = Dovi { present: true, profile: 7, bl_compat: 6, el_present: true, ..Dovi::NONE };
+        let mut ps = crate::route::PlaybackSession::IDLE;
+        assert!(crate::route::set_stream_declaration_for_test(
+            &mut ps, "hevc", "", 24.0, p7, false,
+            nj_platform::devcaps::dv::DvCapability::Supported,
+        ));
+        let payload = build_av_payload(&ps, "H265", "",
+            SinkEnvelope { w: 3840, h: 2160, fps: 24 });
+        assert!(payload.contains(r#""needAudio":false"#), "{payload}");
+        assert!(payload.contains(r#""maxFrameRate":24"#), "{payload}");
+        assert!(payload.contains(r#""codec":{"video":"H265"}"#), "{payload}");
+        assert!(payload.contains(r#""DolbyHdrInfo":{"trackType":"single","encryptionType":"clear","profileId":8}"#), "{payload}");
     }
 
     #[test]
